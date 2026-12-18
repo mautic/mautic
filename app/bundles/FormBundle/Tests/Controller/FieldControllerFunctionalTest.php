@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Controller;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -13,8 +14,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class FieldControllerFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     public function testNewEmailFieldFormIsPreMapped(): void
     {
         $this->client->xmlHttpRequest(
@@ -27,6 +26,7 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('<option value="email" selected="selected">', (string) $payload['newContent']);
     }
 
+    #[ResetDatabase]
     public function testNewCaptchaFieldFormCanBeSaved(): void
     {
         $payload = [
@@ -36,10 +36,11 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
             'isPublished' => true,
             'fields'      => [
                 [
-                    'label'     => 'Email',
-                    'type'      => 'email',
-                    'alias'     => 'email',
-                    'leadField' => 'email',
+                    'label'        => 'Email',
+                    'type'         => 'email',
+                    'alias'        => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
                 ],
                 [
                     'label' => 'Submit',
@@ -59,7 +60,11 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
         $crawler     = $this->client->xmlHttpRequest(Request::METHOD_GET, "/s/forms/field/new?type=captcha&tmpl=field&formId={$formId}&inBuilder=1");
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
+
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form[name=formfield]');
         $this->assertCount(1, $formCrawler, $this->client->getResponse()->getContent());
@@ -78,8 +83,8 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
 
         $response = json_decode($this->client->getResponse()->getContent(), true);
 
-        $this->assertSame(1, $response['success'] ?? null, $this->client->getResponse()->getContent());
-        $this->assertSame(1, $response['closeModal'] ?? null, $this->client->getResponse()->getContent());
+        $this->assertSame(1, $response['success'] ?? null, (string) $this->client->getResponse()->getContent());
+        $this->assertSame(1, $response['closeModal'] ?? null, (string) $this->client->getResponse()->getContent());
     }
 
     public function testNewCompanyLookupFieldForm(): void
@@ -98,7 +103,9 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
 
         self::assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
 
         $this->assertSame('Contact', $crawler->filter('select[id="formfield_mappedObject"]')->filter('option[selected]')->text());
@@ -122,7 +129,9 @@ final class FieldControllerFunctionalTest extends MauticMysqlTestCase
         );
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form[name=formfield]');
         $this->assertCount(1, $formCrawler, $this->client->getResponse()->getContent());

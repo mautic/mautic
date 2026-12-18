@@ -7,17 +7,17 @@ use MauticPlugin\MauticFocusBundle\Model\FocusModel;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 
-class TokenHelper
+final readonly class TokenHelper
 {
-    public const REGEX = '/{focus=(.*?)}/i';
+    public const string REGEX = '/{focus=(.*?)}/i';
 
     // Stops at a line break or another brace, so an unclosed token can't swallow the content after it
-    private const TOKEN_REGEX = '/{focus=[^{}\r\n]*}/i';
+    private const string TOKEN_REGEX = '/{focus=[^{}\r\n]*}/i';
 
     public function __construct(
-        protected FocusModel $model,
-        protected RouterInterface $router,
-        protected CorePermissions $security,
+        private FocusModel $model,
+        private RouterInterface $router,
+        private CorePermissions $security,
     ) {
     }
 

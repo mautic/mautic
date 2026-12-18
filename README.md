@@ -113,7 +113,7 @@ There are lots of good conversations and resources in our Forums. If you're stru
 - [Developer documentation](https://devdocs.mautic.org), including API reference docs
 
 ## 🙋 Contribution
-![Alt](https://repobeats.axiom.co/api/embed/b1bd91074fcb68f71b056079b889798446a5577e.svg "Repobeats analytics image")
+![Image showing Mautic 8.x branch activity](https://repobeats.axiom.co/api/embed/aea7a0cc2cb5b87eb960c3209025a9c3b40c8dd4.svg "Repobeats analytics image")
 
 Thank you for your desire to develop Mautic together!
 
@@ -398,6 +398,15 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center" valign="top" width="14.28%"><a href="http://victormoni.vercel.app"><img src="https://avatars.githubusercontent.com/u/123900844?v=4&size=100" width="100px" height="100px" alt="Victor Moni"/><br /><sub><b>Victor Moni</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=VictorMoni" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/farisbasha"><img src="https://avatars.githubusercontent.com/u/72191505?v=4&size=100" width="100px" height="100px" alt="Faris Basha TM"/><br /><sub><b>Faris Basha TM</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=farisbasha" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/ghanishftw"><img src="https://avatars.githubusercontent.com/u/305554642?v=4&size=100" width="100px" height="100px" alt="ghanishftw"/><br /><sub><b>ghanishftw</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=ghanishftw" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/pfalor"><img src="https://avatars.githubusercontent.com/u/13240892?v=4&size=100" width="100px" height="100px" alt="pfalor"/><br /><sub><b>pfalor</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=pfalor" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://adiati.com"><img src="https://avatars.githubusercontent.com/u/45172775?v=4&size=100" width="100px" height="100px" alt="Ayu Adiati"/><br /><sub><b>Ayu Adiati</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=adiati98" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="http://www.leuchtfeuer.com"><img src="https://avatars.githubusercontent.com/u/55587275?v=4&size=100" width="100px" height="100px" alt="Leon Oltmanns"/><br /><sub><b>Leon Oltmanns</b></sub></a><br /><a href="https://github.com/mautic/mautic/pulls?q=is%3Apr+reviewed-by%3ALeonOltmanns" title="Reviewed Pull Requests">👀</a></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/JonasLudwig1998"><img src="https://avatars.githubusercontent.com/u/146742086?v=4&size=100" width="100px" height="100px" alt="JonasLudwig1998"/><br /><sub><b>JonasLudwig1998</b></sub></a><br /><a href="https://github.com/mautic/mautic/pulls?q=is%3Apr+reviewed-by%3AJonasLudwig1998" title="Reviewed Pull Requests">👀</a> <a href="#userTesting-JonasLudwig1998" title="User Testing">📓</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/vukovicpredrag"><img src="https://avatars.githubusercontent.com/u/26460681?v=4&size=100" width="100px" height="100px" alt="Predrag Vukovic"/><br /><sub><b>Predrag Vukovic</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=vukovicpredrag" title="Code">💻</a> <a href="https://github.com/mautic/mautic/pulls?q=is%3Apr+reviewed-by%3Avukovicpredrag" title="Reviewed Pull Requests">👀</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/imaabasiee"><img src="https://avatars.githubusercontent.com/u/105015897?v=4&size=100" width="100px" height="100px" alt="Ima-Abasi E. Effiong"/><br /><sub><b>Ima-Abasi E. Effiong</b></sub></a><br /><a href="#userTesting-imaabasiee" title="User Testing">📓</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="http://davidcelekli.com"><img src="https://avatars.githubusercontent.com/u/318849139?v=4&size=100" width="100px" height="100px" alt="David M. Celekli"/><br /><sub><b>David M. Celekli</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=davidcelekli" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>

@@ -8,22 +8,20 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Tests\Functional\Fixtures\FixtureHelper;
 use Mautic\CoreBundle\Event\EntityImportEvent;
 use Mautic\CoreBundle\Helper\ImportHelper;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CampaignImportControllerTest extends MauticMysqlTestCase
 {
-    protected function setUp(): void
-    {
-        $this->useCleanupRollback = false;
-        parent::setUp();
-    }
-
     public function testNewAction(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -36,7 +34,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
 
     public function testCancelAction(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -51,7 +49,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
 
     public function testProgressAction(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -67,12 +65,12 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
 
     public function testUndoAction(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
         // Make a dummy request to initialize session
-        $this->client->request('GET', '/');
+        $this->client->request(Request::METHOD_GET, '/');
         $session = $this->client->getRequest()->getSession();
 
         // Simulate import summary with NEW entities to trigger undo
@@ -87,7 +85,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
         ]);
         $session->save();
 
-        $this->client->request('GET', '/s/campaign/import/undo');
+        $this->client->request(Request::METHOD_GET, '/s/campaign/import/undo');
         $response = $this->client->getResponse();
 
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
@@ -96,12 +94,12 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
 
     public function testUndoActionWithoutUndoData(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
         // Dummy request to initialize session
-        $this->client->request('GET', '/');
+        $this->client->request(Request::METHOD_GET, '/');
         $session = $this->client->getRequest()->getSession();
 
         // Simulate import summary with only UPDATE (no NEW data)
@@ -116,7 +114,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
         ]);
         $session->save();
 
-        $this->client->request('GET', '/s/campaign/import/undo');
+        $this->client->request(Request::METHOD_GET, '/s/campaign/import/undo');
         $response = $this->client->getResponse();
 
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
@@ -125,11 +123,11 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
 
     public function testProgressActionAnalyzeDataErrors(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
-        $this->client->request('GET', '/');
+        $this->client->request(Request::METHOD_GET, '/');
         $session = $this->client->getRequest()->getSession();
         $session->set('mautic.campaign.import.step', 2);
         $session->set('mautic.campaign.import.file', __DIR__.'/Fixtures/empty.zip');
@@ -139,7 +137,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
         $importHelper->method('readZipFile')->willReturn([]);
         self::getContainer()->set(ImportHelper::class, $importHelper);
 
-        $this->client->request('GET', '/s/campaign/import/progress');
+        $this->client->request(Request::METHOD_GET, '/s/campaign/import/progress');
         $response = $this->client->getResponse();
 
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
@@ -147,10 +145,10 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
 
     public function testProgressActionAnalyzeDataValid(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->loginUser($user);
 
-        $this->client->request('GET', '/');
+        $this->client->request(Request::METHOD_GET, '/');
         $session = $this->client->getRequest()->getSession();
 
         $fixturesDir = __DIR__.'/Fixtures';
@@ -169,7 +167,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
         $importHelper->method('readZipFile')->willReturn(FixtureHelper::getPayload());
         self::getContainer()->set(ImportHelper::class, $importHelper);
 
-        $this->client->request('GET', '/s/campaign/import/progress');
+        $this->client->request(Request::METHOD_GET, '/s/campaign/import/progress');
         $response = $this->client->getResponse();
 
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
@@ -178,11 +176,11 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
 
     public function testProgressActionImportEmptyFile(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
-        $this->client->request('GET', '/');
+        $this->client->request(Request::METHOD_GET, '/');
         $session = $this->client->getRequest()->getSession();
         $session->set('mautic.campaign.import.step', 3);
         $session->set('mautic.campaign.import.file', __DIR__.'/Fixtures/empty.zip');
@@ -192,18 +190,19 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
         $importHelper->method('readZipFile')->willReturn([]);
         self::getContainer()->set(ImportHelper::class, $importHelper);
 
-        $this->client->request('GET', '/s/campaign/import/progress');
+        $this->client->request(Request::METHOD_GET, '/s/campaign/import/progress');
         $response = $this->client->getResponse();
 
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
     }
 
+    #[ResetDatabase]
     public function testProgressActionImportValidData(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->loginUser($user);
 
-        $this->client->request('GET', '/');
+        $this->client->request(Request::METHOD_GET, '/');
         $session = $this->client->getRequest()->getSession();
 
         $fixturesDir = __DIR__.'/Fixtures';
@@ -222,7 +221,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
         $importHelper->method('readZipFile')->willReturn(FixtureHelper::getPayload());
         self::getContainer()->set(ImportHelper::class, $importHelper);
 
-        $this->client->request('GET', '/s/campaign/import/progress');
+        $this->client->request(Request::METHOD_GET, '/s/campaign/import/progress');
         $response = $this->client->getResponse();
 
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
@@ -231,7 +230,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
 
     public function testUploadActionWithValidFile(): void
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 
@@ -247,7 +246,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
         ];
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/campaign/import/upload',
             ['campaign_import' => []], // POST data
             ['campaign_import' => ['campaignFile' => $fileArray]]

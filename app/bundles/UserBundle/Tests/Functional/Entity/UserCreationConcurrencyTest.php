@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\Tests\Functional\Entity;
 
+use Doctrine\Common\EventManager;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\ORM\EntityManager;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\Role;
+use Mautic\UserBundle\Entity\RoleRepository;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Exception\OidcException;
@@ -21,13 +23,15 @@ final class UserCreationConcurrencyTest extends MauticMysqlTestCase
 
     public function testConcurrentRegistrationWaitsAndThenRejectsTheDuplicate(): void
     {
-        $repository = $this->em->getRepository(User::class);
-        $role = $this->em->getRepository(Role::class)->findOneBy([]);
+        $repository = $this->getContainer()->get(UserRepository::class);
+        $role = $this->getContainer()->get(RoleRepository::class)->findOneBy([]);
         $this->assertInstanceOf(Role::class, $role);
         $first = $this->newUser($role, 'shared@example.com', 'first@example.com');
 
         $otherConnection = DriverManager::getConnection($this->connection->getParams());
-        $otherEm = new EntityManager($otherConnection, $this->em->getConfiguration(), $this->em->getEventManager());
+        $eventManager    = $this->em->getEventManager();
+        $this->assertInstanceOf(EventManager::class, $eventManager);
+        $otherEm = new EntityManager($otherConnection, $this->em->getConfiguration(), $eventManager);
         $otherRegistry = $this->createStub(ManagerRegistry::class);
         $otherRegistry->method('getManagerForClass')->willReturn($otherEm);
         $otherRepository = new UserRepository($otherRegistry);
@@ -67,8 +71,8 @@ final class UserCreationConcurrencyTest extends MauticMysqlTestCase
     #[DataProvider('collidingIdentities')]
     public function testRejectsExistingIdentityBeforeInserting(string $username, string $email): void
     {
-        $repository = $this->em->getRepository(User::class);
-        $role = $this->em->getRepository(Role::class)->findOneBy([]);
+        $repository = $this->getContainer()->get(UserRepository::class);
+        $role = $this->getContainer()->get(RoleRepository::class)->findOneBy([]);
         $this->assertInstanceOf(Role::class, $role);
         $repository->saveNewUser($this->newUser($role, 'first-login@example.com', 'first@example.com'));
         $initialCount = $repository->count([]);
@@ -95,8 +99,8 @@ final class UserCreationConcurrencyTest extends MauticMysqlTestCase
         try {
             $repository->saveNewUser($user);
             $this->fail('The duplicate user must not be inserted.');
-        } catch (OidcException $exception) {
-            $this->assertSame('mautic.open_id.registration.exception.identity_taken', $exception->getMessage());
+        } catch (OidcException $oidcException) {
+            $this->assertSame('mautic.open_id.registration.exception.identity_taken', $oidcException->getMessage());
             $this->assertNull($user->getId());
         }
     }

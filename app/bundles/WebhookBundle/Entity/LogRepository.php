@@ -8,16 +8,16 @@ use Mautic\CoreBundle\Entity\CommonRepository;
 /**
  * @extends CommonRepository<Log>
  */
-class LogRepository extends CommonRepository
+final class LogRepository extends CommonRepository
 {
-    private const LOG_DELETE_BATCH_SIZE = 5000;
+    private const int LOG_DELETE_BATCH_SIZE = 5000;
 
     /**
      * @return int[]
      */
     public function getWebhooksBasedOnLogLimit(int $logMaxLimit): array
     {
-        $qb = $this->_em->getConnection()->createQueryBuilder();
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->select('webhook_id')
             ->from(MAUTIC_TABLE_PREFIX.'webhook_logs', $this->getTableAlias())
             ->groupBy('webhook_id')
@@ -67,15 +67,12 @@ class LogRepository extends CommonRepository
      * 1 = 100% responses are successful
      * null = no log rows yet
      *
-     * @param int $webhookId
-     * @param int $limit
-     *
      * @return float|null
      */
-    public function getSuccessVsErrorStatusCodeRatio($webhookId, $limit): int|float|null
+    public function getSuccessVsErrorStatusCodeRatio(int $webhookId, ?int $limit): int|float|null
     {
         // Generate query to select last X = $limit rows
-        $selectqb = $this->_em->getConnection()->createQueryBuilder();
+        $selectqb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $selectqb->select('*')
             ->from(MAUTIC_TABLE_PREFIX.'webhook_logs', $this->getTableAlias())
             ->where($this->getTableAlias().'.webhook_id = :webhookId')
@@ -84,7 +81,7 @@ class LogRepository extends CommonRepository
             ->orderBy($this->getTableAlias().'.date_added', 'DESC');
 
         // Count all responses
-        $countAllQb = $this->_em->getConnection()->createQueryBuilder();
+        $countAllQb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $countAllQb->select('COUNT('.$this->getTableAlias().'.id) AS thecount')
             ->from(sprintf('(%s)', $selectqb->getSQL()), $this->getTableAlias())
             ->setParameter('webhookId', $webhookId);
@@ -98,11 +95,11 @@ class LogRepository extends CommonRepository
         }
 
         // Count successful responses
-        $countSuccessQb = $this->_em->getConnection()->createQueryBuilder();
+        $countSuccessQb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $countSuccessQb->select('COUNT('.$this->getTableAlias().'.id) AS thecount')
             ->from(sprintf('(%s)', $selectqb->getSQL()), $this->getTableAlias())
-            ->andWhere($countSuccessQb->expr()->gte($this->getTableAlias().'.status_code', 200))
-            ->andWhere($countSuccessQb->expr()->lt($this->getTableAlias().'.status_code', 300))
+            ->andWhere($countSuccessQb->expr()->gte($this->getTableAlias().'.status_code', '200'))
+            ->andWhere($countSuccessQb->expr()->lt($this->getTableAlias().'.status_code', '300'))
             ->setParameter('webhookId', $webhookId);
 
         $result = $countSuccessQb->executeQuery()->fetchAssociative();

@@ -15,6 +15,7 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
 {
     public function testLeadReportWithDncListColumn(): void
     {
+        $leads   = [];
         $leads[] = $this->createContact('test1@example.com');
         $leads[] = $this->createContact('test2@example.com');
         $leads[] = $this->createContact('test3@example.com');
@@ -66,6 +67,7 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
 
     public function testLeadReportWithDncListFilterIn(): void
     {
+        $leads   = [];
         $leads[] = $this->createContact('test1@example.com');
         $leads[] = $this->createContact('test2@example.com');
         $leads[] = $this->createContact('test3@example.com');
@@ -141,7 +143,6 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
                     'label'        => 'Email',
                     'type'         => 'email',
                     'alias'        => 'email',
-                    'leadField'    => 'email',
                     'mappedField'  => 'email',
                     'mappedObject' => 'contact',
                 ],
@@ -149,7 +150,6 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
                     'label'        => 'Firstname',
                     'type'         => 'text',
                     'alias'        => 'firstname',
-                    'leadField'    => 'firstname',
                     'mappedField'  => 'firstname',
                     'mappedObject' => 'contact',
                 ],

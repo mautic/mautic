@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Functional\Controller;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\CustomContentEvent;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Company;
@@ -22,7 +21,7 @@ final class CompanyCustomContentFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        self::getContainer()->get(EventDispatcherInterface::class)->addListener(CoreEvents::VIEW_INJECT_CUSTOM_CONTENT, function (CustomContentEvent $event): void {
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(CustomContentEvent::class, function (CustomContentEvent $event): void {
             if (!$this->injectContent) {
                 return;
             }

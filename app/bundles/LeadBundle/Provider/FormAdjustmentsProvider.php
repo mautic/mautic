@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Provider;
 
 use Mautic\LeadBundle\Event\FormAdjustmentEvent;
-use Mautic\LeadBundle\LeadEvents;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final readonly class FormAdjustmentsProvider implements FormAdjustmentsProviderInterface
 {
@@ -25,7 +24,7 @@ final readonly class FormAdjustmentsProvider implements FormAdjustmentsProviderI
     public function adjustForm(FormInterface $form, string $fieldAlias, string $fieldObject, string $operator, array $fieldDetails): FormInterface
     {
         $event = new FormAdjustmentEvent($form, $fieldAlias, $fieldObject, $operator, $fieldDetails);
-        $this->dispatcher->dispatch($event, LeadEvents::ADJUST_FILTER_FORM_TYPE_FOR_FIELD);
+        $this->dispatcher->dispatch($event);
 
         return $event->getForm();
     }

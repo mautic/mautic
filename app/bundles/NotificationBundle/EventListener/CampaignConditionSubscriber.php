@@ -1,24 +1,21 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\NotificationBundle\EventListener;
 
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
-use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
+use Mautic\CampaignBundle\Event\ConditionEvent;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\NotificationBundle\Entity\PushID;
 use Mautic\NotificationBundle\NotificationEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class CampaignConditionSubscriber implements EventSubscriberInterface
+final class CampaignConditionSubscriber
 {
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CampaignEvents::CAMPAIGN_ON_BUILD                 => ['onCampaignBuild', 0],
-            NotificationEvents::ON_CAMPAIGN_TRIGGER_CONDITION => ['onCampaignTriggerHasActiveCondition', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: CampaignBuilderEvent::class,
+    )]
     public function onCampaignBuild(CampaignBuilderEvent $event): void
     {
         $event->addCondition(
@@ -31,22 +28,27 @@ final class CampaignConditionSubscriber implements EventSubscriberInterface
         );
     }
 
-    public function onCampaignTriggerHasActiveCondition(CampaignExecutionEvent $event): void
+    #[AsEventListener(
+        event: NotificationEvents::ON_CAMPAIGN_TRIGGER_CONDITION,
+    )]
+    public function onCampaignTriggerHasActiveCondition(ConditionEvent $event): void
     {
         if (!$event->checkContext('notification.has.active')) {
             return;
         }
 
-        $pushIds = $event->getLead()->getPushIDs();
+        /** @var Lead $lead */
+        $lead    = $event->getLead();
+        $pushIds = $lead->getPushIDs();
         /** @var PushID $pushID */
         foreach ($pushIds as $pushID) {
             if ($pushID->isEnabled()) {
-                $event->setResult(true);
+                $event->pass();
 
                 return;
             }
         }
 
-        $event->setResult(false);
+        $event->fail();
     }
 }

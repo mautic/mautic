@@ -22,7 +22,7 @@ final readonly class BatchDownloadResponder
         $downloadName   = sprintf(
             '%s-%s.zip',
             InputHelper::transliterateFilename($translatedName),
-            (new \DateTimeImmutable())->format('Ymd-His')
+            new \DateTimeImmutable()->format('Ymd-His')
         );
 
         $response = new BinaryFileResponse($zipPath);

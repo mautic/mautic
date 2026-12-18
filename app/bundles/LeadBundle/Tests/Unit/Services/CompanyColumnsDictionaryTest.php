@@ -7,10 +7,12 @@ namespace Mautic\LeadBundle\Tests\Unit\Services;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Services\CompanyColumnsDictionary;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CompanyColumnsDictionaryTest extends TestCase
 {
     private CoreParametersHelper&MockObject $coreParametersHelper;
@@ -25,7 +27,7 @@ final class CompanyColumnsDictionaryTest extends TestCase
         $translator                 = $this->createMock(TranslatorInterface::class);
         $this->coreParametersHelper = $this->createMock(CoreParametersHelper::class);
 
-        $translator->method('trans')->willReturnArgument(0);
+        $translator->expects($this->exactly(6))->method('trans')->willReturnArgument(0);
 
         $fieldList->expects($this->once())
             ->method('getFieldList')

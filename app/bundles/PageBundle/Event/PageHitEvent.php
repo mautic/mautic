@@ -7,21 +7,18 @@ namespace Mautic\PageBundle\Event;
 use Mautic\CoreBundle\Event\CommonEvent;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Page;
+use Symfony\Component\HttpFoundation\Request;
 
-class PageHitEvent extends CommonEvent
+final class PageHitEvent extends CommonEvent
 {
-    protected ?Page $page = null;
+    private readonly ?Page $page;
 
-    /**
-     * @param mixed[] $clickthroughData
-     * @param bool    $unique
-     */
     public function __construct(
         Hit $hit,
-        protected $request,
-        protected $code,
-        protected $clickthroughData = [],
-        protected $unique = false,
+        private readonly Request $request,
+        private readonly int $code,
+        private readonly array $clickthroughData = [],
+        private readonly bool $unique = false,
     ) {
         $this->entity           = $hit;
         $this->page             = $hit->getPage();
@@ -37,20 +34,16 @@ class PageHitEvent extends CommonEvent
 
     /**
      * Get page request.
-     *
-     * @return string
      */
-    public function getRequest()
+    public function getRequest(): Request
     {
         return $this->request;
     }
 
     /**
      * Get HTML code.
-     *
-     * @return mixed
      */
-    public function getCode()
+    public function getCode(): int
     {
         return $this->code;
     }
@@ -63,20 +56,15 @@ class PageHitEvent extends CommonEvent
         return $this->entity;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getClickthroughData()
+    public function getClickthroughData(): array
     {
         return $this->clickthroughData;
     }
 
     /**
      * Returns if this page hit is unique.
-     *
-     * @return bool
      */
-    public function isUnique()
+    public function isUnique(): bool
     {
         return $this->unique;
     }

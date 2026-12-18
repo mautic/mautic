@@ -6,28 +6,22 @@ namespace Mautic\LeadBundle\EventListener;
 
 use Mautic\LeadBundle\Entity\TrackingPreference;
 use Mautic\LeadBundle\Event\LeadMergeEvent;
+use Mautic\LeadBundle\Event\LeadPostMergeEvent;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
-use Mautic\LeadBundle\LeadEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class TrackingPreferenceSubscriber implements EventSubscriberInterface
+final readonly class TrackingPreferenceSubscriber
 {
     public function __construct(
         private ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            LeadEvents::LEAD_POST_MERGE => ['onLeadPostMerge', 0],
-        ];
-    }
-
     /**
      * The merged contact keeps a choice to turn tracking off from either contact, before the other one is deleted
      * along with its choices.
      */
+    #[AsEventListener(event: LeadPostMergeEvent::class)]
     public function onLeadPostMerge(LeadMergeEvent $event): void
     {
         $winner = $event->getVictor();

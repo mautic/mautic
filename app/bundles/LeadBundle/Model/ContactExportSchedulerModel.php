@@ -15,6 +15,7 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\LeadBundle\Entity\ContactExportScheduler;
 use Mautic\LeadBundle\Entity\ContactExportSchedulerRepository;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\UserBundle\Entity\User;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -30,7 +31,12 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  */
 final class ContactExportSchedulerModel extends AbstractCommonModel
 {
-    private const EXPORT_FILE_NAME_DATE_FORMAT = 'Y_m_d_H_i_s';
+    public static function getName(): string
+    {
+        return 'lead.export_scheduler';
+    }
+
+    private const string EXPORT_FILE_NAME_DATE_FORMAT = 'Y_m_d_H_i_s';
 
     public function __construct(
         private readonly RequestStack $requestStack,
@@ -72,8 +78,8 @@ final class ContactExportSchedulerModel extends AbstractCommonModel
         /** @var Request $request */
         $request = $this->getRequest();
 
-        $ids      = $request->get('ids');
-        $fileType = $request->get('filetype', 'csv');
+        $ids      = $request->attributes->all()['ids'] ?? $request->query->all()['ids'] ?? $request->request->all()['ids'] ?? null;
+        $fileType = $request->attributes->all()['filetype'] ?? $request->query->all()['filetype'] ?? $request->request->all()['filetype'] ?? 'csv';
 
         $filter = ['string' => $search, 'force' => []];
 
@@ -139,7 +145,7 @@ final class ContactExportSchedulerModel extends AbstractCommonModel
     {
         $data            = $contactExportScheduler->getData();
         $fileType        = $data['fileType'];
-        $resultsCallback = fn ($contact) => $contact->getProfileFields();
+        $resultsCallback = (fn(Lead $contact): array => $contact->getProfileFields());
         $iterator        = new IteratorExportDataModel(
             $this->leadModel,
             $contactExportScheduler->getData(),

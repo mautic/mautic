@@ -20,8 +20,7 @@ final class FocusPublicControllerFunctionalTest extends MauticMysqlTestCase
     #[RunInSeparateProcess]
     public function testGenerateFocusItemScript(): void
     {
-        /** @var FocusModel $focusModel */
-        $focusModel = self::getContainer()->get(FocusModel::class);
+        $focusModel = $this->getService(FocusModel::class);
         $focus      = $this->createFocus('popup');
         $focus->setStyle('bar');
         $focusModel->saveEntity($focus);
@@ -204,8 +203,7 @@ final class FocusPublicControllerFunctionalTest extends MauticMysqlTestCase
     #[RunInSeparateProcess]
     public function testInactiveFocusItemScript(): void
     {
-        /** @var FocusModel $focusModel */
-        $focusModel = self::getContainer()->get(FocusModel::class);
+        $focusModel = $this->getService(FocusModel::class);
         $focus      = $this->createFocus('popup');
         $focus->setIsPublished(false);
         $focusModel->saveEntity($focus);
@@ -241,7 +239,7 @@ final class FocusPublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertNotInstanceOf(
             Redirect::class,
-            $this->em->getRepository(Redirect::class)->findOneBy(['url' => $contentLink]),
+            $this->getContainer()->get(\Mautic\PageBundle\Entity\RedirectRepository::class)->findOneBy(['url' => $contentLink]),
             'The link in the Focus content was made trackable before tracking was enabled.'
         );
 
@@ -249,7 +247,7 @@ final class FocusPublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $trackingContent = (string) $this->client->getResponse()->getContent();
 
-        $redirect = $this->em->getRepository(Redirect::class)->findOneBy(['url' => $contentLink]);
+        $redirect = $this->getContainer()->get(\Mautic\PageBundle\Entity\RedirectRepository::class)->findOneBy(['url' => $contentLink]);
         $this->assertInstanceOf(Redirect::class, $redirect, 'No trackable was created for the link in the Focus content.');
         $this->assertStringContainsString($redirect->getRedirectId(), $trackingContent);
     }

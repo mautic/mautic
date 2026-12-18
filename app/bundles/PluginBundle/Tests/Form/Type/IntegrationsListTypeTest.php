@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Mautic\PluginBundle\Tests\Form\Type;
 
+use Mautic\IntegrationsBundle\Integration\BasicIntegration;
+use Mautic\IntegrationsBundle\Integration\Interfaces\PushContactInterface;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PluginBundle\Entity\Integration;
 use Mautic\PluginBundle\Entity\Plugin;
 use Mautic\PluginBundle\Form\Type\IntegrationCampaignsType;
@@ -11,39 +14,32 @@ use Mautic\PluginBundle\Form\Type\IntegrationConfigType;
 use Mautic\PluginBundle\Form\Type\IntegrationsListType;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\PluginBundle\Integration\AbstractIntegration;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
+use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class IntegrationsListTypeTest extends TestCase
 {
     public function testDataDoesNotHaveIntegration(): void
     {
         $pluginName = 'plugin name';
 
-        $integration1 = $this->createMock(Integration::class);
-        $integration1->expects($this->once())
-            ->method('isPublished')
-            ->willReturn(false);
-        $integration1->expects($this->never())
-            ->method('getPlugin');
+        $integration1 = new Integration();
+        $integration1->setIsPublished(false);
 
-        $plugin = $this->createMock(Plugin::class);
-        $plugin->expects($this->once())
-            ->method('getName')
-            ->willReturn($pluginName);
+        $plugin = new Plugin();
+        $plugin->setName($pluginName);
 
-        $integration2 = $this->createMock(Integration::class);
-        $integration2->expects($this->once())
-            ->method('isPublished')
-            ->willReturn(true);
-        $integration2->expects($this->once())
-            ->method('getPlugin')
-            ->willReturn($plugin);
+        $integration2 = new Integration();
+        $integration2->setIsPublished(true);
+        $integration2->setPlugin($plugin);
 
         /** @phpstan-ignore classConstant.deprecatedClass */
         $integrationInstance1 = $this->createMock(AbstractIntegration::class);
@@ -158,25 +154,15 @@ final class IntegrationsListTypeTest extends TestCase
     {
         $pluginName = 'plugin name';
 
-        $integration1 = $this->createMock(Integration::class);
-        $integration1->expects($this->once())
-            ->method('isPublished')
-            ->willReturn(false);
-        $integration1->expects($this->never())
-            ->method('getPlugin');
+        $integration1 = new Integration();
+        $integration1->setIsPublished(false);
 
-        $plugin = $this->createMock(Plugin::class);
-        $plugin->expects($this->once())
-            ->method('getName')
-            ->willReturn($pluginName);
+        $plugin = new Plugin();
+        $plugin->setName($pluginName);
 
-        $integration2 = $this->createMock(Integration::class);
-        $integration2->expects($this->once())
-            ->method('isPublished')
-            ->willReturn(true);
-        $integration2->expects($this->once())
-            ->method('getPlugin')
-            ->willReturn($plugin);
+        $integration2 = new Integration();
+        $integration2->setIsPublished(true);
+        $integration2->setPlugin($plugin);
 
         /** @phpstan-ignore classConstant.deprecatedClass */
         $integrationInstance1 = $this->createMock(AbstractIntegration::class);
@@ -256,7 +242,6 @@ final class IntegrationsListTypeTest extends TestCase
 
         $callsBuilder = 0;
         $builder      = $this->createMock(FormBuilderInterface::class);
-        $this->assertInstanceOf(FormBuilderInterface::class, $builder);
         $builder->method('add')
             ->willReturnCallback(static function (string $key, string $fieldFQCN, array $options) use ($pluginName, &$callsBuilder, $builder): FormBuilderInterface {
                 if ('integration' === $key) {
@@ -293,4 +278,66 @@ final class IntegrationsListTypeTest extends TestCase
         $this->assertSame(4, $callsForm, 'Because callback is called twice due to coverage.');
         $this->assertSame(2, $calledCallback);
     }
+
+    public function testConfigIsThePushSettingsFormOfAnIntegrationsBundleIntegration(): void
+    {
+        $plugin = new Plugin();
+        $plugin->setName('plugin name');
+
+        $settings = new Integration();
+        $settings->setIsPublished(true);
+        $settings->setPlugin($plugin);
+
+        $integration = new class() extends BasicIntegration implements PushContactInterface {
+            public function getName(): string
+            {
+                return 'Foo';
+            }
+
+            public function getPushContactConfigFormName(): string
+            {
+                return FormType::class;
+            }
+
+            public function pushContact(Lead $contact, array $config): void
+            {
+            }
+        };
+        $integration->setIntegrationSettings($settings);
+
+        $integrationHelper = $this->createMock(IntegrationHelper::class);
+        $integrationHelper->expects($this->once())
+            ->method('getIntegrationObjects')
+            ->willReturn(['Foo' => $integration]);
+        $integrationHelper->expects($this->never())->method('getIntegrationObject');
+
+        $added = [];
+        $form  = $this->createMock(FormInterface::class);
+        $form->method('add')
+            ->willReturnCallback(static function (string $key, string $type, array $options) use (&$added, $form): FormInterface {
+                $added[$key] = [$type, $options['data']];
+
+                return $form;
+            });
+
+        $formEvent = $this->createStub(FormEvent::class);
+        $formEvent->method('getForm')->willReturn($form);
+        $formEvent->method('getData')->willReturn(['integration' => 'Foo', 'config' => ['list_settings' => ['list' => 'a1']]]);
+
+        $builder = $this->createMock(FormBuilderInterface::class);
+        $builder->method('add')->willReturnSelf();
+        $builder->method('addEventListener')
+            ->willReturnCallback(static function (string $eventName, callable $callback) use ($formEvent, $builder): FormBuilderInterface {
+                if (FormEvents::PRE_SET_DATA === $eventName) {
+                    $callback($formEvent);
+                }
+
+                return $builder;
+            });
+
+        new IntegrationsListType($integrationHelper)->buildForm($builder, ['supported_features' => 'push_lead']);
+
+        $this->assertSame(['config' => [FormType::class, ['list_settings' => ['list' => 'a1']]]], $added);
+    }
 }
+

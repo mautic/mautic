@@ -20,7 +20,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 )]
 final class SyncCommand extends Command
 {
-    public const NAME = 'mautic:integrations:sync';
+    public const string NAME = 'mautic:integrations:sync';
 
     public function __construct(
         private readonly SyncServiceInterface $syncService,
@@ -100,25 +100,29 @@ final class SyncCommand extends Command
 
         try {
             $inputOptions = new InputOptionsDAO(array_merge($input->getArguments(), $input->getOptions()));
-        } catch (InvalidValueException $e) {
-            $io->error($e->getMessage());
+        } catch (InvalidValueException $invalidValueException) {
+            $io->error($invalidValueException->getMessage());
 
             return Command::FAILURE;
         }
 
         try {
-            defined('MAUTIC_INTEGRATION_SYNC_IN_PROGRESS') || define('MAUTIC_INTEGRATION_SYNC_IN_PROGRESS', $inputOptions->getIntegration());
-
-            // Tell audit log to use integration name rather than "System"
-            defined('MAUTIC_AUDITLOG_USER') || define('MAUTIC_AUDITLOG_USER', $inputOptions->getIntegration());
-
-            $this->syncService->processIntegrationSync($inputOptions);
-        } catch (\Throwable $e) {
-            if ('dev' === $input->getOption('env') || (defined('MAUTIC_ENV') && MAUTIC_ENV === 'dev')) {
-                throw $e;
+            if (!defined('MAUTIC_INTEGRATION_SYNC_IN_PROGRESS')) {
+                define('MAUTIC_INTEGRATION_SYNC_IN_PROGRESS', $inputOptions->getIntegration());
             }
 
-            $io->error($e->getMessage());
+            // Tell audit log to use integration name rather than "System"
+            if (!defined('MAUTIC_AUDITLOG_USER')) {
+                define('MAUTIC_AUDITLOG_USER', $inputOptions->getIntegration());
+            }
+
+            $this->syncService->processIntegrationSync($inputOptions);
+        } catch (\Throwable $invalidValueException) {
+            if ('dev' === $input->getOption('env') || (defined('MAUTIC_ENV') && MAUTIC_ENV === 'dev')) {
+                throw $invalidValueException;
+            }
+
+            $io->error($invalidValueException->getMessage());
 
             return Command::FAILURE;
         }

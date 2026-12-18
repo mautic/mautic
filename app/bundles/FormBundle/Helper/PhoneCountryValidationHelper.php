@@ -10,7 +10,7 @@ use Symfony\Component\Intl\Countries;
 
 final class PhoneCountryValidationHelper
 {
-    private const PHONE_NUMBER_FORMAT = '/^\+?[\d\s\p{Zs}().\-\x{2010}-\x{2015}\/~\[\]]+\z/u';
+    private const string PHONE_NUMBER_FORMAT = '/^\+?[\d\s\p{Zs}().\-\x{2010}-\x{2015}\/~\[\]]+\z/u';
 
     /**
      * Validates a phone number for a specific country using libphonenumber.

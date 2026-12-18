@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Mautic\IntegrationsBundle\Helper;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Mautic\IntegrationsBundle\DTO\IntegrationObjectToken as Token;
 
 final class TokenParser
 {
-    public const TOKEN = '{mapped-integration-object=(.*?)}';
+    public const string TOKEN = '{mapped-integration-object=(.*?)}';
 
-    public function findTokens(string $content): ArrayCollection
+    /**
+     * @return Collection<int, Token>
+     */
+    public function findTokens(string $content): Collection
     {
         $tokens = new ArrayCollection();
 
@@ -63,7 +67,7 @@ final class TokenParser
         return $tokens;
     }
 
-    public function buildTokenWithDefaultOptions(string $integrationObjectName, $integration, $default, $linkText, $baseURL): string
+    public function buildTokenWithDefaultOptions(string $integrationObjectName, string $integration, string $default, string $linkText, string $baseURL): string
     {
         return sprintf(
             '{mapped-integration-object=%s | integration=%s | default=%s | link-text=%s | base-url=%s}',

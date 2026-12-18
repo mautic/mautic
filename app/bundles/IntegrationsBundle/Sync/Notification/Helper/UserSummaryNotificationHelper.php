@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\IntegrationsBundle\Sync\Notification\Helper;
 
+use Doctrine\ORM\Exception\ORMException;
 use Mautic\IntegrationsBundle\Sync\Exception\ObjectNotSupportedException;
 use Mautic\IntegrationsBundle\Sync\Notification\Writer;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -34,7 +35,7 @@ final class UserSummaryNotificationHelper
 
     /**
      * @throws ObjectNotSupportedException
-     * @throws \Doctrine\ORM\ORMException
+     * @throws ORMException
      */
     public function writeNotifications(string $mauticObject, string $listTranslationKey): void
     {
@@ -59,19 +60,15 @@ final class UserSummaryNotificationHelper
 
     public function storeSummaryNotification(string $integrationDisplayName, string $objectDisplayName, int $id): void
     {
-        if (!isset($this->userNotifications[$integrationDisplayName])) {
-            $this->userNotifications[$integrationDisplayName] = [];
-        }
+        $this->userNotifications[$integrationDisplayName] ??= [];
 
-        if (!isset($this->userNotifications[$integrationDisplayName][$objectDisplayName])) {
-            $this->userNotifications[$integrationDisplayName][$objectDisplayName] = [];
-        }
+        $this->userNotifications[$integrationDisplayName][$objectDisplayName] ??= [];
 
         $this->userNotifications[$integrationDisplayName][$objectDisplayName][$id] = $id;
     }
 
     /**
-     * @throws \Doctrine\ORM\ORMException
+     * @throws ORMException
      * @throws ObjectNotSupportedException
      */
     private function findAndSendToUsers(array $ids): void
@@ -82,9 +79,7 @@ final class UserSummaryNotificationHelper
         // Group by owner ID.
         foreach ($results as $result) {
             $ownerId = $result['owner_id'];
-            if (!isset($owners[$ownerId])) {
-                $owners[$ownerId] = [];
-            }
+            $owners[$ownerId] ??= [];
 
             $owners[$ownerId][] = (int) $result['id'];
         }
@@ -107,7 +102,7 @@ final class UserSummaryNotificationHelper
 
     /**
      * @throws ObjectNotSupportedException
-     * @throws \Doctrine\ORM\ORMException
+     * @throws ORMException
      */
     private function writeNotification(array $ids, int $userId): void
     {

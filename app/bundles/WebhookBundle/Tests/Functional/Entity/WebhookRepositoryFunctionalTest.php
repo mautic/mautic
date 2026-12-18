@@ -23,8 +23,7 @@ final class WebhookRepositoryFunctionalTest extends MauticMysqlTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $repository = $this->em->getRepository(Webhook::class);
-        $this->assertInstanceOf(WebhookRepository::class, $repository);
+        $repository = $this->getService(WebhookRepository::class);
         $this->repository = $repository;
 
         $this->truncateTables('webhook_events', 'webhooks');

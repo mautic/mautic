@@ -13,7 +13,9 @@ if (function_exists('set_time_limit')) {
     set_time_limit(0);
 }
 
-defined('IN_MAUTIC_CONSOLE') or define('IN_MAUTIC_CONSOLE', 1);
+if (!defined('IN_MAUTIC_CONSOLE')) {
+    define('IN_MAUTIC_CONSOLE', 1);
+}
 
 define('MAUTIC_ROOT_DIR', realpath(__DIR__.'/..'));
 
@@ -33,7 +35,7 @@ if ($input->hasParameterOption('--no-debug', true)) {
     putenv('APP_DEBUG='.$_SERVER['APP_DEBUG'] = $_ENV['APP_DEBUG'] = '0');
 }
 
-require dirname(__DIR__).'/app/config/bootstrap.php';
+require __DIR__.'/../app/config/bootstrap.php';
 
 if ($_SERVER['APP_DEBUG']) {
     umask(0000);

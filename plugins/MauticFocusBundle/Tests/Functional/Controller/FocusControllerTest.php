@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\ProjectBundle\Entity\Project;
 use MauticPlugin\MauticFocusBundle\Entity\Focus;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 
 final class FocusControllerTest extends MauticMysqlTestCase
 {
@@ -26,7 +27,7 @@ final class FocusControllerTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', '/s/focus/edit/'.$focus->getId());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/focus/edit/'.$focus->getId());
         $form    = $crawler->selectButton('Save')->form();
         $form['focus[projects]']->setValue((string) $project->getId());
 

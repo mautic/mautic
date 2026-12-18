@@ -12,7 +12,7 @@ final class Mapper
 
     private array $mappedFields = [];
 
-    private $object;
+    private ?string $object = null;
 
     /**
      * @var array[]
@@ -30,11 +30,11 @@ final class Mapper
     private array $contactMapper = [];
 
     public function __construct(
-        private array $fields,
+        private readonly array $fields,
     ) {
     }
 
-    public function setObject($object): static
+    public function setObject(string $object): static
     {
         $this->object = $object;
 
@@ -56,7 +56,7 @@ final class Mapper
     }
 
     /**
-     * @param int      $mauticContactId Mautic Contact ID
+     * @param int      $mauticContactId
      * @param int|null $zohoId          Zoho ID if known
      *
      * @return int If any single field is mapped, return 1 to count as one contact to be updated
@@ -89,19 +89,20 @@ final class Mapper
         return $mapped;
     }
 
+    /**
+     * @return array[]
+     */
     public function getArray(): array
     {
         return $this->objectMappedValues;
     }
 
     /**
-     * @param int $key
-     *
      * @return int
      *
      * @throws MatchingKeyNotFoundException
      */
-    public function getContactIdByKey($key)
+    public function getContactIdByKey(int|string $key)
     {
         if (isset($this->contactMapper[$key])) {
             return $this->contactMapper[$key];

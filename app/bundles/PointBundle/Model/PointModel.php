@@ -20,33 +20,35 @@ use Mautic\PointBundle\Entity\Point;
 use Mautic\PointBundle\Entity\PointRepository;
 use Mautic\PointBundle\Event\PointActionEvent;
 use Mautic\PointBundle\Event\PointBuilderEvent;
-use Mautic\PointBundle\Event\PointEvent;
 use Mautic\PointBundle\Form\Type\PointType;
-use Mautic\PointBundle\PointEvents;
+use Mautic\PointBundle\Helper\EventHelper;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * @extends CommonFormModel<Point>
  */
-class PointModel extends CommonFormModel implements GlobalSearchInterface, ResetInterface
+final class PointModel extends CommonFormModel implements GlobalSearchInterface, ResetInterface
 {
+    public static function getName(): string
+    {
+        return 'point.point';
+    }
+
     /**
      * @var array<string, mixed>
      */
     private array $actions = [];
 
     public function __construct(
-        protected RequestStack $requestStack,
-        protected IpLookupHelper $ipLookupHelper,
-        protected LeadModel $leadModel,
+        private readonly RequestStack $requestStack,
+        private readonly IpLookupHelper $ipLookupHelper,
+        private readonly LeadModel $leadModel,
         private readonly ContactTracker $contactTracker,
         EntityManagerInterface $em,
         CorePermissions $security,
@@ -73,9 +75,11 @@ class PointModel extends CommonFormModel implements GlobalSearchInterface, Reset
     }
 
     /**
+     * @param Point|array<string, mixed> $entity
+     *
      * @throws MethodNotAllowedHttpException
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Point) {
             throw new MethodNotAllowedHttpException(['Point']);
@@ -89,7 +93,7 @@ class PointModel extends CommonFormModel implements GlobalSearchInterface, Reset
             $options['pointActions'] = $this->getPointActions();
         }
 
-        return $formFactory->create(PointType::class, $entity, $options);
+        return $this->formFactory->create(PointType::class, $entity, $options);
     }
 
     public function getEntity($id = null): ?Point
@@ -99,46 +103,6 @@ class PointModel extends CommonFormModel implements GlobalSearchInterface, Reset
         }
 
         return parent::getEntity($id);
-    }
-
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Point) {
-            throw new MethodNotAllowedHttpException(['Point']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = PointEvents::POINT_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = PointEvents::POINT_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = PointEvents::POINT_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = PointEvents::POINT_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new PointEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
     }
 
     /**
@@ -152,7 +116,7 @@ class PointModel extends CommonFormModel implements GlobalSearchInterface, Reset
             // build them
             $this->actions = [];
             $event         = new PointBuilderEvent($this->translator);
-            $this->dispatcher->dispatch($event, PointEvents::POINT_ON_BUILD);
+            $this->dispatcher->dispatch($event);
             $this->actions['actions'] = $event->getActions();
             $this->actions['list']    = $event->getActionList();
             $this->actions['choices'] = $event->getActionChoices();
@@ -164,14 +128,13 @@ class PointModel extends CommonFormModel implements GlobalSearchInterface, Reset
     /**
      * Triggers a specific point change.
      *
-     * @param mixed $eventDetails     passthrough from function triggering action to the callback function
-     * @param mixed $typeId           Something unique to the triggering event to prevent  unnecessary duplicate calls
-     * @param bool  $allowUserRequest
-     * @param bool  $storeIpAddress   false for visitors Mautic doesn't track
+     * @param ?object         $eventDetails   passthrough from function triggering action to the callback function
+     * @param string|int|null $typeId         Something unique to the triggering event to prevent  unnecessary duplicate calls
+     * @param bool            $storeIpAddress false for visitors Mautic doesn't track
      *
      * @throws \ReflectionException
      */
-    public function triggerAction($type, $eventDetails = null, $typeId = null, ?Lead $lead = null, $allowUserRequest = false, bool $storeIpAddress = true): void
+    public function triggerAction(string $type, ?object $eventDetails = null, string|int|null $typeId = null, ?Lead $lead = null, bool $allowUserRequest = false, bool $storeIpAddress = true): void
     {
         // only trigger actions for not logged Mautic users
         if (!$this->security->isAnonymous() && !$allowUserRequest) {
@@ -191,7 +154,7 @@ class PointModel extends CommonFormModel implements GlobalSearchInterface, Reset
 
         // find all the actions for published points
         $availablePoints = $this->pointRepository->getPublishedByType($type);
-        if (empty($availablePoints)) {
+        if ($availablePoints === []) {
             return;
         }
         $ipAddress       = $storeIpAddress ? $this->ipLookupHelper->getIpAddress() : null;
@@ -236,7 +199,7 @@ class PointModel extends CommonFormModel implements GlobalSearchInterface, Reset
                 'eventDetails' => $eventDetails,
             ];
 
-            $callback = $settings['callback'] ?? \Mautic\PointBundle\Helper\EventHelper::engagePointAction(...);
+            $callback = $settings['callback'] ?? EventHelper::engagePointAction(...);
 
             if (is_callable($callback)) {
                 $object = null;
@@ -286,7 +249,7 @@ class PointModel extends CommonFormModel implements GlobalSearchInterface, Reset
                     );
 
                     $event = new PointActionEvent($action, $lead);
-                    $this->dispatcher->dispatch($event, PointEvents::POINT_ON_ACTION);
+                    $this->dispatcher->dispatch($event);
 
                     if (!$action->getRepeatable()) {
                         $log = new LeadPointLog();
@@ -313,12 +276,10 @@ class PointModel extends CommonFormModel implements GlobalSearchInterface, Reset
     /**
      * Get line chart data of points.
      *
-     * @param string $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
      * @param string $dateFormat
-     * @param array  $filter
-     * @param bool   $canViewOthers
      */
-    public function getPointLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, $filter = [], $canViewOthers = true): array
+    public function getPointLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);

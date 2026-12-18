@@ -13,6 +13,7 @@ use Mautic\MarketplaceBundle\Service\Config;
 use Mautic\MarketplaceBundle\Service\ResourceInstallerInterface;
 use Mautic\MarketplaceBundle\Service\RouteProvider;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class DetailController extends CommonController
@@ -42,6 +43,11 @@ final class DetailController extends CommonController
         $this->resourceInstaller = $resourceInstaller;
     }
 
+    #[Route(
+        path: '/s/marketplace/detail/{vendor}/{package}',
+        name: 'mautic_marketplace_detail',
+        methods: ['GET'],
+    )]
     public function viewAction(string $vendor, string $package): Response
     {
         if (!$this->config->marketplaceIsEnabled()) {
@@ -54,12 +60,12 @@ final class DetailController extends CommonController
 
         try {
             $packageDetail = $this->packageModel->getPackageDetail("{$vendor}/{$package}");
-        } catch (ApiException $e) {
-            if (Response::HTTP_NOT_FOUND === $e->getCode()) {
+        } catch (ApiException $apiException) {
+            if (Response::HTTP_NOT_FOUND === $apiException->getCode()) {
                 return $this->notFound();
             }
 
-            throw $e;
+            throw $apiException;
         }
 
         $packageFullName = "{$vendor}/{$package}";
@@ -67,8 +73,6 @@ final class DetailController extends CommonController
         $isInstalled     = $isResource
             ? $this->resourceInstaller->isInstalled($packageFullName)
             : $this->composer->isInstalled($packageFullName);
-
-        $security = $this->security;
 
         return $this->delegateView(
             [
@@ -79,7 +83,7 @@ final class DetailController extends CommonController
                     'isInstalled'           => $isInstalled,
                     'isComposerEnabled'     => $this->config->isComposerEnabled(),
                     'marketplaceWebsiteUrl' => $this->config->getMarketplaceWebsiteUrl(),
-                    'security'              => $security,
+                    'security'              => $this->security,
                 ],
                 'contentTemplate' => '@Marketplace/Package/detail.html.twig',
                 'passthroughVars' => [

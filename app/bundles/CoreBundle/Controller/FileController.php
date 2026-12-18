@@ -11,14 +11,29 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
 final class FileController extends AjaxController
 {
-    public const EDITOR_CKEDITOR = 'ckeditor';
+    public const string EDITOR_CKEDITOR = 'ckeditor';
 
+    /**
+     * @var array<string, mixed>
+     */
     private array $response = [];
 
     private int $statusCode = Response::HTTP_OK;
+
+    #[Route(
+        path: '/s/file/{objectAction}/{objectId}',
+        name: 'mautic_core_file_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
 
     /**
      * Uploads a file.
@@ -27,7 +42,7 @@ final class FileController extends AjaxController
      */
     public function uploadAction(Request $request, PathsHelper $pathsHelper, FileUploader $fileUploader): JsonResponse
     {
-        $editor   = $request->get('editor');
+        $editor   = $request->attributes->all()['editor'] ?? $request->query->all()['editor'] ?? $request->request->all()['editor'] ?? null;
         $mediaDir = $this->getMediaAbsolutePath($pathsHelper);
         if (!isset($this->response['error'])) {
             foreach ($request->files as $file) {
@@ -60,11 +75,11 @@ final class FileController extends AjaxController
                 if (!is_dir($name)) {
                     try {
                         $fileUploader->validateImage($imageFile);
-                        $this->response[] = [
+                        $this->response = array_merge($this->response, [
                             'url'   => $imageUrl,
                             'thumb' => $imageUrl,
                             'name'  => $name,
-                        ];
+                        ]);
                     } catch (FileUploadException) {
                     }
                 }
@@ -100,10 +115,8 @@ final class FileController extends AjaxController
 
     /**
      * Get the Media directory full file system path.
-     *
-     * @return string
      */
-    public function getMediaAbsolutePath(PathsHelper $pathsHelper): string|false
+    private function getMediaAbsolutePath(PathsHelper $pathsHelper): string
     {
         $mediaDir = realpath($pathsHelper->getSystemPath('images', true));
 
@@ -123,7 +136,7 @@ final class FileController extends AjaxController
     /**
      * Get the Media directory full file system path.
      */
-    public function getMediaUrl(Request $request): string
+    private function getMediaUrl(Request $request): string
     {
         return $request->getScheme().'://'
             .$request->getHttpHost()

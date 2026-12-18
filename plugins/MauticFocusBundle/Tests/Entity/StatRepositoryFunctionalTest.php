@@ -9,6 +9,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Hit;
 use MauticPlugin\MauticFocusBundle\Entity\Focus;
 use MauticPlugin\MauticFocusBundle\Entity\Stat;
+use MauticPlugin\MauticFocusBundle\Entity\StatRepository;
 use MauticPlugin\MauticFocusBundle\Model\FocusModel;
 
 final class StatRepositoryFunctionalTest extends MauticMysqlTestCase
@@ -19,18 +20,18 @@ final class StatRepositoryFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->focusModel = self::$kernel->getContainer()->get(FocusModel::class);
+        $this->focusModel = $this->getService(FocusModel::class);
         $this->setTestsData($this->createLead());
     }
 
     public function testGetStatsViewByLead(): void
     {
-        $this->assertCount(5, $this->focusModel->getStatRepository()->getStatsViewByLead());
+        $this->assertCount(5, $this->getService(StatRepository::class)->getStatsViewByLead());
     }
 
     public function testGetStatsClickByLead(): void
     {
-        $this->assertCount(2, $this->focusModel->getStatRepository()->getStatsClickByLead());
+        $this->assertCount(2, $this->getService(StatRepository::class)->getStatsClickByLead());
     }
 
     private function createLead(): Lead

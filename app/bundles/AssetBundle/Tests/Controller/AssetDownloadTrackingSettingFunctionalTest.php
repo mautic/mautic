@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class AssetDownloadTrackingSettingFunctionalTest extends MauticMysqlTestCase
 {
-    private const VISITOR_IP = '203.0.113.30';
+    private const string VISITOR_IP = '203.0.113.30';
 
     protected $useCleanupRollback = false;
 
@@ -54,7 +54,7 @@ final class AssetDownloadTrackingSettingFunctionalTest extends MauticMysqlTestCa
         $this->assertCounts($asset, 1, 0);
         $this->assertSame([], $this->getDownloadContactIds($asset));
         $this->assertNoTrackingCookieSet();
-        $this->assertNotInstanceOf(IpAddress::class, $this->em->getRepository(IpAddress::class)->findOneBy(['ipAddress' => self::VISITOR_IP]), 'the visitor\'s IP address is not stored');
+        $this->assertNotInstanceOf(IpAddress::class, $this->getContainer()->get(\Mautic\CoreBundle\Entity\IpAddressRepository::class)->findOneBy(['ipAddress' => self::VISITOR_IP]), 'the visitor\'s IP address is not stored');
     }
 
     public function testDownloadFromTrackedVisitorIsRecordedOnTheirContact(): void
@@ -99,8 +99,8 @@ final class AssetDownloadTrackingSettingFunctionalTest extends MauticMysqlTestCa
         $asset = $this->em->find(Asset::class, $asset->getId());
         $this->assertInstanceOf(Asset::class, $asset);
 
-        $this->assertSame($total, (int) $asset->getDownloadCount(), 'download count');
-        $this->assertSame($unique, (int) $asset->getUniqueDownloadCount(), 'unique download count');
+        $this->assertSame($total, $asset->getDownloadCount(), 'download count');
+        $this->assertSame($unique, $asset->getUniqueDownloadCount(), 'unique download count');
     }
 
     /**
@@ -108,7 +108,7 @@ final class AssetDownloadTrackingSettingFunctionalTest extends MauticMysqlTestCa
      */
     private function getDownloadContactIds(Asset $asset): array
     {
-        $downloads = $this->em->getRepository(Download::class)->findBy(['asset' => $asset->getId()]);
+        $downloads = $this->getContainer()->get(\Mautic\AssetBundle\Entity\DownloadRepository::class)->findBy(['asset' => $asset->getId()]);
 
         return array_values(array_filter(array_map(static fn (Download $download): ?int => $download->getLead()?->getId(), $downloads)));
     }

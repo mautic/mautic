@@ -10,21 +10,21 @@ use Mautic\FormBundle\Entity\Submission;
 
 final class Version20261119000000 extends PreUpAssertionMigration
 {
-    protected const TABLE_NAME = Submission::TABLE_NAME;
+    protected const string TABLE_NAME = Submission::TABLE_NAME;
 
-    private const COLUMN_NAME = 'deleted_lead_id';
+    private const string COLUMN_NAME = 'deleted_lead_id';
 
-    private const INDEX_NAME = 'form_submission_deleted_lead';
+    private const string INDEX_NAME = 'form_submission_deleted_lead';
 
     protected function preUpAssertions(): void
     {
         $this->skipAssertion(
-            fn (Schema $schema) => $schema->getTable($this->getPrefixedTableName())->hasColumn(self::COLUMN_NAME),
+            fn (Schema $schema): bool => $schema->getTable($this->getPrefixedTableName())->hasColumn(self::COLUMN_NAME),
             "Table {$this->getPrefixedTableName()} already has the '".self::COLUMN_NAME."' column"
         );
 
         $this->skipAssertion(
-            fn (Schema $schema) => $schema->getTable($this->getPrefixedTableName())->hasIndex($this->getIndexName()),
+            fn (Schema $schema): bool => $schema->getTable($this->getPrefixedTableName())->hasIndex($this->getIndexName()),
             "Table {$this->getPrefixedTableName()} already has the '{$this->getIndexName()}' index"
         );
     }

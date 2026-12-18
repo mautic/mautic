@@ -4,23 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Twig\Extension;
 
-use Twig\Extension\AbstractExtension;
-use Twig\TwigFunction;
-
-final class ColorsExtension extends AbstractExtension
+final class ColorsExtension
 {
-    public function getFunctions(): array
-    {
-        return [
-            new TwigFunction('contrast_color', $this->getContrastColor(...), ['is_safe' => ['html']]),
-        ];
-    }
-
     /**
      * Returns 'black' or 'white' depending on which provides better contrast against the given color.
      *
      * @param string $hexColor Color in hex format (with or without #)
      */
+    #[\Twig\Attribute\AsTwigFunction(name: 'contrast_color', isSafe: ['html'])]
     public function getContrastColor(string $hexColor): string
     {
         $hexColor = ltrim($hexColor, '#');

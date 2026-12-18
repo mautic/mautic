@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\Doctrine\Schema\ColumnIntrospector;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\FieldModel;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\DomCrawler\Field\InputFormField;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -20,26 +22,45 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
     #[DataProvider('provideFieldLength')]
     public function testNewFieldVarcharFieldLength(int $expectedLength, ?int $inputLength = null): void
     {
-        /** @var FieldModel $fieldModel */
-        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
         $field      = $this->createField('a', 'text', [], $inputLength);
         $fieldModel->saveEntity($field);
 
         $tablePrefix = self::getContainer()->getParameter('mautic.db_table_prefix');
-        $columns     = $this->connection->createSchemaManager()->listTableColumns("{$tablePrefix}leads");
+        $columns     = ColumnIntrospector::listColumns($this->connection->createSchemaManager(), "{$tablePrefix}leads");
         $this->assertEquals($expectedLength, $columns[$field->getAlias()]->getLength());
     }
 
     public function testNewMultiSelectField(): void
     {
-        /** @var FieldModel $fieldModel */
-        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
         $field      = $this->createField('s', 'select', ['properties' => ['list' => ['choice_a' => 'Choice A']]]);
         $fieldModel->saveEntity($field);
 
         $tablePrefix = self::getContainer()->getParameter('mautic.db_table_prefix');
-        $columns     = $this->connection->createSchemaManager()->listTableColumns("{$tablePrefix}leads");
+        $columns     = ColumnIntrospector::listColumns($this->connection->createSchemaManager(), "{$tablePrefix}leads");
         $this->assertArrayHasKey('field_s', $columns);
+    }
+
+    public function testNewCompanyFieldKeepsSubmittedObjectValue(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, 's/contacts/fields/new');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(2, $crawler->filter('#leadfield_object input[name="leadfield[object]"]'));
+
+        $form = $crawler->selectButton('Save')->form();
+        $form['leadfield[label]']->setValue('Company custom field');
+        $objectField = $form['leadfield[object]'];
+        $this->assertInstanceOf(ChoiceFormField::class, $objectField);
+        $objectField->select('company');
+
+        $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $field = $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadFieldRepository::class)->findOneBy(['label' => 'Company custom field']);
+        $this->assertInstanceOf(LeadField::class, $field);
+        $this->assertSame('company', $field->getObject());
     }
 
     public function testNewDateField(): void
@@ -65,8 +86,7 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
 
     public function testFieldDeleteValidationUsedInSegment(): void
     {
-        /** @var FieldModel $fieldModel */
-        $fieldModel       = self::getContainer()->get(FieldModel::class);
+        $fieldModel       = $this->getService(FieldModel::class);
         $field_first      = $this->createField('First');
         $fieldModel->saveEntity($field_first);
 
@@ -100,15 +120,25 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
 
         // Try deleting single field.
-        $this->client->request(Request::METHOD_POST,
-            '/s/contacts/fields/delete/'.$field_first->getId(), [], [], $this->createAjaxHeaders());
+        $this->client->request(
+            Request::METHOD_POST,
+            '/s/contacts/fields/delete/'.$field_first->getId(),
+            [],
+            [],
+            $this->createAjaxHeaders()
+        );
 
         $this->assertStringContainsString('please go back and check mentioned resource(s) before deleting.', strip_tags($this->client->getResponse()->getContent()));
 
         // Try deleting multiple fields.
         $parameters = 'ids=["'.$field_first->getId().'","'.$field_second->getId().'"]';
-        $this->client->request(Request::METHOD_POST,
-            '/s/contacts/fields/batchDelete?'.$parameters, [], [], $this->createAjaxHeaders());
+        $this->client->request(
+            Request::METHOD_POST,
+            '/s/contacts/fields/batchDelete?'.$parameters,
+            [],
+            [],
+            $this->createAjaxHeaders()
+        );
 
         $this->assertStringContainsString('cannot be deleted because they are in use by other entities.', strip_tags($this->client->getResponse()->getContent()));
     }
@@ -192,21 +222,21 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
     {
         yield 'No properties' => [
             [],
-            'A \'positive\' label is required.',
+            "A 'positive' label is required.",
         ];
 
         yield 'Only Yes' => [
             [
                 'yes' => 'Yes',
             ],
-            'A \'negative\' label is required.',
+            "A 'negative' label is required.",
         ];
 
         yield 'Only No' => [
             [
                 'no' => 'No',
             ],
-            'A \'positive\' label is required.',
+            "A 'positive' label is required.",
         ];
     }
 
@@ -246,7 +276,9 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
             $field->setCharLengthLimit($charLength);
         }
         $field->setObject('lead');
-        isset($parameters['properties']) && $field->setProperties($parameters['properties']);
+        if (isset($parameters['properties'])) {
+            $field->setProperties($parameters['properties']);
+        }
 
         return $field;
     }

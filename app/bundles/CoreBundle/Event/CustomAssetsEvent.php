@@ -1,22 +1,20 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\Event;
 
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Symfony\Contracts\EventDispatcher\Event;
 
-class CustomAssetsEvent extends Event
+final class CustomAssetsEvent extends Event
 {
     public function __construct(
-        protected AssetsHelper $assetsHelper,
+        private readonly AssetsHelper $assetsHelper,
     ) {
     }
 
-    /**
-     * @param string $location
-     * @param string $context
-     */
-    public function addCustomDeclaration($declaration, $location = 'head', $context = AssetsHelper::CONTEXT_APP): static
+    public function addCustomDeclaration(string $declaration, string $location = 'head', string $context = AssetsHelper::CONTEXT_APP): static
     {
         $this->assetsHelper->setContext($context)
             ->addCustomDeclaration($declaration, $location)
@@ -26,11 +24,9 @@ class CustomAssetsEvent extends Event
     }
 
     /**
-     * @param string $location
-     * @param bool   $async
-     * @param string $context
+     * @param string|array<string, string> $script
      */
-    public function addScript($script, $location = 'head', $async = false, $name = null, $context = AssetsHelper::CONTEXT_APP): static
+    public function addScript(string|array $script, string $location = 'head', bool $async = false, ?string $name = null, string $context = AssetsHelper::CONTEXT_APP): static
     {
         $this->assetsHelper->setContext($context)
             ->addScript($script, $location, $async, $name)
@@ -39,11 +35,7 @@ class CustomAssetsEvent extends Event
         return $this;
     }
 
-    /**
-     * @param string $location
-     * @param string $context
-     */
-    public function addScriptDeclaration($script, $location = 'head', $context = AssetsHelper::CONTEXT_APP): static
+    public function addScriptDeclaration(string $script, string $location = 'head', string $context = AssetsHelper::CONTEXT_APP): static
     {
         $this->assetsHelper->setContext($context)
             ->addScriptDeclaration($script, $location)
@@ -53,9 +45,9 @@ class CustomAssetsEvent extends Event
     }
 
     /**
-     * @param string $context
+     * @param string|array<string, string> $stylesheet
      */
-    public function addStylesheet($stylesheet, $context = AssetsHelper::CONTEXT_APP): static
+    public function addStylesheet(string|array $stylesheet, string $context = AssetsHelper::CONTEXT_APP): static
     {
         $this->assetsHelper->setContext($context)
             ->addStylesheet($stylesheet)
@@ -64,10 +56,7 @@ class CustomAssetsEvent extends Event
         return $this;
     }
 
-    /**
-     * @param string $context
-     */
-    public function addStyleDeclaration($styles, $context = AssetsHelper::CONTEXT_APP): static
+    public function addStyleDeclaration(string $styles, string $context = AssetsHelper::CONTEXT_APP): static
     {
         $this->assetsHelper->setContext($context)
             ->addStyleDeclaration($styles)

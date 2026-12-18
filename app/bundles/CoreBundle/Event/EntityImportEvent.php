@@ -18,11 +18,11 @@ final class EntityImportEvent extends Event
      */
     private array $dependencies = [];
 
-    public const UPDATE = 'update';
+    public const string UPDATE = 'update';
 
-    public const NEW    = 'new';
+    public const string NEW    = 'new';
 
-    public const ERRORS = 'errors';
+    public const string ERRORS = 'errors';
 
     /**
      * @var array<string, array<string, mixed>>
@@ -85,11 +85,11 @@ final class EntityImportEvent extends Event
     /**
      * Add a single entity to the dependencies.
      *
-     * @param array<string, mixed> $entity
+     * @param array<string, mixed> $dependency
      */
-    public function addDependencyEntity(string $entityName, array $entity): void
+    public function addDependencyEntity(string $entityName, array $dependency): void
     {
-        $this->dependencies[$entityName][] = $entity;
+        $this->dependencies[$entityName][] = $dependency;
     }
 
     /**

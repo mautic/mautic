@@ -7,9 +7,10 @@ namespace Mautic\CoreBundle\Tests\Unit\Validator;
 use Mautic\CoreBundle\Exception\FileInvalidException;
 use Mautic\CoreBundle\Validator\FileUploadValidator;
 use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class FileUploadValidatorTest extends \PHPUnit\Framework\TestCase
+final class FileUploadValidatorTest extends TestCase
 {
     #[TestDox('Check that extension is valid')]
     public function testValidExtension(): void
@@ -48,7 +49,7 @@ final class FileUploadValidatorTest extends \PHPUnit\Framework\TestCase
         $extensionErrorMsg = 'My message';
 
         $this->expectException(FileInvalidException::class);
-        $this->expectExceptionMessage('Extension is not allowed');
+        $this->expectExceptionMessageIsOrContains('Extension is not allowed');
 
         $fileUploadValidator->checkExtension($extension, $allowedExtensions, $extensionErrorMsg);
     }
@@ -84,7 +85,7 @@ final class FileUploadValidatorTest extends \PHPUnit\Framework\TestCase
         $sizeErrorMsg    = 'My message';
 
         $this->expectException(FileInvalidException::class);
-        $this->expectExceptionMessage('File size limit exceeded');
+        $this->expectExceptionMessageIsOrContains('File size limit exceeded');
 
         $fileUploadValidator->checkFileSize($fileSize, $maxUploadSizeMB, $sizeErrorMsg);
     }
@@ -111,7 +112,7 @@ final class FileUploadValidatorTest extends \PHPUnit\Framework\TestCase
         $sizeErrorMsg    = 'My message';
 
         $this->expectException(FileInvalidException::class);
-        $this->expectExceptionMessage('Extension is not allowed<br />File size limit exceeded');
+        $this->expectExceptionMessageIsOrContains('Extension is not allowed<br />File size limit exceeded');
 
         $fileUploadValidator->validate($fileSize, $extension, $maxUploadSizeMB, $allowedExtensions, $extensionErrorMsg, $sizeErrorMsg);
     }

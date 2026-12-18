@@ -12,8 +12,9 @@ use ApiPlatform\Metadata\Put;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\Doctrine\Type\ArrayType;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\EmailBundle\Validator as EmailAssert;
@@ -23,8 +24,10 @@ use Mautic\ReportBundle\Scheduler\SchedulerInterface;
 use Mautic\ReportBundle\Scheduler\Validator as ReportAssert;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints\NotBlank;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
+#[ORM\Entity(repositoryClass: ReportRepository::class)]
+#[ORM\Table(name: 'reports')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('report:reports:viewown')"),
@@ -43,7 +46,8 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class Report extends FormEntity implements SchedulerInterface, UuidInterface
+#[ReportAssert\ScheduleIsValid]
+class Report extends FormEntity implements SchedulerInterface, UuidInterface, IdentifierInterface
 {
     use UuidTrait;
 
@@ -51,72 +55,87 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
      * @var int
      */
     #[Groups(['report:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var string
      */
     #[Groups(['report:read', 'report:write'])]
+    #[NotBlank(message: 'mautic.core.name.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private $name;
 
     /**
      * @var string|null
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
     /**
      * @var bool
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(name: '`system`', type: Types::BOOLEAN)]
     private $system = false;
 
     /**
      * @var string
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(type: Types::STRING, length: 191)]
     private $source;
 
     /**
      * @var array
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(type: ArrayType::ARRAY, nullable: true)]
     private $columns = [];
 
     /**
      * @var array
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(type: ArrayType::ARRAY, nullable: true)]
     private $filters = [];
 
     /**
      * @var array
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(name: 'table_order', type: ArrayType::ARRAY, nullable: true)]
     private $tableOrder = [];
 
     /**
      * @var array
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(type: ArrayType::ARRAY, nullable: true)]
     private $graphs = [];
 
     /**
      * @var array
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(name: 'group_by', type: ArrayType::ARRAY, nullable: true)]
     private $groupBy = [];
 
     /**
      * @var array
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(type: ArrayType::ARRAY, nullable: true)]
     private $aggregators = [];
 
     /**
      * @var array|null
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(type: Types::JSON, nullable: true)]
     private $settings = [];
 
     /**
@@ -125,31 +144,34 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
      * @ApiProperty(readable=true)
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(name: 'is_scheduled', type: Types::BOOLEAN)]
     private $isScheduled = false;
 
     /**
      * @var string|null
      */
     #[Groups(['report:read', 'report:write'])]
+    #[EmailAssert\MultipleEmailsValid]
+    #[ORM\Column(name: 'to_address', type: Types::STRING, length: 191, nullable: true)]
     private $toAddress;
 
     /**
      * @var string|null
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(name: 'schedule_unit', type: Types::STRING, length: 191, nullable: true)]
     private $scheduleUnit;
 
     /**
      * @var string|null
      */
     #[Groups(['report:read', 'report:write'])]
+    #[ORM\Column(name: 'schedule_day', type: Types::STRING, length: 191, nullable: true)]
     private $scheduleDay;
 
-    /**
-     * @var string|null
-     */
     #[Groups(['report:read', 'report:write'])]
-    private $scheduleMonthFrequency;
+    #[ORM\Column(name: 'schedule_month_frequency', type: Types::STRING, length: 191, nullable: true)]
+    private ?string $scheduleMonthFrequency = null;
 
     private bool $hasScheduleChanged = false;
 
@@ -158,72 +180,6 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
         $this->id = null;
 
         parent::__clone();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('reports')
-            ->setCustomRepositoryClass(ReportRepository::class);
-
-        $builder->addIdColumns();
-
-        $builder->addField('system', Types::BOOLEAN, ['columnName'=>'`system`']);
-
-        $builder->addField('source', Types::STRING);
-
-        $builder->createField('columns', Types::ARRAY)
-            ->nullable()
-            ->build();
-
-        $builder->createField('filters', Types::ARRAY)
-            ->nullable()
-            ->build();
-
-        $builder->createField('tableOrder', Types::ARRAY)
-            ->columnName('table_order')
-            ->nullable()
-            ->build();
-
-        $builder->createField('graphs', Types::ARRAY)
-            ->nullable()
-            ->build();
-
-        $builder->createField('groupBy', Types::ARRAY)
-            ->columnName('group_by')
-            ->nullable()
-            ->build();
-
-        $builder->createField('aggregators', Types::ARRAY)
-            ->columnName('aggregators')
-            ->nullable()
-            ->build();
-
-        $builder->createField('settings', Types::JSON)
-            ->columnName('settings')
-            ->nullable()
-            ->build();
-
-        $builder->createField('isScheduled', Types::BOOLEAN)
-            ->columnName('is_scheduled')
-            ->build();
-
-        $builder->addNullableField('scheduleUnit', Types::STRING, 'schedule_unit');
-        $builder->addNullableField('toAddress', Types::STRING, 'to_address');
-        $builder->addNullableField('scheduleDay', Types::STRING, 'schedule_day');
-        $builder->addNullableField('scheduleMonthFrequency', Types::STRING, 'schedule_month_frequency');
-
-        static::addUuidField($builder);
-    }
-
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint('name', new NotBlank(message: 'mautic.core.name.required'));
-
-        $metadata->addPropertyConstraint('toAddress', new EmailAssert\MultipleEmailsValid());
-
-        $metadata->addConstraint(new ReportAssert\ScheduleIsValid());
     }
 
     /**
@@ -273,10 +229,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
         $this->id = $id;
     }
 
-    /**
-     * @param string $name
-     */
-    public function setName($name): static
+    public function setName(?string $name): static
     {
         $this->isChanged('name', $name);
         $this->name = $name;
@@ -311,10 +264,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
         return $this->system;
     }
 
-    /**
-     * @param string $source
-     */
-    public function setSource($source): static
+    public function setSource(string $source): static
     {
         $this->isChanged('source', $source);
         $this->source = $source;
@@ -333,7 +283,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     /**
      * @param mixed[] $columns
      */
-    public function setColumns($columns): static
+    public function setColumns(array $columns): static
     {
         $this->isChanged('columns', $columns);
         $this->columns = $columns;
@@ -344,7 +294,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     /**
      * @return array<array-key, mixed>
      */
-    public function getColumns()
+    public function getColumns(): array
     {
         return $this->columns;
     }
@@ -352,7 +302,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     /**
      * @param mixed[] $filters
      */
-    public function setFilters($filters): static
+    public function setFilters(array $filters): static
     {
         $this->isChanged('filters', $filters);
         $this->filters = $filters;
@@ -363,7 +313,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     /**
      * @return array<array-key, mixed>
      */
-    public function getFilters()
+    public function getFilters(): array
     {
         return $this->filters;
     }
@@ -419,10 +369,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
         return $this->description;
     }
 
-    /**
-     * @param mixed $description
-     */
-    public function setDescription($description): void
+    public function setDescription(?string $description): void
     {
         $this->description = $description;
     }
@@ -430,7 +377,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     /**
      * @return array<array-key, mixed>
      */
-    public function getTableOrder()
+    public function getTableOrder(): array
     {
         return $this->tableOrder;
     }
@@ -445,7 +392,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     /**
      * @return array<array-key, mixed>
      */
-    public function getGraphs()
+    public function getGraphs(): array
     {
         return $this->graphs;
     }
@@ -458,9 +405,9 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     }
 
     /**
-     * @return array<array-key, mixed>
+     * @return array<string, mixed>
      */
-    public function getGroupBy()
+    public function getGroupBy(): array
     {
         return $this->groupBy;
     }
@@ -475,7 +422,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     /**
      * @return array<array-key, mixed>
      */
-    public function getAggregators()
+    public function getAggregators(): array
     {
         return $this->aggregators;
     }
@@ -517,23 +464,17 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     /**
      * @return array<array-key, mixed>|null
      */
-    public function getSettings()
+    public function getSettings(): ?array
     {
         return $this->settings;
     }
 
-    /**
-     * @return bool
-     */
-    public function isScheduled()
+    public function isScheduled(): bool
     {
         return $this->isScheduled;
     }
 
-    /**
-     * @param bool $isScheduled
-     */
-    public function setIsScheduled($isScheduled): void
+    public function setIsScheduled(bool $isScheduled): void
     {
         $this->isChanged('isScheduled', $isScheduled);
 
@@ -548,10 +489,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
         return $this->toAddress;
     }
 
-    /**
-     * @param string|null $toAddress
-     */
-    public function setToAddress($toAddress): void
+    public function setToAddress(?string $toAddress): void
     {
         $this->isChanged('toAddress', $toAddress);
 
@@ -566,46 +504,31 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
         return $this->scheduleUnit;
     }
 
-    /**
-     * @param string|null $scheduleUnit
-     */
-    public function setScheduleUnit($scheduleUnit): void
+    public function setScheduleUnit(?string $scheduleUnit): void
     {
         $this->isChanged('scheduleUnit', $scheduleUnit);
 
         $this->scheduleUnit = $scheduleUnit;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleDay()
+    public function getScheduleDay(): ?string
     {
         return $this->scheduleDay;
     }
 
-    /**
-     * @param string|null $scheduleDay
-     */
-    public function setScheduleDay($scheduleDay): void
+    public function setScheduleDay(?string $scheduleDay): void
     {
         $this->isChanged('scheduleDay', $scheduleDay);
 
         $this->scheduleDay = $scheduleDay;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleMonthFrequency()
+    public function getScheduleMonthFrequency(): ?string
     {
         return $this->scheduleMonthFrequency;
     }
 
-    /**
-     * @param string|null $scheduleMonthFrequency
-     */
-    public function setScheduleMonthFrequency($scheduleMonthFrequency): void
+    public function setScheduleMonthFrequency(?string $scheduleMonthFrequency): void
     {
         $this->scheduleMonthFrequency = $scheduleMonthFrequency;
     }
@@ -698,7 +621,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface
     }
 
     /**
-     * @return array<string, string|null>
+     * @return array{schedule_unit: string|null, schedule_day: string|null, schedule_month_frequency: string|null}
      */
     public function getSchedule(): array
     {

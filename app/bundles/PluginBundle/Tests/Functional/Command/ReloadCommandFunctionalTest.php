@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Mautic\PluginBundle\Tests\Functional\Command;
 
 use Doctrine\DBAL\Schema\ForeignKeyConstraint;
+use Mautic\CoreBundle\Doctrine\Schema\AssetName;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\PluginBundle\Entity\Plugin;
+use Mautic\PluginBundle\Entity\PluginRepository;
 
 final class ReloadCommandFunctionalTest extends MauticMysqlTestCase
 {
@@ -38,7 +40,7 @@ final class ReloadCommandFunctionalTest extends MauticMysqlTestCase
     {
         $this->testSymfonyCommand('mautic:plugins:reload');
 
-        $this->assertInstanceOf(Plugin::class, $this->em->getRepository(Plugin::class)->findOneBy(['bundle' => 'MauticFocusBundle']));
+        $this->assertInstanceOf(Plugin::class, $this->getContainer()->get(PluginRepository::class)->findOneBy(['bundle' => 'MauticFocusBundle']));
         $this->assertFocusSchemaIsComplete();
     }
 
@@ -65,9 +67,9 @@ final class ReloadCommandFunctionalTest extends MauticMysqlTestCase
      */
     private function getReferencedTables(string $table): array
     {
-        $foreignKeys = $this->connection->createSchemaManager()->listTableForeignKeys($this->prefix.$table);
+        $foreignKeys = $this->connection->createSchemaManager()->introspectTableForeignKeyConstraintsByUnquotedName($this->prefix.$table);
         $tables      = array_map(
-            fn (ForeignKeyConstraint $foreignKey): string => substr($foreignKey->getForeignTableName(), strlen($this->prefix)),
+            fn (ForeignKeyConstraint $foreignKey): string => substr(AssetName::fromName($foreignKey->getReferencedTableName()), strlen($this->prefix)),
             $foreignKeys
         );
         sort($tables);

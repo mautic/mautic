@@ -9,17 +9,19 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Event\LeadListFiltersChoicesEvent;
 use Mautic\LeadBundle\EventListener\GeneratedColumnSubscriber;
 use Mautic\LeadBundle\Model\ListModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class GeneratedColumnSubscriberTest extends TestCase
 {
     /**
      * @var MockObject&TranslatorInterface
      */
-    private \Mautic\CoreBundle\Translation\Translator|MockObject $translator;
+    private Translator|MockObject $translator;
 
     private GeneratedColumnSubscriber $generatedColumnSubscriber;
 
@@ -64,7 +66,7 @@ final class GeneratedColumnSubscriberTest extends TestCase
             new Request()
         );
 
-        $this->translator->method('trans')
+        $this->translator->expects($this->once())->method('trans')
             ->with('mautic.email.segment.choice.generated_email_domain')
             ->willReturn('translated string');
 

@@ -7,7 +7,7 @@ namespace MauticPlugin\MauticTagManagerBundle\Controller;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\ORM\EntityNotFoundException;
 use Doctrine\ORM\Tools\Pagination\Paginator;
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\TagModel;
 use MauticPlugin\MauticTagManagerBundle\Entity\TagRepository;
@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class TagController extends FormController
+final class TagController extends AbstractFormController
 {
     private TagRepository $tagRepository;
 
@@ -41,20 +41,18 @@ final class TagController extends FormController
         $this->tagRepository = $tagRepository;
     }
 
-    private const PERMISSION_VIEW   = 'tagManager:tagManager:view';
+    private const string PERMISSION_VIEW   = 'tagManager:tagManager:view';
 
-    private const PERMISSION_EDIT   = 'tagManager:tagManager:edit';
+    private const string PERMISSION_EDIT   = 'tagManager:tagManager:edit';
 
-    private const PERMISSION_DELETE = 'tagManager:tagManager:delete';
+    private const string PERMISSION_DELETE = 'tagManager:tagManager:delete';
 
-    private const PERMISSION_CREATE = 'tagManager:tagManager:create';
+    private const string PERMISSION_CREATE = 'tagManager:tagManager:create';
 
     /**
      * Generate's default list view.
-     *
-     * @param int $page
      */
-    public function indexAction(Request $request, TagSearchScopeProvider $tagSearchScopeProvider, $page = 1): Response
+    public function indexAction(Request $request, TagSearchScopeProvider $tagSearchScopeProvider, int $page = 1): Response
     {
         // Use overwritten tag model so overwritten repository can be fetched,
         // we need it to define table alias so we can define sort order.
@@ -81,7 +79,7 @@ final class TagController extends FormController
             $start = 0;
         }
 
-        $search = $request->get('search', $session->get('mautic.tags.filter', ''));
+        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.tags.filter', '');
         $session->set('mautic.tags.filter', $search);
 
         // do some default filtering
@@ -90,7 +88,7 @@ final class TagController extends FormController
 
         $filter = !empty($search) ? ['string' => $search] : '';
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
 
         $items = $this->tagManagerModel->getEntities(
             [
@@ -121,7 +119,7 @@ final class TagController extends FormController
                     'page' => $lastPage,
                     'tmpl' => $tmpl,
                 ],
-                'contentTemplate' => 'MauticPlugin\MauticTagManagerBundle\Controller\TagController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_tagmanager_index',
                     'mauticContent' => 'tagmanager',
@@ -169,7 +167,7 @@ final class TagController extends FormController
         }
 
         // retrieve the entity
-        $tag   = new \MauticPlugin\MauticTagManagerBundle\Entity\Tag();
+        $tag   = new Tag();
         // set the page we came from
         $page = $request->getSession()->get('mautic.tagmanager.page', 1);
         // set the return URL for post actions
@@ -177,11 +175,11 @@ final class TagController extends FormController
         $action    = $this->generateUrl('mautic_tagmanager_action', ['objectAction' => 'new']);
 
         // get the user form factory
-        $form = $this->tagManagerModel->createForm($tag, $this->formFactory, $action);
+        $form = $this->tagManagerModel->createForm($tag, $action);
 
         $response = $this->handleNewActionPost($request, $tagDependencies, $tag, $form, $returnUrl, $page);
         if (null === $response) {
-            $response = $this->delegateView([
+            return $this->delegateView([
                 'viewParameters' => [
                     'form'   => $form->createView(),
                     'entity' => $tag,
@@ -198,7 +196,7 @@ final class TagController extends FormController
         return $response;
     }
 
-    private function handleNewActionPost(Request $request, TagDependencies $tagDependencies, \MauticPlugin\MauticTagManagerBundle\Entity\Tag $tag, FormInterface $form, string $returnUrl, int $page): ?Response
+    private function handleNewActionPost(Request $request, TagDependencies $tagDependencies, Tag $tag, FormInterface $form, string $returnUrl, int $page): ?Response
     {
         if (Request::METHOD_POST !== $request->getMethod()) {
             return null;
@@ -241,7 +239,7 @@ final class TagController extends FormController
             $response = $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $page],
-                'contentTemplate' => 'MauticPlugin\MauticTagManagerBundle\Controller\TagController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_tagmanager_index',
                     'mauticContent' => 'tagmanager',
@@ -292,13 +290,12 @@ final class TagController extends FormController
     }
 
     /**
-     * @param \MauticPlugin\MauticTagManagerBundle\Entity\Tag $tag
      * @param array<string, mixed>                            $postActionVars
      */
     private function createTagModifyResponse(Request $request, Tag $tag, TagDependencies $tagDependencies, array $postActionVars, string $action, bool $ignorePost): Response
     {
         /** @var FormInterface<FormInterface<Tag>> $form */
-        $form = $this->tagManagerModel->createForm($tag, $this->formFactory, $action);
+        $form = $this->tagManagerModel->createForm($tag, $action);
 
         // /Check for a submitted form and process it
         if (!$ignorePost && 'POST' === $request->getMethod()) {
@@ -324,7 +321,6 @@ final class TagController extends FormController
     }
 
     /**
-     * @param \MauticPlugin\MauticTagManagerBundle\Entity\Tag $tag
      * @param array<string, mixed>                            $postActionVars
      */
     private function handleEditFormPost(Request $request, Tag $tag, TagDependencies $tagDependencies, FormInterface $form, array $postActionVars): ?Response
@@ -370,13 +366,13 @@ final class TagController extends FormController
                     // Re-create the form once more with the fresh tag and action.
                     // The alias was empty on redirect after cloning.
                     $editAction = $this->generateUrl('mautic_tagmanager_action', ['objectAction' => 'edit', 'objectId' => $tag->getId()]);
-                    $form       = $this->tagManagerModel->createForm($tag, $this->formFactory, $editAction);
+                    $form       = $this->tagManagerModel->createForm($tag, $editAction);
 
                     $postActionVars['viewParameters'] = [
                         'objectAction' => 'edit',
                         'entity'       => $tag,
                         'objectId'     => $tag->getId(),
-                        'form'         => $this->getFormView($form, 'edit'),
+                        'form'         => $form->createView(),
                     ];
 
                     $response = $this->postActionRedirect($postActionVars);
@@ -394,24 +390,17 @@ final class TagController extends FormController
     private function isTagUnique(Tag $tag): bool
     {
         $existingTags = $this->tagRepository->getTagsByName([$tag->getTag()]);
-        foreach ($existingTags as $existingTag) {
-            if ($existingTag->getId() != $tag->getId()) {
-                return false;
-            }
-        }
 
-        return true;
+        return array_all($existingTags, fn (Tag $existingTag): bool => $existingTag->getId() == $tag->getId());
     }
 
     /**
      * Return tag if exists and user has access.
      *
-     * @return Tag
-     *
      * @throws EntityNotFoundException
      * @throws AccessDeniedException
      */
-    private function getTag(int $tagId)
+    private function getTag(int $tagId): Tag
     {
         $tag = $this->leadTagModel->getEntity($tagId);
 
@@ -432,13 +421,13 @@ final class TagController extends FormController
         if ($objectId) {
             $returnUrl       = $this->generateUrl('mautic_tagmanager_action', ['objectAction' => 'view', 'objectId'=> $objectId]);
             $viewParameters  = ['objectAction' => 'view', 'objectId'=> $objectId];
-            $contentTemplate = 'MauticPlugin\MauticTagManagerBundle\Controller\TagController::viewAction';
+            $contentTemplate = self::class.'::viewAction';
         } else {
             // set the page we came from
             $page            = $request->getSession()->get('mautic.tagmanager.page', 1);
             $returnUrl       = $this->generateUrl('mautic_tagmanager_index', ['page' => $page]);
             $viewParameters  = ['page' => $page];
-            $contentTemplate = 'MauticPlugin\MauticTagManagerBundle\Controller\TagController::indexAction';
+            $contentTemplate = self::class.'::indexAction';
         }
 
         return [
@@ -468,7 +457,7 @@ final class TagController extends FormController
             return $this->postActionRedirect([
                 'returnUrl'       => $returnUrl,
                 'viewParameters'  => ['page' => $page],
-                'contentTemplate' => 'MauticPlugin\MauticTagManagerBundle\Controller\TagController::indexAction',
+                'contentTemplate' => self::class.'::indexAction',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_tagmanager_index',
                     'mauticContent' => 'tagmanager',
@@ -578,7 +567,7 @@ final class TagController extends FormController
         return [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'MauticPlugin\\MauticTagManagerBundle\\Controller\\TagController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_tagmanager_index',
                 'mauticContent' => 'tagmanager',
@@ -621,7 +610,7 @@ final class TagController extends FormController
         return $this->postActionRedirect([
             'returnUrl'       => $this->generateUrl('mautic_tagmanager_action', $viewParameters),
             'viewParameters'  => $viewParameters,
-            'contentTemplate' => 'MauticPlugin\\MauticTagManagerBundle\\Controller\\TagController::viewAction',
+            'contentTemplate' => self::class.'::viewAction',
             'passthroughVars' => [
                 'closeModal' => 1,
             ],
@@ -673,7 +662,7 @@ final class TagController extends FormController
         return $this->postActionRedirect([
             'returnUrl'       => $this->generateUrl('mautic_tagmanager_action', $viewParameters),
             'viewParameters'  => $viewParameters,
-            'contentTemplate' => 'MauticPlugin\\MauticTagManagerBundle\\Controller\\TagController::viewAction',
+            'contentTemplate' => self::class.'::viewAction',
             'passthroughVars' => [
                 'closeModal' => 1,
             ],
@@ -683,7 +672,7 @@ final class TagController extends FormController
 
     private function renderMergeForm(Request $request, string $action, FormInterface $form, Tag $secondaryTag): Response
     {
-        $tmpl = $request->get('tmpl', 'index');
+        $tmpl = $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index';
 
         return $this->delegateView([
             'viewParameters' => [
@@ -718,7 +707,7 @@ final class TagController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'MauticPlugin\MauticTagManagerBundle\Controller\TagController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_tagmanager_index',
                 'mauticContent' => 'tagmanager',
@@ -769,7 +758,7 @@ final class TagController extends FormController
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
-            'contentTemplate' => 'MauticPlugin\MauticTagManagerBundle\Controller\TagController::indexAction',
+            'contentTemplate' => self::class.'::indexAction',
             'passthroughVars' => [
                 'activeLink'    => '#mautic_tagmanager_index',
                 'mauticContent' => 'tagmanager',

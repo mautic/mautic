@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\DataFixtures\ORM;
 
-use Doctrine\Common\DataFixtures\AbstractFixture;
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
 use Doctrine\Persistence\ObjectManager;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\Tag;
 
-final class LoadTagData extends AbstractFixture implements OrderedFixtureInterface
+final class LoadTagData extends Fixture implements OrderedFixtureInterface
 {
     public function load(ObjectManager $manager): void
     {
@@ -18,11 +18,10 @@ final class LoadTagData extends AbstractFixture implements OrderedFixtureInterfa
         $manager->persist($tag);
         $manager->flush();
 
-        $contact1 = $this->getReference('lead-1');
-        \assert($contact1 instanceof Lead);
+        $contact1 = $this->getReference('lead-1', Lead::class);
         $contact1->addTag($tag);
 
-        $contact3 = $this->getReference('lead-3');
+        $contact3 = $this->getReference('lead-3', Lead::class);
         $contact3->addTag($tag);
 
         $manager->persist($contact1);

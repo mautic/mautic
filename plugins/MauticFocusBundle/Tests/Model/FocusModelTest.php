@@ -6,7 +6,6 @@ namespace MauticPlugin\MauticFocusBundle\Tests\Model;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\AssetBundle\Helper\TokenHelper as AssetTokenHelper;
-use Mautic\CoreBundle\Event\TokenReplacementEvent;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
@@ -22,12 +21,12 @@ use MauticPlugin\MauticFocusBundle\Entity\Focus;
 use MauticPlugin\MauticFocusBundle\Entity\FocusRepository;
 use MauticPlugin\MauticFocusBundle\Entity\StatRepository;
 use MauticPlugin\MauticFocusBundle\Enum\FocusJsScope;
+use MauticPlugin\MauticFocusBundle\Event\FocusTokenReplacementEvent;
 use MauticPlugin\MauticFocusBundle\EventListener\FocusSubscriber;
-use MauticPlugin\MauticFocusBundle\FocusEvents;
 use MauticPlugin\MauticFocusBundle\Model\FocusModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
-use PHPUnit\Framework\MockObject\Rule\InvokedCount;
 use PHPUnit\Framework\MockObject\Rule\InvokedCount as InvokedCountMatcher;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -39,6 +38,7 @@ use Symfony\Component\Routing\RouterInterface;
 use Twig\Environment;
 use Twig\Loader\ArrayLoader;
 
+#[AllowMockObjectsWithoutExpectations]
 final class FocusModelTest extends TestCase
 {
     /**
@@ -53,7 +53,7 @@ final class FocusModelTest extends TestCase
     }
 
     #[DataProvider('focusTypeProvider')]
-    public function testGetContentWithForm(string $type, InvokedCount $count): void
+    public function testGetContentWithForm(string $type, InvokedCountMatcher $count): void
     {
         $this->formModel->expects($this->once())->method('getPages')->willReturn(['', '']);
 
@@ -159,7 +159,7 @@ final class FocusModelTest extends TestCase
                 return ['{assetlink=2}' => 'https://example.com/asset'];
             });
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber(new FocusSubscriber(
+        $focusSubscriber = new FocusSubscriber(
             $this->createStub(RouterInterface::class),
             $this->createStub(IpLookupHelper::class),
             $this->createStub(AuditLogModel::class),
@@ -168,7 +168,8 @@ final class FocusModelTest extends TestCase
             $assetTokenHelper,
             $this->createStub(FocusModel::class),
             $this->createStub(RequestStack::class),
-        ));
+        );
+        $dispatcher->addListener(FocusTokenReplacementEvent::class, $focusSubscriber->onTokenReplacement(...));
         $focusModel = $this->createDisplayFocusModel(
             $dispatcher,
             '<a href="{pagelink=1}">Page</a><a href="{assetlink=2}">Asset</a>',
@@ -187,7 +188,7 @@ final class FocusModelTest extends TestCase
     {
         $dispatcher = new EventDispatcher();
         $seen       = null;
-        $dispatcher->addListener(FocusEvents::TOKEN_REPLACEMENT, static function (TokenReplacementEvent $event) use (&$seen): void {
+        $dispatcher->addListener(FocusTokenReplacementEvent::class, static function (FocusTokenReplacementEvent $event) use (&$seen): void {
             $seen = ['lead' => $event->getLead(), 'content' => $event->getContent(), 'clickthrough' => $event->getClickthrough()];
             $event->setContent(str_replace('{plugin_token}', 'plugin value', (string) $event->getContent()));
         });

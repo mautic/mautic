@@ -1,35 +1,41 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MauticPlugin\MauticFullContactBundle\EventListener;
 
-use Mautic\LeadBundle\Event\CompanyEvent;
-use Mautic\LeadBundle\Event\LeadEvent;
-use Mautic\LeadBundle\LeadEvents;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\Lead;
 use MauticPlugin\MauticFullContactBundle\Helper\LookupHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class LeadSubscriber implements EventSubscriberInterface
+final readonly class LeadSubscriber
 {
     public function __construct(
         private LookupHelper $lookupHelper,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
+    #[AsEventListener]
+    public function leadPostSave(EntityPostSave $event): void
     {
-        return [
-            LeadEvents::LEAD_POST_SAVE    => ['leadPostSave', 0],
-            LeadEvents::COMPANY_POST_SAVE => ['companyPostSave', 0],
-        ];
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
+        $this->lookupHelper->lookupContact($lead, true, true);
     }
 
-    public function leadPostSave(LeadEvent $event): void
+    #[AsEventListener]
+    public function companyPostSave(EntityPostSave $event): void
     {
-        $this->lookupHelper->lookupContact($event->getLead(), true, true);
-    }
+        $company = $event->getEntity();
+        if (!$company instanceof Company) {
+            return;
+        }
 
-    public function companyPostSave(CompanyEvent $event): void
-    {
-        $this->lookupHelper->lookupCompany($event->getCompany(), true, true);
+        $this->lookupHelper->lookupCompany($company, true, true);
     }
 }

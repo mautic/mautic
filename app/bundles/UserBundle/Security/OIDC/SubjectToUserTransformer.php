@@ -9,9 +9,11 @@ use Mautic\UserBundle\Entity\OidcSubjectIdRepository;
 use Mautic\UserBundle\Entity\User;
 use Symfony\Component\Form\DataTransformerInterface;
 
-readonly class SubjectToUserTransformer implements DataTransformerInterface
+final readonly class SubjectToUserTransformer implements DataTransformerInterface
 {
-    public function __construct(private OidcSubjectIdRepository $subjectIdRepository)
+    public function __construct(
+        private OidcSubjectIdRepository $subjectIdRepository
+    )
     {
     }
 

@@ -4,18 +4,17 @@ declare(strict_types=1);
 
 namespace MauticPlugin\GrapesJsBuilderBundle\EventSubscriber;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\CustomAssetsEvent;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\InstallBundle\Install\InstallService;
 use MauticPlugin\GrapesJsBuilderBundle\Integration\Config;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\RequestStack;
 
-final readonly class AssetsSubscriber implements EventSubscriberInterface
+final readonly class AssetsSubscriber
 {
-    private const ASSET_DIR = 'GrapesJsBuilderBundle/Assets/library/js/dist';
+    private const string ASSET_DIR = 'GrapesJsBuilderBundle/Assets/library/js/dist';
 
     public function __construct(
         private Config $config,
@@ -26,13 +25,9 @@ final readonly class AssetsSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::VIEW_INJECT_CUSTOM_ASSETS => ['injectAssets', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: CustomAssetsEvent::class,
+    )]
     public function injectAssets(CustomAssetsEvent $assetsEvent): void
     {
         if (!$this->installer->checkIfInstalled() || !$this->isMauticAdministrationPage()) {

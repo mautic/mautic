@@ -4,25 +4,20 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\CustomTemplateEvent;
 use Mautic\UserBundle\Security\OIDC\Settings;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class OidcTemplateSubscriber implements EventSubscriberInterface
+final readonly class OidcTemplateSubscriber
 {
     public function __construct(
         private Settings $settings,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::VIEW_INJECT_CUSTOM_TEMPLATE => ['onTemplateRender', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: CustomTemplateEvent::class,
+    )]
     public function onTemplateRender(CustomTemplateEvent $event): void
     {
         // Inject OIDC settings into login template

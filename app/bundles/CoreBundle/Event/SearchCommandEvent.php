@@ -9,7 +9,10 @@ final class SearchCommandEvent extends AbstractSearchEvent
     /**
      * @param string[] $commands
      */
-    public function __construct(private array $commands, protected string $context)
+    public function __construct(
+        private array $commands,
+        protected string $context
+    )
     {
     }
 

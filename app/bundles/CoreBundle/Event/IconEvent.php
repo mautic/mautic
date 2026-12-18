@@ -4,41 +4,24 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Event;
 
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Symfony\Contracts\EventDispatcher\Event;
 
 final class IconEvent extends Event
 {
-    /**
-     * @var array
-     */
-    private $icons = [];
-
-    public function __construct(
-        private readonly CorePermissions $security,
-    ) {
-    }
-
-    public function getSecurity(): CorePermissions
-    {
-        return $this->security;
-    }
+    private array $icons = [];
 
     /**
-     * @param string $type
      * @param string $icon
      */
-    public function addIcon($type, $icon): void
+    public function addIcon(string $type, $icon): void
     {
         $this->icons[$type] = $icon;
     }
 
     /**
      * Return the icons.
-     *
-     * @return array
      */
-    public function getIcons()
+    public function getIcons(): array
     {
         return $this->icons;
     }

@@ -320,6 +320,10 @@ Mautic.processPageContent = function (response) {
 Mautic.onPageLoad = function (container, response, inModal) {
     mQuery(container).trigger('mautic:onPageLoad:before', [container, response, inModal]);
 
+    if (container === 'body' || container === '#app-content') {
+        mQuery('body').toggleClass('focus-mode', mQuery('#app-content .content-body--focus').length > 0);
+    }
+
     Mautic.initDateRangePicker(container + ' #daterange_date_from', container + ' #daterange_date_to');
 
     //initiate links
@@ -352,6 +356,8 @@ Mautic.onPageLoad = function (container, response, inModal) {
         element.classList.toggle('active', Boolean(pane?.classList.contains('active')));
         bootstrap.Tab.getOrCreateInstance(element);
     });
+
+    Mautic.initSegmentedControl(container);
 
     //initialize tooltips
     const pageTooltips = mQuery(container + " *[data-bs-toggle='tooltip']");
@@ -1422,6 +1428,9 @@ Mautic.activateSearchScopeMobileTrigger = function (scopeSelect) {
     if (!$trigger.length) {
         return;
     }
+
+    // The native select handles taps and keyboard input when Chosen skips mobile browsers.
+    $trigger.prop('inert', !$select.next('.chosen-container').length);
 
     if (!bootstrap.Tooltip.getInstance($trigger[0])) {
         $trigger.each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {container: 'body'}));

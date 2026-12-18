@@ -18,10 +18,8 @@ final class DashboardSubscriber extends MainDashboardSubscriber
 
     /**
      * Define the widget(s).
-     *
-     * @var array
      */
-    protected $types = [
+    protected array $types = [
         'asset.downloads.in.time'        => [],
         'unique.vs.repetitive.downloads' => [],
         'popular.assets'                 => [],
@@ -30,10 +28,8 @@ final class DashboardSubscriber extends MainDashboardSubscriber
 
     /**
      * Define permissions to see those widgets.
-     *
-     * @var array
      */
-    protected $permissions = [
+    protected array $permissions = [
         'asset:assets:viewown',
         'asset:assets:viewother',
     ];
@@ -104,7 +100,7 @@ final class DashboardSubscriber extends MainDashboardSubscriber
                 $items  = [];
 
                 // Build table rows with links
-                foreach ($assets as &$asset) {
+                foreach ($assets as $asset) {
                     $assetUrl = $this->router->generate('mautic_asset_action', ['objectAction' => 'view', 'objectId' => $asset['id']]);
                     $row      = [
                         [
@@ -148,7 +144,7 @@ final class DashboardSubscriber extends MainDashboardSubscriber
                 $items  = [];
 
                 // Build table rows with links
-                foreach ($assets as &$asset) {
+                foreach ($assets as $asset) {
                     $assetUrl = $this->router->generate('mautic_asset_action', ['objectAction' => 'view', 'objectId' => $asset['id']]);
                     $row      = [
                         [

@@ -36,11 +36,11 @@ final class StageControllerTest extends MauticMysqlTestCase
 
     public function testIndexRendersFunnelInStageWeightOrder(): void
     {
-        $customer = (new Stage())
+        $customer = new Stage()
             ->setName('Customer')
             ->setIsPublished(true)
             ->setWeight(2);
-        $lead = (new Stage())
+        $lead = new Stage()
             ->setName('Lead')
             ->setIsPublished(true)
             ->setWeight(1);
@@ -49,14 +49,14 @@ final class StageControllerTest extends MauticMysqlTestCase
         $this->em->persist($lead);
         $this->em->flush();
 
-        $this->em->persist((new Lead())
+        $this->em->persist(new Lead()
             ->setFirstname('Lead')
             ->setLastname('One')
             ->setEmail('lead.one@example.com')
             ->setStage($lead));
 
         foreach (['one', 'two'] as $suffix) {
-            $this->em->persist((new Lead())
+            $this->em->persist(new Lead()
                 ->setFirstname('Customer')
                 ->setLastname($suffix)
                 ->setEmail("customer.{$suffix}@example.com")

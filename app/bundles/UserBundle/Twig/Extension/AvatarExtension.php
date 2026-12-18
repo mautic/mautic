@@ -10,10 +10,9 @@ use DiceBear\Style;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\LeadBundle\Twig\Helper\DefaultAvatarHelper;
 use Psr\Log\LoggerInterface;
-use Twig\Extension\AbstractExtension;
-use Twig\TwigFunction;
+use Twig\Attribute\AsTwigFunction;
 
-final class AvatarExtension extends AbstractExtension
+final class AvatarExtension
 {
     private ?Style $style = null;
 
@@ -27,11 +26,7 @@ final class AvatarExtension extends AbstractExtension
     ) {
     }
 
-    public function getFunctions(): array
-    {
-        return [new TwigFunction('userAvatar', $this->getImage(...))];
-    }
-
+    #[AsTwigFunction(name: 'userAvatar')]
     public function getImage(int $userId): string
     {
         $style = $this->loadStyle();
@@ -42,7 +37,7 @@ final class AvatarExtension extends AbstractExtension
 
         $siteUrl = rtrim((string) $this->coreParametersHelper->get('site_url'), '/');
 
-        return (new Avatar($style, ['seed' => $siteUrl.'/user-'.$userId]))->toDataUri();
+        return new Avatar($style, ['seed' => $siteUrl.'/user-'.$userId])->toDataUri();
     }
 
     private function loadStyle(): ?Style
@@ -68,8 +63,8 @@ final class AvatarExtension extends AbstractExtension
             }
 
             return $this->style = Style::fromJson($definition);
-        } catch (\Throwable $exception) {
-            $this->logger->error('Unable to load the Line Face avatar style.', ['exception' => $exception]);
+        } catch (\Throwable $throwable) {
+            $this->logger->error('Unable to load the Line Face avatar style.', ['exception' => $throwable]);
             $this->styleUnavailable = true;
 
             return null;

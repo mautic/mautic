@@ -4,31 +4,27 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\EventListener;
 
-use Mautic\FormBundle\Event\FormFieldEvent;
-use Mautic\FormBundle\FormEvents;
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Model\FieldModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class FormFieldSubscriber implements EventSubscriberInterface
+final readonly class FormFieldSubscriber
 {
     public function __construct(
         private FieldModel $fieldModel,
     ) {
     }
 
-    /**
-     * @return mixed[]
-     */
-    public static function getSubscribedEvents(): array
+    #[AsEventListener(
+        event: EntityPostDelete::class,
+    )]
+    public function onFieldPostDelete(EntityPostDelete $event): void
     {
-        return [
-            FormEvents::FIELD_POST_DELETE => ['onFieldPostDelete', 0],
-        ];
-    }
-
-    public function onFieldPostDelete(FormFieldEvent $event): void
-    {
-        $field = $event->getField();
+        $field = $event->getEntity();
+        if (!$field instanceof Field) {
+            return;
+        }
 
         if (null !== $field->deletedId) {
             $this->fieldModel->removeFieldColumn($field);

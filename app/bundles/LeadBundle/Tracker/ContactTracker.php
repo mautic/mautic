@@ -3,15 +3,15 @@
 namespace Mautic\LeadBundle\Tracker;
 
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\CoreBundle\Event\EntityPreSave;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\LeadChangeEvent;
-use Mautic\LeadBundle\Event\LeadEvent;
 use Mautic\LeadBundle\Event\LeadGetCurrentEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\DefaultValueTrait;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Tracker\Service\ContactTrackingService\ContactTrackingServiceInterface;
@@ -20,7 +20,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
-class ContactTracker
+final class ContactTracker
 {
     use DefaultValueTrait;
 
@@ -33,16 +33,16 @@ class ContactTracker
     private bool $contactLastActiveLogged = false;
 
     public function __construct(
-        private LeadRepository $leadRepository,
-        private ContactTrackingServiceInterface $contactTrackingService,
-        private DeviceTracker $deviceTracker,
-        private CorePermissions $security,
-        private LoggerInterface $logger,
-        private IpLookupHelper $ipLookupHelper,
-        private RequestStack $requestStack,
-        private CoreParametersHelper $coreParametersHelper,
-        private EventDispatcherInterface $dispatcher,
-        private FieldModel $leadFieldModel,
+        private readonly LeadRepository $leadRepository,
+        private readonly ContactTrackingServiceInterface $contactTrackingService,
+        private readonly DeviceTracker $deviceTracker,
+        private readonly CorePermissions $security,
+        private readonly LoggerInterface $logger,
+        private readonly IpLookupHelper $ipLookupHelper,
+        private readonly RequestStack $requestStack,
+        private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly FieldModel $leadFieldModel,
     ) {
     }
 
@@ -100,7 +100,7 @@ class ContactTracker
 
         // Hydrate custom field data
         $fields = $trackedContact->getFields();
-        if (empty($fields)) {
+        if ($fields === []) {
             $this->hydrateCustomFieldData($trackedContact);
         }
 
@@ -132,7 +132,7 @@ class ContactTracker
             $this->logger->debug("LEAD: {$lead->getId()} set as system lead.");
 
             $fields = $lead->getFields();
-            if (empty($fields)) {
+            if ($fields === []) {
                 $this->hydrateCustomFieldData($lead);
             }
         }
@@ -154,7 +154,7 @@ class ContactTracker
         return $this->contactTrackingService->getTrackedIdentifier();
     }
 
-    public function setUseSystemContact(?bool $useSystemContact): void
+    public function setUseSystemContact(bool $useSystemContact): void
     {
         $this->useSystemContact = $useSystemContact;
     }
@@ -229,10 +229,7 @@ class ContactTracker
             $this->hydrateCustomFieldData($lead);
         }
 
-        if (null === $lead) {
-            // Check to see if a contact is being tracked via the old cookie method in order to migrate them to the new
-            $lead = $this->contactTrackingService->getTrackedLead();
-        }
+        $lead ??= $this->contactTrackingService->getTrackedLead();
 
         if ($lead) {
             $this->logger->debug("CONTACT: Existing lead found with ID# {$lead->getId()}.");
@@ -241,10 +238,7 @@ class ContactTracker
         return $lead;
     }
 
-    /**
-     * @return Lead
-     */
-    private function getContactByIpAddress()
+    private function getContactByIpAddress(): Lead
     {
         // if no trackingId cookie set the lead is not tracked yet so create a new one
         // Don't save leads from non-trackable requests (IP, bot, privacy signal, prefetch checks)
@@ -286,13 +280,12 @@ class ContactTracker
 
         if ($persist && !defined('MAUTIC_NON_TRACKABLE_REQUEST')) {
             // Dispatch events for new lead to write create log, ip address change, etc
-            $event = new LeadEvent($lead, true);
-            $this->dispatcher->dispatch($event, LeadEvents::LEAD_PRE_SAVE);
+            $this->dispatcher->dispatch(new EntityPreSave($lead, true));
             $this->setEntityDefaultValues($lead);
             $this->leadRepository->saveEntity($lead);
             $this->hydrateCustomFieldData($lead);
 
-            $this->dispatcher->dispatch($event, LeadEvents::LEAD_POST_SAVE);
+            $this->dispatcher->dispatch(new EntityPostSave($lead, true));
 
             $this->logger->debug("CONTACT: New lead created with ID# {$lead->getId()}.");
         }
@@ -333,9 +326,9 @@ class ContactTracker
         );
 
         if (null !== $previouslyTrackedId) {
-            if ($this->dispatcher->hasListeners(LeadEvents::CURRENT_LEAD_CHANGED)) {
+            if ($this->dispatcher->hasListeners(LeadChangeEvent::class)) {
                 $event = new LeadChangeEvent($previouslyTrackedContact, $previouslyTrackedId, $this->trackedContact, $newTrackingId);
-                $this->dispatcher->dispatch($event, LeadEvents::CURRENT_LEAD_CHANGED);
+                $this->dispatcher->dispatch($event);
             }
         }
     }

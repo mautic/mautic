@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class AssetDownloadCountFunctionalTest extends MauticMysqlTestCase
 {
-    private const LOCAL_FILE = 'download-count-test.txt';
+    private const string LOCAL_FILE = 'download-count-test.txt';
 
     protected $useCleanupRollback = false;
 
@@ -37,7 +37,7 @@ final class AssetDownloadCountFunctionalTest extends MauticMysqlTestCase
         $this->download($asset, []);
 
         $this->assertCounts($asset, 1, 1);
-        $downloads = $this->em->getRepository(Download::class)->findBy(['asset' => $asset->getId()]);
+        $downloads = $this->getContainer()->get(\Mautic\AssetBundle\Entity\DownloadRepository::class)->findBy(['asset' => $asset->getId()]);
         $this->assertCount(1, $downloads);
         $this->assertInstanceOf(\Mautic\LeadBundle\Entity\Lead::class, $downloads[0]->getLead());
         $this->assertInstanceOf(Cookie::class, $this->client->getCookieJar()->get('mautic_device_id'));
@@ -64,7 +64,7 @@ final class AssetDownloadCountFunctionalTest extends MauticMysqlTestCase
 
         // Without an identifier it can't count as unique
         $this->assertCounts($asset, 1, 0);
-        $this->assertCount(0, $this->em->getRepository(Download::class)->findBy(['asset' => $asset->getId()]));
+        $this->assertCount(0, $this->getContainer()->get(\Mautic\AssetBundle\Entity\DownloadRepository::class)->findBy(['asset' => $asset->getId()]));
         $this->assertNotInstanceOf(Cookie::class, $this->client->getCookieJar()->get('mautic_device_id'));
         $this->assertNotInstanceOf(Cookie::class, $this->client->getCookieJar()->get('mtc_id'));
     }
@@ -93,7 +93,7 @@ final class AssetDownloadCountFunctionalTest extends MauticMysqlTestCase
         $this->download($asset, $server);
 
         $this->assertCounts($asset, 0, 0);
-        $this->assertCount(0, $this->em->getRepository(Download::class)->findBy(['asset' => $asset->getId()]));
+        $this->assertCount(0, $this->getContainer()->get(\Mautic\AssetBundle\Entity\DownloadRepository::class)->findBy(['asset' => $asset->getId()]));
     }
 
     public function testFirstDownloadAfterAMissingFileStillCountsAsUnique(): void
@@ -118,7 +118,7 @@ final class AssetDownloadCountFunctionalTest extends MauticMysqlTestCase
             $this->assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
             $this->assertSame(['0', '0'], $this->fetchCounts($asset));
             // The attempt stays on the contact's history
-            $this->assertSame(1, $this->em->getRepository(Download::class)->count(['asset' => $asset->getId(), 'code' => Response::HTTP_NOT_FOUND]));
+            $this->assertSame(1, $this->getContainer()->get(\Mautic\AssetBundle\Entity\DownloadRepository::class)->count(['asset' => $asset->getId(), 'code' => Response::HTTP_NOT_FOUND]));
 
             file_put_contents($file, 'restored');
 
@@ -143,7 +143,7 @@ final class AssetDownloadCountFunctionalTest extends MauticMysqlTestCase
 
         $this->assertCounts($asset, 0, 0);
         // Recording the download on the contact is tracking, not aggregate analytics, so it doesn't change
-        $this->assertCount(1, $this->em->getRepository(Download::class)->findBy(['asset' => $asset->getId()]));
+        $this->assertCount(1, $this->getContainer()->get(\Mautic\AssetBundle\Entity\DownloadRepository::class)->findBy(['asset' => $asset->getId()]));
     }
 
     /**
@@ -179,8 +179,8 @@ final class AssetDownloadCountFunctionalTest extends MauticMysqlTestCase
         $asset = $this->em->find(Asset::class, $asset->getId());
         $this->assertInstanceOf(Asset::class, $asset);
 
-        $this->assertSame($total, (int) $asset->getDownloadCount(), 'download count');
-        $this->assertSame($unique, (int) $asset->getUniqueDownloadCount(), 'unique download count');
+        $this->assertSame($total, $asset->getDownloadCount(), 'download count');
+        $this->assertSame($unique, $asset->getUniqueDownloadCount(), 'unique download count');
     }
 
     private function createAsset(): Asset

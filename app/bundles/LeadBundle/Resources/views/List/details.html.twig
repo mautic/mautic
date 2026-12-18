@@ -27,7 +27,7 @@
     'routeBase': 'segment',
     'targetLabel': 'mautic.lead.lead.lists'|trans
 }) -}}
-{{ include('@MauticCore/Modules/category--inline.html.twig', {'category': list.category}) }}
+{{ include('@MauticCore/Components/category.html.twig', {'type': 'inline', 'category': list.category}) }}
 {{ include('@MauticProject/Modules/projects.html.twig', {'item': list}) }}
 {% endblock %}
 
@@ -107,13 +107,13 @@
             {% include '@MauticCore/Helper/description--expanded.html.twig' with {'description': list.description} %}
             <div class="collapse pe-16 ps-16" id="segment-details">
                 <div class="pe-16 ps-16 pb-16">
-                    <div class="panel shd-none mb-0">
+                    <div class="panel shadow-none mb-0">
                         <table class="table table-hover mb-0">
                             <tbody>
                             {{ include('@MauticCore/Helper/details.html.twig', {'entity': list}) }}
                             {% if list.lastBuiltTime %}
                             <tr>
-                                <td width="20%"><span class="fw-b textTitle">{{ 'mautic.lead.list.last_built_time'|trans }}</span></td>
+                                <td width="20%"><span class="fw-bold textTitle">{{ 'mautic.lead.list.last_built_time'|trans }}</span></td>
                                 <td>
                                     {{ 'mautic.core.date.second'|trans({'%count%': list.lastBuiltTime}) }} ({{ dateToFull(list.lastBuiltDate) }})
                                 </td>
@@ -137,7 +137,7 @@
             <!-- some stats -->
 
             <!--/ stats -->
-            <div class="pa-16">
+            <div class="p-16">
                 <div class="row">
                     <div class="col-sm-12">
                         {% if securityIsGranted('lead:leads:viewown') %}
@@ -148,7 +148,7 @@
                         <div class="panel">
                             <div class="panel-body box-layout">
                                 <div class="col-md-3 align-middle">
-                                    <h5 class="text-white dark-md fw-sb mb-5">
+                                    <h5 class="text-secondary fw-semibold mb-5">
                                         <span class="ri-line-chart-fill"></span>
                                         {{ 'mautic.segment.stats'|trans }}
                                     </h5>
@@ -189,12 +189,12 @@
         </div>
 
         <!-- start: tab-content -->
-        <div class="tab-content pa-16">
+        <div class="tab-content p-16">
             {% if hasSegmentMembershipFilter %}
-              <div class="tab-pane active bdr-w-0 page-list" id="segment-dependencies-container"></div>
+              <div class="tab-pane active border-0 page-list" id="segment-dependencies-container"></div>
             {% endif %}
 
-            <div class="tab-pane{% if not hasSegmentMembershipFilter %} active{% endif %} bdr-w-0 page-list" id="campaign-container">
+            <div class="tab-pane{% if not hasSegmentMembershipFilter %} active{% endif %} border-0 page-list" id="campaign-container">
                 <div id="campaign-share-container" style="position: relative">
                     <table id="campaign-share-table" class="table table-hover mb-0">
                         <thead>
@@ -232,7 +232,7 @@
     <!--/ left section -->
 
     <!-- right section -->
-    <div class="col-md-3 bdr-l height-auto">
+    <div class="col-md-3 border-start height-auto">
         {{ include('@MauticCore/Helper/usage.html.twig', {
             'title': 'mautic.lead.segments.usages'|trans,
             'stats': usageStats,

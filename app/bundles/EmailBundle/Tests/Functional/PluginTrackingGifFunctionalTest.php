@@ -7,16 +7,18 @@ namespace Mautic\EmailBundle\Tests\Functional;
 use Mautic\CoreBundle\Helper\EncryptionHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\PluginBundle\Entity\Integration;
 use Mautic\PluginBundle\Entity\Plugin;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class PluginTrackingGifFunctionalTest extends MauticMysqlTestCase
 {
-    private const SECRET = 'plugin_tracking_secret';
+    private const string SECRET = 'plugin_tracking_secret';
 
-    private const EMAIL = 'plugin-tracking@example.com';
+    private const string EMAIL = 'plugin-tracking@example.com';
 
     /**
      * @return iterable<string, array{string, string}>
@@ -35,9 +37,9 @@ final class PluginTrackingGifFunctionalTest extends MauticMysqlTestCase
         $this->requestTrackingGif($integrationName, $this->sign($this->encodeData()));
 
         $this->assertResponseIsSuccessful();
-        $this->assertInstanceOf(Lead::class, $this->em->getRepository(Lead::class)->findOneBy(['email' => self::EMAIL]));
+        $this->assertInstanceOf(Lead::class, $this->getService(LeadRepository::class)->findOneBy(['email' => self::EMAIL]));
 
-        $stat = $this->em->getRepository(Stat::class)->findOneBy(['emailAddress' => self::EMAIL]);
+        $stat = $this->getService(StatRepository::class)->findOneBy(['emailAddress' => self::EMAIL]);
         $this->assertInstanceOf(Stat::class, $stat);
         $this->assertSame('email.client', $stat->getSource());
         $this->assertTrue($stat->isRead());
@@ -51,7 +53,7 @@ final class PluginTrackingGifFunctionalTest extends MauticMysqlTestCase
         $this->requestTrackingGif($integrationName, 'invalid');
 
         $this->assertResponseIsSuccessful();
-        $this->assertNotInstanceOf(Lead::class, $this->em->getRepository(Lead::class)->findOneBy(['email' => self::EMAIL]));
+        $this->assertNotInstanceOf(Lead::class, $this->getService(LeadRepository::class)->findOneBy(['email' => self::EMAIL]));
     }
 
     public function testUnknownIntegrationIsIgnored(): void
@@ -59,7 +61,7 @@ final class PluginTrackingGifFunctionalTest extends MauticMysqlTestCase
         $this->requestTrackingGif('Unknown', $this->sign($this->encodeData()));
 
         $this->assertResponseIsSuccessful();
-        $this->assertNotInstanceOf(Lead::class, $this->em->getRepository(Lead::class)->findOneBy(['email' => self::EMAIL]));
+        $this->assertNotInstanceOf(Lead::class, $this->getService(LeadRepository::class)->findOneBy(['email' => self::EMAIL]));
     }
 
     private function createIntegration(string $name, string $bundle): void
@@ -73,7 +75,7 @@ final class PluginTrackingGifFunctionalTest extends MauticMysqlTestCase
         $integration->setName($name);
         $integration->setIsPublished(true);
         $integration->setPlugin($plugin);
-        $integration->setApiKeys(['secret' => self::getContainer()->get(EncryptionHelper::class)->encrypt(self::SECRET)]);
+        $integration->setApiKeys(['secret' => $this->getService(EncryptionHelper::class)->encrypt(self::SECRET)]);
         $this->em->persist($integration);
 
         $this->em->flush();

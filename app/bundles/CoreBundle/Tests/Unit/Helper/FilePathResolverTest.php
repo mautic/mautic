@@ -7,14 +7,17 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper;
 use Mautic\CoreBundle\Exception\FilePathException;
 use Mautic\CoreBundle\Helper\FilePathResolver;
 use Mautic\CoreBundle\Helper\InputHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\Exception;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
-final class FilePathResolverTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class FilePathResolverTest extends TestCase
 {
     /**
      * @var MockObject&Filesystem
@@ -103,7 +106,7 @@ final class FilePathResolverTest extends \PHPUnit\Framework\TestCase
             ->willReturn($extension);
 
         $this->expectException(FilePathException::class);
-        $this->expectExceptionMessage('Could not generate path');
+        $this->expectExceptionMessageIsOrContains('Could not generate path');
 
         $this->filePathResolver->getUniqueFileName($uploadDir, $this->fileMock);
     }
@@ -154,7 +157,7 @@ final class FilePathResolverTest extends \PHPUnit\Framework\TestCase
             ->willThrowException(new IOException(''));
 
         $this->expectException(FilePathException::class);
-        $this->expectExceptionMessage('Could not create directory');
+        $this->expectExceptionMessageIsOrContains('Could not create directory');
 
         $this->filePathResolver->createDirectory($directory);
     }

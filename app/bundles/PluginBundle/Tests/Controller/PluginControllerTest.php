@@ -21,7 +21,7 @@ final class PluginControllerTest extends MauticMysqlTestCase
         $this->assertSelectorExists('#integrationCards section[data-integration-group="enabled"].d-none');
         $originalOrder = $crawler->filter($cardSelector)->each($cardName);
 
-        $repository = $this->em->getRepository(Integration::class);
+        $repository = $this->getContainer()->get(\Mautic\PluginBundle\Entity\IntegrationRepository::class);
         foreach (['Twilio', 'Gmail'] as $name) {
             $integration = $repository->findOneBy(['name' => $name]);
             $this->assertInstanceOf(Integration::class, $integration);
@@ -101,7 +101,7 @@ final class PluginControllerTest extends MauticMysqlTestCase
         $this->assertArrayNotHasKey('closeModal', $data);
 
         $this->em->clear();
-        $integration = $this->em->getRepository(Integration::class)->findOneBy(['name' => 'Twilio']);
+        $integration = $this->getContainer()->get(\Mautic\PluginBundle\Entity\IntegrationRepository::class)->findOneBy(['name' => 'Twilio']);
         $this->assertInstanceOf(Integration::class, $integration);
         $this->assertTrue($integration->isPublished());
     }
@@ -131,7 +131,7 @@ final class PluginControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('integration_details[apiKeys][username]', (string) $this->client->getResponse()->getContent());
 
         $this->em->clear();
-        $integration = $this->em->getRepository(Integration::class)->findOneBy(['name' => 'Twilio']);
+        $integration = $this->getContainer()->get(\Mautic\PluginBundle\Entity\IntegrationRepository::class)->findOneBy(['name' => 'Twilio']);
         $this->assertFalse($integration?->isPublished() ?? false);
     }
 

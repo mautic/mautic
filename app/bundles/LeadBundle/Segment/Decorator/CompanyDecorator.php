@@ -9,7 +9,7 @@ use Mautic\LeadBundle\Segment\Query\Filter\AnyCompanyRelationValueFilterQueryBui
 use Mautic\LeadBundle\Segment\Query\Filter\ComplexRelationValueFilterQueryBuilder;
 use Mautic\LeadBundle\Segment\Query\Filter\PrimaryCompanyRelationValueFilterQueryBuilder;
 
-class CompanyDecorator extends BaseDecorator
+final class CompanyDecorator extends BaseDecorator
 {
     public function getRelationJoinTable(): string
     {

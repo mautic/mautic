@@ -7,9 +7,11 @@ use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\FormBundle\Collector\AlreadyMappedFieldCollectorInterface;
 use Mautic\FormBundle\Collector\FieldCollectorInterface;
 use Mautic\FormBundle\Crate\FieldCrate;
+use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Model\FormModel;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class AjaxController extends CommonAjaxController
@@ -55,9 +57,9 @@ final class AjaxController extends CommonAjaxController
 
     public function getFieldsForObjectAction(Request $request): JsonResponse
     {
-        $formId       = $request->get('formId');
-        $mappedObject = $request->get('mappedObject');
-        $mappedField  = $request->get('mappedField');
+        $formId       = $request->attributes->all()['formId'] ?? $request->query->all()['formId'] ?? $request->request->all()['formId'] ?? null;
+        $mappedObject = $request->attributes->all()['mappedObject'] ?? $request->query->all()['mappedObject'] ?? $request->request->all()['mappedObject'] ?? null;
+        $mappedField  = $request->attributes->all()['mappedField'] ?? $request->query->all()['mappedField'] ?? $request->request->all()['mappedField'] ?? null;
         $mappedFields = $this->mappedFieldCollector->getFields($formId, $mappedObject);
         $fields       = $this->fieldCollector->getFields($mappedObject);
         $fields       = $fields->removeFieldsWithKeys($mappedFields, $mappedField);
@@ -86,7 +88,7 @@ final class AjaxController extends CommonAjaxController
         $formId     = (int) $request->request->get('formId');
         $dataArray  = ['success' => 0];
         $entity     = $this->formModel->getEntity($formId);
-        $formFields = $entity instanceof \Mautic\FormBundle\Entity\Form ? $entity->getFields() : [];
+        $formFields = $entity instanceof Form ? $entity->getFields() : [];
         $fields     = [];
 
         foreach ($formFields as $field) {
@@ -135,9 +137,13 @@ final class AjaxController extends CommonAjaxController
     /**
      * Ajax submit for forms.
      */
+    #[Route(
+        path: '/form/submit/ajax',
+        name: 'mautic_form_postresults_ajax',
+    )]
     public function submitAction(Request $request): JsonResponse
     {
-        $response     = $this->forwardWithPost('Mautic\FormBundle\Controller\PublicController::submitAction', $request->request->all(), [], ['ajax' => true]);
+        $response     = $this->forwardWithPost(PublicController::class.'::submitAction', $request->request->all(), [], ['ajax' => true]);
         $responseData = json_decode($response->getContent(), true);
         $success      = (!in_array($response->getStatusCode(), [404, 500]) && empty($responseData['errorMessage'])
             && empty($responseData['validationErrors']));

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Helper;
 
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
+use PHPUnit\Framework\TestCase;
 
-final class IdentifyCompanyHelperTest extends \PHPUnit\Framework\TestCase
+final class IdentifyCompanyHelperTest extends TestCase
 {
     public function testFindCompanyByName(): void
     {
@@ -29,10 +31,8 @@ final class IdentifyCompanyHelperTest extends \PHPUnit\Framework\TestCase
             ->method('fetchCompanyFields')
             ->willReturn([['alias' => 'companyname']]);
 
-        $helper                     = new IdentifyCompanyHelper();
-        $reflection                 = new \ReflectionClass(IdentifyCompanyHelper::class);
-        $method                     = $reflection->getMethod('findCompany');
-        [$resultCompany, $entities] = $method->invokeArgs($helper, [$company, $model]);
+        $helper                     = new IdentifyCompanyHelper($model, $this->createStub(CompanyLeadRepository::class));
+        [$resultCompany, $entities] = $helper->findCompany($company);
 
         $this->assertEquals($expected, $resultCompany);
     }
@@ -59,10 +59,8 @@ final class IdentifyCompanyHelperTest extends \PHPUnit\Framework\TestCase
             ->method('fetchCompanyFields')
             ->willReturn([['alias' => 'companyname']]);
 
-        $helper                     = new IdentifyCompanyHelper();
-        $reflection                 = new \ReflectionClass(IdentifyCompanyHelper::class);
-        $method                     = $reflection->getMethod('findCompany');
-        [$resultCompany, $entities] = $method->invokeArgs($helper, [$company, $model]);
+        $helper                     = new IdentifyCompanyHelper($model, $this->createStub(CompanyLeadRepository::class));
+        [$resultCompany, $entities] = $helper->findCompany($company);
 
         $this->assertEquals($expected, $resultCompany);
     }
@@ -91,10 +89,8 @@ final class IdentifyCompanyHelperTest extends \PHPUnit\Framework\TestCase
             ->method('fetchCompanyFields')
             ->willReturn([['alias' => 'companyname']]);
 
-        $helper                     = new IdentifyCompanyHelper();
-        $reflection                 = new \ReflectionClass(IdentifyCompanyHelper::class);
-        $method                     = $reflection->getMethod('findCompany');
-        [$resultCompany, $entities] = $method->invokeArgs($helper, [$company, $model]);
+        $helper                     = new IdentifyCompanyHelper($model, $this->createStub(CompanyLeadRepository::class));
+        [$resultCompany, $entities] = $helper->findCompany($company);
 
         $this->assertEquals($expected, $resultCompany);
     }

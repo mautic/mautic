@@ -7,6 +7,7 @@ namespace Mautic\ReportBundle\Tests\Form\Type;
 use Mautic\CoreBundle\Form\Type\ButtonGroupType;
 use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Form\Type\DynamicFiltersType;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -18,6 +19,7 @@ use Symfony\Component\Form\Test\TypeTestCase;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class DynamicFiltersTypeTest extends TestCase
 {
     /**
@@ -30,10 +32,7 @@ final class DynamicFiltersTypeTest extends TestCase
      */
     private MockObject $translator;
 
-    /**
-     * @var MockObject&Report
-     */
-    private MockObject $report;
+    private Report $report;
 
     private \stdClass $filterDefinitions;
 
@@ -43,7 +42,7 @@ final class DynamicFiltersTypeTest extends TestCase
     {
         $this->formBuilder        = $this->createMock(FormBuilderInterface::class);
         $this->translator         = $this->createMock(TranslatorInterface::class);
-        $this->report             = $this->createMock(Report::class);
+        $this->report             = new Report();
         $this->filterDefinitions  = new \stdClass();
         $this->dynamicFiltersType = new DynamicFiltersType($this->translator);
     }
@@ -81,7 +80,7 @@ final class DynamicFiltersTypeTest extends TestCase
 
     private function setupBasicReport(): void
     {
-        $this->report->method('getId')->willReturn(1);
+        $this->report->setId(1);
     }
 
     /**
@@ -100,7 +99,7 @@ final class DynamicFiltersTypeTest extends TestCase
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{report: Report, filterDefinitions: \stdClass}
      */
     private function getBasicOptions(): array
     {
@@ -122,7 +121,7 @@ final class DynamicFiltersTypeTest extends TestCase
 
     public function testBuildFormWithNoDynamicFilters(): void
     {
-        $this->report->method('getFilters')->willReturn([]);
+        $this->report->setFilters([]);
 
         $this->formBuilder->expects($this->never())->method('add');
 
@@ -131,7 +130,7 @@ final class DynamicFiltersTypeTest extends TestCase
 
     public function testBuildFormWithNonDynamicFilter(): void
     {
-        $this->report->method('getFilters')->willReturn([
+        $this->report->setFilters([
             ['dynamic' => 0, 'column' => 'test_column'],
         ]);
 
@@ -143,7 +142,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterDefaultType(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter()]);
+        $this->report->setFilters([$this->createFilter()]);
         $this->setupFilterDefinitions($this->createFilterDefinition());
         $this->setupTranslator();
 
@@ -175,7 +174,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterBoolType(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter(['value' => 1])]);
+        $this->report->setFilters([$this->createFilter(['value' => 1])]);
         $this->setupFilterDefinitions($this->createFilterDefinition(['type' => 'bool', 'operatorGroup' => 'bool']));
         $this->setupTranslator();
 
@@ -215,7 +214,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterBooleanType(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter(['value' => 0])]);
+        $this->report->setFilters([$this->createFilter(['value' => 0])]);
         $this->setupFilterDefinitions($this->createFilterDefinition(['type' => 'boolean', 'operatorGroup' => 'bool']));
         $this->setupTranslator();
 
@@ -237,7 +236,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterDateType(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter(['value' => '2023-01-01'])]);
+        $this->report->setFilters([$this->createFilter(['value' => '2023-01-01'])]);
         $this->setupFilterDefinitions($this->createFilterDefinition(['type' => 'date', 'operatorGroup' => 'date']));
         $this->setupTranslator();
 
@@ -273,7 +272,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterDateTimeType(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter(['value' => '2023-01-01 12:00:00'])]);
+        $this->report->setFilters([$this->createFilter(['value' => '2023-01-01 12:00:00'])]);
         $this->setupFilterDefinitions($this->createFilterDefinition(['type' => 'datetime', 'operatorGroup' => 'datetime']));
         $this->setupTranslator();
 
@@ -309,7 +308,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterSelectType(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter(['value' => 'option1'])]);
+        $this->report->setFilters([$this->createFilter(['value' => 'option1'])]);
         $this->setupFilterDefinitions($this->createFilterDefinition([
             'type'          => 'select',
             'operatorGroup' => 'select',
@@ -335,7 +334,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterMultiselectType(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter(['condition' => 'in', 'value' => ['option1', 'option2']])]);
+        $this->report->setFilters([$this->createFilter(['condition' => 'in', 'value' => ['option1', 'option2']])]);
         $this->setupFilterDefinitions($this->createFilterDefinition([
             'type'          => 'multiselect',
             'operatorGroup' => 'multiselect',
@@ -363,7 +362,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterWithData(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter(['value' => 0])]);
+        $this->report->setFilters([$this->createFilter(['value' => 0])]);
         $this->setupFilterDefinitions($this->createFilterDefinition(['type' => 'bool', 'operatorGroup' => 'bool']));
         $this->setupTranslator();
 
@@ -385,7 +384,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterInvalidOperatorGroup(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter()]);
+        $this->report->setFilters([$this->createFilter()]);
         $this->setupFilterDefinitions($this->createFilterDefinition(['operatorGroup' => 'invalid_group']));
         $this->setupTranslator();
 
@@ -407,7 +406,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterNoOperatorGroup(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter()]);
+        $this->report->setFilters([$this->createFilter()]);
         $this->setupFilterDefinitions($this->createFilterDefinition(['operatorGroup' => null]));
         $this->setupTranslator();
 
@@ -429,7 +428,7 @@ final class DynamicFiltersTypeTest extends TestCase
     public function testBuildFormWithDynamicFilterNoOperatorLabel(): void
     {
         $this->setupBasicReport();
-        $this->report->method('getFilters')->willReturn([$this->createFilter(['condition' => 'invalid_condition'])]);
+        $this->report->setFilters([$this->createFilter(['condition' => 'invalid_condition'])]);
         $this->setupFilterDefinitions($this->createFilterDefinition());
         $this->setupTranslator('');
 
@@ -465,6 +464,7 @@ final class DynamicFiltersTypeTest extends TestCase
     }
 }
 
+#[AllowMockObjectsWithoutExpectations]
 final class DynamicFiltersTypeIntegrationTest extends TypeTestCase
 {
     public function testFilterWithValueIsSet(): void

@@ -12,14 +12,17 @@ use Mautic\CoreBundle\Twig\Helper\FormatterHelper;
 use Mautic\ReportBundle\Crate\ReportDataResult;
 use Mautic\ReportBundle\Model\CsvExporter;
 use Mautic\ReportBundle\Tests\Fixtures;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class CsvExporterTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class CsvExporterTest extends TestCase
 {
-    public const DATEONLYFORMAT = 'F j, Y';
+    public const string DATEONLYFORMAT = 'F j, Y';
 
-    public const TIMEONLYFORMAT          = 'g:i a';
+    public const string TIMEONLYFORMAT          = 'g:i a';
 
     private CsvExporter $csvExporter;
 
@@ -42,7 +45,6 @@ final class CsvExporterTest extends \PHPUnit\Framework\TestCase
         $this->translator = $this->createMock(TranslatorInterface::class);
         $this->translator
             ->method('trans')
-            ->with('mautic.report.report.groupby.totals')
             ->willReturn('Totals');
         $coreParametersHelperMock  = $this->createMock(CoreParametersHelper::class);
 

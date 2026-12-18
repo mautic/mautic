@@ -24,7 +24,7 @@
             },
             'routeVars': {
                 'close': {
-                    'object': app.request.get('object', 'contacts'),
+                    'object': app.request.attributes.all()['object'] ?? app.request.query.all()['object'] ?? app.request.request.all()['object'] ?? 'contacts',
                 },
             },
             'targetLabel'  : 'mautic.lead.import.list'|trans
@@ -56,7 +56,7 @@
             <!-- asset detail collapseable -->
             <div class="collapse pe-16 ps-16" id="asset-details">
                 <div class="pe-16 ps-16 pb-16">
-                    <div class="panel shd-none mb-0">
+                    <div class="panel shadow-none mb-0">
                         <table class="table table-hover mb-0">
                             <tbody>
                                 {{ include('@MauticCore/Helper/details.html.twig', {'entity': item}) }}
@@ -133,13 +133,13 @@
 
             {% if item.dateStarted %}
             <!-- some stats -->
-            <div class="pa-16">
+            <div class="p-16">
                 <div class="row">
                     <div class="col-md-4">
                         <div class="panel">
                             <div class="panel-body box-layout">
                                 <div class="align-middle">
-                                    <h5 class="text-white dark-md fw-sb mb-5">
+                                    <h5 class="text-secondary fw-semibold mb-5">
                                         <span class="fa-row-statuses"></span>
                                         {{ 'mautic.lead.import.row.statuses'|trans }}
                                     </h5>
@@ -158,7 +158,7 @@
                         <div class="panel">
                             <div class="panel-body box-layout">
                                 <div class="align-middle">
-                                    <h5 class="text-white dark-md fw-sb mb-5">
+                                    <h5 class="text-secondary fw-semibold mb-5">
                                         <span class="fa-row-statuses"></span>
                                         {{ 'mautic.lead.import.processed.rows.minute'|trans }}
                                     </h5>
@@ -180,7 +180,7 @@
         </div>
 
         <!-- start: tab-content -->
-        <div class="tab-content pa-16 preview-detail">
+        <div class="tab-content p-16 preview-detail">
         {% if failedRows is not empty and failedRows|length > 0 %}
         <h3>{{ 'mautic.lead.import.failed.rows'|trans }}</h3>
             <table class="table table-hover">
@@ -219,7 +219,7 @@
     <!--/ left section -->
 
     <!-- right section -->
-    <div class="col-md-3 bdr-l height-auto">
+    <div class="col-md-3 border-start height-auto">
 
         <!-- activity feed -->
         {{ include('@MauticCore/Helper/recentactivity.html.twig', {'logs': logs}) }}

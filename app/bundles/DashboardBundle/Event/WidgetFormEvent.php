@@ -5,30 +5,28 @@ declare(strict_types=1);
 namespace Mautic\DashboardBundle\Event;
 
 use Mautic\CoreBundle\Event\CommonEvent;
-use Mautic\DashboardBundle\Entity\Widget;
 
 final class WidgetFormEvent extends CommonEvent
 {
-    private $form;
+    /**
+     * @var array<string, mixed>|null
+     */
+    private ?array $form = null;
 
-    private $type;
+    private ?string $type = null;
 
     /**
      * Set the widget type.
-     *
-     * @param string $type
      */
-    public function setType($type): void
+    public function setType(?string $type): void
     {
         $this->type = $type;
     }
 
     /**
      * Get the widget type.
-     *
-     * @return string
      */
-    public function getType()
+    public function getType(): ?string
     {
         return $this->type;
     }
@@ -36,17 +34,19 @@ final class WidgetFormEvent extends CommonEvent
     /**
      * Set the widget form.
      *
-     * @param string $form
+     * @param array<string, mixed> $form
      */
-    public function setForm($form): void
+    public function setForm(array $form): void
     {
         $this->form = $form;
     }
 
     /**
      * Returns the widget edit form.
+     *
+     * @return array<string, mixed>|null
      */
-    public function getForm()
+    public function getForm(): ?array
     {
         return $this->form;
     }

@@ -7,7 +7,6 @@ namespace MauticPlugin\MauticFocusBundle\Tests\Functional\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Tracker\ContactTracker;
-use Mautic\PageBundle\Entity\Redirect;
 use MauticPlugin\MauticFocusBundle\Entity\Focus;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -64,7 +63,7 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('visitor', $displayContent);
         $this->assertStringContainsString('mautic:tracking-enabled', $displayContent);
         $this->assertStringNotContainsString('contactfield', $displayContent);
-        $this->assertCount(0, $this->em->getRepository(Redirect::class)->findAll());
+        $this->assertCount(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\RedirectRepository::class)->findAll());
     }
 
     #[PreserveGlobalState(false)]
@@ -96,7 +95,7 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, sprintf('/focus/%s/tracking.js', $focus->getId()));
 
         $this->assertStringContainsString('activateTracking', (string) $this->client->getResponse()->getContent());
-        $this->assertCount(1, $this->em->getRepository(Redirect::class)->findAll());
+        $this->assertCount(1, $this->getContainer()->get(\Mautic\PageBundle\Entity\RedirectRepository::class)->findAll());
     }
 
     #[PreserveGlobalState(false)]

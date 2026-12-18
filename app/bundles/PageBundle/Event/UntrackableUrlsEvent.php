@@ -20,17 +20,17 @@ final class UntrackableUrlsEvent extends Event
     ];
 
     /**
-     * @param mixed $content
+     * @param string|string[]|null $content
      */
     public function __construct(
-        private $content,
+        private readonly string|array|null $content,
     ) {
     }
 
     /**
      * set a URL or token to not convert to trackables.
      */
-    public function addNonTrackable($url): void
+    public function addNonTrackable(string $url): void
     {
         $this->doNotTrack[] = $url;
     }
@@ -46,9 +46,9 @@ final class UntrackableUrlsEvent extends Event
     }
 
     /**
-     * @return string
+     * @return string|string[]|null
      */
-    public function getContent()
+    public function getContent(): string|array|null
     {
         return $this->content;
     }

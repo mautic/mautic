@@ -2,15 +2,16 @@
 
 namespace Mautic\PageBundle\DataFixtures\ORM;
 
-use Doctrine\Common\DataFixtures\AbstractFixture;
+use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Common\DataFixtures\OrderedFixtureInterface;
 use Doctrine\Persistence\ObjectManager;
+use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Helper\CsvHelper;
 use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\PageRepository;
 
-final class LoadPageData extends AbstractFixture implements OrderedFixtureInterface
+final class LoadPageData extends Fixture implements OrderedFixtureInterface
 {
     public function __construct(
         private readonly PageRepository $pageRepository,
@@ -27,7 +28,7 @@ final class LoadPageData extends AbstractFixture implements OrderedFixtureInterf
                 if ('NULL' != $val) {
                     $setter = 'set'.ucfirst($col);
                     if (in_array($col, ['translationParent', 'variantParent'])) {
-                        $page->{$setter}($this->getReference('page-'.$val));
+                        $page->{$setter}($this->getReference('page-'.$val, Page::class));
                     } elseif (in_array($col, ['dateAdded', 'variantStartDate'])) {
                         $page->{$setter}(new \DateTime($val));
                     } elseif (in_array($col, ['content', 'variantSettings'])) {
@@ -38,7 +39,7 @@ final class LoadPageData extends AbstractFixture implements OrderedFixtureInterf
                     }
                 }
             }
-            $page->setCategory($this->getReference('page-cat-1'));
+            $page->setCategory($this->getReference('page-cat-1', Category::class));
             $this->pageRepository->saveEntity($page);
 
             $this->setReference('page-'.$key, $page);

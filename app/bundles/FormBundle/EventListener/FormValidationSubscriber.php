@@ -11,11 +11,11 @@ use Mautic\FormBundle\Form\Type\FormFieldEmailType;
 use Mautic\FormBundle\Form\Type\FormFieldTelType;
 use Mautic\FormBundle\FormEvents;
 use Mautic\FormBundle\Helper\PhoneCountryValidationHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Intl\Countries;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class FormValidationSubscriber implements EventSubscriberInterface
+final readonly class FormValidationSubscriber
 {
     public function __construct(
         private TranslatorInterface $translator,
@@ -23,17 +23,12 @@ final readonly class FormValidationSubscriber implements EventSubscriberInterfac
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            FormEvents::FORM_ON_BUILD    => ['onFormBuilder', 0],
-            FormEvents::ON_FORM_VALIDATE => ['onFormValidate', 0],
-        ];
-    }
-
     /**
      * Add a simple email form.
      */
+    #[AsEventListener(
+        event: Events\FormBuilderEvent::class,
+    )]
     public function onFormBuilder(Events\FormBuilderEvent $event): void
     {
         $event->addValidator(
@@ -71,6 +66,9 @@ final readonly class FormValidationSubscriber implements EventSubscriberInterfac
     /**
      * Custom validation.
      */
+    #[AsEventListener(
+        event: FormEvents::ON_FORM_VALIDATE,
+    )]
     public function onFormValidate(Events\ValidationEvent $event): void
     {
         $value = $event->getValue();
@@ -120,7 +118,7 @@ final readonly class FormValidationSubscriber implements EventSubscriberInterfac
             return;
         }
 
-        $validation = $field->getValidation() ?? [];
+        $validation = $field->getValidation();
 
         if (!$this->rejectInvalidCountryPhone($event, $validation)) {
             $this->validateInternationalPhone($event, $validation);

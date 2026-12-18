@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
-use Mautic\UserBundle\Event as Events;
-use Mautic\UserBundle\UserEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Mautic\UserBundle\Entity\Role;
+use Mautic\UserBundle\Entity\User;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class UserSubscriber implements EventSubscriberInterface
+final readonly class UserSubscriber
 {
     public function __construct(
         private IpLookupHelper $ipLookupHelper,
@@ -18,86 +20,93 @@ final readonly class UserSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
+    #[AsEventListener(
+        event: EntityPostSave::class,
+    )]
+    public function onEntityPostSave(EntityPostSave $event): void
     {
-        return [
-            UserEvents::USER_POST_SAVE   => ['onUserPostSave', 0],
-            UserEvents::USER_POST_DELETE => ['onUserDelete', 0],
-            UserEvents::ROLE_POST_SAVE   => ['onRolePostSave', 0],
-            UserEvents::ROLE_POST_DELETE => ['onRoleDelete', 0],
-        ];
+        $entity = $event->getEntity();
+
+        if ($entity instanceof User) {
+            $this->logUserSave($entity, $event->isNew(), $event->getChanges());
+        } elseif ($entity instanceof Role) {
+            $this->logRoleSave($entity, $event->isNew(), $event->getChanges());
+        }
     }
 
-    /**
-     * Add a user entry to the audit log.
-     */
-    public function onUserPostSave(Events\UserEvent $event): void
+    #[AsEventListener(
+        event: EntityPostDelete::class,
+    )]
+    public function onEntityPostDelete(EntityPostDelete $event): void
     {
-        $user = $event->getUser();
+        $entity = $event->getEntity();
 
-        if ($details = $event->getChanges()) {
-            $log = [
-                'bundle'    => 'user',
-                'object'    => 'user',
-                'objectId'  => $user->getId(),
-                'action'    => ($event->isNew()) ? 'create' : 'update',
-                'details'   => $details,
-                'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
-            ];
-            $this->auditLogModel->writeToLog($log);
+        if ($entity instanceof User) {
+            $this->logUserDelete($entity);
+        } elseif ($entity instanceof Role) {
+            $this->logRoleDelete($entity);
         }
     }
 
     /**
-     * Add a user delete entry to the audit log.
+     * @param mixed[]|false $changes
      */
-    public function onUserDelete(Events\UserEvent $event): void
+    private function logUserSave(User $user, bool $isNew, array|false $changes): void
     {
-        $user = $event->getUser();
-        $log  = [
+        if (!$changes) {
+            return;
+        }
+
+        $this->auditLogModel->writeToLog([
+            'bundle'    => 'user',
+            'object'    => 'user',
+            'objectId'  => $user->getId(),
+            'action'    => $isNew ? 'create' : 'update',
+            'details'   => $changes,
+            'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
+        ]);
+    }
+
+    /**
+     * @param mixed[]|false $changes
+     */
+    private function logRoleSave(Role $role, bool $isNew, array|false $changes): void
+    {
+        if (!$changes) {
+            return;
+        }
+
+        $this->auditLogModel->writeToLog([
+            'bundle'    => 'user',
+            'object'    => 'role',
+            'objectId'  => $role->getId(),
+            'action'    => $isNew ? 'create' : 'update',
+            'details'   => $changes,
+            'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
+        ]);
+    }
+
+    private function logUserDelete(User $user): void
+    {
+        $this->auditLogModel->writeToLog([
             'bundle'    => 'user',
             'object'    => 'user',
             'objectId'  => $user->deletedId,
             'action'    => 'delete',
             'details'   => ['name' => $user->getName()],
             'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
-        ];
-        $this->auditLogModel->writeToLog($log);
+        ]);
     }
 
-    /**
-     * Add a role entry to the audit log.
-     */
-    public function onRolePostSave(Events\RoleEvent $event): void
+    private function logRoleDelete(Role $role): void
     {
-        $role = $event->getRole();
-        if ($details = $event->getChanges()) {
-            $log = [
-                'bundle'    => 'user',
-                'object'    => 'role',
-                'objectId'  => $role->getId(),
-                'action'    => ($event->isNew()) ? 'create' : 'update',
-                'details'   => $details,
-                'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
-            ];
-            $this->auditLogModel->writeToLog($log);
-        }
-    }
-
-    /**
-     * Add a role delete entry to the audit log.
-     */
-    public function onRoleDelete(Events\RoleEvent $event): void
-    {
-        $role = $event->getRole();
-        $log  = [
+        $this->auditLogModel->writeToLog([
             'bundle'    => 'user',
             'object'    => 'role',
             'objectId'  => $role->deletedId,
             'action'    => 'delete',
             'details'   => ['name' => $role->getName()],
             'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
-        ];
-        $this->auditLogModel->writeToLog($log);
+        ]);
     }
 }

@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Controller;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
 
 final class AutoFillReadOnlyFormSubmissionTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     protected function setUp(): void
     {
         $this->configParams['form_field_autofill'] = true;
@@ -28,6 +28,7 @@ final class AutoFillReadOnlyFormSubmissionTest extends MauticMysqlTestCase
      * @param array<string, string>    $expected
      */
     #[DataProvider('dataForReadOnlyConfigurationSetting')]
+    #[ResetDatabase]
     public function testFieldConfiguration(array $data, array $expected): void
     {
         // Create a form
@@ -39,7 +40,7 @@ final class AutoFillReadOnlyFormSubmissionTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', sprintf('/s/forms/edit/%d', $form->getId()));
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf('/s/forms/edit/%d', $form->getId()));
         $this->assertResponseIsSuccessful();
 
         $formElement = $crawler->filterXPath('//form[@name="mauticform"]')->form();
@@ -50,7 +51,9 @@ final class AutoFillReadOnlyFormSubmissionTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $response = $this->client->getResponse();
-        $content  = json_decode($response->getContent())->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($response->getContent());
+        $content  = $decodedContent->newContent;
         $crawler  = new Crawler($content, $this->client->getInternalRequest()->getUri());
 
         $formValues = $crawler->selectButton('Update')->form()->getPhpValues();
@@ -123,7 +126,7 @@ final class AutoFillReadOnlyFormSubmissionTest extends MauticMysqlTestCase
         $formId = $form->getId();
 
         // Initial request
-        $crawler = $this->client->request('GET', '/form/'.$formId);
+        $crawler = $this->client->request(Request::METHOD_GET, '/form/'.$formId);
         $this->assertResponseIsSuccessful();
         $this->assertInputCounts($crawler, 0);
 
@@ -139,7 +142,7 @@ final class AutoFillReadOnlyFormSubmissionTest extends MauticMysqlTestCase
         $this->client->submit($form);
 
         // Request the form again
-        $crawler = $this->client->request('GET', '/form/'.$formId);
+        $crawler = $this->client->request(Request::METHOD_GET, '/form/'.$formId);
         $this->assertResponseIsSuccessful();
         $this->assertInputCounts($crawler, 2);
 

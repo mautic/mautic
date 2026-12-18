@@ -7,50 +7,32 @@ namespace Mautic\ReportBundle\Scheduler\Entity;
 use Mautic\ReportBundle\Scheduler\Enum\SchedulerEnum;
 use Mautic\ReportBundle\Scheduler\SchedulerInterface;
 
-final class SchedulerEntity implements SchedulerInterface
+final readonly class SchedulerEntity implements SchedulerInterface
 {
-    /**
-     * @param bool        $isScheduled
-     * @param string|null $scheduleUnit
-     * @param string|null $scheduleDay
-     * @param string|null $scheduleMonthFrequency
-     */
     public function __construct(
-        private $isScheduled,
-        private $scheduleUnit,
-        private $scheduleDay,
-        private $scheduleMonthFrequency,
+        private bool $isScheduled,
+        private ?string $scheduleUnit,
+        private ?string $scheduleDay,
+        private ?string $scheduleMonthFrequency,
     ) {
     }
 
-    /**
-     * @return bool
-     */
-    public function isScheduled()
+    public function isScheduled(): bool
     {
         return $this->isScheduled;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleUnit()
+    public function getScheduleUnit(): ?string
     {
         return $this->scheduleUnit;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleDay()
+    public function getScheduleDay(): ?string
     {
         return $this->scheduleDay;
     }
 
-    /**
-     * @return string|null
-     */
-    public function getScheduleMonthFrequency()
+    public function getScheduleMonthFrequency(): ?string
     {
         return $this->scheduleMonthFrequency;
     }

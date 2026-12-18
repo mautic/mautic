@@ -44,7 +44,7 @@ final class ConfigSubscriberTest extends TestCase
             ],
         ]);
 
-        (new ConfigSubscriber($this->createStub(CoreParametersHelper::class)))->onConfigBeforeSave($event);
+        new ConfigSubscriber($this->createStub(CoreParametersHelper::class))->onConfigBeforeSave($event);
 
         $monitoredEmail = $event->getConfig('emailconfig')['monitored_email'];
 

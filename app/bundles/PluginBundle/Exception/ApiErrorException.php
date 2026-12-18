@@ -6,33 +6,23 @@ use Mautic\LeadBundle\Entity\Lead;
 
 final class ApiErrorException extends \Exception
 {
-    private $contactId;
+    private int|string|null $contactId = null;
 
     private ?Lead $contact = null;
 
     private string $shortMessage = '';
 
-    /**
-     * @param string $message
-     * @param int    $code
-     */
-    public function __construct($message = 'API error', $code = 0, ?\Exception $previous = null)
+    public function __construct(string $message = 'API error', int $code = 0, ?\Exception $previous = null)
     {
         parent::__construct($message, $code, $previous);
     }
 
-    /**
-     * @return mixed
-     */
-    public function getContactId()
+    public function getContactId(): int|string|null
     {
         return $this->contactId;
     }
 
-    /**
-     * @param mixed $contactId
-     */
-    public function setContactId($contactId): static
+    public function setContactId(int|string|null $contactId): static
     {
         $this->contactId = $contactId;
 

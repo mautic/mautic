@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Field;
 
-class FieldsWithUniqueIdentifier
+final class FieldsWithUniqueIdentifier
 {
     /**
      * @var array<mixed>
@@ -28,9 +28,7 @@ class FieldsWithUniqueIdentifier
         $filters = $this->prepareFilters($filters);
 
         $key = base64_encode(json_encode($filters));
-        if (!isset($this->uniqueIdentifierFields[$key])) {
-            $this->uniqueIdentifierFields[$key] = $this->fieldList->getFieldList(false, true, $filters);
-        }
+        $this->uniqueIdentifierFields[$key] ??= $this->fieldList->getFieldList(false, true, $filters);
 
         return $this->uniqueIdentifierFields[$key];
     }

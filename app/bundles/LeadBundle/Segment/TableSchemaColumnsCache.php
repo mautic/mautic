@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Segment;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Mautic\CoreBundle\Doctrine\Schema\ColumnIntrospector;
 
-class TableSchemaColumnsCache
+final class TableSchemaColumnsCache
 {
     private array $cache = [];
 
@@ -16,11 +19,11 @@ class TableSchemaColumnsCache
     /**
      * @return array|false
      */
-    public function getColumns($tableName)
+    public function getColumns(string $tableName)
     {
         if (!isset($this->cache[$tableName])) {
-            $columns                 = $this->entityManager->getConnection()->createSchemaManager()->listTableColumns($tableName);
-            $this->cache[$tableName] = $columns ?: [];
+            $columns                 = ColumnIntrospector::listColumns($this->entityManager->getConnection()->createSchemaManager(), $tableName);
+            $this->cache[$tableName] = $columns;
         }
 
         return $this->cache[$tableName];
@@ -33,10 +36,7 @@ class TableSchemaColumnsCache
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getCurrentDatabaseName()
+    public function getCurrentDatabaseName(): ?string
     {
         return $this->entityManager->getConnection()->getDatabase();
     }

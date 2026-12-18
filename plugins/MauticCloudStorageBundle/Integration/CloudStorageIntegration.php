@@ -13,7 +13,7 @@ abstract class CloudStorageIntegration extends AbstractIntegration
      */
     protected $adapter;
 
-    public function appendToForm(&$builder, $data, $formArea): void
+    public function appendToForm($builder, array $data, $formArea): void
     {
         if ('features' !== $formArea) {
             return;
@@ -33,7 +33,7 @@ abstract class CloudStorageIntegration extends AbstractIntegration
         }
     }
 
-    public function getAuthenticationType()
+    public function getAuthenticationType(): string
     {
         return 'api';
     }
@@ -61,7 +61,7 @@ abstract class CloudStorageIntegration extends AbstractIntegration
      */
     abstract public function getPublicUrl($key);
 
-    public function getSupportedFeatures()
+    public function getSupportedFeatures(): array
     {
         return ['cloud_storage'];
     }

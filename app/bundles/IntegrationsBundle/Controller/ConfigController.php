@@ -6,8 +6,9 @@ namespace Mautic\IntegrationsBundle\Controller;
 
 use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Twig\Extension\FormExtension;
+use Mautic\IntegrationsBundle\Event\ConfigAfterSaveEvent;
 use Mautic\IntegrationsBundle\Event\ConfigAuthUrlEvent;
-use Mautic\IntegrationsBundle\Event\ConfigSaveEvent;
+use Mautic\IntegrationsBundle\Event\ConfigBeforeSaveEvent;
 use Mautic\IntegrationsBundle\Event\FormLoadEvent;
 use Mautic\IntegrationsBundle\Event\KeysSaveEvent;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
@@ -24,33 +25,27 @@ use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormFeaturesInterface
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormInterface;
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormNotesInterface;
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormSyncInterface;
-use Mautic\IntegrationsBundle\IntegrationEvents;
 use Mautic\PluginBundle\Entity\Integration;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
 final class ConfigController extends AbstractFormController
 {
-    /**
-     * @var BasicIntegration|ConfigFormInterface
-     */
-    private $integrationObject;
+    private ConfigFormInterface|BasicIntegration|null $integrationObject = null;
 
-    /**
-     * @var Integration
-     */
-    private $integrationConfiguration;
+    private ?Integration $integrationConfiguration = null;
 
+    #[Route(
+        path: '/s/integration/{integration}/config',
+        name: 'mautic_integration_config',
+    )]
     public function editAction(
         Request $request,
         ConfigIntegrationsHelper $integrationsHelper,
-        EventDispatcherInterface $dispatcher,
         FieldValidationHelper $fieldValidator,
-        FormFactoryInterface $formFactory,
         FormExtension $formExtension,
         string $integration,
     ): Response {
@@ -67,13 +62,13 @@ final class ConfigController extends AbstractFormController
         }
 
         $event = new FormLoadEvent($this->integrationConfiguration);
-        $dispatcher->dispatch($event, IntegrationEvents::INTEGRATION_CONFIG_FORM_LOAD);
+        $this->dispatcher->dispatch($event);
 
         // Create the form
-        $form = $this->getForm($formFactory);
+        $form = $this->getForm();
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->submitForm($request, $integrationsHelper, $fieldValidator, $dispatcher, $formFactory, $formExtension, $form);
+            return $this->submitForm($request, $integrationsHelper, $fieldValidator, $formExtension, $form);
         }
 
         // Clear the session of previously stored fields in case it got stuck
@@ -90,8 +85,6 @@ final class ConfigController extends AbstractFormController
         Request $request,
         ConfigIntegrationsHelper $integrationsHelper,
         FieldValidationHelper $fieldValidator,
-        EventDispatcherInterface $eventDispatcher,
-        FormFactoryInterface $formFactory,
         FormExtension $formExtension,
         FormInterface $form,
     ): JsonResponse|Response {
@@ -108,7 +101,7 @@ final class ConfigController extends AbstractFormController
         $form->handleRequest($request);
 
         $configEvent = new KeysSaveEvent($this->integrationConfiguration, $oldApiKeys);
-        $this->dispatcher->dispatch($configEvent, IntegrationEvents::INTEGRATION_API_KEYS_BEFORE_SAVE);
+        $this->dispatcher->dispatch($configEvent);
 
         if ($this->integrationObject instanceof ConfigFormSyncInterface) {
             $integration   = $this->integrationObject->getName();
@@ -130,8 +123,7 @@ final class ConfigController extends AbstractFormController
         }
 
         // Dispatch event prior to saving the Integration. Bundles/plugins may need to modify some field values before save
-        $configEvent = new ConfigSaveEvent($this->integrationConfiguration);
-        $eventDispatcher->dispatch($configEvent, IntegrationEvents::INTEGRATION_CONFIG_BEFORE_SAVE);
+        $this->dispatcher->dispatch(new ConfigBeforeSaveEvent($this->integrationConfiguration));
 
         // Show the form if there are errors and the plugin is published or the authorized button was clicked
         $integrationDetailsPost = $request->request->all()['integration_details'] ?? [];
@@ -144,13 +136,13 @@ final class ConfigController extends AbstractFormController
         $integrationsHelper->saveIntegrationConfiguration($this->integrationConfiguration);
 
         // Dispatch after save event
-        $eventDispatcher->dispatch($configEvent, IntegrationEvents::INTEGRATION_CONFIG_AFTER_SAVE);
+        $this->dispatcher->dispatch(new ConfigAfterSaveEvent($this->integrationConfiguration));
 
         // Show the form if the apply button was clicked
         if ($this->isFormApplied($form)) {
             // Regenerate the form
             $this->resetFieldsInSession($request);
-            $form = $this->getForm($formFactory);
+            $form = $this->getForm();
 
             return $this->showForm($request, $form, $formExtension, true);
         }
@@ -162,9 +154,9 @@ final class ConfigController extends AbstractFormController
     /**
      * @return FormInterface<mixed>
      */
-    private function getForm(FormFactoryInterface $formFactory): FormInterface
+    private function getForm(): FormInterface
     {
-        return $formFactory->create(
+        return $this->createForm(
             $this->integrationObject->getConfigFormName() ?: IntegrationConfigType::class,
             $this->integrationConfiguration,
             [
@@ -207,7 +199,7 @@ final class ConfigController extends AbstractFormController
 
         $useConfigFormNotes = $this->integrationObject instanceof ConfigFormNotesInterface;
 
-        $plugin  = $this->integrationObject->getIntegrationSettings()->getPlugin();
+        $plugin  = $this->integrationObject?->getIntegrationSettings()?->getPlugin();
         $version = $plugin?->getVersion();
 
         return $this->delegateView(
@@ -215,7 +207,7 @@ final class ConfigController extends AbstractFormController
                 'viewParameters' => [
                     'integrationObject'   => $this->integrationObject,
                     'form'                => $formView,
-                    'activeTab'           => $request->get('activeTab'),
+                    'activeTab'           => $request->attributes->all()['activeTab'] ?? $request->query->all()['activeTab'] ?? $request->request->all()['activeTab'] ?? null,
                     'showFeaturesTab'     => $showFeaturesTab,
                     'hasFeatureErrors'    => $hasFeatureErrors,
                     'hasAuthErrors'       => $hasAuthErrors,
@@ -254,7 +246,7 @@ final class ConfigController extends AbstractFormController
             // Dispatch event to allow listeners to extract information and/or manipulate the URL
             $authUrl      = $this->integrationObject->getAuthorizationUrl();
             $authUrlEvent = new ConfigAuthUrlEvent($this->integrationConfiguration, $authUrl);
-            $this->dispatcher->dispatch($authUrlEvent, IntegrationEvents::INTEGRATION_CONFIG_ON_GENERATE_AUTH_URL);
+            $this->dispatcher->dispatch($authUrlEvent);
 
             $response['authUrl'] = $authUrlEvent->getAuthUrl();
         }

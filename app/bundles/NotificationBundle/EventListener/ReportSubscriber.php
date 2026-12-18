@@ -9,14 +9,14 @@ use Mautic\NotificationBundle\Entity\StatRepository;
 use Mautic\ReportBundle\Event\ReportBuilderEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Event\ReportGraphEvent;
-use Mautic\ReportBundle\ReportEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class ReportSubscriber implements EventSubscriberInterface
+final readonly class ReportSubscriber
 {
-    public const MOBILE_NOTIFICATIONS       = 'mobile_notifications';
+    public const string MOBILE_NOTIFICATIONS       = 'mobile_notifications';
 
-    public const MOBILE_NOTIFICATIONS_STATS = 'mobile_notifications.stats';
+    public const string MOBILE_NOTIFICATIONS_STATS = 'mobile_notifications.stats';
 
     public function __construct(
         private Connection $db,
@@ -25,18 +25,12 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ReportEvents::REPORT_ON_BUILD          => ['onReportBuilder', 0],
-            ReportEvents::REPORT_ON_GENERATE       => ['onReportGenerate', 0],
-            ReportEvents::REPORT_ON_GRAPH_GENERATE => ['onReportGraphGenerate', 0],
-        ];
-    }
-
     /**
      * Add available tables and columns to the report builder lookup.
      */
+    #[AsEventListener(
+        event: ReportBuilderEvent::class,
+    )]
     public function onReportBuilder(ReportBuilderEvent $event): void
     {
         if (!$event->checkContext([self::MOBILE_NOTIFICATIONS, self::MOBILE_NOTIFICATIONS_STATS])) {
@@ -170,6 +164,9 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
     /**
      * Initialize the QueryBuilder object to generate reports from.
      */
+    #[AsEventListener(
+        event: ReportGeneratorEvent::class,
+    )]
     public function onReportGenerate(ReportGeneratorEvent $event): void
     {
         if (!$event->checkContext([self::MOBILE_NOTIFICATIONS, self::MOBILE_NOTIFICATIONS_STATS])) {
@@ -197,7 +194,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                         'cut2.channel_id'
                     )
                         ->from(MAUTIC_TABLE_PREFIX.'channel_url_trackables', 'cut2')
-                        ->where('cut2.channel = \'notification\'')
+                        ->where("cut2.channel = 'notification'")
                         ->groupBy('cut2.channel_id');
                     $qb->leftJoin('pn', sprintf('(%s)', $qbcut->getSQL()), 'cut', 'pn.id = cut.channel_id');
                 }
@@ -220,7 +217,7 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
                             'ph',
                             'cut2.redirect_id = ph.redirect_id AND cut2.channel_id = ph.source_id'
                         )
-                        ->where('cut2.channel = \'email\' AND ph.source = \'email\'')
+                        ->where("cut2.channel = 'email' AND ph.source = 'email'")
                         ->groupBy('cut2.channel_id, ph.lead_id');
                     $qb->leftJoin('pn', sprintf('(%s)', $qbcut->getSQL()), 'cut', 'pn.id = cut.channel_id AND pns.lead_id = cut.lead_id');
                 }
@@ -238,6 +235,9 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
     /**
      * Initialize the QueryBuilder object to generate reports from.
      */
+    #[AsEventListener(
+        event: ReportGraphEvent::class,
+    )]
     public function onReportGraphGenerate(ReportGraphEvent $event): void
     {
         // Context check, we only want to fire for Mobile Notification reports
@@ -250,6 +250,8 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
 
         foreach ($graphs as $g) {
             $options      = $event->getOptions($g);
+            /** @var TranslatorInterface $translator */
+            $translator = $options['translator'];
             $queryBuilder = clone $qb;
 
             $chartQuery = clone $options['chartQuery'];
@@ -269,8 +271,8 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
 
                     $sends = $chartQuery->loadAndBuildTimeData($sendQuery);
                     $reads = $chartQuery->loadAndBuildTimeData($readQuery);
-                    $chart->setDataset($options['translator']->trans('mautic.mobile_notification.sent.mobile_notifications'), $sends);
-                    $chart->setDataset($options['translator']->trans('mautic.mobile_notification.read.mobile_notifications'), $reads);
+                    $chart->setDataset($translator->trans('mautic.mobile_notification.sent.mobile_notifications'), $sends);
+                    $chart->setDataset($translator->trans('mautic.mobile_notification.read.mobile_notifications'), $reads);
                     $data         = $chart->render();
                     $data['name'] = $g;
 

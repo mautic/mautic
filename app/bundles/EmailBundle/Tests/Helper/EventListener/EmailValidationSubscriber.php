@@ -4,19 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Helper\EventListener;
 
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Event\EmailValidationEvent;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class EmailValidationSubscriber implements EventSubscriberInterface
+final class EmailValidationSubscriber
 {
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EmailEvents::ON_EMAIL_VALIDATION => ['onEmailValidation', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EmailValidationEvent::class,
+    )]
     public function onEmailValidation(EmailValidationEvent $event): void
     {
         if ('bad@gmail.com' === $event->getAddress()) {

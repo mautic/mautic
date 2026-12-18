@@ -32,12 +32,14 @@ final class SubmitActionRepostType extends AbstractType
                     'class'    => 'form-control',
                     'preaddon' => 'ri-earth-line',
                 ],
+                'default_protocol' => 'http',
                 'constraints' => [
                     new NotBlank(
                         message: 'mautic.core.value.required'
                     ),
                     new Url(
-                        message: 'mautic.core.valid_url_required'
+                        message: 'mautic.core.valid_url_required',
+                        requireTld: false
                     ),
                 ],
             ]

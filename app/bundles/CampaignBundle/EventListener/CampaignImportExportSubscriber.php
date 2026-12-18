@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\EventListener;
 
+use DateTime;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
-use Mautic\CampaignBundle\Event\CampaignEvent;
 use Mautic\CampaignBundle\Helper\EventEntityReferences;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Entity\UuidInterface;
@@ -34,12 +34,13 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\PageBundle\Entity\Page;
+use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Model\UserModel;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
-final class CampaignImportExportSubscriber implements EventSubscriberInterface
+final readonly class CampaignImportExportSubscriber
 {
     use ImportExportTrait;
 
@@ -60,16 +61,9 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EntityExportEvent::class        => ['onCampaignExport', 0],
-            EntityImportEvent::class        => ['onCampaignImport', 0],
-            EntityImportUndoEvent::class    => ['onUndoImport', 0],
-            EntityImportAnalyzeEvent::class => ['onDuplicationCheck', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EntityExportEvent::class,
+    )]
     public function onCampaignExport(EntityExportEvent $event): void
     {
         if (Campaign::ENTITY_NAME !== $event->getEntityName()) {
@@ -97,6 +91,9 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
         $event->addEntity('dependencies', $event->getDependencies());
     }
 
+    #[AsEventListener(
+        event: EntityImportEvent::class,
+    )]
     public function onCampaignImport(EntityImportEvent $event): void
     {
         if (Campaign::ENTITY_NAME !== $event->getEntityName()) {
@@ -127,7 +124,7 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
     private function fetchCampaignData(int $campaignId): array
     {
         $campaign = $this->campaignModel->getEntity($campaignId);
-        if (!$campaign) {
+        if (!$campaign instanceof Campaign) {
             $this->logger->warning("Campaign not found for ID: {$campaignId}");
 
             return [];
@@ -204,9 +201,11 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
             $isNew  = !$object;
 
             $object ??= new Campaign();
-            $isNew && $object->setDateAdded(new \DateTime());
+            if ($isNew) {
+                $object->setDateAdded(new DateTime());
+            }
             $object->setUuid($campaignData['uuid']);
-            $object->setDateModified(new \DateTime());
+            $object->setDateModified(new DateTime());
 
             if ($isNew) {
                 $object->setCreatedByUser($user);
@@ -226,9 +225,6 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
             $stats[$status]['names'][] = $object->getName();
             $stats[$status]['ids'][]   = $object->getId();
             ++$stats[$status]['count'];
-
-            $campaignEvent = new CampaignEvent($object, $isNew);
-            $this->dispatcher->dispatch($campaignEvent);
         }
 
         foreach ($stats as $status => $info) {
@@ -238,6 +234,9 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EntityImportAnalyzeEvent::class,
+    )]
     public function onDuplicationCheck(EntityImportAnalyzeEvent $event): void
     {
         $this->performDuplicationCheck(
@@ -337,13 +336,11 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
             $mainStatus = $mainEvent->getStatus();
 
             foreach ($subStatus[$type] as $entityName => $statusData) {
-                if (!isset($mainStatus[$type][$entityName])) {
-                    $mainStatus[$type][$entityName] = [
-                        'names' => [],
-                        'ids'   => [],
-                        'count' => 0,
-                    ];
-                }
+                $mainStatus[$type][$entityName] ??= [
+                    'names' => [],
+                    'ids'   => [],
+                    'count' => 0,
+                ];
 
                 $mainStatus[$type][$entityName]['names'] = array_merge(
                     $mainStatus[$type][$entityName]['names'],
@@ -367,7 +364,7 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
         }
 
         $user = $this->userModel->getEntity($userId);
-        if (!$user) {
+        if (!$user instanceof User) {
             $this->logger->warning("User ID {$userId} not found. Campaigns will not have a created_by_user field set.");
 
             return '';
@@ -439,12 +436,12 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
      * @param array<string, mixed> $data
      * @param array<int, int>      $campaignIdMap
      */
-    private function persistUpdatedCanvasSettings(array &$data, array $campaignIdMap): void
+    private function persistUpdatedCanvasSettings(array $data, array $campaignIdMap): void
     {
         foreach ($data[Campaign::ENTITY_NAME] as $campaignData) {
             $campaign = $this->campaignRepository->find($campaignIdMap[$campaignData['id']] ?? null);
 
-            if ($campaign) {
+            if ($campaign instanceof Campaign) {
                 $campaign->setCanvasSettings($campaignData['canvas_settings'] ?? '');
                 $this->entityManager->persist($campaign);
                 $this->entityManager->flush();
@@ -861,7 +858,7 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
      * @param array<string, mixed>             $data
      * @param array<int, array<string, mixed>> $dependencies
      */
-    private function updateFormRelatedData(array &$data, array $dependencies, string $entity): void
+    private function updateFormRelatedData(array &$data, array $dependencies, string $entityName): void
     {
         if (empty($data[Form::ENTITY_NAME])) {
             return;
@@ -872,9 +869,9 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
             return;
         }
 
-        foreach ($data[$entity] as &$item) {
+        foreach ($data[$entityName] as &$item) {
             foreach ($formDependencies as $dependency) {
-                if (isset($dependency[$entity]) && isset($item['id']) && $item['id'] === $dependency[$entity]) {
+                if (isset($dependency[$entityName]) && isset($item['id']) && $item['id'] === $dependency[$entityName]) {
                     if (isset($item['form']) && isset($dependency[Form::ENTITY_NAME])) {
                         $item['form'] = $dependency[Form::ENTITY_NAME];
                     }
@@ -889,17 +886,20 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
      *
      * @return array<int, array<string, mixed>>
      */
-    private function getSubDependencies(array $dependencies, string $entity): array
+    private function getSubDependencies(array $dependencies, string $entityName): array
     {
         foreach ($dependencies as $dependencyGroup) {
-            if (isset($dependencyGroup[$entity])) {
-                return $dependencyGroup[$entity];
+            if (isset($dependencyGroup[$entityName])) {
+                return $dependencyGroup[$entityName];
             }
         }
 
         return [];
     }
 
+    #[AsEventListener(
+        event: EntityImportUndoEvent::class,
+    )]
     public function onUndoImport(EntityImportUndoEvent $event): void
     {
         if (Campaign::ENTITY_NAME !== $event->getEntityName()) {
@@ -914,7 +914,7 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
         foreach ($summary['ids'] as $id) {
             $entity = $this->campaignRepository->find($id);
 
-            if ($entity) {
+            if ($entity instanceof Campaign) {
                 $this->entityManager->remove($entity);
                 $this->logAction('undo_import', $id, []);
             }

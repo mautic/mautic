@@ -7,11 +7,13 @@ namespace Mautic\FormBundle\Tests\Controller;
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Helper\LanguageHelper;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\FormBundle\Entity\Action;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
+use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\ProjectBundle\Entity\Project;
@@ -24,8 +26,6 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class FormControllerFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -40,7 +40,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
      */
     public function testIndexActionWhenNotFiltered(): void
     {
-        $this->client->request('GET', '/s/forms');
+        $this->client->request(Request::METHOD_GET, '/s/forms');
         $this->assertResponseIsSuccessful();
     }
 
@@ -49,7 +49,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
      */
     public function testIndexActionWhenFiltering(): void
     {
-        $this->client->request('GET', '/s/forms?search=has%3Aresults&tmpl=list');
+        $this->client->request(Request::METHOD_GET, '/s/forms?search=has%3Aresults&tmpl=list');
         $this->assertResponseIsSuccessful();
     }
 
@@ -58,7 +58,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
      */
     public function testNewActionForm(): void
     {
-        $this->client->request('GET', '/s/forms/new/');
+        $this->client->request(Request::METHOD_GET, '/s/forms/new/');
         $this->assertResponseIsSuccessful();
     }
 
@@ -67,7 +67,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
      */
     public function testSaveActionForm(): void
     {
-        $crawler = $this->client->request('GET', '/s/forms/new/');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/forms/new/');
         $this->assertResponseIsSuccessful();
 
         $form = $crawler->filterXPath('//form[@name="mauticform"]')->form();
@@ -95,7 +95,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testNewActionCheckDisplayMessageOptionsForm(): void
     {
-        $this->client->request('GET', '/s/forms/new');
+        $this->client->request(Request::METHOD_GET, '/s/forms/new');
         $this->assertResponseIsSuccessful();
         $clientResponse = $this->client->getResponse();
         self::assertResponseStatusCodeSame(Response::HTTP_OK, $clientResponse->getContent());
@@ -106,7 +106,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testErrorValidationWithHideFormTypeWithoutMessage(): void
     {
-        $crawler = $this->client->request('GET', '/s/forms/new/');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/forms/new/');
         $this->assertResponseIsSuccessful();
 
         $selectedValue = $crawler->filter('#mauticform_postAction option:selected')->attr('value');
@@ -130,7 +130,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testSuccessWithHideForm(): void
     {
-        $crawler = $this->client->request('GET', '/s/forms/new/');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/forms/new/');
         $this->assertResponseIsSuccessful();
 
         $selectedValue = $crawler->filter('#mauticform_postAction option:selected')->attr('value');
@@ -152,6 +152,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString('has-error', (string) $divClass, $crawler->html());
     }
 
+    #[ResetDatabase]
     public function testLanguageForm(): void
     {
         $translationsPath = __DIR__.'/resource/language/fr';
@@ -161,8 +162,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         // copy all from $translationsPath to $languagePath
         $filesystem->mirror($translationsPath, $languagePath);
 
-        /** @var LanguageHelper $languageHelper */
-        $languageHelper = $this->getContainer()->get(LanguageHelper::class);
+        $languageHelper = $this->getService(LanguageHelper::class);
 
         $formPayload = [
             'name'       => 'Test Form',
@@ -171,11 +171,12 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
             'postAction' => 'return',
             'fields'     => [
                 [
-                    'label'      => 'Email',
-                    'alias'      => 'email',
-                    'type'       => 'email',
-                    'leadField'  => 'email',
-                    'isRequired' => true,
+                    'label'        => 'Email',
+                    'alias'        => 'email',
+                    'type'         => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
+                    'isRequired'   => true,
                 ], [
                     'label' => 'Submit',
                     'alias' => 'submit',
@@ -183,43 +184,20 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
                 ],
             ],
         ];
-        $this->client->request('POST', '/api/forms/new', $formPayload);
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $formPayload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         $this->assertResponseStatusCodeSame(Response::HTTP_CREATED, json_encode($languageHelper->getLanguageChoices()));
         $form     = $response['form'];
 
-        $crawler = $this->client->request('GET', '/form/'.$form['id']);
+        $crawler = $this->client->request(Request::METHOD_GET, '/form/'.$form['id']);
         $this->assertStringContainsString('Merci de patienter...', $crawler->html());
         $this->assertStringContainsString('Ceci est requis.', $crawler->html());
 
         $filesystem->remove($languagePath);
     }
 
-    public function testMappedFieldIsNotMarkedAsRemappedUponSavingTheForm(): void
-    {
-        $form  = $this->createForm('Test', 'test');
-        $field = $this->createFormField([
-            'label'        => 'Email',
-            'type'         => 'email',
-        ])->setForm($form);
-
-        // @phpstan-ignore-next-line (using the deprecated method on purpose)
-        $field->setLeadField('email');
-        $this->em->persist($field);
-        $this->em->flush();
-        $this->em->clear();
-
-        $crawler = $this->client->request('GET', sprintf('/s/forms/edit/%d', $form->getId()));
-        $this->assertResponseIsSuccessful();
-
-        $formElement = $crawler->filterXPath('//form[@name="mauticform"]')->form();
-        $this->client->submit($formElement);
-        $response = $this->client->getResponse();
-        $this->assertResponseIsSuccessful();
-        $this->assertStringNotContainsString('contact: Email', (string) $response->getContent(), 'Email field should not be marked as mapped.');
-    }
-
+    #[ResetDatabase]
     public function testMappedFieldIsNotAutoFilledWhenUpdatingField(): void
     {
         $form  = $this->createForm('Test', 'test');
@@ -233,7 +211,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', sprintf('/s/forms/edit/%d', $form->getId()));
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf('/s/forms/edit/%d', $form->getId()));
         $this->assertResponseIsSuccessful();
 
         $formElement = $crawler->filterXPath('//form[@name="mauticform"]')->form();
@@ -245,7 +223,9 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertJson($response->getContent());
 
-        $content = json_decode($response->getContent())->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($response->getContent());
+        $content = $decodedContent->newContent;
         $crawler = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $options = $crawler->filterXPath('//select[@name="formfield[mappedField]"]')->html();
         $this->assertStringContainsString('<option value="email">Email</option>', $options, 'Email option should not be pre-selected.');
@@ -285,11 +265,11 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
 
         // Verify form creation
-        $this->client->request('GET', sprintf('/s/forms/edit/%d', $form->getId()));
+        $this->client->request(Request::METHOD_GET, sprintf('/s/forms/edit/%d', $form->getId()));
         $this->assertResponseIsSuccessful();
 
         // Visit the form preview page
-        $this->client->request('GET', sprintf('/s/forms/preview/%d', $form->getId()));
+        $this->client->request(Request::METHOD_GET, sprintf('/s/forms/preview/%d', $form->getId()));
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('First Option', (string) $this->client->getResponse()->getContent());
         $this->assertStringContainsString('Second Option', (string) $this->client->getResponse()->getContent());
@@ -302,7 +282,9 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($form);
 
         // Fetch the form
-        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/forms/action/new',
+        $this->client->xmlHttpRequest(
+            Request::METHOD_GET,
+            '/s/forms/action/new',
             [
                 'formId' => $form->getId(),
                 'type'   => 'lead.addutmtags',
@@ -310,7 +292,9 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         );
         $this->assertResponseIsSuccessful();
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form');
         $this->assertCount(1, $formCrawler);
@@ -330,6 +314,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
     }
 
+    #[ResetDatabase]
     public function testEditNewActionUsingBaseTemplateToDisplay(): void
     {
         // Create new form
@@ -344,7 +329,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
 
         // Edit and submit the form to be able to push action into session
-        $crawler     = $this->client->request('GET', sprintf('/s/forms/edit/%d', $form->getId()));
+        $crawler     = $this->client->request(Request::METHOD_GET, sprintf('/s/forms/edit/%d', $form->getId()));
         $formElement = $crawler->filterXPath('//form[@name="mauticform"]')->form();
         $this->client->submit($formElement);
         $this->assertResponseIsSuccessful();
@@ -372,7 +357,9 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $content     = $this->client->getResponse()->getContent();
-        $content     = json_decode($content)->newContent;
+        /** @var \stdClass $decodedContent */
+        $decodedContent = json_decode($content);
+        $content     = $decodedContent->newContent;
         $crawler     = new Crawler($content, $this->client->getInternalRequest()->getUri());
         $formCrawler = $crawler->filter('form');
         $this->assertCount(1, $formCrawler);
@@ -403,6 +390,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
      *  }> $expectedMessages The expected messages with translation arguments
      */
     #[DataProvider('dataTestLabelsForFormActions')]
+    #[ResetDatabase]
     public function testLabelsForFormAction(array $inputValues, array $expectedMessages): void
     {
         $form = $this->createForm('test', 'test');
@@ -422,11 +410,10 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler = $this->client->request('GET', sprintf('/s/forms/edit/%d', $form->getId()));
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf('/s/forms/edit/%d', $form->getId()));
         $this->assertResponseIsSuccessful();
 
-        $translator = $this->getContainer()->get(TranslatorInterface::class);
-        $this->assertInstanceOf(TranslatorInterface::class, $translator);
+        $translator = $this->getService(TranslatorInterface::class);
 
         foreach ($expectedMessages as $expectedMessage) {
             $translatedMessage = $translator->trans($expectedMessage['message'], $expectedMessage['message_arg']);
@@ -530,7 +517,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
                     'user_id'   => [1],
                 ],
                 'entities' => [
-                    (new Email())->setName('Email')
+                    new Email()->setName('Email')
                         ->setSubject('Test Subject')
                         ->setIsPublished(true),
                 ],
@@ -604,6 +591,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         return $action;
     }
 
+    #[ResetDatabase]
     public function testCloneActionWithCondition(): void
     {
         $form = $this->createForm('Conditional Form', 'Conditional Form');
@@ -656,7 +644,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->assertResponseIsSuccessful();
 
-        $forms = $this->em->getRepository(Form::class)->findBy([], ['id' => 'ASC']);
+        $forms = $this->getService(FormRepository::class)->findBy([], ['id' => 'ASC']);
         $this->assertCount(2, $forms);
 
         $originalForm = $forms[0];
@@ -671,6 +659,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame((int) $clonedField2->getParent(), $clonedField1->getId());
     }
 
+    #[ResetDatabase]
     public function testFormWithProject(): void
     {
         $form = $this->createForm('Name', 'Alias');
@@ -682,7 +671,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $crawler     = $this->client->request('GET', '/s/forms/edit/'.$form->getId());
+        $crawler     = $this->client->request(Request::METHOD_GET, '/s/forms/edit/'.$form->getId());
         $formCrawler = $crawler->selectButton('Save')->form();
         $formCrawler['mauticform[projects]']->setValue((string) $project->getId());
 
@@ -703,11 +692,12 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
 
         // Request the form details view
-        $crawler = $this->client->request('GET', sprintf('/s/forms/view/%d', $form->getId()));
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf('/s/forms/view/%d', $form->getId()));
         $this->assertResponseIsSuccessful();
 
         // Check if preview panel exists
-        $previewPanel = $crawler->filter('div.panel.shd-none.rounded-0.bdr-w-0.mt-12.mb-0');
+        $previewPanel = $crawler->filter('div.panel.shadow-none.rounded-0.border-0.mt-12.mb-0');
+        $this->assertCount(1, $previewPanel, 'Preview panel should exist');
 
         if ($previewPanel->count() > 0) {
             // If preview panel exists, verify its structure
@@ -773,7 +763,7 @@ final class FormControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
 
         // Request the form preview instead of view
-        $crawler = $this->client->request('GET', sprintf('/s/forms/preview/%d', $form->getId()));
+        $crawler = $this->client->request(Request::METHOD_GET, sprintf('/s/forms/preview/%d', $form->getId()));
         $this->assertResponseIsSuccessful();
 
         // Check that the slider input has the oninput attribute

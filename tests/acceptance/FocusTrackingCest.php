@@ -6,12 +6,17 @@ namespace Acceptance;
 
 final class FocusTrackingCest
 {
-    private const BAR_FOCUS_ID = 999994;
-    private const DESTINATION_URL = 'https://privacysafe.example/destination';
-    private const DISPLAY_FOCUS_ID = 999991;
-    private const EXPLICIT_FOCUS_ID = 999992;
-    private const REMOVED_FOCUS_ID = 999996;
-    private const TRACKING_FIRST_FOCUS_ID = 999993;
+    private const int BAR_FOCUS_ID = 999994;
+
+    private const string DESTINATION_URL = 'https://privacysafe.example/destination';
+
+    private const int DISPLAY_FOCUS_ID = 999991;
+
+    private const int EXPLICIT_FOCUS_ID = 999992;
+
+    private const int REMOVED_FOCUS_ID = 999996;
+
+    private const int TRACKING_FIRST_FOCUS_ID = 999993;
 
     private ?string $corsConfigBackup = null;
 
@@ -79,7 +84,8 @@ var focus = window.MauticFocusItems[%d];
 focus.iframeDoc.body.insertAdjacentHTML('beforeend', '<div class="mauticform_wrapper"><form data-mautic-form="test"></form></div>');
 
 return focus.iframeDoc.querySelectorAll('input[name="mauticform[focusId]"]').length;
-JS, self::DISPLAY_FOCUS_ID));
+JS
+, self::DISPLAY_FOCUS_ID));
         $I->assertSame(0, $formMarkerCount);
 
         $displayUrl = $this->getMauticUrl($I).$displayPath;
@@ -419,7 +425,7 @@ JS, self::DISPLAY_FOCUS_ID));
     {
         foreach ($requests as $request) {
             if ($path === $request['path']) {
-                return (string) parse_url($request['url'], PHP_URL_SCHEME).'://'.parse_url($request['url'], PHP_URL_HOST);
+                return parse_url($request['url'], PHP_URL_SCHEME).'://'.parse_url($request['url'], PHP_URL_HOST);
             }
         }
 

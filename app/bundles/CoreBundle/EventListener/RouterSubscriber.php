@@ -2,41 +2,26 @@
 
 namespace Mautic\CoreBundle\EventListener;
 
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\RouterInterface;
 
-final class RouterSubscriber implements EventSubscriberInterface
+final readonly class RouterSubscriber
 {
-    private readonly string|int $httpsPort;
+    private int $httpsPort;
 
-    private readonly string|int $httpPort;
+    private int $httpPort;
 
-    /**
-     * @param string|null $scheme
-     * @param string|null $host
-     * @param string|null $httpsPort
-     * @param string|null $httpPort
-     * @param string|null $baseUrl
-     */
     public function __construct(
-        private readonly RouterInterface $router,
-        private $scheme,
-        private $host,
-        $httpsPort,
-        $httpPort,
-        private $baseUrl,
+        private RouterInterface $router,
+        private ?string $scheme,
+        private ?string $host,
+        ?int $httpsPort,
+        ?int $httpPort,
+        private ?string $baseUrl,
     ) {
         $this->httpsPort = $httpsPort ?? 443;
         $this->httpPort  = $httpPort ?? 80;
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            KernelEvents::REQUEST        => ['setRouterRequestContext', 1],
-            KernelEvents::FINISH_REQUEST => ['setRouterRequestContext', -1],
-        ];
     }
 
     /**
@@ -44,6 +29,14 @@ final class RouterSubscriber implements EventSubscriberInterface
      * in order to prevent mismatches between cached URLs generated during web requests and URLs generated
      * via CLI/cron jobs.
      */
+    #[AsEventListener(
+        event: KernelEvents::REQUEST,
+        priority: 1
+    )]
+    #[AsEventListener(
+        event: KernelEvents::FINISH_REQUEST,
+        priority: -1
+    )]
     public function setRouterRequestContext(): void
     {
         if (empty($this->host)) {

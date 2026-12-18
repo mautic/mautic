@@ -19,14 +19,11 @@ use Mautic\LeadBundle\Entity\ListLead;
 
 abstract class AbstractCampaignCommand extends MauticMysqlTestCase
 {
-    public const SEND_EMAIL_SECONDS = 3;
+    public const int SEND_EMAIL_SECONDS = 3;
 
-    public const CONDITION_SECONDS  = 6;
+    public const int CONDITION_SECONDS  = 6;
 
-    /**
-     * @var array
-     */
-    protected $defaultClientServer = [];
+    protected array $defaultClientServer = [];
 
     /**
      * @var Connection
@@ -48,7 +45,9 @@ abstract class AbstractCampaignCommand extends MauticMysqlTestCase
      */
     protected function setUp(): void
     {
-        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        if (!defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED')) {
+            define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+        }
 
         // Everything needs to happen anonymously
         $this->defaultClientServer = $this->clientServer;
@@ -80,7 +79,7 @@ abstract class AbstractCampaignCommand extends MauticMysqlTestCase
         $this->em->getConnection()->executeStatement($sql);
     }
 
-    public function beforeTearDown(): void
+    protected function beforeTearDown(): void
     {
         $this->clientServer = $this->defaultClientServer;
     }
@@ -199,8 +198,7 @@ abstract class AbstractCampaignCommand extends MauticMysqlTestCase
      */
     protected function markEventLogAsCompleted(LeadEventLog $log): void
     {
-        /** @var OptimisticLockServiceInterface $lockService */
-        $lockService = self::getContainer()->get(OptimisticLockServiceInterface::class);
+        $lockService = $this->getService(OptimisticLockServiceInterface::class);
         $this->em->flush();
         $lockService->incrementVersion($log);
     }

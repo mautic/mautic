@@ -7,10 +7,10 @@ namespace Mautic\MarketplaceBundle\Model;
 use Mautic\MarketplaceBundle\Api\Connection;
 use Mautic\MarketplaceBundle\DTO\PackageDetail;
 
-class PackageModel
+final readonly class PackageModel
 {
     public function __construct(
-        private readonly Connection $connection,
+        private Connection $connection,
     ) {
     }
 

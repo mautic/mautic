@@ -30,7 +30,7 @@ final class SendWinnerEmailCommand extends ModeratedCommand
 {
     protected static string $defaultDescription = 'Send winner email variant to remaining contacts';
 
-    public const COMMAND_NAME                   = 'mautic:email:sendwinner';
+    public const string COMMAND_NAME                   = 'mautic:email:sendwinner';
 
     public function __construct(
         private readonly SendWinnerService $sendWinnerService,
@@ -63,8 +63,8 @@ final class SendWinnerEmailCommand extends ModeratedCommand
         try {
             $this->sendWinnerService->processWinnerEmails($emailId);
             $output->writeln($this->sendWinnerService->getOutputMessages());
-        } catch (RecordNotFoundException $e) {
-            $output->writeln($e->getMessage());
+        } catch (RecordNotFoundException $recordNotFoundException) {
+            $output->writeln($recordNotFoundException->getMessage());
         }
 
         if ($this->sendWinnerService->shouldTryAgain()) {

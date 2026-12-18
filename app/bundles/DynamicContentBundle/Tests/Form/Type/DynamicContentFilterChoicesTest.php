@@ -6,6 +6,7 @@ namespace Mautic\DynamicContentBundle\Tests\Form\Type;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
+use Mautic\DynamicContentBundle\Entity\DynamicContentRepository;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -15,13 +16,13 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class DynamicContentFilterChoicesTest extends MauticMysqlTestCase
 {
-    private const LOCALE_VALUE   = 'en_US';
+    private const string LOCALE_VALUE   = 'en_US';
 
-    private const TIMEZONE_VALUE = 'America/New_York';
+    private const string TIMEZONE_VALUE = 'America/New_York';
 
-    private const REGION_VALUE   = 'California';
+    private const string REGION_VALUE   = 'California';
 
-    private const REGION_INDEX_NUMBER = '4';
+    private const string REGION_INDEX_NUMBER = '4';
 
     public function testLocaleFilterValueIsAcceptedByTheForm(): void
     {
@@ -83,7 +84,7 @@ final class DynamicContentFilterChoicesTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_POST, $form->getUri(), $values);
         self::assertResponseIsSuccessful();
 
-        $entity = $this->em->getRepository(DynamicContent::class)->findOneBy(['name' => $name]);
+        $entity = $this->getService(DynamicContentRepository::class)->findOneBy(['name' => $name]);
         $this->assertNotInstanceOf(DynamicContent::class, $entity, 'A DWC with an invalid locale filter value must not be saved.');
     }
 
@@ -111,7 +112,7 @@ final class DynamicContentFilterChoicesTest extends MauticMysqlTestCase
 
         $this->em->clear();
 
-        $entity = $this->em->getRepository(DynamicContent::class)->findOneBy(['name' => $name]);
+        $entity = $this->getService(DynamicContentRepository::class)->findOneBy(['name' => $name]);
         $this->assertInstanceOf(DynamicContent::class, $entity, 'The DWC should have been saved.');
 
         return $entity;

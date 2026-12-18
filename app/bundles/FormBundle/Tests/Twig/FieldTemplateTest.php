@@ -11,17 +11,17 @@ use Twig\Environment;
 
 final class FieldTemplateTest extends MauticMysqlTestCase
 {
-    private const FIELD_LABEL         = 'Test Field';
+    private const string FIELD_LABEL         = 'Test Field';
 
-    private const FULL_WIDTH_CLASS    = 'mauticform-100';
+    private const string FULL_WIDTH_CLASS    = 'mauticform-100';
 
-    private const TEXT_FIELD_TEMPLATE = '@MauticForm/Field/text.html.twig';
+    private const string TEXT_FIELD_TEMPLATE = '@MauticForm/Field/text.html.twig';
 
-    private const RADIO_GROUP_FIELD_TEMPLATE = '@MauticForm/Field/radiogrp.html.twig';
+    private const string RADIO_GROUP_FIELD_TEMPLATE = '@MauticForm/Field/radiogrp.html.twig';
 
-    private const FREE_HTML_FIELD_TEMPLATE = '@MauticForm/Field/freehtml.html.twig';
+    private const string FREE_HTML_FIELD_TEMPLATE = '@MauticForm/Field/freehtml.html.twig';
 
-    private const FREE_TEXT_FIELD_TEMPLATE = '@MauticForm/Field/freetext.html.twig';
+    private const string FREE_TEXT_FIELD_TEMPLATE = '@MauticForm/Field/freetext.html.twig';
 
     public function testFieldTemplateRendersWithCssClasses(): void
     {
@@ -157,7 +157,7 @@ final class FieldTemplateTest extends MauticMysqlTestCase
 
     private function renderTextField(Field $field): string
     {
-        $twig     = $this->getContainer()->get(Environment::class);
+        $twig     = $this->getService(Environment::class);
         $template = $twig->load(self::TEXT_FIELD_TEMPLATE);
 
         return $template->render([
@@ -193,7 +193,7 @@ final class FieldTemplateTest extends MauticMysqlTestCase
 
     private function renderRadioGroupField(Field $field): string
     {
-        $twig     = $this->getContainer()->get(Environment::class);
+        $twig     = $this->getService(Environment::class);
         $template = $twig->load(self::RADIO_GROUP_FIELD_TEMPLATE);
 
         return $template->render([
@@ -206,7 +206,7 @@ final class FieldTemplateTest extends MauticMysqlTestCase
 
     private function renderFreeHtmlField(Field $field, bool $inBuilder = false): string
     {
-        $twig     = $this->getContainer()->get(Environment::class);
+        $twig     = $this->getService(Environment::class);
         $template = $twig->load(self::FREE_HTML_FIELD_TEMPLATE);
 
         return $template->render([
@@ -221,7 +221,7 @@ final class FieldTemplateTest extends MauticMysqlTestCase
 
     private function renderFreeTextField(Field $field, bool $inBuilder = false): string
     {
-        $twig     = $this->getContainer()->get(Environment::class);
+        $twig     = $this->getService(Environment::class);
         $template = $twig->load(self::FREE_TEXT_FIELD_TEMPLATE);
 
         return $template->render([

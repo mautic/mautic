@@ -8,15 +8,9 @@ use Psr\Http\Client\ClientExceptionInterface;
 
 abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLookupFormInterface
 {
-    /**
-     * @var string
-     */
-    public const TAR_CACHE_FOLDER = 'unpack';
+    public const string TAR_CACHE_FOLDER = 'unpack';
 
-    /**
-     * @var string
-     */
-    public const TAR_TEMP_FILE = 'temp.tar.gz';
+    public const string TAR_TEMP_FILE = 'temp.tar.gz';
 
     /**
      * Path to the local data store.
@@ -30,28 +24,20 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
      */
     abstract public function getRemoteDateStoreDownloadUrl(): string;
 
-    /**
-     * @return string
-     */
-    public function getConfigFormService()
+    public function getConfigFormService(): string
     {
         return IpLookupDownloadDataStoreButtonType::class;
     }
 
-    /**
-     * @return array
-     */
-    public function getConfigFormThemes()
+    public function getConfigFormThemes(): array
     {
         return [];
     }
 
     /**
      * Used by the mautic:iplookup:update_data command and form fetch button (if applicable) to update local IP data stores.
-     *
-     * @return bool
      */
-    public function downloadRemoteDataStore()
+    public function downloadRemoteDataStore(): bool
     {
         $package   = $this->getRemoteDateStoreDownloadUrl();
 
@@ -64,8 +50,8 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
             $data = $this->client->get($package, [
                 RequestOptions::ALLOW_REDIRECTS => true,
             ]);
-        } catch (ClientExceptionInterface $exception) {
-            $this->logger->error('Failed to fetch remote IP data: '.$exception->getMessage());
+        } catch (ClientExceptionInterface $clientException) {
+            $this->logger->error('Failed to fetch remote IP data: '.$clientException->getMessage());
 
             return false;
         }
@@ -146,10 +132,10 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
                     @unlink($tempTarget);
                     break;
             }
-        } catch (\Throwable $exception) {
-            $this->logger->error('Failed to fetch remote IP data: '.$exception->getMessage());
+        } catch (\Throwable $clientException) {
+            $this->logger->error('Failed to fetch remote IP data: '.$clientException->getMessage());
 
-            $success = false;
+            return false;
         }
 
         return $success;
@@ -196,10 +182,8 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
 
     /**
      * Get the common directory for data.
-     *
-     * @return string|null
      */
-    protected function getDataDir()
+    protected function getDataDir(): ?string
     {
         if (null !== $this->cacheDir) {
             if (!file_exists($this->cacheDir)) {
@@ -218,7 +202,7 @@ abstract class AbstractLocalDataLookup extends AbstractLookup implements IpLooku
         return null;
     }
 
-    protected function sizeInByte($size)
+    protected function sizeInByte(string $size): ?int
     {
         $data = (int) substr($size, 0, -1);
 

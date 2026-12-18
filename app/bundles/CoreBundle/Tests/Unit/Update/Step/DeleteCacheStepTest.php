@@ -6,9 +6,11 @@ namespace Mautic\CoreBundle\Tests\Unit\Update\Step;
 
 use Mautic\CoreBundle\Helper\CacheHelper;
 use Mautic\CoreBundle\Update\Step\DeleteCacheStep;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class DeleteCacheStepTest extends AbstractStepTestCase
 {
     /**

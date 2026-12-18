@@ -19,10 +19,10 @@ use MauticPlugin\GrapesJsBuilderBundle\Model\GrapesJsBuilderModel;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
-use Symfony\Bundle\FrameworkBundle\Routing\Router;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final class GrapesJsBuilderModelEditorStateTest extends TestCase
 {
@@ -44,11 +44,11 @@ final class GrapesJsBuilderModelEditorStateTest extends TestCase
 
         /** @var MockObject&EmailModel $emailModel */
         $emailModel = $this->createMock(EmailModel::class);
-        $emailModel->method('isUpdatingTranslationChildren')->willReturn(false);
+        $emailModel->expects($this->once())->method('isUpdatingTranslationChildren')->willReturn(false);
 
         /** @var MockObject&GrapesJsBuilderRepository $grapesRepository */
         $grapesRepository = $this->createMock(GrapesJsBuilderRepository::class);
-        $grapesRepository->method('findOneBy')->willReturn(null);
+        $grapesRepository->expects($this->once())->method('findOneBy')->willReturn(null);
         $grapesRepository->expects($this->once())
             ->method('saveEntity')
             ->with(self::callback(static fn ($entity): bool => $entity instanceof GrapesJsBuilder && '<mjml/>' === $entity->getCustomMjml()));
@@ -87,7 +87,7 @@ final class GrapesJsBuilderModelEditorStateTest extends TestCase
 
         /** @var MockObject&EmailModel $emailModel */
         $emailModel = $this->createMock(EmailModel::class);
-        $emailModel->method('isUpdatingTranslationChildren')->willReturn(true);
+        $emailModel->expects($this->once())->method('isUpdatingTranslationChildren')->willReturn(true);
 
         /** @var MockObject&EntityManager $entityManager */
         $entityManager = $this->createMock(EntityManager::class);
@@ -153,7 +153,7 @@ final class GrapesJsBuilderModelEditorStateTest extends TestCase
             $entityManager,
             $this->createStub(CorePermissions::class),
             $this->createStub(EventDispatcherInterface::class),
-            $this->createStub(Router::class),
+            $this->createStub(UrlGeneratorInterface::class),
             $this->createStub(Translator::class),
             $this->createStub(UserHelper::class),
             $this->createStub(LoggerInterface::class),

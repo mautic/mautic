@@ -45,6 +45,7 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
 
         // check the DSN is escaped properly in the config file (both using double percent signs and URL encoded)
         $configParameters = $this->getConfigParameters();
+        $this->assertArrayHasKey('mailer_dsn', $configParameters, 'Existing keys are: ' . implode(', ', array_keys($configParameters)));
         $this->assertSame($this->escape(
             $data['scheme']
             .'://'.urlencode($data['user'])
@@ -117,7 +118,7 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
     {
         $parameters = [];
         /** @var \AppKernel $kernel */
-        $kernel = self::getContainer()->get(KernelInterface::class);
+        $kernel = $this->getService(KernelInterface::class);
         include $kernel->getLocalConfigFile();
 
         return $parameters;

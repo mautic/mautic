@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Helper;
 
-use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Platforms\MySQL80Platform;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Exception\InvalidImportAliasException;
 use Mautic\FormBundle\Helper\ImportedAliasValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -20,15 +19,12 @@ final class ImportedAliasValidatorTest extends TestCase
 
     protected function setUp(): void
     {
-        $connection = $this->createMock(Connection::class);
-        $connection->method('getDatabasePlatform')->willReturn(new MySQL80Platform());
-
-        $translator = $this->createMock(TranslatorInterface::class);
+        $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturnCallback(
             static fn (string $key, array $parameters): string => $key.': '.$parameters['%alias%']
         );
 
-        $this->validator = new ImportedAliasValidator($connection, $translator);
+        $this->validator = new ImportedAliasValidator($translator);
     }
 
     #[DataProvider('validFieldAliasProvider')]
@@ -123,7 +119,7 @@ final class ImportedAliasValidatorTest extends TestCase
     public function testValidateThrowsWithEveryMessage(): void
     {
         $this->expectException(InvalidImportAliasException::class);
-        $this->expectExceptionMessage('mautic.form.import.invalid_form_alias: a-b mautic.form.import.invalid_field_alias: c d');
+        $this->expectExceptionMessageIsOrContains('mautic.form.import.invalid_form_alias: a-b mautic.form.import.invalid_field_alias: c d');
 
         $this->validator->validate([
             Form::ENTITY_NAME  => [['alias' => 'a-b']],
@@ -131,10 +127,9 @@ final class ImportedAliasValidatorTest extends TestCase
         ]);
     }
 
+    #[DoesNotPerformAssertions]
     public function testValidateAcceptsAnImportWithoutForms(): void
     {
-        $this->expectNotToPerformAssertions();
-
         $this->validator->validate(['campaign' => [['name' => 'Campaign']]]);
     }
 }

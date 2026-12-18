@@ -2,20 +2,21 @@
 
 namespace Mautic\CoreBundle\Command;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\MaintenanceEvent;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\FormBundle\EventListener\MaintenanceSubscriber as FormMaintenanceSubscriber;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Helper\SymfonyQuestionHelper;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -50,12 +51,17 @@ Deletes records of anonymous <options=bold>and inactive identified</> contacts o
 <info>php %command.full_name% --dry-run</info>
 Shows you how many records of anonymous contacts <info>%command.name%</info> will purge.
 
-The <info>%command.name%</info> command dispatches the <info>CoreEvents::MAINTENANCE_CLEANUP_DATA</info> event in order to purge old data (data must be supported by event listeners, as not all data is applicable to be purged).
+Form submissions have their own retention period in the form settings of the configuration. If it is set, <info>%command.name%</info> also deletes
+the form submissions older than that period, regardless of <info>--days-old</info> and <info>--gdpr</info>.
+Only the submissions, their submitted values and their uploaded files are deleted. The contacts, the values the submissions saved to their fields
+and their activity history are kept.
+
+The <info>%command.name%</info> command dispatches the <info>MaintenanceEvent</info> event in order to purge old data (data must be supported by event listeners, as not all data is applicable to be purged).
 TXT
 )]
 final class CleanupMaintenanceCommand extends ModeratedCommand
 {
-    public const NAME = 'mautic:maintenance:cleanup';
+    public const string NAME = 'mautic:maintenance:cleanup';
 
     public function __construct(
         private readonly TranslatorInterface $translator,
@@ -80,7 +86,7 @@ final class CleanupMaintenanceCommand extends ModeratedCommand
                         'Purge records older than this number of days. Defaults to 365.',
                         365
                     ),
-                    new InputOption('dry-run', 'r', InputOption::VALUE_NONE, 'Performs a dry run. Shows no. of affected rows. Won\'t actually delete anything.'),
+                    new InputOption('dry-run', 'r', InputOption::VALUE_NONE, "Performs a dry run. Shows no. of affected rows. Won't actually delete anything."),
                     new InputOption('gdpr', 'g', InputOption::VALUE_NONE, 'Deletes records of inactive users to fulfill GDPR requirements.'),
                 ]
             );
@@ -107,11 +113,19 @@ final class CleanupMaintenanceCommand extends ModeratedCommand
             $daysOld = $this->coreParametersHelper->get('mautic.gdpr_user_purge_threshold', 1095);
         }
 
+        $formSubmissionRetentionDays = (int) $this->coreParametersHelper->get(FormMaintenanceSubscriber::RETENTION_DAYS_PARAMETER);
+
         if (empty($dryRun) && empty($noInteraction)) {
-            /** @var \Symfony\Component\Console\Helper\SymfonyQuestionHelper $helper */
+            if ($formSubmissionRetentionDays > 0) {
+                // The form submissions have their own period, which the question below does not mention
+                $output->writeln('<comment>'.$this->translator->trans('mautic.maintenance.confirm_form_submission_purge', ['%days%' => $formSubmissionRetentionDays]).'</comment>');
+            }
+
+            /** @var SymfonyQuestionHelper $helper */
             $helper   = $this->getHelperSet()->get('question');
             $question = new ConfirmationQuestion(
-                '<info>'.$this->translator->trans('mautic.maintenance.confirm_data_purge', ['%days%' => $daysOld]).'</info> ', false
+                '<info>'.$this->translator->trans('mautic.maintenance.confirm_data_purge', ['%days%' => $daysOld]).'</info> ',
+                false
             );
 
             if (!$helper->ask($input, $output, $question)) {
@@ -122,7 +136,7 @@ final class CleanupMaintenanceCommand extends ModeratedCommand
         }
 
         $event = new MaintenanceEvent($daysOld, !empty($dryRun), !empty($gdpr));
-        $this->dispatcher->dispatch($event, CoreEvents::MAINTENANCE_CLEANUP_DATA);
+        $this->dispatcher->dispatch($event);
         $stats = $event->getStats();
 
         $rows = [];
@@ -146,7 +160,7 @@ final class CleanupMaintenanceCommand extends ModeratedCommand
             }
         }
         // store to audit log
-        $this->storeToAuditLog($stats, $dryRun, $input->getOptions());
+        $this->storeToAuditLog($stats, $dryRun, $input->getOptions(), $formSubmissionRetentionDays);
 
         $this->completeRun();
 
@@ -157,7 +171,7 @@ final class CleanupMaintenanceCommand extends ModeratedCommand
      * @param array<int|string>                                   $stats
      * @param array<string|bool|int|float|array<int|string>|null> $options
      */
-    private function storeToAuditLog(array $stats, bool $dryRun, array $options): void
+    private function storeToAuditLog(array $stats, bool $dryRun, array $options, int $formSubmissionRetentionDays): void
     {
         $notEmptyStats = array_filter($stats);
         if (!$dryRun && count($notEmptyStats)) {
@@ -174,6 +188,12 @@ final class CleanupMaintenanceCommand extends ModeratedCommand
                 ],
                 'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
             ];
+
+            if ($formSubmissionRetentionDays > 0) {
+                // This period, not days-old, decided which form submissions were deleted
+                $log['details'][FormMaintenanceSubscriber::RETENTION_DAYS_PARAMETER] = $formSubmissionRetentionDays;
+            }
+
             $this->auditLogModel->writeToLog($log);
         }
     }

@@ -4,14 +4,14 @@ namespace Mautic\ReportBundle\Event;
 
 use Mautic\ReportBundle\Entity\Report;
 
-class ReportDataEvent extends AbstractReportEvent
+final class ReportDataEvent extends AbstractReportEvent
 {
     private readonly int $totalResults;
 
     public function __construct(
         Report $report,
         private array $data,
-        $totalResults,
+        int|string $totalResults,
         private array $options,
     ) {
         $this->context      = $report->getSource();

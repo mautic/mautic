@@ -44,10 +44,6 @@ final class TokenPersistence implements TokenPersistenceInterface
         $integration = $this->getIntegration();
         $oldApiKeys  = $integration->getApiKeys();
 
-        if (null === $oldApiKeys) {
-            $oldApiKeys = [];
-        }
-
         $newApiKeys = [
             'access_token'  => $token->getAccessToken(),
             'refresh_token' => $token->getRefreshToken(),
@@ -96,7 +92,7 @@ final class TokenPersistence implements TokenPersistenceInterface
      */
     private function getIntegration(): Integration
     {
-        if ($this->integration) {
+        if ($this->integration instanceof Integration) {
             return $this->integration;
         }
 

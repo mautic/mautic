@@ -30,9 +30,9 @@ final class PageHitNotificationHandlerTest extends TestCase
         $redirectObject->setRedirectId((string) $redirectId);
 
         [$hitObject, $pageObject, $leadObject] = [
-            (new Hit())->setCode(7),
-            (new Page())->setAlias('james_bond'),
-            (new Lead())->setId($leadId),
+            new Hit()->setCode(7),
+            new Page()->setAlias('james_bond'),
+            new Lead()->setId($leadId),
         ];
 
         $hitRepoMock = $this->createMock(HitRepository::class);
@@ -78,7 +78,12 @@ final class PageHitNotificationHandlerTest extends TestCase
         $loggerMock = $this->createStub(LoggerInterface::class);
 
         $handler = new PageHitNotificationHandler(
-            $pageRepoMock, $hitRepoMock, $leadRepoMock, $loggerMock, $redirectRepoMock, $pageModelMock
+            $pageRepoMock,
+            $hitRepoMock,
+            $leadRepoMock,
+            $loggerMock,
+            $redirectRepoMock,
+            $pageModelMock
         );
 
         $handler->__invoke($message);

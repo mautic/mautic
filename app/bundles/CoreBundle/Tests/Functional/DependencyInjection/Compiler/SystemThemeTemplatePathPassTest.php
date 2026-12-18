@@ -6,7 +6,6 @@ namespace Mautic\CoreBundle\Tests\Functional\DependencyInjection\Compiler;
 
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use PHPUnit\Framework\Assert;
 use Symfony\Component\Filesystem\Exception\IOExceptionInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
@@ -19,9 +18,7 @@ final class SystemThemeTemplatePathPassTest extends MauticMysqlTestCase
 
         // This test require cache to be cleared
         // as the template override must exist before the cache is generated.
-        /** @var PathsHelper $pathsHelper */
-        $pathsHelper = self::getContainer()->get(PathsHelper::class);
-        $this->assertInstanceOf(PathsHelper::class, $pathsHelper);
+        $pathsHelper = $this->getService(PathsHelper::class);
         $cacheDir    = $pathsHelper->getCachePath();
 
         $filesystem = new Filesystem();
@@ -29,8 +26,8 @@ final class SystemThemeTemplatePathPassTest extends MauticMysqlTestCase
         try {
             // Delete the cache directory
             $filesystem->remove($cacheDir);
-        } catch (IOExceptionInterface $exception) {
-            echo 'An error occurred while deleting the cache directory at '.$exception->getPath();
+        } catch (IOExceptionInterface $ioException) {
+            echo 'An error occurred while deleting the cache directory at '.$ioException->getPath();
         }
 
         // Assert that the cache directory no longer exists
@@ -59,8 +56,7 @@ final class SystemThemeTemplatePathPassTest extends MauticMysqlTestCase
 
     private function getOverridePath(): string
     {
-        /** @var PathsHelper $pathsHelper */
-        $pathsHelper = self::getContainer()->get(PathsHelper::class);
+        $pathsHelper = $this->getService(PathsHelper::class);
 
         return $pathsHelper->getThemesPath().'/system/UserBundle/Resources/views/Profile';
     }

@@ -7,14 +7,16 @@ use Mautic\CoreBundle\DTO\TokenFormatOptions;
 use Mautic\CoreBundle\Event\BuilderEvent;
 use Mautic\CoreBundle\Helper\BuilderTokenHelperFactory;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\EmailBundle\EmailEvents;
+use Mautic\EmailBundle\Event\EmailDisplayEvent;
+use Mautic\EmailBundle\Event\EmailOnBuildEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Tracker\ContactTracker;
+use Mautic\PageBundle\Event\PageBuilderEvent;
 use Mautic\PageBundle\Event\PageDisplayEvent;
-use Mautic\PageBundle\PageEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class BuilderSubscriber implements EventSubscriberInterface
+final class BuilderSubscriber
 {
     private string $assetToken = '{assetlink=(.*?)}';
 
@@ -26,17 +28,12 @@ final class BuilderSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EmailEvents::EMAIL_ON_BUILD   => ['onBuilderBuild', 0],
-            EmailEvents::EMAIL_ON_SEND    => ['onEmailGenerate', 0],
-            EmailEvents::EMAIL_ON_DISPLAY => ['onEmailGenerate', 0],
-            PageEvents::PAGE_ON_BUILD     => ['onBuilderBuild', 0],
-            PageEvents::PAGE_ON_DISPLAY   => ['onPageDisplay', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EmailOnBuildEvent::class,
+    )]
+    #[AsEventListener(
+        event: PageBuilderEvent::class,
+    )]
     public function onBuilderBuild(BuilderEvent $event): void
     {
         if ($event->tokensRequested($this->assetToken)) {
@@ -54,22 +51,31 @@ final class BuilderSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+    )]
+    #[AsEventListener(
+        event: EmailDisplayEvent::class,
+    )]
     public function onEmailGenerate(EmailSendEvent $event): void
     {
         $lead   = $event->getLead();
         $leadId = (int) (null !== $lead ? $lead['id'] : null);
         $email  = $event->getEmail();
-        $tokens = $this->generateTokensFromContent($event, $leadId, $event->getSource(), null === $email ? null : $email->getId());
+        $tokens = $this->generateTokensFromContent($event, $leadId, $event->getSource(), $email?->getId());
         $event->addTokens($tokens);
     }
 
+    #[AsEventListener(
+        event: PageDisplayEvent::class,
+    )]
     public function onPageDisplay(PageDisplayEvent $event): void
     {
-        if (!$lead = $event->getLead()) {
+        if (!($lead = $event->getLead()) instanceof Lead) {
             $lead = $this->security->isAnonymous() ? $this->contactTracker->getContact() : null;
         }
 
-        $leadId  = $lead ? $lead->getId() : null;
+        $leadId  = $lead instanceof Lead ? $lead->getId() : null;
         $page    = $event->getPage();
         $tokens  = $this->generateTokensFromContent($event, $leadId, ['page', $page->getId()]);
         $content = $event->getContent();
@@ -81,12 +87,11 @@ final class BuilderSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @param array    $source
-     * @param int|null $emailId
+     * @param int[]|string[] $source
      *
      * @return mixed[]
      */
-    private function generateTokensFromContent(EmailSendEvent|PageDisplayEvent $event, ?int $leadId, $source = [], $emailId = null): array
+    private function generateTokensFromContent(EmailSendEvent|PageDisplayEvent $event, ?int $leadId, array $source = [], ?int $emailId = null): array
     {
         if ($event instanceof PageDisplayEvent || ($event instanceof EmailSendEvent && $event->shouldAppendClickthrough())) {
             $clickthrough = [

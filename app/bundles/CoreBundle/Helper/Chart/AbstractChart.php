@@ -10,17 +10,13 @@ abstract class AbstractChart
 
     /**
      * Datasets of the chart.
-     *
-     * @var array
      */
-    protected $datasets = [];
+    protected array $datasets = [];
 
     /**
      * Labels of the time axe.
-     *
-     * @var array
      */
-    protected $labels = [];
+    protected array $labels = [];
 
     /**
      * Date from.
@@ -66,10 +62,8 @@ abstract class AbstractChart
 
     /**
      * Default Mautic colors.
-     *
-     * @var array
      */
-    public $colors = ['#4E5D9D', '#00B49C', '#FD9572', '#FDB933', '#757575', '#9C4E5C', '#694535', '#596935'];
+    public array $colors = ['#4E5D9D', '#00B49C', '#FD9572', '#FDB933', '#757575', '#9C4E5C', '#694535', '#596935'];
 
     /**
      * Get chart time unit.
@@ -85,10 +79,8 @@ abstract class AbstractChart
      * Create a DateInterval time unit.
      *
      * @param string $unit
-     *
-     * @return \DateInterval
      */
-    public function getUnitInterval($unit = null)
+    public function getUnitInterval($unit = null): \DateInterval
     {
         if (!$unit) {
             $unit = $this->unit;
@@ -107,12 +99,9 @@ abstract class AbstractChart
      * Helper function to shorten/truncate a string.
      *
      * @param string $string
-     * @param int    $length
-     * @param string $append
-     *
      * @return string
      */
-    public static function truncate($string, $length = 100, $append = '...')
+    public static function truncate($string, int $length = 100, string $append = '...')
     {
         $string = trim($string);
 
@@ -159,7 +148,7 @@ abstract class AbstractChart
      * Modify the date to add one current time unit to it and subtract 1 second.
      * Can be used to get the current day results.
      */
-    public function addOneUnitMinusOneSec(\DateTime|\DateTimeImmutable &$date): \DateTime|\DateTimeImmutable
+    public function addOneUnitMinusOneSec(\DateTime|\DateTimeImmutable $date): \DateTime|\DateTimeImmutable
     {
         return $date->add($this->getUnitInterval())->modify('-1 sec');
     }
@@ -222,19 +211,15 @@ abstract class AbstractChart
      * Generate unique color for the dataset.
      *
      * @param int $datasetId
-     *
-     * @return ColorHelper
      */
-    public function configureColorHelper($datasetId)
+    public function configureColorHelper($datasetId): ColorHelper
     {
         $colorHelper = new ColorHelper();
 
         if (isset($this->colors[$datasetId])) {
-            $color = $colorHelper->setHex($this->colors[$datasetId]);
-        } else {
-            $color = $colorHelper->buildRandomColor();
+            return $colorHelper->setHex($this->colors[$datasetId]);
         }
 
-        return $color;
+        return $colorHelper->buildRandomColor();
     }
 }

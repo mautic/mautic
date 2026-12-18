@@ -15,15 +15,18 @@ use Mautic\DynamicContentBundle\Model\DynamicContentModel;
 use Mautic\FormBundle\Helper\TokenHelper as FormTokenHelper;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\PageBundle\Event\PageDisplayEvent;
 use Mautic\PageBundle\Helper\TokenHelper as PageTokenHelper;
 use Mautic\PageBundle\Model\TrackableModel;
 use MauticPlugin\MauticFocusBundle\Helper\TokenHelper as FocusTokenHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 
-final class DynamicContentSubscriberTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class DynamicContentSubscriberTest extends TestCase
 {
     /**
      * @var MockObject&TrackableModel
@@ -77,11 +80,6 @@ final class DynamicContentSubscriberTest extends \PHPUnit\Framework\TestCase
 
     private DynamicContentSubscriber $subscriber;
 
-    /**
-     * @var MockObject&CompanyModel
-     */
-    private MockObject $companyModel;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -96,7 +94,6 @@ final class DynamicContentSubscriberTest extends \PHPUnit\Framework\TestCase
         $this->dynamicContentModel       = $this->createMock(DynamicContentModel::class);
         $this->security                  = $this->createMock(CorePermissions::class);
         $this->contactTracker            = $this->createMock(ContactTracker::class);
-        $this->companyModel              = $this->createMock(CompanyModel::class);
         $this->companyLeadRepositoryMock = $this->createMock(CompanyLeadRepository::class);
         $this->subscriber                = new DynamicContentSubscriber(
             $this->trackableModel,
@@ -109,7 +106,7 @@ final class DynamicContentSubscriberTest extends \PHPUnit\Framework\TestCase
             $this->dynamicContentModel,
             $this->security,
             $this->contactTracker,
-            $this->companyModel
+            $this->companyLeadRepositoryMock
         );
     }
 
@@ -336,7 +333,7 @@ HTML;
         yield 'plain token inside url' => ['https://example.com/?a={dwc=link-token}&b=1', 'https://example.com/?a=https://example.com/path&b=1'];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('hrefTokenFormatProvider')]
+    #[DataProvider('hrefTokenFormatProvider')]
     public function testDecodeTokensReplacesHrefTokenInAnyEncoding(string $href, string $expectedHref): void
     {
         $content = '<html><body><a href="'.$href.'">Click here</a></body></html>';
@@ -368,7 +365,7 @@ HTML;
         $this->subscriber->decodeTokens($event);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('srcActionTokenProvider')]
+    #[DataProvider('srcActionTokenProvider')]
     public function testDecodeTokensReplacesSrcAndActionTokens(string $html, string $tag, string $attribute): void
     {
         $contact = new Lead();
@@ -474,7 +471,7 @@ HTML;
     </body>
 </html>
 HTML;
-        $contact = $this->createMock(Lead::class);
+        $contact = new Lead();
         $event   = $this->createMock(TokenReplacementEvent::class);
 
         $event
@@ -496,21 +493,13 @@ HTML;
                 'lead'               => 1,
             ]);
 
-        $contact
-            ->expects($this->once())
-            ->method('getProfileFields')
-            ->willReturn([
-                'id'        => 1,
-                'firstname' => 'John',
-                'lastname'  => 'Doe',
-                'company'   => 'Doe Corp',
-                'email'     => 'john@doe.com',
-            ]);
-
-        $this->companyModel
-            ->expects($this->once())
-            ->method('getCompanyLeadRepository')
-            ->willReturn($this->companyLeadRepositoryMock);
+        $contact->setFields([
+            'id'        => 1,
+            'firstname' => 'John',
+            'lastname'  => 'Doe',
+            'company'   => 'Doe Corp',
+            'email'     => 'john@doe.com',
+        ]);
 
         $this->companyLeadRepositoryMock->expects($this->once())
             ->method('getPrimaryCompanyByLeadId')
@@ -524,20 +513,20 @@ HTML;
                 ]
             );
 
-        $this->pageTokenHelper
+        $this->pageTokenHelper->expects($this->once())
             ->method('findPageTokens')
             ->willReturn([]);
-        $this->assetTokenHelper
+        $this->assetTokenHelper->expects($this->once())
             ->method('findAssetTokens')
             ->willReturn([]);
-        $this->formTokenHelper
+        $this->formTokenHelper->expects($this->once())
             ->method('findFormTokens')
             ->willReturn([]);
-        $this->focusTokenHelper
+        $this->focusTokenHelper->expects($this->once())
             ->method('findFocusTokens')
             ->willReturn([]);
 
-        $this->trackableModel
+        $this->trackableModel->expects($this->once())
             ->method('parseContentForTrackables')
             ->willReturn([
                 $content,

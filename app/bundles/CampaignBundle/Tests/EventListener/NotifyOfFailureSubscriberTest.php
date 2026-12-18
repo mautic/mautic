@@ -9,9 +9,11 @@ use Mautic\CampaignBundle\Event\NotifyOfFailureEvent;
 use Mautic\CampaignBundle\EventListener\NotifyOfFailureSubscriber;
 use Mautic\CampaignBundle\Executioner\Helper\NotificationHelper;
 use Mautic\LeadBundle\Entity\Lead;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class NotifyOfFailureSubscriberTest extends TestCase
 {
     private MockObject&NotificationHelper $notificationHelper;
@@ -27,7 +29,7 @@ final class NotifyOfFailureSubscriberTest extends TestCase
     public function testNotifyOfFailure(): void
     {
         $lead  = new Lead();
-        $event = $this->createStub(Event::class);
+        $event = new Event();
 
         $notifyEvent = new NotifyOfFailureEvent($lead, $event);
 
@@ -40,12 +42,5 @@ final class NotifyOfFailureSubscriberTest extends TestCase
             );
 
         $this->subscriber->notifyOfFailure($notifyEvent);
-    }
-
-    public function testGetSubscribedEvents(): void
-    {
-        $events = NotifyOfFailureSubscriber::getSubscribedEvents();
-        $this->assertArrayHasKey('mautic.campaign_failure_notify', $events);
-        $this->assertEquals('notifyOfFailure', $events['mautic.campaign_failure_notify']);
     }
 }

@@ -49,7 +49,7 @@ final class ImportHelperTest extends TestCase
         $pathsHelper       = $this->createMock(PathsHelper::class);
 
         $testTempDir = $systemTempDirBase.'/tmp';
-        $pathsHelper->method('getTemporaryPath')->willReturn($testTempDir);
+        $pathsHelper->expects($this->once())->method('getTemporaryPath')->willReturn($testTempDir);
         $filesystem->mkdir($testTempDir);
 
         $this->mediaDir = $systemTempDirBase.'/media';
@@ -169,7 +169,7 @@ final class ImportHelperTest extends TestCase
         $zip->close();
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Unsafe asset file detected in ZIP');
+        $this->expectExceptionMessageIsOrContains('Unsafe asset file detected in ZIP');
 
         $this->importHelper->readZipFile($zipPath);
     }
@@ -328,7 +328,7 @@ final class ImportHelperTest extends TestCase
         $this->paths[] = $zipFilePath;
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Suspicious compression ratio');
+        $this->expectExceptionMessageIsOrContains('Suspicious compression ratio');
 
         $this->importHelper->readZipFile($zipFilePath);
     }
@@ -352,7 +352,7 @@ final class ImportHelperTest extends TestCase
         $this->paths[] = $zipFilePath;
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Suspicious compression ratio');
+        $this->expectExceptionMessageIsOrContains('Suspicious compression ratio');
 
         $this->importHelper->readZipFile($zipFilePath);
     }

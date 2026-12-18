@@ -18,18 +18,18 @@ use Psr\Http\Message\UriInterface;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final readonly class ResourceInstaller implements ResourceInstallerInterface
 {
-    private const INSTALLED_FILE = 'marketplace_installed_resources.json';
+    private const string INSTALLED_FILE = 'marketplace_installed_resources.json';
 
-    private const MAX_REDIRECTS = 5;
+    private const int MAX_REDIRECTS = 5;
 
     // A resource is a campaign export (JSON + a handful of images), so a legitimate ZIP is
     // small; this caps how much a malicious/misconfigured dist URL can make us write to disk.
-    private const MAX_DOWNLOAD_BYTES = 52428800; // 50 MB
+    private const int MAX_DOWNLOAD_BYTES = 52428800; // 50 MB
 
     public function __construct(
         private Connection $connection,
@@ -61,14 +61,14 @@ final readonly class ResourceInstaller implements ResourceInstallerInterface
 
         try {
             $distUrl = $this->getDistUrl($packageName);
-        } catch (\Exception $e) {
-            return ['success' => false, 'summary' => [], 'errors' => [$e->getMessage()]];
+        } catch (\Exception $exception) {
+            return ['success' => false, 'summary' => [], 'errors' => [$exception->getMessage()]];
         }
 
         try {
             $zipPath = $this->downloadZip($distUrl);
-        } catch (\Exception $e) {
-            return ['success' => false, 'summary' => [], 'errors' => ['Failed to download package: '.$e->getMessage()]];
+        } catch (\Exception $exception) {
+            return ['success' => false, 'summary' => [], 'errors' => ['Failed to download package: '.$exception->getMessage()]];
         }
 
         try {
@@ -102,9 +102,9 @@ final readonly class ResourceInstaller implements ResourceInstallerInterface
                     $summary[] = $status;
                 }
             }
-        } catch (\RuntimeException $e) {
-            $errors[] = 'Import failed: '.$e->getMessage();
-            $this->logger->error('Resource import failed for '.$packageName.': '.$e->getMessage());
+        } catch (\RuntimeException $exception) {
+            $errors[] = 'Import failed: '.$exception->getMessage();
+            $this->logger->error('Resource import failed for '.$packageName.': '.$exception->getMessage());
         } finally {
             $this->removeFile($zipPath);
         }
@@ -138,9 +138,7 @@ final readonly class ResourceInstaller implements ResourceInstallerInterface
                 $version = $v;
                 break;
             }
-            if (null === $version) {
-                $version = $v;
-            }
+            $version ??= $v;
         }
 
         if (null === $version || empty($version['dist']['url'])) {
@@ -157,7 +155,7 @@ final readonly class ResourceInstaller implements ResourceInstallerInterface
         $this->assertSafeDownloadUrl($url);
 
         $importDir = $this->pathsHelper->getImportCampaignsPath();
-        (new Filesystem())->mkdir($importDir, 0755);
+        new Filesystem()->mkdir($importDir, 0755);
 
         // Use a fully random file name so the path never derives from user-controlled
         // input (the package name), preventing path-injection.
@@ -193,9 +191,9 @@ final readonly class ResourceInstaller implements ResourceInstallerInterface
                     }
                 },
             ]);
-        } catch (GuzzleException $e) {
+        } catch (GuzzleException $guzzleException) {
             $this->removeFile($filePath);
-            throw new \RuntimeException('Download failed: '.$e->getMessage(), $e->getCode(), $e);
+            throw new \RuntimeException('Download failed: '.$guzzleException->getMessage(), $guzzleException->getCode(), $guzzleException);
         }
 
         if ($response->getStatusCode() >= 300) {
@@ -451,7 +449,7 @@ final readonly class ResourceInstaller implements ResourceInstallerInterface
         $dir  = dirname($path);
 
         if (!is_dir($dir)) {
-            (new Filesystem())->mkdir($dir, 0755);
+            new Filesystem()->mkdir($dir, 0755);
         }
 
         file_put_contents($path, json_encode($installed));

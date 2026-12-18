@@ -11,9 +11,12 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\Entity\Attribute\OwnershipParent;
 use Symfony\Component\Serializer\Attribute\Groups;
 
+#[ORM\Entity(repositoryClass: LeadCategoryRepository::class)]
+#[ORM\Table(name: 'lead_categories')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
     shortName: 'Contact Category',
     operations: [
@@ -34,72 +37,54 @@ use Symfony\Component\Serializer\Attribute\Groups;
         'swagger_definition_name' => 'Write',
     ]
 )]
+#[OwnershipParent(association: 'lead')]
 class LeadCategory
 {
     /**
      * @var int
      */
     #[Groups(['leadcategory:read'])]
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private $id;
 
     /**
      * @var Category
      */
     #[Groups(['leadcategory:read', 'leadcategory:write'])]
+    #[ORM\ManyToOne(targetEntity: Category::class)]
+    #[ORM\JoinColumn(name: 'category_id', nullable: false, onDelete: 'CASCADE')]
     private $category;
 
     /**
      * @var Lead
      */
     #[Groups(['leadcategory:read', 'leadcategory:write'])]
+    #[ORM\ManyToOne(targetEntity: Lead::class)]
+    #[ORM\JoinColumn(name: 'lead_id', nullable: false, onDelete: 'CASCADE')]
     private $lead;
 
     /**
      * @var \DateTimeInterface
      */
     #[Groups(['leadcategory:read', 'leadcategory:write'])]
+    #[ORM\Column(name: 'date_added', type: 'datetime')]
     private $dateAdded;
 
     /**
      * @var bool
      */
     #[Groups(['leadcategory:read', 'leadcategory:write'])]
+    #[ORM\Column(name: 'manually_removed', type: 'boolean')]
     private $manuallyRemoved = false;
 
     /**
      * @var bool
      */
     #[Groups(['leadcategory:read', 'leadcategory:write'])]
+    #[ORM\Column(name: 'manually_added', type: 'boolean')]
     private $manuallyAdded = false;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('lead_categories')
-            ->setCustomRepositoryClass(LeadCategoryRepository::class);
-
-        $builder->addId();
-
-        $builder->createManyToOne('category', Category::class)
-            ->addJoinColumn('category_id', 'id', false, false, 'CASCADE')
-            ->build();
-
-        $builder->createManyToOne('lead', Lead::class)
-            ->addJoinColumn('lead_id', 'id', false, false, 'CASCADE')
-            ->isOwnershipParent()
-            ->build();
-
-        $builder->addDateAdded();
-
-        $builder->createField('manuallyRemoved', 'boolean')
-            ->columnName('manually_removed')
-            ->build();
-
-        $builder->createField('manuallyAdded', 'boolean')
-            ->columnName('manually_added')
-            ->build();
-    }
 
     /**
      * @return int|null
@@ -133,10 +118,7 @@ class LeadCategory
         return $this->lead;
     }
 
-    /**
-     * @param mixed $lead
-     */
-    public function setLead($lead): void
+    public function setLead(Lead $lead): void
     {
         $this->lead = $lead;
     }
@@ -149,10 +131,7 @@ class LeadCategory
         return $this->category;
     }
 
-    /**
-     * @param Category $category
-     */
-    public function setCategory($category): void
+    public function setCategory(Category $category): void
     {
         $this->category = $category;
     }
@@ -165,10 +144,7 @@ class LeadCategory
         return $this->manuallyRemoved;
     }
 
-    /**
-     * @param bool $manuallyRemoved
-     */
-    public function setManuallyRemoved($manuallyRemoved): void
+    public function setManuallyRemoved(bool $manuallyRemoved): void
     {
         $this->manuallyRemoved = $manuallyRemoved;
     }

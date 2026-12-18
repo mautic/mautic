@@ -22,12 +22,12 @@ use Mautic\LeadBundle\Segment\Decorator\DateDecorator;
 use Mautic\LeadBundle\Segment\Decorator\FilterDecoratorInterface;
 use Mautic\LeadBundle\Segment\RelativeDate;
 
-class DateOptionFactory
+final readonly class DateOptionFactory
 {
     public function __construct(
-        private readonly DateDecorator $dateDecorator,
-        private readonly RelativeDate $relativeDate,
-        private readonly TimezoneResolver $timezoneResolver,
+        private DateDecorator $dateDecorator,
+        private RelativeDate $relativeDate,
+        private TimezoneResolver $timezoneResolver,
     ) {
     }
 
@@ -81,7 +81,7 @@ class DateOptionFactory
         }
     }
 
-    protected function isRelativeFormatsPresent(string $timeframe): bool
+    private function isRelativeFormatsPresent(string $timeframe): bool
     {
         $notations = [
             'first day of ', // first day of January 2021
@@ -89,12 +89,6 @@ class DateOptionFactory
             ' ago', // 5 days ago
         ];
 
-        foreach ($notations as $notation) {
-            if (str_contains($timeframe, $notation)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($notations, fn (string $notation): bool => str_contains($timeframe, $notation));
     }
 }

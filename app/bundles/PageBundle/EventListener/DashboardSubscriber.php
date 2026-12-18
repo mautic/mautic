@@ -22,7 +22,7 @@ final class DashboardSubscriber extends MainDashboardSubscriber
      *
      * @var array<string, array<string, string>>
      */
-    protected $types = [
+    protected array $types = [
         'page.hits.in.time' => [
             'formAlias' => DashboardHitsInTimeWidgetType::class,
         ],
@@ -35,10 +35,8 @@ final class DashboardSubscriber extends MainDashboardSubscriber
 
     /**
      * Define permissions to see those widgets.
-     *
-     * @var array
      */
-    protected $permissions = [
+    protected array $permissions = [
         'page:pages:viewown',
         'page:pages:viewother',
     ];
@@ -127,7 +125,7 @@ final class DashboardSubscriber extends MainDashboardSubscriber
                 $items = [];
 
                 // Build table rows with links
-                foreach ($pages as &$page) {
+                foreach ($pages as $page) {
                     $pageUrl = $this->router->generate('mautic_page_action', ['objectAction' => 'view', 'objectId' => $page['id']]);
                     $row     = [
                         [
@@ -171,7 +169,7 @@ final class DashboardSubscriber extends MainDashboardSubscriber
                 $items = [];
 
                 // Build table rows with links
-                foreach ($pages as &$page) {
+                foreach ($pages as $page) {
                     $pageUrl = $this->router->generate('mautic_page_action', ['objectAction' => 'view', 'objectId' => $page['id']]);
                     $row     = [
                         [

@@ -4,20 +4,19 @@ declare(strict_types=1);
 
 namespace MauticPlugin\GrapesJsBuilderBundle\EventSubscriber;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\CustomContentEvent;
 use Mautic\EmailBundle\Entity\Email;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilder;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilderRepository;
 use MauticPlugin\GrapesJsBuilderBundle\Integration\Config;
 use MauticPlugin\GrapesJsBuilderBundle\Model\GrapesJsBuilderModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Twig\Environment;
 
-final readonly class InjectCustomContentSubscriber implements EventSubscriberInterface
+final readonly class InjectCustomContentSubscriber
 {
     public function __construct(
         private Config $config,
@@ -29,13 +28,9 @@ final readonly class InjectCustomContentSubscriber implements EventSubscriberInt
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::VIEW_INJECT_CUSTOM_CONTENT => ['injectViewCustomContent', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: CustomContentEvent::class,
+    )]
     public function injectViewCustomContent(CustomContentEvent $customContentEvent): void
     {
         if (!$this->config->isPublished()) {
@@ -83,7 +78,6 @@ final readonly class InjectCustomContentSubscriber implements EventSubscriberInt
             $customContentEvent->addContent($content);
         } elseif ('page.header.left' === $customContentEvent->getContext()) {
             // Inject fileManager URL
-            $passParams['dataAssets'] = $this->router->generate('grapesjsbuilder_assets', [], UrlGeneratorInterface::ABSOLUTE_URL);
             $passParams['dataUpload'] = $this->router->generate('grapesjsbuilder_upload', [], UrlGeneratorInterface::ABSOLUTE_URL);
             $passParams['dataDelete'] = $this->router->generate('grapesjsbuilder_delete', [], UrlGeneratorInterface::ABSOLUTE_URL);
 

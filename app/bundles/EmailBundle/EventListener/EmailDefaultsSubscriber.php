@@ -4,28 +4,25 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\EventListener;
 
-use Mautic\EmailBundle\EmailEvents;
-use Mautic\EmailBundle\Event\EmailEvent;
+use Mautic\CoreBundle\Event\EntityPreSave;
+use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Helper\EmailDefaultsHelper;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class EmailDefaultsSubscriber implements EventSubscriberInterface
+final readonly class EmailDefaultsSubscriber
 {
     public function __construct(
         private EmailDefaultsHelper $defaultsHelper,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
+    #[AsEventListener]
+    public function onEmailPreSave(EntityPreSave $event): void
     {
-        return [
-            EmailEvents::EMAIL_PRE_SAVE => ['onEmailPreSave', 0],
-        ];
-    }
-
-    public function onEmailPreSave(EmailEvent $event): void
-    {
-        $email = $event->getEmail();
+        $email = $event->getEntity();
+        if (!$email instanceof Email) {
+            return;
+        }
 
         if (!$event->isNew() || $email->getIsClone()) {
             return;

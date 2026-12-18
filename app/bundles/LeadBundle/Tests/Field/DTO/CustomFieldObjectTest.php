@@ -7,8 +7,9 @@ namespace Mautic\LeadBundle\Tests\Field\DTO;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Exception\InvalidObjectTypeException;
 use Mautic\LeadBundle\Field\DTO\CustomFieldObject;
+use PHPUnit\Framework\TestCase;
 
-final class CustomFieldObjectTest extends \PHPUnit\Framework\TestCase
+final class CustomFieldObjectTest extends TestCase
 {
     public function testLeadObject(): void
     {
@@ -35,7 +36,7 @@ final class CustomFieldObjectTest extends \PHPUnit\Framework\TestCase
         $leadField->setObject('xxx');
 
         $this->expectException(InvalidObjectTypeException::class);
-        $this->expectExceptionMessage('xxx has no associated object');
+        $this->expectExceptionMessageIsOrContains('xxx has no associated object');
 
         new CustomFieldObject($leadField);
     }

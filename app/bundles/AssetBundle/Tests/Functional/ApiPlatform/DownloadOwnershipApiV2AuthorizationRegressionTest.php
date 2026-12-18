@@ -8,6 +8,8 @@ use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Entity\Download;
 use Mautic\LeadBundle\Tests\Functional\ApiPlatform\OwnershipScopedApiAuthorizationTestBase;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -57,14 +59,14 @@ final class DownloadOwnershipApiV2AuthorizationRegressionTest extends OwnershipS
         $this->em->clear();
 
         // Authenticate as restricted user
-        $restrictedUser = $this->em->getRepository(User::class)->findOneBy(['username' => 'restricted.user']);
+        $restrictedUser = $this->getService(UserRepository::class)->findOneBy(['username' => 'restricted.user']);
         $this->assertInstanceOf(User::class, $restrictedUser);
         $this->loginUser($restrictedUser);
         $this->client->setServerParameter('PHP_AUTH_USER', $restrictedUser->getUserIdentifier());
         $this->client->setServerParameter('PHP_AUTH_PW', 'Maut1cR0cks!');
 
         // Try to access the foreign download - should be forbidden
-        $this->client->request('GET', '/api/v2/downloads/'.$foreignDownload->getId());
+        $this->client->request(Request::METHOD_GET, '/api/v2/downloads/'.$foreignDownload->getId());
 
         self::assertResponseStatusCodeSame(
             Response::HTTP_FORBIDDEN,
@@ -130,14 +132,14 @@ final class DownloadOwnershipApiV2AuthorizationRegressionTest extends OwnershipS
         $this->em->clear();
 
         // Authenticate as restricted user
-        $restrictedUser = $this->em->getRepository(User::class)->findOneBy(['username' => 'restricted.collection.user']);
+        $restrictedUser = $this->getService(UserRepository::class)->findOneBy(['username' => 'restricted.collection.user']);
         $this->assertInstanceOf(User::class, $restrictedUser);
         $this->loginUser($restrictedUser);
         $this->client->setServerParameter('PHP_AUTH_USER', $restrictedUser->getUserIdentifier());
         $this->client->setServerParameter('PHP_AUTH_PW', 'Maut1cR0cks!');
 
         // Request downloads collection
-        $this->client->request('GET', '/api/v2/downloads?page=1&itemsPerPage=10');
+        $this->client->request(Request::METHOD_GET, '/api/v2/downloads?page=1&itemsPerPage=10');
         $response = $this->client->getResponse();
 
         self::assertResponseIsSuccessful($response->getContent());
@@ -208,14 +210,14 @@ final class DownloadOwnershipApiV2AuthorizationRegressionTest extends OwnershipS
         $this->em->clear();
 
         // Authenticate as restricted user
-        $restrictedUser = $this->em->getRepository(User::class)->findOneBy(['username' => 'restricted.pagination.user']);
+        $restrictedUser = $this->getService(UserRepository::class)->findOneBy(['username' => 'restricted.pagination.user']);
         $this->assertInstanceOf(User::class, $restrictedUser);
         $this->loginUser($restrictedUser);
         $this->client->setServerParameter('PHP_AUTH_USER', $restrictedUser->getUserIdentifier());
         $this->client->setServerParameter('PHP_AUTH_PW', 'Maut1cR0cks!');
 
         // Request page 1 with all items on one page first
-        $this->client->request('GET', '/api/v2/downloads?page=1&itemsPerPage=10');
+        $this->client->request(Request::METHOD_GET, '/api/v2/downloads?page=1&itemsPerPage=10');
         $response = $this->client->getResponse();
 
         self::assertResponseIsSuccessful($response->getContent());

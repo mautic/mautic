@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class FormSubmissionTotalFunctionalTest extends MauticMysqlTestCase
 {
-    private const LANDING_PAGE = 'https://example.com/landing';
+    private const string LANDING_PAGE = 'https://example.com/landing';
 
     protected $useCleanupRollback = false;
 
@@ -58,7 +58,7 @@ final class FormSubmissionTotalFunctionalTest extends MauticMysqlTestCase
         $this->submitFromLandingPage($formId, 'second@example.com');
         $this->assertSubmissionCounts($formId, rows: 2, total: 2);
 
-        foreach ($this->em->getRepository(Submission::class)->findBy(['form' => $formId]) as $submission) {
+        foreach ($this->getContainer()->get(\Mautic\FormBundle\Entity\SubmissionRepository::class)->findBy(['form' => $formId]) as $submission) {
             $this->em->remove($submission);
         }
         $this->em->flush();
@@ -123,7 +123,7 @@ final class FormSubmissionTotalFunctionalTest extends MauticMysqlTestCase
             [],
             ['HTTP_REFERER' => self::LANDING_PAGE]
         );
-        $this->assertLessThan(400, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        $this->assertLessThan(\Symfony\Component\HttpFoundation\Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
     }
 
     private function assertSubmissionCounts(int $formId, int $rows, int $total): void
@@ -132,7 +132,7 @@ final class FormSubmissionTotalFunctionalTest extends MauticMysqlTestCase
         $form = $this->em->find(Form::class, $formId);
         $this->assertInstanceOf(Form::class, $form);
 
-        $this->assertCount($rows, $this->em->getRepository(Submission::class)->findBy(['form' => $formId]), 'submission rows');
+        $this->assertCount($rows, $this->getContainer()->get(\Mautic\FormBundle\Entity\SubmissionRepository::class)->findBy(['form' => $formId]), 'submission rows');
         $this->assertSame($rows, $form->getSubmissionCount(), 'the count the submission limit uses follows the rows');
         $this->assertSame($total, self::getContainer()->get(SubmissionModel::class)->getSubmissionTotal($form), 'the recorded total');
     }
@@ -156,7 +156,7 @@ final class FormSubmissionTotalFunctionalTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, '/s/forms/view/'.$formId);
         $this->assertResponseIsSuccessful();
 
-        $values = $crawler->filter('.lead-stats .fw-b')->each(static fn ($node): string => trim($node->text()));
+        $values = $crawler->filter('.lead-stats .fw-bold')->each(static fn ($node): string => trim($node->text()));
         $this->assertSame([$rows, $contacts, $recorded], $values);
         $this->assertCount(1, $crawler->filter('.ri-download-line'), 'the submissions chart');
     }

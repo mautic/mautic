@@ -3,12 +3,12 @@
 namespace Mautic\AssetBundle\Controller;
 
 use Gaufrette\Filesystem;
-use Mautic\AssetBundle\AssetEvents;
 use Mautic\AssetBundle\Event\RemoteAssetBrowseEvent;
 use Mautic\AssetBundle\Model\AssetModel;
 use Mautic\CoreBundle\Controller\AjaxController as CommonAjaxController;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\Service\Attribute\Required;
@@ -46,16 +46,20 @@ final class AjaxController extends CommonAjaxController
     {
         $provider   = InputHelper::string($request->request->get('provider'));
         $path       = InputHelper::string($request->request->get('path', ''));
-        $name       = AssetEvents::ASSET_ON_REMOTE_BROWSE;
-        if (!$this->dispatcher->hasListeners($name)) {
+        if (!$this->dispatcher->hasListeners(RemoteAssetBrowseEvent::class)) {
             return $this->sendJsonResponse(['success' => 0]);
         }
 
-        /** @var \Mautic\PluginBundle\Integration\AbstractIntegration $integration */
-        $integration = $integrationHelper->getIntegrationObject($provider);
+        $integrations = $integrationHelper->getIntegrationObjects(null, ['cloud_storage'], false, null, true);
+        if (!isset($integrations[$provider])) {
+            return $this->sendJsonResponse(['success' => 0]);
+        }
+
+        /** @var AbstractIntegration $integration */
+        $integration = $integrations[$provider];
 
         $event = new RemoteAssetBrowseEvent($integration);
-        $this->dispatcher->dispatch($event, $name);
+        $this->dispatcher->dispatch($event);
 
         if (!$adapter = $event->getAdapter()) {
             return $this->sendJsonResponse([

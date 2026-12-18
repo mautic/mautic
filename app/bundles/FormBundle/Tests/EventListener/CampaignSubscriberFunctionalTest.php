@@ -6,10 +6,13 @@ namespace Mautic\FormBundle\Tests\EventListener;
 
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
-use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
+use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Event\ConditionEvent;
+use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\FormEvents;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -46,10 +49,11 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
                         'multiple' => false,
                     ],
                 ], [
-                    'label'     => 'Email',
-                    'alias'     => 'email',
-                    'type'      => 'email',
-                    'leadField' => 'email',
+                    'label'        => 'Email',
+                    'alias'        => 'email',
+                    'type'         => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
                 ], [
                     'label' => 'Submit',
                     'alias' => 'submit',
@@ -60,7 +64,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         ];
 
         // Creating the form via API so it would create the submission table.
-        $this->client->request('POST', '/api/forms/new', $formPayload);
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', $formPayload);
         $clientResponse = $this->client->getResponse();
 
         $this->assertResponseStatusCodeSame(Response::HTTP_CREATED);
@@ -103,25 +107,20 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->em->detach($campaignEvent);
         $this->em->detach($campaign);
 
-        $contact = $this->em->getRepository(Lead::class)->findOneBy(['email' => 'testing@ampersand.select']);
-        $event   = new CampaignExecutionEvent(
-            [
-                'lead'            => $contact,
-                'event'           => $campaignEvent,
-                'eventDetails'    => null,
-                'systemTriggered' => false,
-                'eventSettings'   => [],
-            ],
-            null
-        );
+        $contact = $this->getService(LeadRepository::class)->findOneBy(['email' => 'testing@ampersand.select']);
+        $this->assertInstanceOf(Lead::class, $contact);
+        $log = new LeadEventLog();
+        $log->setLead($contact);
+        $log->setEvent($campaignEvent);
 
-        /** @var EventDispatcherInterface $dispatcher */
-        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $event = new ConditionEvent($this->createStub(AbstractEventAccessor::class), $log);
+
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
 
         $dispatcher->dispatch($event, FormEvents::ON_CAMPAIGN_TRIGGER_CONDITION);
 
-        $this->assertSame('form', $event->getChannel());
-        $this->assertSame($result, $event->getResult());
+        $this->assertSame('form', $log->getChannel());
+        $this->assertSame($result, $event->wasConditionSatisfied());
     }
 
     public function testConditionOnAFieldThatIsNotOnTheFormIsNotMet(): void
@@ -153,20 +152,15 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($campaign);
         $this->em->flush();
 
-        $event = new CampaignExecutionEvent(
-            [
-                'lead'            => $contact,
-                'event'           => $campaignEvent,
-                'eventDetails'    => null,
-                'systemTriggered' => false,
-                'eventSettings'   => [],
-            ],
-            null
-        );
+        $log = new LeadEventLog();
+        $log->setLead($contact);
+        $log->setEvent($campaignEvent);
 
-        self::getContainer()->get(EventDispatcherInterface::class)->dispatch($event, FormEvents::ON_CAMPAIGN_TRIGGER_CONDITION);
+        $event = new ConditionEvent($this->createStub(AbstractEventAccessor::class), $log);
 
-        $this->assertFalse($event->getResult());
+        $this->getService(EventDispatcherInterface::class)->dispatch($event, FormEvents::ON_CAMPAIGN_TRIGGER_CONDITION);
+
+        $this->assertFalse($event->wasConditionSatisfied());
     }
 
     public static function valueProvider(): \Generator
@@ -202,7 +196,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
     {
         $tablePrefix = self::getContainer()->getParameter('mautic.db_table_prefix');
 
-        if ($this->connection->createSchemaManager()->tablesExist("{$tablePrefix}form_results_1_test_form")) {
+        if ($this->connection->createSchemaManager()->tablesExist(["{$tablePrefix}form_results_1_test_form"])) {
             $this->connection->executeStatement("DROP TABLE {$tablePrefix}form_results_1_test_form");
         }
     }

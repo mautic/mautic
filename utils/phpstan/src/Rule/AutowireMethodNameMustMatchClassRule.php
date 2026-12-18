@@ -7,8 +7,10 @@ namespace Utils\PHPStan\Rule;
 use PhpParser\Node;
 use PhpParser\Node\Stmt\ClassMethod;
 use PHPStan\Analyser\Scope;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * A controller method with the #[Required] attribute must be named "autowire" + the short name of the class it lives in.
@@ -24,33 +26,20 @@ use PHPStan\Rules\RuleErrorBuilder;
  * its method "autowireCoreAjaxController".
  *
  * @implements Rule<ClassMethod>
+ *
+ * @see \Utils\PHPStan\Tests\Rule\AutowireMethodNameMustMatchClassRuleTest
  */
 final class AutowireMethodNameMustMatchClassRule implements Rule
 {
-    /**
-     * @var string
-     */
-    private const REQUIRED_ATTRIBUTE = 'Symfony\Contracts\Service\Attribute\Required';
+    private const string REQUIRED_ATTRIBUTE = Required::class;
 
-    /**
-     * @var string
-     */
-    private const AUTOWIRE_PREFIX = 'autowire';
+    private const string AUTOWIRE_PREFIX = 'autowire';
 
-    /**
-     * @var string
-     */
-    private const CONTROLLER_SUFFIX = 'Controller.php';
+    private const string CONTROLLER_SUFFIX = 'Controller.php';
 
-    /**
-     * @var string
-     */
-    private const AJAX_CONTROLLER_SHORT_CLASS_NAME = 'AjaxController';
+    private const string AJAX_CONTROLLER_SHORT_CLASS_NAME = 'AjaxController';
 
-    /**
-     * @var string
-     */
-    private const BUNDLE_SUFFIX = 'Bundle';
+    private const string BUNDLE_SUFFIX = 'Bundle';
 
     public function getNodeType(): string
     {
@@ -135,7 +124,7 @@ final class AutowireMethodNameMustMatchClassRule implements Rule
         }
 
         $classReflection = $scope->getClassReflection();
-        if (!$classReflection instanceof \PHPStan\Reflection\ClassReflection) {
+        if (!$classReflection instanceof ClassReflection) {
             return null;
         }
 
@@ -157,7 +146,7 @@ final class AutowireMethodNameMustMatchClassRule implements Rule
         }
 
         $classReflection = $scope->getClassReflection();
-        if (!$classReflection instanceof \PHPStan\Reflection\ClassReflection) {
+        if (!$classReflection instanceof ClassReflection) {
             return $shortClassName;
         }
 

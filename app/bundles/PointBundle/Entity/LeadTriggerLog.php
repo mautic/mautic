@@ -5,54 +5,41 @@ declare(strict_types=1);
 namespace Mautic\PointBundle\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\LeadBundle\Entity\Lead;
 
+#[ORM\Entity(repositoryClass: LeadTriggerLogRepository::class)]
+#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class LeadTriggerLog
 {
-    public const TABLE_NAME = 'point_lead_event_log';
+    public const string TABLE_NAME = 'point_lead_event_log';
 
     /**
      * @var TriggerEvent
      */
+    #[ORM\Id]
+    #[ORM\ManyToOne(targetEntity: TriggerEvent::class, inversedBy: 'log')]
+    #[ORM\JoinColumn(name: 'event_id', nullable: false, onDelete: 'CASCADE')]
     private $event;
 
     /**
-     * @var \Mautic\LeadBundle\Entity\Lead
+     * @var Lead
      */
+    #[ORM\Id]
+    #[ORM\ManyToOne(targetEntity: Lead::class)]
+    #[ORM\JoinColumn(name: 'lead_id', nullable: false, onDelete: 'CASCADE')]
     private $lead;
 
-    /**
-     * @var IpAddress|null
-     */
-    private $ipAddress;
+    #[ORM\ManyToOne(targetEntity: IpAddress::class, cascade: ['persist', 'detach'])]
+    #[ORM\JoinColumn(name: 'ip_id', onDelete: 'SET NULL')]
+    private ?IpAddress $ipAddress = null;
 
     /**
      * @var \DateTimeInterface
      */
+    #[ORM\Column(name: 'date_fired', type: 'datetime')]
     private $dateFired;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable(self::TABLE_NAME)
-            ->setCustomRepositoryClass(LeadTriggerLogRepository::class);
-
-        $builder->createManyToOne('event', 'TriggerEvent')
-            ->isPrimaryKey()
-            ->addJoinColumn('event_id', 'id', false, false, 'CASCADE')
-            ->inversedBy('log')
-            ->build();
-
-        $builder->addLead(false, 'CASCADE', true);
-
-        $builder->addIpAddress(true);
-
-        $builder->createField('dateFired', 'datetime')
-            ->columnName('date_fired')
-            ->build();
-    }
 
     /**
      * @return \DateTimeInterface|null
@@ -62,42 +49,30 @@ class LeadTriggerLog
         return $this->dateFired;
     }
 
-    /**
-     * @param mixed $dateFired
-     */
-    public function setDateFired($dateFired): void
+    public function setDateFired(?\DateTimeInterface $dateFired): void
     {
         $this->dateFired = $dateFired;
     }
 
-    /**
-     * @return IpAddress|null
-     */
-    public function getIpAddress()
+    public function getIpAddress(): ?IpAddress
     {
         return $this->ipAddress;
     }
 
-    /**
-     * @param IpAddress|null $ipAddress
-     */
-    public function setIpAddress($ipAddress): void
+    public function setIpAddress(?IpAddress $ipAddress): void
     {
         $this->ipAddress = $ipAddress;
     }
 
     /**
-     * @return \Mautic\LeadBundle\Entity\Lead|null
+     * @return Lead|null
      */
     public function getLead()
     {
         return $this->lead;
     }
 
-    /**
-     * @param mixed $lead
-     */
-    public function setLead($lead): void
+    public function setLead(Lead $lead): void
     {
         $this->lead = $lead;
     }
@@ -110,10 +85,7 @@ class LeadTriggerLog
         return $this->event;
     }
 
-    /**
-     * @param mixed $event
-     */
-    public function setEvent($event): void
+    public function setEvent(TriggerEvent $event): void
     {
         $this->event = $event;
     }

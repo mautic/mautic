@@ -2,12 +2,13 @@
 
 namespace Mautic\CampaignBundle\EventCollector\Builder;
 
-use Mautic\CampaignBundle\Entity\Event;
-
 final class ConnectionBuilder
 {
     private static array $eventTypes = [];
 
+    /**
+     * @var array<string, mixed>
+     */
     private static array $connectionRestrictions = ['anchor' => []];
 
     /**
@@ -20,9 +21,9 @@ final class ConnectionBuilder
 
         // Build the restrictions
         self::$eventTypes = array_fill_keys(array_keys($events), []);
-        foreach ($events as $eventType => $typeEvents) {
+        foreach ($events as $typeEvents) {
             foreach ($typeEvents as $key => $event) {
-                self::addTypeConnection($eventType, $key, $event);
+                self::addTypeConnection($key, $event);
             }
         }
 
@@ -30,35 +31,26 @@ final class ConnectionBuilder
     }
 
     /**
-     * @param string $key
+     * @param array<string, mixed> $event
      */
-    private static function addTypeConnection(int|string $eventType, $key, array $event): void
+    private static function addTypeConnection(string $key, array $event): void
     {
-        if (!isset(self::$connectionRestrictions[$key])) {
-            self::$connectionRestrictions[$key] = [
-                'source' => self::$eventTypes,
-                'target' => self::$eventTypes,
-            ];
-        }
-
-        if (!isset(self::$connectionRestrictions[$key])) {
-            self::$connectionRestrictions['anchor'][$key] = [];
-        }
+        self::$connectionRestrictions[$key] ??= [
+            'source' => self::$eventTypes,
+            'target' => self::$eventTypes,
+        ];
 
         if (isset($event['connectionRestrictions'])) {
             foreach ($event['connectionRestrictions'] as $restrictionType => $restrictions) {
                 self::addRestriction($key, $restrictionType, $restrictions);
             }
         }
-
-        self::addDeprecatedAnchorRestrictions($eventType, $key, $event);
     }
 
     /**
-     * @param string $key
      * @param string $restrictionType
      */
-    private static function addRestriction($key, $restrictionType, array $restrictions): void
+    private static function addRestriction(string $key, $restrictionType, array $restrictions): void
     {
         switch ($restrictionType) {
             case 'source':
@@ -74,35 +66,6 @@ final class ConnectionBuilder
                 }
 
                 break;
-        }
-    }
-
-    /**
-     * @deprecated 2.6.0 to be removed in 3.0; BC support
-     *
-     * @param string $eventType
-     * @param string $key
-     */
-    private static function addDeprecatedAnchorRestrictions(string|int $eventType, $key, array $event): void
-    {
-        switch ($eventType) {
-            case Event::TYPE_DECISION:
-                if (isset($event['associatedActions'])) {
-                    self::$connectionRestrictions[$key]['target']['action'] += $event['associatedActions'];
-                }
-                break;
-            case Event::TYPE_ACTION:
-                if (isset($event['associatedDecisions'])) {
-                    self::$connectionRestrictions[$key]['source']['decision'] += $event['associatedDecisions'];
-                }
-                break;
-        }
-
-        if (isset($event['anchorRestrictions'])) {
-            foreach ($event['anchorRestrictions'] as $restriction) {
-                [$group, $anchor]                                       = explode('.', $restriction);
-                self::$connectionRestrictions['anchor'][$key][$group][] = $anchor;
-            }
         }
     }
 }

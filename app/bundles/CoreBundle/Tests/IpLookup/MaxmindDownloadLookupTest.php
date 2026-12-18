@@ -12,19 +12,19 @@ use Psr\Log\LoggerInterface;
 final class MaxmindDownloadLookupTest extends TestCase
 {
     // MaxMind DB data types, see https://maxmind.github.io/MaxMind-DB/
-    private const TYPE_UTF8_STRING = 2;
+    private const int TYPE_UTF8_STRING = 2;
 
-    private const TYPE_DOUBLE = 3;
+    private const int TYPE_DOUBLE = 3;
 
-    private const TYPE_UINT16 = 5;
+    private const int TYPE_UINT16 = 5;
 
-    private const TYPE_UINT32 = 6;
+    private const int TYPE_UINT32 = 6;
 
-    private const TYPE_MAP = 7;
+    private const int TYPE_MAP = 7;
 
-    private const TYPE_UINT64 = 9;
+    private const int TYPE_UINT64 = 9;
 
-    private const TYPE_ARRAY = 11;
+    private const int TYPE_ARRAY = 11;
 
     #[DataProvider('provideMissingOrWrongAuth')]
     public function testNoOrWrongAuth(?string $auth): void
@@ -79,7 +79,7 @@ final class MaxmindDownloadLookupTest extends TestCase
         ]));
 
         try {
-            $details = (new MaxmindDownloadLookup(null, null, $baseDir.'/cache'))
+            $details = new MaxmindDownloadLookup(null, null, $baseDir.'/cache')
                 ->setIpAddress('192.0.2.1')
                 ->getDetails();
         } finally {

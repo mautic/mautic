@@ -2,18 +2,17 @@
 
 namespace Mautic\EmailBundle\Helper;
 
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Event\EmailValidationEvent;
 use Mautic\EmailBundle\Exception\InvalidEmailException;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Validator\Exception\UnexpectedValueException;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class EmailValidator
+final readonly class EmailValidator
 {
     public function __construct(
-        protected TranslatorInterface $translator,
-        protected EventDispatcherInterface $dispatcher,
+        private TranslatorInterface $translator,
+        private EventDispatcherInterface $dispatcher,
     ) {
     }
 
@@ -21,12 +20,10 @@ class EmailValidator
      * Validate that an email is the correct format, doesn't have invalid characters, a MX record is associated with the domain, and
      * leverage integrations to validate.
      *
-     * @param bool $doDnsCheck
-     *
      * @throws UnexpectedValueException
      * @throws InvalidEmailException
      */
-    public function validate($address, $doDnsCheck = false): void
+    public function validate(?string $address, bool $doDnsCheck = false): void
     {
         if (!is_string($address)) {
             throw new UnexpectedValueException($address, 'string');
@@ -50,7 +47,7 @@ class EmailValidator
     /**
      * Validates that email is in an acceptable format.
      */
-    public function isValidFormat($address): bool
+    public function isValidFormat(string $address): bool
     {
         return !empty($address) && filter_var($address, FILTER_VALIDATE_EMAIL);
     }
@@ -58,7 +55,7 @@ class EmailValidator
     /**
      * Validates that email does not have invalid characters.
      */
-    public function hasValidCharacters($address): string|false
+    public function hasValidCharacters(string $address): string|false
     {
         $invalidChar = strpbrk($address, '^&*%');
 
@@ -68,7 +65,7 @@ class EmailValidator
     /**
      * Validates if the domain of an email.
      */
-    public function hasValidDomain($address): bool
+    public function hasValidDomain(string $address): bool
     {
         [$user, $domain] = explode('@', $address);
 
@@ -80,11 +77,10 @@ class EmailValidator
      *
      * @throws InvalidEmailException
      */
-    public function doPluginValidation($address): void
+    public function doPluginValidation(string $address): void
     {
         $event = $this->dispatcher->dispatch(
-            new EmailValidationEvent($address),
-            EmailEvents::ON_EMAIL_VALIDATION
+            new EmailValidationEvent($address)
         );
 
         if (!$event->isValid()) {

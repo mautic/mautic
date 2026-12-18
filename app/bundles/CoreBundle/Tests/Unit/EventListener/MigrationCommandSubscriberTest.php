@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Tests\Unit\EventListener;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Schema\Column;
 use Doctrine\DBAL\Schema\MySQLSchemaManager;
+use Doctrine\DBAL\Types\Type;
+use Doctrine\DBAL\Types\Types;
 use Mautic\CoreBundle\Doctrine\GeneratedColumn\GeneratedColumn;
 use Mautic\CoreBundle\Doctrine\GeneratedColumn\GeneratedColumns;
 use Mautic\CoreBundle\Doctrine\Provider\GeneratedColumnsProviderInterface;
 use Mautic\CoreBundle\Doctrine\Provider\VersionProviderInterface;
 use Mautic\CoreBundle\EventListener\MigrationCommandSubscriber;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
@@ -18,6 +22,7 @@ use Symfony\Component\Console\Event\ConsoleTerminateEvent;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class MigrationCommandSubscriberTest extends TestCase
 {
     private MockObject&GeneratedColumnsProviderInterface $generatedColumnsProvider;
@@ -99,8 +104,8 @@ final class MigrationCommandSubscriberTest extends TestCase
             ->willReturn($this->generatedColumns);
 
         $this->schemaManager->expects($this->once())
-            ->method('listTableColumns')
-            ->willReturn(['generated_hit_date' => new \stdClass()]);
+            ->method('introspectTableColumnsByUnquotedName')
+            ->willReturn([new Column('generated_hit_date', Type::getType(Types::DATE_MUTABLE))]);
 
         $this->connection->expects($this->never())
             ->method('executeQuery');
@@ -123,8 +128,8 @@ final class MigrationCommandSubscriberTest extends TestCase
             ->willReturn($this->generatedColumns);
 
         $this->schemaManager->expects($this->once())
-            ->method('listTableColumns')
-            ->willReturn(['id' => new \stdClass()]);
+            ->method('introspectTableColumnsByUnquotedName')
+            ->willReturn([new Column('id', Type::getType(Types::INTEGER))]);
 
         $this->connection->expects($this->atLeastOnce())
             ->method('executeStatement');

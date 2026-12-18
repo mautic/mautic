@@ -12,7 +12,8 @@ final class CampaignChosenTooltipCest
         $I->waitForJS("return window.Mautic && typeof window.Mautic.campaignBuilderUpdateEventListTooltips === 'function';", \AcceptanceTester::TIMEOUT);
 
         /** @var array{animation: bool|null, tooltipElements: int, trackedTooltips: int, disposed: bool, tipRemoved: bool} $setup */
-        $setup = $I->executeJS(<<<'JS'
+        $setup = $I->executeJS(
+            <<<'JS'
 const $fixture = mQuery('<div id="campaign-tooltip-regression-fixture"></div>').appendTo(document.body);
 const $select = mQuery(
     '<select id="CampaignTooltipRegressionSelect">'
@@ -57,7 +58,8 @@ JS
         );
 
         /** @var string|null $error */
-        $error = $I->executeJS(<<<'JS'
+        $error = $I->executeJS(
+            <<<'JS'
 const error = window.campaignTooltipRegressionError;
 window.removeEventListener('error', window.campaignTooltipRegressionErrorHandler);
 delete window.campaignTooltipRegressionError;

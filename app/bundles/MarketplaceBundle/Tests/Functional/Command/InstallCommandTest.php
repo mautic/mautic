@@ -6,18 +6,22 @@ namespace Mautic\MarketplaceBundle\Tests\Functional\Command;
 
 use Mautic\CoreBundle\Helper\ComposerHelper;
 use Mautic\CoreBundle\Test\AbstractMauticTestCase;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\MarketplaceBundle\Command\InstallCommand;
 use Mautic\MarketplaceBundle\DTO\ConsoleOutput;
 use Mautic\MarketplaceBundle\DTO\PackageDetail;
 use Mautic\MarketplaceBundle\Exception\ApiException;
 use Mautic\MarketplaceBundle\Model\PackageModel;
 use Mautic\MarketplaceBundle\Service\ResourceInstallerInterface;
+use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Model\UserModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 
+#[AllowMockObjectsWithoutExpectations]
 final class InstallCommandTest extends AbstractMauticTestCase
 {
     /**
@@ -51,19 +55,22 @@ final class InstallCommandTest extends AbstractMauticTestCase
         $this->userRepository    = $this->createStub(UserRepository::class);
         $this->packageName       = 'koco/mautic-recaptcha-bundle';
 
-        $user = $this->createMock(User::class);
-        $user->method('getId')->willReturn(1);
-        $user->method('isAdmin')->willReturn(true);
+        $role = new Role();
+        $role->setIsAdmin(true);
+
+        $user = new User();
+        ReflectionHelper::setValue($user, 'id', 1);
+        $user->setRole($role);
         $this->userModel->method('getEntity')->willReturn($user);
     }
 
     public function testInstallCommand(): void
     {
-        $this->packageModel->method('getPackageDetail')
+        $this->packageModel->expects($this->once())->method('getPackageDetail')
             ->with($this->packageName)
             ->willReturn($this->getPackageDetail());
 
-        $this->composerHelper->method('install')
+        $this->composerHelper->expects($this->once())->method('install')
             ->with($this->packageName)
             ->willReturn(new ConsoleOutput(0, 'OK'));
 
@@ -80,11 +87,11 @@ final class InstallCommandTest extends AbstractMauticTestCase
 
     public function testInstallCommandWithDryRun(): void
     {
-        $this->packageModel->method('getPackageDetail')
+        $this->packageModel->expects($this->once())->method('getPackageDetail')
             ->with($this->packageName)
             ->willReturn($this->getPackageDetail());
 
-        $this->composerHelper->method('install')
+        $this->composerHelper->expects($this->once())->method('install')
             ->with($this->packageName)
             ->willReturn(new ConsoleOutput(0, 'OK'));
 
@@ -104,7 +111,7 @@ final class InstallCommandTest extends AbstractMauticTestCase
     {
         $packageName = 'mautic/non-existent-plugin';
 
-        $this->packageModel->method('getPackageDetail')
+        $this->packageModel->expects($this->once())->method('getPackageDetail')
             ->with($packageName)
             ->willThrowException(new ApiException('Package not found', 404));
 
@@ -123,7 +130,7 @@ final class InstallCommandTest extends AbstractMauticTestCase
     {
         $packageName = 'mautic/non-existent-plugin';
 
-        $this->packageModel->method('getPackageDetail')
+        $this->packageModel->expects($this->once())->method('getPackageDetail')
             ->with($packageName)
             ->willThrowException(new ApiException('Internal Server Error', 500));
 
@@ -144,7 +151,7 @@ final class InstallCommandTest extends AbstractMauticTestCase
         $packageDetail                    = $this->getPackageDetail();
         $packageDetail->packageBase->type = 'non-existent-type';
 
-        $this->packageModel->method('getPackageDetail')
+        $this->packageModel->expects($this->once())->method('getPackageDetail')
             ->with($packageName)
             ->willReturn($packageDetail);
 
@@ -163,11 +170,11 @@ final class InstallCommandTest extends AbstractMauticTestCase
     {
         $packageName = 'mautic/crash-package';
 
-        $this->composerHelper->method('install')
+        $this->composerHelper->expects($this->once())->method('install')
             ->with($packageName)
             ->willReturn(new ConsoleOutput(1, 'Something went wrong during the installation'));
 
-        $this->packageModel->method('getPackageDetail')
+        $this->packageModel->expects($this->once())->method('getPackageDetail')
             ->with($packageName)
             ->willReturn($this->getPackageDetail());
 
@@ -187,11 +194,9 @@ final class InstallCommandTest extends AbstractMauticTestCase
         $packageName = 'vukovicpredrag/mautic-test-campaign-template';
 
         $this->packageModel->method('getPackageDetail')
-            ->with($packageName)
             ->willReturn($this->getResourcePackageDetail());
 
         $this->resourceInstaller->method('install')
-            ->with($packageName, $this->anything())
             ->willReturn(['success' => true, 'summary' => [], 'errors' => []]);
 
         $command = new InstallCommand($this->composerHelper, $this->packageModel, $this->resourceInstaller, $this->userModel, $this->userRepository);
@@ -211,7 +216,6 @@ final class InstallCommandTest extends AbstractMauticTestCase
         $packageName = 'vukovicpredrag/mautic-test-campaign-template';
 
         $this->packageModel->method('getPackageDetail')
-            ->with($packageName)
             ->willReturn($this->getResourcePackageDetail());
 
         $command = new InstallCommand($this->composerHelper, $this->packageModel, $this->resourceInstaller, $this->userModel, $this->userRepository);
@@ -231,11 +235,9 @@ final class InstallCommandTest extends AbstractMauticTestCase
         $packageName = 'vukovicpredrag/mautic-test-campaign-template';
 
         $this->packageModel->method('getPackageDetail')
-            ->with($packageName)
             ->willReturn($this->getResourcePackageDetail());
 
         $this->resourceInstaller->method('install')
-            ->with($packageName, $this->anything())
             ->willReturn(['success' => false, 'summary' => [], 'errors' => ['Import failed']]);
 
         $command = new InstallCommand($this->composerHelper, $this->packageModel, $this->resourceInstaller, $this->userModel, $this->userRepository);

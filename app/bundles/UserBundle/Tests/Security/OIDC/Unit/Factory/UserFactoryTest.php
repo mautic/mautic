@@ -20,9 +20,9 @@ final class UserFactoryTest extends TestCase
     public function testBuild(): void
     {
         $role       = $this->createStub(Role::class);
-        $parameters = (new ParametersBuilder())->withRegisteredUserRoleId(1)->build();
+        $parameters = new ParametersBuilder()->withRegisteredUserRoleId(1)->build();
         $userRepo   = $this->createStub(UserRepository::class);
-        $roleRepo   = $this->createMock(RoleRepository::class);
+        $roleRepo   = $this->createStub(RoleRepository::class);
         $logger     = $this->createStub(LoggerInterface::class);
 
         $roleRepo->method('find')
@@ -41,7 +41,7 @@ final class UserFactoryTest extends TestCase
 
     public function testBuildThrowsExceptionWhenRoleNotFound(): void
     {
-        $parameters = (new ParametersBuilder())->build();
+        $parameters = new ParametersBuilder()->build();
         $userRepo   = $this->createStub(UserRepository::class);
         $roleRepo   = $this->createStub(RoleRepository::class);
         $logger     = $this->createStub(LoggerInterface::class);
@@ -56,9 +56,9 @@ final class UserFactoryTest extends TestCase
     public function testBuildThrowsExceptionWhenEmailNotFound(): void
     {
         $role       = $this->createStub(Role::class);
-        $parameters = (new ParametersBuilder())->withRegisteredUserRoleId(1)->build();
+        $parameters = new ParametersBuilder()->withRegisteredUserRoleId(1)->build();
         $userRepo   = $this->createStub(UserRepository::class);
-        $roleRepo   = $this->createMock(RoleRepository::class);
+        $roleRepo   = $this->createStub(RoleRepository::class);
         $logger     = $this->createStub(LoggerInterface::class);
 
         $roleRepo->method('find')
@@ -74,9 +74,9 @@ final class UserFactoryTest extends TestCase
     public function testBuildThrowsExceptionWhenEmailIsTaken(): void
     {
         $role       = $this->createStub(Role::class);
-        $parameters = (new ParametersBuilder())->withRegisteredUserRoleId(1)->build();
+        $parameters = new ParametersBuilder()->withRegisteredUserRoleId(1)->build();
         $userRepo   = $this->createMock(UserRepository::class);
-        $roleRepo   = $this->createMock(RoleRepository::class);
+        $roleRepo   = $this->createStub(RoleRepository::class);
         $logger     = $this->createStub(LoggerInterface::class);
 
         $roleRepo->method('find')
@@ -96,7 +96,7 @@ final class UserFactoryTest extends TestCase
 
     public function testBuildThrowsExceptionWhenRegistrationIsDisabled(): void
     {
-        $parameters = (new ParametersBuilder())->withIsUserRegistrationAllowed(false)->build();
+        $parameters = new ParametersBuilder()->withIsUserRegistrationAllowed(false)->build();
         $userRepo   = $this->createStub(UserRepository::class);
         $roleRepo   = $this->createStub(RoleRepository::class);
         $logger     = $this->createStub(LoggerInterface::class);

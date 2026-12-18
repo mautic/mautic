@@ -8,18 +8,19 @@ use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
 {
-    private const SEGMENTS_ROUTE = '/s/segments';
+    private const string SEGMENTS_ROUTE = '/s/segments';
 
     private User $nonAdminUser;
 
@@ -114,8 +115,8 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $matchingSegment    = $this->em->getRepository(LeadList::class)->find($matchingSegment->getId());
-        $nonMatchingSegment = $this->em->getRepository(LeadList::class)->find($nonMatchingSegment->getId());
+        $matchingSegment    = $this->getService(LeadListRepository::class)->find($matchingSegment->getId());
+        $nonMatchingSegment = $this->getService(LeadListRepository::class)->find($nonMatchingSegment->getId());
 
         $this->assertSame('os', $matchingSegment?->getCategory()?->getAlias());
         $this->assertSame('hardware', $nonMatchingSegment?->getCategory()?->getAlias());
@@ -438,14 +439,14 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $this->loginOtherUser($user->getUserIdentifier());
 
         $segmentIds = [
-            101,
+            999999999,
         ];
 
         $crawler    = $this->client->request(Request::METHOD_POST, '/s/segments/batchDelete?ids='.json_encode($segmentIds));
         $this->assertEquals(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
-        // The segment 101 is invalid.
-        $this->assertStringContainsString('No segment with an id of 101 was found!', $crawler->text());
+        // No segment can have this ID, unlike a low one that auto-increment may already have reached.
+        $this->assertStringContainsString('No segment with an id of 999999999 was found!', $crawler->text());
     }
 
     public function testBatchDeleteSegmentWhenUserHavePermission(): void
@@ -642,7 +643,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $this->assertTrue($segment->isPublished());
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax',
             [
                 'action' => 'togglePublishStatus',
@@ -677,7 +678,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $segment = $this->createSegment('Segment Without Publish', $user);
 
         $this->client->request(
-            'POST',
+            Request::METHOD_POST,
             '/s/ajax',
             [
                 'action' => 'togglePublishStatus',
@@ -686,7 +687,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
             ]
         );
 
-        $this->assertEquals(403, $this->client->getResponse()->getStatusCode());
+        $this->assertEquals(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
 
         $this->em->refresh($segment);
         $this->assertTrue($segment->isPublished());
@@ -695,7 +696,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
     private function loginOtherUser(string $name): void
     {
         $this->client->request(Request::METHOD_GET, '/s/logout');
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => $name]);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => $name]);
         $this->assertInstanceOf(User::class, $user);
 
         $this->loginUser($user);
@@ -723,8 +724,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
         $user->setLastName($userDetails['last-name']);
         $user->setRole($role);
 
-        $hasher = self::getContainer()->get(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
-        $this->assertInstanceOf(PasswordHasherInterface::class, $hasher);
+        $hasher = $this->getService(PasswordHasherFactoryInterface::class)->getPasswordHasher($user);
         $user->setPassword($hasher->hash('Maut1cR0cks!'));
 
         $this->em->persist($user);
@@ -757,7 +757,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $filters
+     * @param array<int, mixed> $filters
      */
     private function createSegment(string $name, User $user, array $filters = []): LeadList
     {
@@ -780,7 +780,7 @@ final class ListControllerPermissionFunctionalTest extends MauticMysqlTestCase
     private function createLead(User $user): Lead
     {
         $lead = new Lead();
-        $lead->setCreatedByUser($user);
+        $lead->setCreatedByUser($user->getName());
 
         $this->em->persist($lead);
         $this->em->flush();

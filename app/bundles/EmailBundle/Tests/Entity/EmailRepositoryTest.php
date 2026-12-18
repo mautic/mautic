@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Entity;
 
-use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\DBAL\Result;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Test\Doctrine\RepositoryConfiguratorTrait;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\LeadBundle\Entity\DoNotContact;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class EmailRepositoryTest extends TestCase
 {
     use RepositoryConfiguratorTrait;
@@ -68,7 +70,7 @@ final class EmailRepositoryTest extends TestCase
             $countWithMaxMin
         );
 
-        $this->assertEquals($this->replaceQueryPrefix($expectedQuery), $query->getSql());
+        $this->assertSame($this->replaceQueryPrefix($expectedQuery), $query->getSql());
 
         if ($variantIds) {
             $variantIds[] = $emailId;
@@ -131,7 +133,7 @@ final class EmailRepositoryTest extends TestCase
             $expectedParams['excludedListIds'] = $excludedListIds;
         }
 
-        $this->assertEquals($this->replaceQueryPrefix($expectedQuery), $query->getSql());
+        $this->assertSame($this->replaceQueryPrefix($expectedQuery), $query->getSql());
         $this->assertEquals($expectedParams, $query->getParameters());
     }
 
@@ -215,8 +217,7 @@ final class EmailRepositoryTest extends TestCase
         $queryBuilder = $this->createMock(QueryBuilder::class);
 
         $queryBuilder->expects($this->once())
-            ->method('resetQueryPart')
-            ->with('groupBy')
+            ->method('resetGroupBy')
             ->willReturnSelf();
 
         $queryBuilder->expects($this->once())
@@ -255,8 +256,7 @@ final class EmailRepositoryTest extends TestCase
         $queryBuilder = $this->createMock(QueryBuilder::class);
 
         $queryBuilder->expects($this->once())
-            ->method('resetQueryPart')
-            ->with('groupBy')
+            ->method('resetGroupBy')
             ->willReturnSelf();
 
         $queryBuilder->expects($this->once())
@@ -310,7 +310,7 @@ final class EmailRepositoryTest extends TestCase
 
         [$expr, $params] = $method->invoke($this->repo, $qb, $filter);
 
-        $this->assertSame('(e.isPublished = :par1 AND e.publishDown IS NOT NULL AND e.publishDown <> \'\' AND e.publishDown < CURRENT_TIMESTAMP())', (string) $expr);
+        $this->assertSame("(e.isPublished = :par1 AND e.publishDown IS NOT NULL AND e.publishDown <> '' AND e.publishDown < CURRENT_TIMESTAMP())", (string) $expr);
         $this->assertSame(['par1' => true], $params);
     }
 
@@ -323,7 +323,7 @@ final class EmailRepositoryTest extends TestCase
 
         [$expr, $params] = $method->invoke($this->repo, $qb, $filter);
 
-        $this->assertSame('(e.isPublished = :par1 AND e.publishUp IS NOT NULL AND e.publishUp <> \'\' AND e.publishUp > CURRENT_TIMESTAMP())', (string) $expr);
+        $this->assertSame("(e.isPublished = :par1 AND e.publishUp IS NOT NULL AND e.publishUp <> '' AND e.publishUp > CURRENT_TIMESTAMP())", (string) $expr);
         $this->assertSame(['par1' => true], $params);
     }
 

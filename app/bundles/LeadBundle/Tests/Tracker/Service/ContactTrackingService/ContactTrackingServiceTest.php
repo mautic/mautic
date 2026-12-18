@@ -10,11 +10,14 @@ use Mautic\LeadBundle\Entity\LeadDeviceRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\MergeRecordRepository;
 use Mautic\LeadBundle\Tracker\Service\ContactTrackingService\ContactTrackingService;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
-final class ContactTrackingServiceTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class ContactTrackingServiceTest extends TestCase
 {
     /**
      * @var MockObject&CookieHelper
@@ -89,7 +92,7 @@ final class ContactTrackingServiceTest extends \PHPUnit\Framework\TestCase
      */
     public function testGetTrackedLeadNoLeadId(): void
     {
-        $requestMock = $this->createMock(Request::class);
+        $requestMock = new Request();
         $trackingId  = 'randomTrackingId';
 
         $this->requestStackMock->expects($this->once())
@@ -114,11 +117,6 @@ final class ContactTrackingServiceTest extends \PHPUnit\Framework\TestCase
 
                 return null;
             });
-
-        $requestMock->expects($this->once())
-            ->method('get')
-            ->with('mtc_id', null)
-            ->willReturn(null);
 
         $contactTrackingService = $this->getContactTrackingService();
         $this->assertNotInstanceOf(Lead::class, $contactTrackingService->getTrackedLead());
@@ -129,9 +127,9 @@ final class ContactTrackingServiceTest extends \PHPUnit\Framework\TestCase
      */
     public function testGetTrackedLeadRequestLeadIdAndNoLeadFound(): void
     {
-        $requestMock = $this->createMock(Request::class);
         $trackingId  = 'randomTrackingId';
         $leadId      = 1;
+        $requestMock = new Request(['mtc_id' => $leadId]);
 
         $this->requestStackMock->expects($this->once())
             ->method('getCurrentRequest')
@@ -155,11 +153,6 @@ final class ContactTrackingServiceTest extends \PHPUnit\Framework\TestCase
 
                 return null;
             });
-
-        $requestMock->expects($this->once())
-            ->method('get')
-            ->with('mtc_id', null)
-            ->willReturn($leadId);
 
         $this->leadRepositoryMock->expects($this->once())
             ->method('getEntity')
@@ -175,10 +168,10 @@ final class ContactTrackingServiceTest extends \PHPUnit\Framework\TestCase
      */
     public function testGetTrackedLeadRequestLeadIdAndAnotherDeviceAlreadyTracked(): void
     {
-        $requestMock = $this->createMock(Request::class);
         $trackingId  = 'randomTrackingId';
         $leadId      = 1;
-        $leadMock    = $this->createStub(Lead::class);
+        $requestMock = new Request(['mtc_id' => $leadId]);
+        $leadMock    = new Lead();
 
         $this->requestStackMock->expects($this->once())
             ->method('getCurrentRequest')
@@ -202,11 +195,6 @@ final class ContactTrackingServiceTest extends \PHPUnit\Framework\TestCase
 
                 return null;
             });
-
-        $requestMock->expects($this->once())
-            ->method('get')
-            ->with('mtc_id', null)
-            ->willReturn($leadId);
 
         $this->leadRepositoryMock->expects($this->once())
             ->method('getEntity')
@@ -227,10 +215,10 @@ final class ContactTrackingServiceTest extends \PHPUnit\Framework\TestCase
      */
     public function testGetTrackedLeadRequestLeadIdAndAnotherDeviceNotTracked(): void
     {
-        $requestMock = $this->createMock(Request::class);
         $trackingId  = 'randomTrackingId';
         $leadId      = 1;
-        $leadMock    = $this->createStub(Lead::class);
+        $requestMock = new Request(['mtc_id' => $leadId]);
+        $leadMock    = new Lead();
 
         $this->requestStackMock->expects($this->once())
             ->method('getCurrentRequest')
@@ -254,11 +242,6 @@ final class ContactTrackingServiceTest extends \PHPUnit\Framework\TestCase
 
                 return null;
             });
-
-        $requestMock->expects($this->once())
-            ->method('get')
-            ->with('mtc_id', null)
-            ->willReturn($leadId);
 
         $this->leadRepositoryMock->expects($this->once())
             ->method('getEntity')
@@ -282,7 +265,7 @@ final class ContactTrackingServiceTest extends \PHPUnit\Framework\TestCase
         $requestMock = $this->createStub(Request::class);
         $trackingId  = 'randomTrackingId';
         $leadId      = 1;
-        $leadMock    = $this->createStub(Lead::class);
+        $leadMock    = new Lead();
 
         $this->requestStackMock->expects($this->once())
             ->method('getCurrentRequest')

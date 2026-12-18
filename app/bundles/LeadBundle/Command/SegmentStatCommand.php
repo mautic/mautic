@@ -13,7 +13,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 #[AsCommand(
     name: 'mautic:segments:stat',
@@ -38,7 +38,8 @@ final class SegmentStatCommand extends ModeratedCommand
         if (empty($event->getResults())) {
             $io->write('There is no segment to show!!');
         } else {
-            $io->table([
+            $io->table(
+                [
                 'Title',
                 'Id',
                 'IsPublished',

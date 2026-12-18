@@ -37,7 +37,7 @@ final class AnyCompanyRelationValueFilterQueryBuilderTest extends AbstractRelati
 
         $this->queryBuilder->applyQuery($queryBuilder, $this->createFilter('empty', 'ignored'));
 
-        $debugOutput = (string) $queryBuilder->getDebugOutput();
+        $debugOutput = $queryBuilder->getDebugOutput();
 
         $this->assertStringContainsString('EXISTS(SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'companies_leads rel1', $debugOutput);
         $this->assertStringNotContainsString('is_primary', $debugOutput);

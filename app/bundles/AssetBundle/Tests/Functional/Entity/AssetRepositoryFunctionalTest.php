@@ -18,7 +18,7 @@ final class AssetRepositoryFunctionalTest extends MauticMysqlTestCase
         parent::setUp();
 
         /** @var AssetRepository $repository */
-        $repository            = $this->em->getRepository(Asset::class);
+        $repository            = $this->getContainer()->get(\Mautic\AssetBundle\Entity\AssetRepository::class);
         $this->assetRepository = $repository;
 
         $this->createAsset('Photo', 'image/png', 'png');

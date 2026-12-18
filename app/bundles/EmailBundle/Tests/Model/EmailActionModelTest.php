@@ -10,14 +10,16 @@ use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Model\EmailActionModel;
 use Mautic\EmailBundle\Model\EmailModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class EmailActionModelTest extends TestCase
 {
-    public const NEW_CATEGORY_TITLE = 'New category';
+    public const string NEW_CATEGORY_TITLE = 'New category';
 
-    public const OLD_CATEGORY_TITLE = 'Old category';
+    public const string OLD_CATEGORY_TITLE = 'Old category';
 
     /**
      * @var MockObject&EmailModel
@@ -118,6 +120,7 @@ final class EmailActionModelTest extends TestCase
     protected function configureRepositoryToReturn(array $emails): void
     {
         $this->emailRepositoryMock
+            ->expects($this->once())
             ->method('findBy')
             ->with(
                 ['id' => array_map(fn (Email $email) => $email->getId(), $emails)]

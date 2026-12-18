@@ -2,7 +2,7 @@
 
 namespace Mautic\ReportBundle\Event;
 
-use Doctrine\DBAL\Query\QueryBuilder;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\ReportBundle\Entity\Report;
 
 final class ReportQueryEvent extends AbstractReportEvent
@@ -12,7 +12,7 @@ final class ReportQueryEvent extends AbstractReportEvent
     public function __construct(
         Report $report,
         private QueryBuilder $query,
-        $totalResults,
+        int|string $totalResults,
         private readonly array $options,
     ) {
         $this->context      = $report->getSource();

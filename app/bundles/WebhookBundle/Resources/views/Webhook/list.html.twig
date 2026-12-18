@@ -207,7 +207,7 @@
                         </div>
                     </td>
                     <td class="visible-md visible-lg">
-                        {{ include('@MauticCore/Modules/category--expanded.html.twig', {'category': item.getCategory()}) }}
+                        {{ include('@MauticCore/Components/category.html.twig', {'type': 'expanded', 'category': item.getCategory()}) }}
                     </td>
                     <td class="visible-md visible-lg">{{ item.getWebhookUrl() }}</td>
                     <td class="visible-md visible-lg">{{ item.getId() }} </td>
@@ -230,7 +230,7 @@
         ) }}
     </div>
     {% if searchValue is empty %}
-    <div class="mt-md">
+    <div class="mt-16">
         {{ include('@MauticCore/Components/lead-space.html.twig', {
             variant: 'medium',
             heading: 'mautic.webhook.contentblock.heading',

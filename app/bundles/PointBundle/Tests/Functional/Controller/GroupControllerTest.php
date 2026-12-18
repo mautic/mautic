@@ -13,8 +13,8 @@ final class GroupControllerTest extends MauticMysqlTestCase
 {
     public function testLiveSearchReturnsOnlyPointGroupResults(): void
     {
-        $this->em->persist((new Group())->setName('Engagement'));
-        $this->em->persist((new Group())->setName('Purchases'));
+        $this->em->persist(new Group()->setName('Engagement'));
+        $this->em->persist(new Group()->setName('Purchases'));
         $this->em->flush();
 
         $this->client->request(Request::METHOD_GET, '/s/points/groups');

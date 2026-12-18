@@ -18,11 +18,11 @@ use Symfony\Component\Console\Input\ArgvInput;
  */
 final class Version20261113100000 extends PreUpAssertionMigration
 {
-    protected const TABLE_NAME = SubmissionTotal::TABLE_NAME;
+    protected const string TABLE_NAME = SubmissionTotal::TABLE_NAME;
 
-    private const FOREIGN_KEY = 'FK_EA3A22DE5FF69B7D';
+    private const string FOREIGN_KEY = 'FK_EA3A22DE5FF69B7D';
 
-    private const HOUR_FORMAT = '%Y-%m-%d %H:00:00';
+    private const string HOUR_FORMAT = '%Y-%m-%d %H:00:00';
 
     public function isTransactional(): bool
     {
@@ -32,7 +32,7 @@ final class Version20261113100000 extends PreUpAssertionMigration
     protected function preUpAssertions(): void
     {
         $this->skipAssertion(
-            fn (Schema $schema) => $schema->hasTable($this->getPrefixedTableName()),
+            fn (Schema $schema): bool => $schema->hasTable($this->getPrefixedTableName()),
             "Table {$this->getPrefixedTableName()} already exists"
         );
         $this->skipAssertion(
@@ -57,7 +57,7 @@ final class Version20261113100000 extends PreUpAssertionMigration
             $this->addSql("CREATE TABLE `{$totals}` (
                 `id`      INT UNSIGNED AUTO_INCREMENT NOT NULL,
                 `form_id` INT {$formIdType} NOT NULL,
-                `hour`    DATETIME NOT NULL COMMENT '(DC2Type:datetime_immutable)',
+                `hour`    DATETIME NOT NULL,
                 `total`   INT NOT NULL,
                 INDEX IDX_EA3A22DE5FF69B7D (`form_id`),
                 UNIQUE INDEX form_submission_totals_form_hour (`form_id`, `hour`),
@@ -79,7 +79,7 @@ final class Version20261113100000 extends PreUpAssertionMigration
     public function postUp(Schema $schema): void
     {
         // The backfill writes directly, so Doctrine's dry-run protection does not apply.
-        if ((new ArgvInput())->hasParameterOption('--dry-run')) {
+        if (new ArgvInput()->hasParameterOption('--dry-run')) {
             $this->write('<comment>Dry run: skipping the form submission totals backfill</comment>');
 
             return;
@@ -96,8 +96,8 @@ final class Version20261113100000 extends PreUpAssertionMigration
             return;
         }
 
-        $firstDay = (new \DateTimeImmutable((string) $range['first']))->setTime(0, 0);
-        $day      = (new \DateTimeImmutable((string) $range['last']))->setTime(0, 0);
+        $firstDay = new \DateTimeImmutable((string) $range['first'])->setTime(0, 0);
+        $day      = new \DateTimeImmutable((string) $range['last'])->setTime(0, 0);
 
         while ($day >= $firstDay) {
             $nextDay = $day->modify('+1 day');

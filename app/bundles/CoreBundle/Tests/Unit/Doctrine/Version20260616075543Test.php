@@ -61,7 +61,7 @@ final class Version20260616075543Test extends TestCase
         $pointInsights = $schema->createTable('point_insights');
         $pointInsights->addColumn('category_id', 'integer', ['unsigned' => false, 'notnull' => false]);
         $pointInsights->addForeignKeyConstraint(
-            $categories,
+            'categories',
             ['category_id'],
             ['id'],
             ['onDelete' => 'SET NULL'],
@@ -82,7 +82,7 @@ final class Version20260616075543Test extends TestCase
         $pointInsights = $schema->createTable('point_insights');
         $pointInsights->addColumn('category_id', 'integer', ['unsigned' => false, 'notnull' => false]);
         $pointInsights->addForeignKeyConstraint(
-            $categories,
+            'categories',
             ['category_id'],
             ['id'],
             ['onDelete' => 'SET NULL'],

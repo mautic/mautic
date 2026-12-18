@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\IntegrationsBundle\Migration;
 
+use Doctrine\DBAL\Exception;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\IntegrationsBundle\Exception\PathNotFoundException;
 
@@ -27,7 +28,7 @@ final readonly class Engine
     {
         try {
             $migrationClasses = $this->getMigrationClasses();
-        } catch (PathNotFoundException $e) {
+        } catch (PathNotFoundException $pathNotFoundException) {
             return;
         }
 
@@ -53,17 +54,17 @@ final readonly class Engine
             if (!$connection instanceof \PDO || $connection->inTransaction()) {
                 $this->entityManager->commit();
             }
-        } catch (\Doctrine\DBAL\Exception $e) {
+        } catch (Exception $pathNotFoundException) {
             $this->entityManager->rollback();
 
-            throw $e;
+            throw $pathNotFoundException;
         }
     }
 
     /**
      * Get migration classes to proceed.
      *
-     * @return string[]
+     * @return array<class-string<AbstractMigration>>
      */
     private function getMigrationClasses(): array
     {

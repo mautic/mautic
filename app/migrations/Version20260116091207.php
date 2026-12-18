@@ -9,13 +9,13 @@ use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
 
 final class Version20260116091207 extends PreUpAssertionMigration
 {
-    protected const TABLE_NAME = 'assets';
+    protected const string TABLE_NAME = 'assets';
 
     protected function preUpAssertions(): void
     {
         // Skip if alias column is already nullable
         $this->skipAssertion(
-            fn (Schema $schema) => !$schema
+            fn (Schema $schema): bool => !$schema
                 ->getTable($this->getPrefixedTableName())
                 ->getColumn('alias')
                 ->getNotnull(),

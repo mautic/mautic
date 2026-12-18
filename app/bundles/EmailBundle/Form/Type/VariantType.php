@@ -22,9 +22,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class VariantType extends AbstractType
 {
-    public const DEFAULT_WINNER_DELAY = 24;
+    public const int DEFAULT_WINNER_DELAY = 24;
 
-    public const DEFAULT_WEIGHT       = 10;
+    public const int DEFAULT_WEIGHT       = 10;
 
     public function __construct(
         private readonly EmailModel $emailModel,
@@ -94,7 +94,7 @@ final class VariantType extends AbstractType
 
         $abTestWinnerCriteria = $this->emailModel->getBuilderComponents(null, 'abTestWinnerCriteria');
 
-        if (!empty($abTestWinnerCriteria)) {
+        if ($abTestWinnerCriteria !== []) {
             $criteria    = $abTestWinnerCriteria['criteria'];
             $choices     = $abTestWinnerCriteria['choices'];
             $constraints = [];
@@ -107,7 +107,7 @@ final class VariantType extends AbstractType
 
             $attr = [
                 'class'    => 'form-control',
-                'onchange' => 'Mautic.getAbTestWinnerForm(\'email\', \'emailform\', this);',
+                'onchange' => "Mautic.getAbTestWinnerForm('email', 'emailform', this);",
             ];
             if (true === $options['is_parent'] && false === $options['is_existing']) {
                 $attr['data-show-on'] = '{"emailform_variantSettings_enableAbTest_1":"checked"}';
