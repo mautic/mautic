@@ -177,11 +177,9 @@ final readonly class BuildJsSubscriber
 
                     params[signal] = true;
                 };
-                if (navigator.doNotTrack == 1) {
-                    keepBrowserSignal('do_not_track');
-                }
-                if (navigator.globalPrivacyControl === true) {
-                    keepBrowserSignal('global_privacy_control');
+                var browserSignals = m.getBrowserPrivacySignals();
+                for (var signalIndex = 0; signalIndex < browserSignals.length; signalIndex++) {
+                    keepBrowserSignal(browserSignals[signalIndex]);
                 }
 
                 m.deliverPageEvent(event, params);

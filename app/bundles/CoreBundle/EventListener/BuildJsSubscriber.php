@@ -305,6 +305,19 @@ MauticJS.getPrivacySignalName = function(name) {
     return null;
 };
 
+// The signals the browser of the visitor sends, by the name of their parameter
+MauticJS.getBrowserPrivacySignals = function() {
+    var signals = [];
+    if (navigator.doNotTrack == 1) {
+        signals.push('do_not_track');
+    }
+    if (navigator.globalPrivacyControl === true) {
+        signals.push('global_privacy_control');
+    }
+
+    return signals;
+};
+
 // The Do Not Track and Global Privacy Control parameters of a query, untouched and in their order. The script only
 // picks them out by name. What their values mean is left to the server, which reads the page view the same way.
 MauticJS.getPrivacySignalQuery = function(query) {
@@ -398,6 +411,13 @@ MauticJS.checkForTrackingPixel = function() {
                 var privacySignalQuery = pixelUrl.indexOf('?') === -1
                     ? ''
                     : MauticJS.getPrivacySignalQuery(pixelUrl.slice(pixelUrl.indexOf('?') + 1));
+
+                // The image was written without knowing the browser, so its signals are added here. They go last,
+                // where the server reads them over anything the image says.
+                var browserSignals = MauticJS.getBrowserPrivacySignals();
+                for (var j = 0; j < browserSignals.length; j++) {
+                    privacySignalQuery += (privacySignalQuery ? '&' : '') + browserSignals[j] + '=true';
+                }
 
                 MauticJS.dispatchEvent('mauticPageEventDelivered', {'event': ['send', 'pageview', params], 'params': params, 'image': true, 'privacySignalQuery': privacySignalQuery});
             }

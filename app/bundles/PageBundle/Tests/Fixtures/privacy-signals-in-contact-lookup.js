@@ -44,8 +44,9 @@ const sendPageView = async (browserSignals, pageParameters, lookupUrlQuery) => {
 /**
  * Returns the query of the lookup that follows a tracking image the site put on the page itself.
  */
-const findPixelOnThePage = async (pixelUrl) => {
+const findPixelOnThePage = async (pixelUrl, browserSignals) => {
     const browser = createBrowser(process.argv[2]);
+    Object.assign(browser.window.navigator, browserSignals || {});
 
     // The script looks for the image a moment after it has loaded, so the page still gets to have one
     browser.document.getElementsByTagName = (tagName) => ('img' === tagName ? [{src: pixelUrl, complete: true, naturalWidth: 1}] : []);
@@ -117,6 +118,21 @@ const findPixelOnThePage = async (pixelUrl) => {
     assert.strictEqual(
         await findPixelOnThePage('https://mautic.example/mtracking.gif?do[not_track=1&global[privacy.control=1&[do_not_track=1&do_not_tracked[=1'),
         'do[not_track=1&global[privacy.control=1'
+    );
+
+    // The image on the page was written without the browser, so the lookup adds the signals the browser sends. They
+    // go last, where the server reads them over a parameter of the image that says otherwise.
+    assert.strictEqual(
+        await findPixelOnThePage('https://mautic.example/mtracking.gif?page_title=Page', {globalPrivacyControl: true}),
+        'global_privacy_control=true'
+    );
+    assert.strictEqual(
+        await findPixelOnThePage('https://mautic.example/mtracking.gif?page_title=Page', {doNotTrack: '1', globalPrivacyControl: true}),
+        'do_not_track=true&global_privacy_control=true'
+    );
+    assert.strictEqual(
+        await findPixelOnThePage('https://mautic.example/mtracking.gif?do_not_track=0&global.privacy.control=false', {doNotTrack: '1', globalPrivacyControl: true}),
+        'do_not_track=0&global.privacy.control=false&do_not_track=true&global_privacy_control=true'
     );
 
     // The tracking script keeps timers running
