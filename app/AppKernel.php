@@ -157,28 +157,32 @@ class AppKernel extends Kernel
 
         // dynamically register Mautic Plugin Bundles
         $searchPath = $this->getApplicationDir().'/plugins';
-        $finder = [];
+        $bundleFiles = [];
         if (!is_readable($searchPath)) {
             error_log(sprintf('Mautic plugin directory "%s" is not readable; skipping plugin discovery.', $searchPath));
         } else {
             foreach (new DirectoryIterator($searchPath) as $directory) {
-                if ($directory->isDir() && !$directory->isReadable()) {
-                    error_log(sprintf('Mautic plugin directory "%s" is not readable; skipping it.', $directory->getPathname()));
+                if ($directory->isDot() || !$directory->isDir()) {
+                    continue;
                 }
-            }
 
-            $finder = new Symfony\Component\Finder\Finder();
-            $finder->files()
-                ->followLinks()
-                ->depth('1')
-                ->in($searchPath)
-                ->ignoreUnreadableDirs()
-                ->name('*Bundle.php');
+                if (!$directory->isReadable()) {
+                    error_log(sprintf('Mautic plugin directory "%s" is not readable; skipping it.', $directory->getPathname()));
+
+                    continue;
+                }
+
+                if (str_starts_with($directory->getFilename(), '.')) {
+                    continue;
+                }
+
+                array_push($bundleFiles, ...(glob($directory->getPathname().'/*Bundle.php', GLOB_NOSORT) ?: []));
+            }
         }
 
-        foreach ($finder as $file) {
-            $dirname  = basename($file->getRelativePath());
-            $filename = substr($file->getFilename(), 0, -4);
+        foreach ($bundleFiles as $file) {
+            $dirname  = basename(dirname($file));
+            $filename = basename($file, '.php');
 
             $class = '\\MauticPlugin\\'.$dirname.'\\'.$filename;
             if (class_exists($class)) {
