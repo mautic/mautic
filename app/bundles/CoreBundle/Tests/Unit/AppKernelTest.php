@@ -221,6 +221,41 @@ PHP
         }
     }
 
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testApplicationFolderWithPatternCharactersStillFindsItsPlugins(): void
+    {
+        $bracketedApplicationDir = $this->applicationDir.'[1]';
+        symlink($this->applicationDir, $bracketedApplicationDir);
+
+        $logFile = tempnam(sys_get_temp_dir(), 'mautic_app_kernel_log_');
+        $this->assertNotFalse($logFile);
+        ini_set('log_errors', '1');
+        ini_set('error_log', $logFile);
+
+        try {
+            $kernel = new class($bracketedApplicationDir) extends \AppKernel {
+                public function __construct(private readonly string $testApplicationDir)
+                {
+                    parent::__construct('prod', false);
+                }
+
+                public function getApplicationDir(): string
+                {
+                    return $this->testApplicationDir;
+                }
+            };
+
+            $this->assertContains(
+                'MauticPlugin\\ReadablePluginBundle\\ReadablePluginBundle',
+                array_map(get_class(...), iterator_to_array($kernel->registerBundles(), false))
+            );
+        } finally {
+            unlink($logFile);
+            unlink($bracketedApplicationDir);
+        }
+    }
+
     /**
      * Writes a plugin folder holding one empty bundle class and loads that class.
      */
