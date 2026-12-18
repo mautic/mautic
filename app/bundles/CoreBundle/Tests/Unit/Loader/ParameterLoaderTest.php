@@ -165,4 +165,58 @@ final class ParameterLoaderTest extends TestCase
 
         $this->assertEquals('from-dotenv-file', $_ENV['MAUTIC_MAILER_DSN']);
     }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testPluginWithAnUnreadableConfigFolderDoesNotStopTheDefaultParameters(): void
+    {
+        $pluginDir = dirname((string) (new \ReflectionClass(ParameterLoader::class))->getFileName()).'/../../../../plugins/UnreadableConfigTestBundle';
+        mkdir($pluginDir.'/Config', 0777, true);
+        chmod($pluginDir.'/Config', 0000);
+
+        try {
+            if (is_readable($pluginDir.'/Config')) {
+                $this->markTestSkipped('The test process can read mode-000 directories.');
+            }
+
+            $this->assertFalse((new ParameterLoader(__DIR__.'/TestRoot/app'))->getDefaultParameters()['api_enabled']);
+        } finally {
+            chmod($pluginDir.'/Config', 0700);
+            rmdir($pluginDir.'/Config');
+            rmdir($pluginDir);
+        }
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testPluginDefaultParametersOverrideTheBundlesInFolderOrder(): void
+    {
+        $pluginsDir = dirname((string) (new \ReflectionClass(ParameterLoader::class))->getFileName()).'/../../../../plugins';
+        $this->writePluginConfig($pluginsDir.'/AaaDefaultParametersTestBundle', ['api_enabled' => true, 'default_parameters_test' => 'first']);
+        $this->writePluginConfig($pluginsDir.'/ZzzDefaultParametersTestBundle', ['default_parameters_test' => 'last']);
+
+        try {
+            $defaultParameters = (new ParameterLoader(__DIR__.'/TestRoot/app'))->getDefaultParameters();
+
+            $this->assertTrue($defaultParameters['api_enabled']);
+            $this->assertSame('last', $defaultParameters['default_parameters_test']);
+        } finally {
+            foreach (['AaaDefaultParametersTestBundle', 'ZzzDefaultParametersTestBundle'] as $plugin) {
+                unlink($pluginsDir.'/'.$plugin.'/Config/config.php');
+                rmdir($pluginsDir.'/'.$plugin.'/Config');
+                rmdir($pluginsDir.'/'.$plugin);
+            }
+        }
+    }
+
+    /**
+     * Writes a plugin folder whose config file holds the given default parameters.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    private function writePluginConfig(string $pluginDir, array $parameters): void
+    {
+        mkdir($pluginDir.'/Config', 0777, true);
+        file_put_contents($pluginDir.'/Config/config.php', '<?php return '.var_export(['parameters' => $parameters], true).';');
+    }
 }
