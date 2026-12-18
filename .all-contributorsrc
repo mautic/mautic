@@ -1922,6 +1922,89 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "farisbasha",
+      "name": "Faris Basha TM",
+      "avatar_url": "https://avatars.githubusercontent.com/u/72191505?v=4",
+      "profile": "https://github.com/farisbasha",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "ghanishftw",
+      "name": "ghanishftw",
+      "avatar_url": "https://avatars.githubusercontent.com/u/305554642?v=4",
+      "profile": "https://github.com/ghanishftw",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "pfalor",
+      "name": "pfalor",
+      "avatar_url": "https://avatars.githubusercontent.com/u/13240892?v=4",
+      "profile": "https://github.com/pfalor",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "adiati98",
+      "name": "Ayu Adiati",
+      "avatar_url": "https://avatars.githubusercontent.com/u/45172775?v=4",
+      "profile": "https://adiati.com",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "LeonOltmanns",
+      "name": "Leon Oltmanns",
+      "avatar_url": "https://avatars.githubusercontent.com/u/55587275?v=4",
+      "profile": "http://www.leuchtfeuer.com",
+      "contributions": [
+        "review"
+      ]
+    },
+    {
+      "login": "JonasLudwig1998",
+      "name": "JonasLudwig1998",
+      "avatar_url": "https://avatars.githubusercontent.com/u/146742086?v=4",
+      "profile": "https://github.com/JonasLudwig1998",
+      "contributions": [
+        "review",
+        "userTesting"
+      ]
+    },
+    {
+      "login": "vukovicpredrag",
+      "name": "Predrag Vukovic",
+      "avatar_url": "https://avatars.githubusercontent.com/u/26460681?v=4",
+      "profile": "https://github.com/vukovicpredrag",
+      "contributions": [
+        "code",
+        "review"
+      ]
+    },
+    {
+      "login": "imaabasiee",
+      "name": "Ima-Abasi E. Effiong",
+      "avatar_url": "https://avatars.githubusercontent.com/u/105015897?v=4",
+      "profile": "https://github.com/imaabasiee",
+      "contributions": [
+        "userTesting"
+      ]
+    },
+    {
+      "login": "davidcelekli",
+      "name": "David M. Celekli",
+      "avatar_url": "https://avatars.githubusercontent.com/u/318849139?v=4",
+      "profile": "http://davidcelekli.com",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,

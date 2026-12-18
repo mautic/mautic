@@ -12,7 +12,7 @@ final class ReportQueryEvent extends AbstractReportEvent
     public function __construct(
         Report $report,
         private QueryBuilder $query,
-        $totalResults,
+        int|string $totalResults,
         private readonly array $options,
     ) {
         $this->context      = $report->getSource();

@@ -213,7 +213,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     /**
      * Used to identify the page for the builder.
      */
-    private $sessionId;
+    private ?string $sessionId = null;
 
     #[ORM\OneToOne(targetEntity: PageDraft::class, mappedBy: 'page', cascade: ['all'], fetch: 'EXTRA_LAZY')]
     private ?PageDraft $draft = null;
@@ -592,20 +592,14 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
         return $this->noIndex;
     }
 
-    /**
-     * @param string $id
-     */
-    public function setSessionId($id): static
+    public function setSessionId(?string $id): static
     {
         $this->sessionId = $id;
 
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getSessionId()
+    public function getSessionId(): ?string
     {
         return $this->sessionId;
     }

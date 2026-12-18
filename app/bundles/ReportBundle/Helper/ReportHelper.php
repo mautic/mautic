@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mautic\ReportBundle\Helper;
 
 use Mautic\ReportBundle\Event\ColumnCollectEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final readonly class ReportHelper
 {
@@ -19,10 +19,7 @@ final readonly class ReportHelper
         return 'report';
     }
 
-    /**
-     * @return string
-     */
-    public function getReportBuilderFieldType($type)
+    public function getReportBuilderFieldType(string $type): string
     {
         return match ($type) {
             'number' => 'int',

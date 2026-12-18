@@ -3,6 +3,7 @@
 use Doctrine\Bundle\FixturesBundle\DependencyInjection\CompilerPass\FixturesCompilerPass;
 use Mautic\CoreBundle\Loader\ParameterLoader;
 use Mautic\CoreBundle\Test\EnvLoader;
+use Symfony\Component\DependencyInjection\Argument\IteratorArgument;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
 
@@ -165,9 +166,10 @@ $container->register(GuzzleHttp\Handler\MockHandler::class)->setPublic(true);
 $container->register('http_client', Symfony\Component\HttpClient\MockHttpClient::class)
     ->setPublic(true);
 
+// All arguments are positional, as in FrameworkBundle's own definition: TestServiceContainerRealRefPass and
+// TestStatePass fill them in by index, so a gap would shift the later ones into the wrong parameter
 $container->register('test.service_container', Mautic\CoreBundle\Test\Container\TestContainer::class)
-    ->setArgument('$kernel', new Reference('kernel'))
-    ->setArgument('$privateServicesLocatorId', 'test.private_services_locator')
+    ->setArguments([new Reference('kernel'), 'test.private_services_locator', [], [], new IteratorArgument([]), [], []])
     ->setPublic(true);
 
 // Make SessionFactoryInterface public for tests

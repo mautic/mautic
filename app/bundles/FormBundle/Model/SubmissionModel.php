@@ -26,6 +26,8 @@ use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
+use Mautic\FormBundle\Entity\SubmissionTotal;
+use Mautic\FormBundle\Entity\SubmissionTotalRepository;
 use Mautic\FormBundle\Event\Service\FieldValueTransformer;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\Event\ValidationEvent;
@@ -43,6 +45,7 @@ use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Entity\UtmTag;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Mautic\LeadBundle\Helper\CustomFieldValueHelper;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
@@ -109,6 +112,7 @@ final class SubmissionModel extends CommonFormModel
         private readonly StageRepository $stageRepository,
         private readonly UserRepository $userRepository,
         private readonly CompanyLeadRepository $companyLeadRepository,
+        private readonly SubmissionTotalRepository $submissionTotalRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
@@ -160,10 +164,9 @@ final class SubmissionModel extends CommonFormModel
         // clean the referer by removing mauticError and mauticMessage
         $referer = InputHelper::url($referer, null, null, null, ['mauticError', 'mauticMessage']);
 
-        // An untracked submitter's referer keeps only the page address, because its query string can carry identifiers
+        // An untracked submitter's referer keeps only the page address and the campaign UTM tags, as the rest of the query string can carry identifiers
         if (!$trackSubmitter) {
-            [$referer] = explode('?', $referer, 2);
-            [$referer] = explode('#', $referer, 2);
+            $referer = $this->stripIdentifiersFromReferer($referer);
         }
 
         $submission->setReferer($referer);
@@ -381,15 +384,15 @@ final class SubmissionModel extends CommonFormModel
         // Now handle post submission actions
         try {
             $this->executeFormActions($submissionEvent);
-        } catch (ValidationException $exception) {
+        } catch (ValidationException $validationException) {
             // The action invalidated the form for whatever reason
             $this->deleteEntity($submission);
 
-            if ($validationErrors = $exception->getViolations()) {
+            if ($validationErrors = $validationException->getViolations()) {
                 return ['errors' => $validationErrors];
             }
 
-            return ['errors' => [$exception->getMessage()]];
+            return ['errors' => [$validationException->getMessage()]];
         }
 
         // update contact fields with transform values
@@ -426,11 +429,14 @@ final class SubmissionModel extends CommonFormModel
     }
 
     /**
-     * Kiosk mode never tracks the submitter. Other forms track only trackable requests (no DNT/GPC, bot or prefetch).
+     * Kiosk mode never tracks the submitter, and no form does when tracking submitters is turned off.
+     * Other forms track only trackable requests (no DNT/GPC, bot or prefetch).
      */
     private function shouldTrackSubmitter(Form $form): bool
     {
-        return !$form->isInKioskMode() && $this->ipLookupHelper->isRequestTrackable();
+        return !$form->isInKioskMode()
+            && $this->coreParametersHelper->get('form_track_submitters')
+            && $this->ipLookupHelper->isRequestTrackable();
     }
 
     /**
@@ -467,8 +473,8 @@ final class SubmissionModel extends CommonFormModel
         // deleting form submission record in form results table
         try {
             $this->submissionRepository->deleteFormResultsTableRecord($submission);
-        } catch (\Exception $e) {
-            $this->logger->error($e);
+        } catch (\Exception $exception) {
+            $this->logger->error($exception);
         }
 
         parent::deleteEntity($submission);
@@ -870,6 +876,28 @@ final class SubmissionModel extends CommonFormModel
     }
 
     /**
+     * How many submissions the form has recorded in all. Unlike the submission rows, this total stays when results
+     * are deleted and leaves out submissions made from the form's preview in Mautic.
+     */
+    public function getSubmissionTotal(Form $form): int
+    {
+        return $this->submissionTotalRepository->getTotal($form->getId());
+    }
+
+    /**
+     * The recorded submissions over time, from the same totals as getSubmissionTotal().
+     */
+    public function getSubmissionTotalsLineChartData(?string $unit, \DateTime $dateFrom, \DateTime $dateTo, Form $form, ?string $dateFormat = null): array
+    {
+        $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
+        $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
+        $data  = $query->fetchSumTimeData(SubmissionTotal::TABLE_NAME, 'hour', ['form_id' => $form->getId()], 'total');
+        $chart->setDataset($this->translator->trans('mautic.form.submission.count'), $data);
+
+        return $chart->render();
+    }
+
+    /**
      * Get a list of top submission referrers.
      *
      * @param string $dateFrom
@@ -977,7 +1005,8 @@ final class SubmissionModel extends CommonFormModel
 
         // Closure to get data and unique fields
         $getData = function (array $currentFields, bool $uniqueOnly = false) use ($leadFields, $uniqueLeadFields): array {
-            $uniqueFieldsWithData = $data = [];
+            $uniqueFieldsWithData = [];
+            $data = [];
             foreach ($leadFields as $alias => $properties) {
                 if (isset($currentFields[$alias])) {
                     $value        = $currentFields[$alias];
@@ -1216,7 +1245,7 @@ final class SubmissionModel extends CommonFormModel
     /**
      * @return true|string|string[] True if valid; otherwise string with invalid reason
      */
-    private function validateFieldValue(Field $field, $value): true|string|array
+    private function validateFieldValue(Field $field, mixed $value): true|string|array
     {
         $standardValidation = $this->fieldHelper->validateFieldValue($field->getType(), $value, $field);
         if ([] !== $standardValidation) {
@@ -1256,5 +1285,19 @@ final class SubmissionModel extends CommonFormModel
         }
 
         return implode(', ', $value);
+    }
+
+    /**
+     * Keeps the page address and the campaign UTM tags Mautic recognises, and drops the other query parameters and the fragment.
+     */
+    private function stripIdentifiersFromReferer(string $referer): string
+    {
+        [$referer] = explode('#', $referer, 2);
+        [$address, $query] = array_pad(explode('?', $referer, 2), 2, '');
+
+        parse_str($query, $parameters);
+        $utmTags = UtmTag::filterCampaignParameters($parameters);
+
+        return [] === $utmTags ? $address : $address.'?'.http_build_query($utmTags);
     }
 }

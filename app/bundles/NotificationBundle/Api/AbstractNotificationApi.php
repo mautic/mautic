@@ -26,7 +26,7 @@ abstract class AbstractNotificationApi
     /**
      * @return ResponseInterface
      */
-    abstract public function sendNotification($id, Notification $notification);
+    abstract public function sendNotification(array|string $id, Notification $notification);
 
     /**
      * Convert a non-tracked url to a tracked url.

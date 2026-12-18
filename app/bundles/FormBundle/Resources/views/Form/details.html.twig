@@ -2,6 +2,7 @@
   Variables
     - activeForm
     - submissionCounts
+    - submissionTotal
     - page
     - logs
     - permissions
@@ -27,7 +28,7 @@
     'langVar': 'form',
     'targetLabel': 'mautic.form.forms'|trans
 }) }}
-{{ include('@MauticCore/Modules/category--inline.html.twig', {'category': activeForm.category}) }}
+{{ include('@MauticCore/Components/category.html.twig', {'type': 'inline', 'category': activeForm.category}) }}
 {{ include('@MauticProject/Modules/projects.html.twig', {'item': activeForm}) }}
 {% endblock %}
 
@@ -173,6 +174,12 @@
                                 'tooltip': 'mautic.form.stats.submission_counts.unique.desc',
                                 'icon': 'ri-user-6-line',
                                 'link': path('mautic_contact_index', {'search': ('mautic.lead.lead.searchcommand.form'|trans) ~ ':' ~ activeForm.alias}),
+                            },
+                            {
+                                'title': 'mautic.form.stats.submission_counts.recorded',
+                                'value': submissionTotal,
+                                'tooltip': 'mautic.form.stats.submission_counts.recorded.desc',
+                                'icon': 'ri-line-chart-line',
                             }
                         ]}) }}
                         <div class="panel">

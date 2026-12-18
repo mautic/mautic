@@ -813,6 +813,9 @@ class LeadModel extends FormModel
 
     /**
      * Remove lead from lists.
+     *
+     * @param Lead|array<string, mixed>|int|string $lead
+     * @param LeadList|array<int|string>          $lists
      */
     public function removeFromLists($lead, $lists, bool $manuallyRemoved = true): void
     {
@@ -1487,16 +1490,20 @@ class LeadModel extends FormModel
     public function setTags(Lead $lead, array $tags, bool $removeOrphans = false): void
     {
         $currentTags  = $lead->getTags();
-        $leadModified = $tagsDeleted = false;
+        $leadModified = false;
+        $tagsDeleted = false;
+
+        $normalizedTags = array_map(strval(...), $tags);
 
         foreach ($currentTags as $tag) {
-            if (!in_array($tag->getId(), $tags)) {
+            $key = array_search((string) $tag->getId(), $normalizedTags, true);
+            if (false === $key) {
                 // Tag has been removed
                 $lead->removeTag($tag);
-                $leadModified = $tagsDeleted = true;
+                $leadModified = true;
+                $tagsDeleted = true;
             } else {
                 // Remove tag so that what's left are new tags
-                $key = array_search($tag->getId(), $tags);
                 unset($tags[$key]);
             }
         }
@@ -2061,7 +2068,7 @@ class LeadModel extends FormModel
         return $event->getEventCounter();
     }
 
-    public function addToCompany(Lead $lead, $company): bool
+    public function addToCompany(Lead $lead, Company|int|string $company): bool
     {
         // check if lead is in company already
         if (!$company instanceof Company) {
@@ -2133,10 +2140,11 @@ class LeadModel extends FormModel
     /**
      * @return array{oldPrimary: int|false, newPrimary: int|false}
      */
-    public function setPrimaryCompany($companyId, $leadId): array
+    public function setPrimaryCompany(int|string $companyId, int|string $leadId): array
     {
         $companyArray      = [];
-        $oldPrimaryCompany = $newPrimaryCompany = false;
+        $oldPrimaryCompany = false;
+        $newPrimaryCompany = false;
 
         $lead = $this->getEntity($leadId);
 
@@ -2180,7 +2188,7 @@ class LeadModel extends FormModel
         return ['oldPrimary' => $oldPrimaryCompany, 'newPrimary' => $companyId];
     }
 
-    public function scoreContactsCompany(Lead $lead, $score): bool
+    public function scoreContactsCompany(Lead $lead, int $score): bool
     {
         $success          = false;
         $entities         = [];
@@ -2202,7 +2210,7 @@ class LeadModel extends FormModel
         return $success;
     }
 
-    public function updateLeadOwner(Lead $lead, $ownerId): void
+    public function updateLeadOwner(Lead $lead, int|string $ownerId): void
     {
         $owner = $this->em->getReference(User::class, $ownerId);
         $lead->setOwner($owner);

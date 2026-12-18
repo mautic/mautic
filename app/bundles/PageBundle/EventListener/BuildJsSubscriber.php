@@ -180,6 +180,11 @@ final readonly class BuildJsSubscriber
           m.sendPageview(e.detail);
       }
     });
+
+    if (!m.trackingActivationDispatched) {
+        m.trackingActivationDispatched = true;
+        m.dispatchEvent('mautic:tracking-enabled');
+    }
 })(window.MauticJS, location, navigator, document);
 JS;
 

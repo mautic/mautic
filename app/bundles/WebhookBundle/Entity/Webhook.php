@@ -119,7 +119,7 @@ class Webhook extends FormEntity implements SkipModifiedInterface, IdentifierInt
      * @var mixed[]|null
      */
     #[Groups(['webhook:read', 'webhook:write'])]
-    private $payload;
+    private ?array $payload = null;
 
     /**
      * Holds a simplified array of events, just an array of event types.
@@ -440,7 +440,7 @@ class Webhook extends FormEntity implements SkipModifiedInterface, IdentifierInt
         return $this->payload;
     }
 
-    public function setPayload($payload): static
+    public function setPayload(?array $payload): static
     {
         $this->payload = $payload;
 

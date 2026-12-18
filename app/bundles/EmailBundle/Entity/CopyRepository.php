@@ -33,8 +33,8 @@ final class CopyRepository extends CommonRepository
             );
 
             return true;
-        } catch (\Exception $e) {
-            error_log($e);
+        } catch (\Exception $exception) {
+            error_log($exception);
 
             return false;
         }
@@ -43,7 +43,7 @@ final class CopyRepository extends CommonRepository
     /**
      * @param string $string md5 hash or content
      */
-    public function findByHash($string, $subject = null): ?Copy
+    public function findByHash($string, ?string $subject = null): ?Copy
     {
         if (null !== $subject) {
             // Combine subject with $string and hash together

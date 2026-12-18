@@ -82,7 +82,7 @@ Mautic.activateSortableTabs = function(tabs) {
     mQuery(tabs).sortable(
         {
             container: 'ul.nav',
-            axis: mQuery(tabs).hasClass('tabs-right') || mQuery(tabs).hasClass('tabs-left') ? 'y' : 'x',
+            axis: 'x',
             stop: function (e, ui) {
                 var action = mQuery(tabs).attr('data-sort-action');
                 mQuery.ajax({
@@ -357,7 +357,7 @@ Mautic.deleteTab = function(deleteBtn) {
                 // With the current tab key get an active tab.
                 const $tab = $navTabs.find('a[href="' + activeTab + '"]');
                 if ($tab.length) {
-                    $tab.tab('show');
+                    $tab.each((index, element) => bootstrap.Tab.getOrCreateInstance(element).show());
                 }
             } else {
                 // Or store the default, so the script will not end up with NULL value.

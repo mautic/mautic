@@ -41,6 +41,7 @@ final class KeysConfigTest extends MauticMysqlTestCase
 
         $saved = $this->savedIntegration($integration);
         $this->assertTrue($saved['isPublished']);
+        $this->assertArrayHasKey('supportedFeatures', $saved, 'Existing keys are: ' . implode(', ', array_keys($saved)));
         $this->assertSame(['push_lead'], $saved['supportedFeatures']);
         $this->assertSame($keys, array_intersect_key($saved['apiKeys'], $keys));
 

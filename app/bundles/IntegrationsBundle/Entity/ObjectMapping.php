@@ -210,7 +210,7 @@ class ObjectMapping
         return $this;
     }
 
-    public function appendToInternalStorage($key, $value): static
+    public function appendToInternalStorage(int|string $key, mixed $value): static
     {
         $this->internalStorage[$key] = $value;
 

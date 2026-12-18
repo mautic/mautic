@@ -151,7 +151,7 @@
                                 <div class="col-md-12">
                                     <div class="row">
                                         <div class="col-xs-3 dynamicContentFilterContainer">
-                                          <ul class="nav nav-tabs nav-tabs-contained tabs-left" id="dynamicContentTabs">
+                                          <ul class="nav nav-tabs nav-tabs-contained flex-column" id="dynamicContentTabs">
                                             <li>
                                                 {% include '@MauticCore/Helper/button.html.twig' with {
                                                     buttons: [
@@ -161,7 +161,6 @@
                                                             icon: 'ri-add-line',
                                                             attributes: {
                                                                 'id': 'addNewDynamicContent',
-                                                                'role': 'tab',
                                                                 'class': 'me-5',
                                                                 'type': 'button'
                                                             }
@@ -198,6 +197,7 @@
                 {{ form_row(form.name) }}
                 {{ form_row(form.preheaderText) }}
                 {% if isVariant %}
+                    {{ form_row(form.variantSettings.weight) }}
                 {% else %}
                     <div id="leadList"{{ (('template' == emailType) ? ' class="hide"' : '') }}>
                         {{ form_row(form.lists) }}

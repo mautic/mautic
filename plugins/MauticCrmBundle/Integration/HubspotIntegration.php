@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Helper\ArrayHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\EmailBundle\Helper\EmailValidator;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
+use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\StagesChangeLog;
 use Mautic\StageBundle\Entity\Stage;
@@ -186,11 +187,11 @@ final class HubspotIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
 
             if (!$silenceExceptions) {
-                throw $e;
+                throw $exception;
             }
         }
 
@@ -219,7 +220,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
      *
      * @param array $leadData All the lead fields mapped
      */
-    public function formatLeadDataForCreateOrUpdate(array $leadData, $lead, bool $updateLink = false): array
+    public function formatLeadDataForCreateOrUpdate(array $leadData, Lead $lead, bool $updateLink = false): array
     {
         $formattedLeadData = [];
 
@@ -372,8 +373,8 @@ final class HubspotIntegration extends CrmAbstractIntegration
 
                 return $executed;
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $executed;
@@ -382,7 +383,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
     /**
      * @param array<string, mixed> $params
      */
-    public function getCompanies(array $params = [], int|string|false $id = false, &$executed = null)
+    public function getCompanies(array $params = [], int|string|false $id = false, ?int &$executed = null): Company|int|null
     {
         $results = [];
         try {
@@ -417,8 +418,8 @@ final class HubspotIntegration extends CrmAbstractIntegration
 
                 return $executed;
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $executed;

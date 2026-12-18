@@ -759,7 +759,7 @@ final class SendEmailToContactTest extends TestCase
         $stat->setEmail($emailMock);
 
         $this->expectException(FailedToSendToContactException::class);
-        $this->expectExceptionMessage('Email "test@mautic.com; test@mautic.com" does not comply with addr-spec of RFC 2822.');
+        $this->expectExceptionMessageIsOrContains('Email "test@mautic.com; test@mautic.com" does not comply with addr-spec of RFC 5322.');
 
         // Send should trigger the FailedToSendToContactException
         $model->setContact($this->contacts[0])->send();

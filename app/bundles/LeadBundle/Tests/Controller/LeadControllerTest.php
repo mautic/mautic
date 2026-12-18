@@ -33,8 +33,10 @@ use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PointBundle\Entity\Group;
+use Mautic\PointBundle\Entity\GroupContactScore;
 use Mautic\StageBundle\Entity\Stage;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
@@ -1163,6 +1165,85 @@ EMAIL;
 
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('/s/forms/results/12/2', (string) $response['newContent']);
+    }
+
+    /**
+     * @param array<string, int|null> $scores
+     * @param array<string, int>      $expectedScores
+     * @param array<string>           $positiveLabels
+     */
+    #[DataProvider('pointsCardProvider')]
+    public function testPointsCardShowsAllGroupsAndOnlyPositiveDistribution(array $scores, array $expectedScores, array $positiveLabels): void
+    {
+        $contact = $this->createContact('points@example.com');
+        $contact->setPoints(85);
+        $this->em->persist($contact);
+
+        foreach ($scores as $name => $value) {
+            $group = new Group();
+            $group->setName($name);
+            $this->em->persist($group);
+
+            if (null !== $value) {
+                $score = new GroupContactScore();
+                $score->setContact($contact);
+                $score->setGroup($group);
+                $score->setScore($value);
+                $this->em->persist($score);
+            }
+        }
+
+        $this->em->flush();
+        $this->em->clear();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/view/'.$contact->getId());
+        $this->assertResponseIsSuccessful();
+
+        $card = $crawler->filter('.points-panel .benchmark-card');
+        $this->assertCount(1, $card);
+        $this->assertSame('85', $card->filter('.benchmark-card__value')->text());
+
+        $actualScores = [];
+        foreach ($card->filter('.benchmark-card__row') as $node) {
+            $row = new Crawler($node);
+            $actualScores[$row->filter('.benchmark-card__name')->text()] = (int) $row->filter('.benchmark-card__number')->text();
+        }
+        $this->assertSame($expectedScores, $actualScores);
+        $this->assertCount(count($positiveLabels), $card->filter('.partition-bar__segment'));
+
+        $actualLabels = $card->filter('.partition-bar__segment')->each(
+            static fn (Crawler $segment): string => $segment->attr('data-bs-title')
+        );
+        $this->assertSame($positiveLabels, $actualLabels);
+
+        if ([] === $scores) {
+            $this->assertCount(0, $card->filter('.benchmark-card__meter'));
+
+            return;
+        }
+
+        $label = $this->getService(TranslatorInterface::class)->trans('mautic.lead.points.active_groups', [
+            '%active%' => count($positiveLabels),
+            '%total%'  => count($scores),
+        ]);
+        $this->assertSame($label, $card->filter('.benchmark-card__meter')->attr('aria-label'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, int|null>, array<string, int>, list<string>}>
+     */
+    public static function pointsCardProvider(): iterable
+    {
+        yield 'no groups' => [[], [], []];
+        yield 'positive, missing, zero and negative scores' => [
+            ['Negative' => -35, 'Missing' => null, 'Primary "A" & B' => 340, 'Zero' => 0, 'Secondary' => 120],
+            ['Primary "A" & B' => 340, 'Secondary' => 120, 'Missing' => 0, 'Zero' => 0, 'Negative' => -35],
+            ['Primary "A" & B: 340', 'Secondary: 120'],
+        ];
+        yield 'no positive scores' => [
+            ['Negative' => -35, 'Zero' => 0],
+            ['Zero' => 0, 'Negative' => -35],
+            [],
+        ];
     }
 
     public function testContactGroupPointsEdit(): void

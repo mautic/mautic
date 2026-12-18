@@ -297,7 +297,7 @@ class PeakInteractionTimer
      *
      * @param int[] $elements Hours (0-23)
      *
-     * @return int[] Hours (0-23)
+     * @return array{int, int} Hours (0-23)
      */
     private function calculateOptimalTime(array $elements): array
     {
