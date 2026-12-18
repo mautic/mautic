@@ -239,6 +239,42 @@ final class ParameterLoaderTest extends TestCase
         }
     }
 
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testUnreadablePluginConfigFileIsSkipped(): void
+    {
+        $pluginDir = dirname((string) (new \ReflectionClass(ParameterLoader::class))->getFileName()).'/../../../../plugins/UnreadableConfigFileTestBundle';
+        $this->writePluginConfig($pluginDir, ['api_enabled' => true]);
+        chmod($pluginDir.'/Config/config.php', 0000);
+
+        $warnings = [];
+
+        try {
+            if (is_readable($pluginDir.'/Config/config.php')) {
+                $this->markTestSkipped('The test process can read mode-000 files.');
+            }
+
+            set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+                $warnings[] = $message;
+
+                return true;
+            });
+
+            try {
+                $this->assertFalse((new ParameterLoader(__DIR__.'/TestRoot/app'))->getDefaultParameters()['api_enabled']);
+            } finally {
+                restore_error_handler();
+            }
+
+            $this->assertSame([], $warnings);
+        } finally {
+            chmod($pluginDir.'/Config/config.php', 0600);
+            unlink($pluginDir.'/Config/config.php');
+            rmdir($pluginDir.'/Config');
+            rmdir($pluginDir);
+        }
+    }
+
     /**
      * Writes a plugin folder whose config file holds the given default parameters.
      *
