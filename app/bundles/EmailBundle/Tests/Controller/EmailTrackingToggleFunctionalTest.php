@@ -177,6 +177,12 @@ final class EmailTrackingToggleFunctionalTest extends MauticMysqlTestCase
             // No contact data goes into a link for another site, the same as for a click that isn't tracked
             $this->assertSame(self::LINK_URL.$expectedQuery, $sentLink);
             $this->assertStringNotContainsString('contactfield', $body);
+            // The plain text version is written from the HTML, so its links follow the same rule
+            $text = (string) $message->getTextBody();
+            // The plain text writer leaves no space inside a link
+            $this->assertStringContainsString(self::LINK_URL.str_replace(' ', '', $expectedQuery), $text);
+            $this->assertStringNotContainsString('token@example.com', $text);
+            $this->assertStringNotContainsString('contactfield', $text);
 
             return;
         }

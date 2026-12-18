@@ -283,6 +283,11 @@ final class BuilderSubscriber
         if ($trackingOff) {
             // A link that is kept out of click tracking is a link for another site too, so it follows the same rule
             $event->setContent($this->removeContactDataFromLinks($event->getContent()));
+
+            $plainText = (string) $event->getPlainText();
+            if ('' !== $plainText) {
+                $event->setPlainText($this->removeContactDataFromTextLinks($plainText));
+            }
         }
     }
 
@@ -296,6 +301,18 @@ final class BuilderSubscriber
             static fn (array $link): string => $link[1].$link[2].TokenHelper::findLeadTokens($link[3], ['id' => null], true).$link[2],
             $content
         ) ?? $content;
+    }
+
+    /**
+     * Does the same for the plain text version, where a link is the address itself.
+     */
+    private function removeContactDataFromTextLinks(string $text): string
+    {
+        return preg_replace_callback(
+            '/\bhttps?:\/\/(?:\{[^{}]*\}|[^\s\[\]<>"\'{}])+/i',
+            static fn (array $link): string => TokenHelper::findLeadTokens($link[0], ['id' => null], true),
+            $text
+        ) ?? $text;
     }
 
     /**
