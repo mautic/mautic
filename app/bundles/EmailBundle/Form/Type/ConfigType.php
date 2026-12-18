@@ -19,8 +19,10 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\Email;
 use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -161,6 +163,25 @@ final class ConfigType extends AbstractType
                     'add_value_button'       => 'mautic.email.config.translations.add',
                     'add_value_button_class' => 'btn-xs mb-8',
                     'data'             => $translations,
+                    'constraint_callback' => new Callback(
+                        static function (mixed $rows, ExecutionContextInterface $context): void {
+                            $seen = [];
+                            foreach (is_array($rows) ? $rows : [] as $row) {
+                                $locale = is_array($row) && is_string($row['label'] ?? null) ? $row['label'] : '';
+                                if ('' === $locale) {
+                                    continue;
+                                }
+
+                                if (isset($seen[$locale])) {
+                                    $context->buildViolation('mautic.form.lists.duplicate_locale')->addViolation();
+
+                                    return;
+                                }
+
+                                $seen[$locale] = true;
+                            }
+                        }
+                    ),
                 ]
             );
         }

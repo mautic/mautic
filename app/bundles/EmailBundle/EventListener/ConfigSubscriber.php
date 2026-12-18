@@ -15,10 +15,8 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 final readonly class ConfigSubscriber
 {
     public function __construct(
-        CoreParametersHelper $coreParametersHelper,
+        private CoreParametersHelper $coreParametersHelper,
     ) {
-        // Keep the legacy constructor signature for third-party plugins.
-        unset($coreParametersHelper);
     }
 
     #[AsEventListener(
