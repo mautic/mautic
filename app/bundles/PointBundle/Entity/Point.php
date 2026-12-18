@@ -62,7 +62,7 @@ class Point extends FormEntity implements UuidInterface, IdentifierInterface
     public const string ENTITY_NAME = 'point';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['point:read'])]
     #[ORM\Id]

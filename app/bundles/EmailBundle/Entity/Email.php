@@ -101,7 +101,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     private const string SETTINGS_PREFIX = 'settings_';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['email:read', 'download:read'])]
     #[ORM\Id]

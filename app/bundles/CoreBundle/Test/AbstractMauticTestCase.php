@@ -119,7 +119,10 @@ abstract class AbstractMauticTestCase extends WebTestCase
         $this->client->disableReboot();
         $this->client->followRedirects(true);
 
-        $this->em = $this->getService(ManagerRegistry::class)->getManager();
+        /** @var EntityManager $entityManager */
+        $entityManager = $this->getService(ManagerRegistry::class)->getManager();
+
+        $this->em         = $entityManager;
         $this->connection = $this->em->getConnection();
         $this->router     = $this->getService(RouterInterface::class);
         $scheme           = $this->router->getContext()->getScheme();

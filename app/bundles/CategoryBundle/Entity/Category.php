@@ -48,7 +48,7 @@ class Category extends FormEntity implements UuidInterface, IdentifierInterface
     use UuidTrait;
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['category:read', 'stage:read', 'asset:read', 'download:read', 'event:read', 'leadcategory:read', 'notification:read', 'dynamicContent:read', 'webhook:read', 'sms:read', 'page:read', 'campaign:read', 'email:read', 'point:read', 'trigger:read', 'message:read', 'focus:read', 'form:read', 'beeFreeRow:read', 'segment:read'])]
     #[ORM\Id]
