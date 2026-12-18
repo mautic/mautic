@@ -209,6 +209,36 @@ final class ParameterLoaderTest extends TestCase
         }
     }
 
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testPluginConfigThatIsNotAFileIsSkipped(): void
+    {
+        $pluginsDir = dirname((string) (new \ReflectionClass(ParameterLoader::class))->getFileName()).'/../../../../plugins';
+        mkdir($pluginsDir.'/FolderConfigTestBundle/Config/config.php', 0777, true);
+        mkdir($pluginsDir.'/BrokenLinkConfigTestBundle/Config', 0777, true);
+        symlink($pluginsDir.'/BrokenLinkConfigTestBundle/missing.php', $pluginsDir.'/BrokenLinkConfigTestBundle/Config/config.php');
+
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+
+        try {
+            $this->assertFalse((new ParameterLoader(__DIR__.'/TestRoot/app'))->getDefaultParameters()['api_enabled']);
+            $this->assertSame([], $warnings);
+        } finally {
+            restore_error_handler();
+            rmdir($pluginsDir.'/FolderConfigTestBundle/Config/config.php');
+            rmdir($pluginsDir.'/FolderConfigTestBundle/Config');
+            rmdir($pluginsDir.'/FolderConfigTestBundle');
+            unlink($pluginsDir.'/BrokenLinkConfigTestBundle/Config/config.php');
+            rmdir($pluginsDir.'/BrokenLinkConfigTestBundle/Config');
+            rmdir($pluginsDir.'/BrokenLinkConfigTestBundle');
+        }
+    }
+
     /**
      * Writes a plugin folder whose config file holds the given default parameters.
      *
