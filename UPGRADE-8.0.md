@@ -393,7 +393,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 - Deprecated constructor argument `$operators` removed from `Mautic\LeadBundle\Event\LeadListFiltersOperatorsEvent`; the event now starts with an empty operator list. Subscribe to `LeadEvents::LIST_FILTERS_OPERATORS_ON_GENERATE` and call `addOperator()` instead of passing operators in.
 - Deprecated template parameter `public` removed from the legacy Mautic 1 page rendering in `Mautic\PageBundle\Controller\PublicController`. Themes still reading `{{ public }}` in `page.html.twig` must drop it.
 - Deprecated public method `getFilterExpressionFunctions()` removed from `Mautic\LeadBundle\Entity\OperatorListTrait` (and its override in `Mautic\LeadBundle\Provider\TypeOperatorProvider`). The trait now resolves its operator list through a protected `getFilterOperators()` seam, so behavior is unchanged: `TypeOperatorProvider` still returns the event-driven `FilterOperatorProvider::getAllOperators()` set, while other consumers keep the static `OperatorOptions` set. Code that called `getFilterExpressionFunctions()` on a trait consumer must use `Mautic\LeadBundle\Provider\TypeOperatorProvider` (e.g. `getOperatorsForFieldType()`) or `Mautic\LeadBundle\Segment\OperatorOptions::getFilterExpressionFunctions()` directly.
-- Deprecated method `Mautic\EmailBundle\Helper\MailHelper::validateEmail()` removed. Use `Mautic\EmailBundle\Helper\EmailValidator` instead. Its only caller, `MauticPlugin\MauticCrmBundle\Api\HubspotApi::createLead()`, now validates the address itself, as the API helpers are not built through the container and cannot be given the validator service.
+- Deprecated method `Mautic\EmailBundle\Helper\MailHelper::validateEmail()` removed. Use `Mautic\EmailBundle\Helper\EmailValidator` instead.
 - Deprecated parameters `$shortenUrl` and `$utmTags` removed from `Mautic\PageBundle\Model\RedirectModel::generateRedirectUrl()`, which now takes the redirect and the clickthrough only. Call the public `shortenUrl()` and `applyUtmTags()` methods on the returned URL instead:
 
 ```diff
@@ -439,7 +439,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 ```
 
   Non-model services that happen to live under the same `mautic.<bundle>.model.*` namespace (e.g. `mautic.lead.model.dnc` was a model but `mautic.report.model.report_exporter` is a helper) are unaffected — only aliases pointing at `MauticModelInterface` models were removed.
-- Dead routes removed from bundle route config. `mautic_receive_notification` (`/notification/receive`), `mautic_campaign_import_index` (`/s/campaign/import`) and `mautic_integration_companies` (`/plugin/{integration}/company_data`, CRM plugin) pointed at controller actions that do not exist (`NotificationApiController::receiveAction`, `ImportController::indexAction`, `MauticCrmBundle\Controller\PublicController::companyDataAction`), so they returned an error on every request.
+- Dead routes removed from bundle route config. `mautic_receive_notification` (`/notification/receive`) and `mautic_campaign_import_index` (`/s/campaign/import`) pointed at controller actions that do not exist (`NotificationApiController::receiveAction`, `ImportController::indexAction`), so they returned an error on every request.
 
 - Method `Mautic\CoreBundle\Doctrine\Mapping\AssociationBuilder::isOwnershipParent()` removed. It wrote an `isOwnershipParent` key into the association mapping, and ORM 3 maps associations onto typed `AssociationMapping` objects that reject unknown keys. Mark the entity class with `#[Mautic\CoreBundle\Entity\Attribute\OwnershipParent]` instead, naming the association that carries the owner:
 
@@ -1654,18 +1654,6 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
     | Class | Methods (new parameter types) |
     | --- | --- |
-    | `MauticPlugin\MauticCrmBundle\Api\ConnectwiseApi` | `fetchAllRecords()` (`string $endpoint`); `getCampaignMembers()` (`int $page`); `getCompanies()` (`int $page`); `getContacts()` (`int $page`) |
-    | `MauticPlugin\MauticCrmBundle\Api\DynamicsApi` | `createLead()` (`string $object`); `createLeads()` (`string $object`, `bool $isUpdate`); `getLeadFields()` (`string $object`); `updateLeads()` (`string $object`) |
-    | `MauticPlugin\MauticCrmBundle\Api\HubspotApi` | `createLead()` (`bool $updateLink`); `getLeadFields()` (`string $object`) |
-    | `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `createObject()` (`string $sfObject`); `getLeads()` (`string $object`); `request()` (`?string $operation`, `string $method`, `bool $isRetry`) |
-    | `MauticPlugin\MauticCrmBundle\Api\SugarcrmApi` | `getLeads()` (`string $object`); `request()` (`string $sMethod`, `string $method`, `?string $object`) |
-    | `MauticPlugin\MauticCrmBundle\Api\ZohoApi` | `createLead()` (`string $object`); `getLeadFields()` (`string $object`); `updateLead()` (`string $object`) |
-    | `MauticPlugin\MauticCrmBundle\Api\Zoho\Mapper` | `getContactIdByKey()` (`int\|string $key`); `setObject()` (`string $object`) |
-    | `MauticPlugin\MauticCrmBundle\Integration\ConnectwiseIntegration` | `createActivity()` (`int\|string $cwContactId`, `int $leadId`); `getCampaignMembers()` (`int\|string $campaignId`); `getMappedFields()` (`Lead $lead`); `getRecordList()` (`array $records`, `?string $index`); `getRecords()` (`array $params`, `string $object`); `saveCampaignMembers()` (`array $allCampaignMembers`, `int\|string $campaignId`); `saveSyncedData()` (`string $object`, `string $mauticObjectReference`, `int\|string $integrationEntityId`); `setFields()` (`array $fields`) |
-    | `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getBlankFieldsToUpdateInMautic()` (`?string $object`); `getFieldsByPriority()` (`int $direction`); `limitString()` (`string $fieldType`) |
-    | `MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration` | `formatLeadDataForCreateOrUpdate()` (`bool $updateLink`); `getCompanies()` (`int\|string\|false $id`) |
-    | `MauticPlugin\MauticCrmBundle\Integration\SalesforceIntegration` | `getCampaignMemberStatus()` (`int\|string $campaignId`), `getCompanies()` (`array\|string\|null $query`, `?array $executed`), `getCompanyName()` (`?string $accountId`, `string $field`, `string $searchBy`), `getMixedLeadFields()` (`string $object`), `pushLeadDoNotContactByDate()` (`string $channel`, `array &$sfRecords`), `pushLeadToCampaign()` (`int\|string $campaignId`, `string $status`, `?array $personIds`), `getSalesforceObjectsByEmails()` (`string $sfObject`) |
-    | `MauticPlugin\MauticCrmBundle\Integration\SugarcrmIntegration` | `cleanSugarData()` (`string $object`), `convertMauticToSuiteCrmMultiSelect()` (`string $mauticMultiSelectStringToConvert`), `convertSuiteCrmToMauticMultiSelect()` (`string $suiteCrmMultiSelectStringToConvert`), `getCompanies()` (`?int $executed`), `getObjectDataToUpdate()` (`array $checkEmailsInSugar`, `array $availableFields`, `array $contactSugarFields`, `array $leadSugarFields`, `string $object`) |
     | `MauticPlugin\MauticFocusBundle\Model\FocusModel` | `getContent()` (`string $url`) |
     | `MauticPlugin\MauticFullContactBundle\Services\FullContact_Base` | `setWebhookUrl()` (`bool $json`) |
     | `MauticPlugin\MauticFullContactBundle\Services\FullContact_Location` | `enrichment()` (`bool $includeZeroPopulation`, `string $casing`); `normalizer()` (`bool $includeZeroPopulation`, `string $casing`) |
@@ -1885,12 +1873,11 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
 - The constructor of `Mautic\PluginBundle\Helper\oAuthHelper` now requires `Mautic\PluginBundle\Integration\AbstractIntegration` instead of `Mautic\PluginBundle\Integration\UnifiedIntegrationInterface` for `$integration`. `UnifiedIntegrationInterface` declares no methods, and the helper calls `getClientIdKey()`, `getClientSecretKey()`, `getDecryptedApiKeys()`, `getAuthTokenKey()` and `getAuthCallbackUrl()`, which only `AbstractIntegration` provides. An integration that implemented these methods itself without extending `AbstractIntegration` now fails with a `TypeError`. Migrate it to IntegrationsBundle.
 
-- Methods in `Mautic\PluginBundle\Integration\AbstractIntegration` and `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` that documented `@return array` now declare a native `array` return type. Most third-party integrations extend one of these classes, so if yours overrides one of the methods below, add the `array` return type to the override, otherwise PHP fails with "Declaration of X::method() must be compatible with AbstractIntegration::method(): array":
+- Methods in `Mautic\PluginBundle\Integration\AbstractIntegration` that documented `@return array` now declare a native `array` return type. Most third-party integrations extend this class, so if yours overrides one of the methods below, add the `array` return type to the override, otherwise PHP fails with "Declaration of X::method() must be compatible with AbstractIntegration::method(): array":
 
     | Class | Methods |
     | --- | --- |
     | `AbstractIntegration` | `encryptApiKeys()`, `decryptApiKeys()`, `getSecretKeys()`, `getRefreshTokenKeys()`, `getRequiredKeyFields()`, `prepareRequest()`, `cleanUpFields()`, `getRequiredFields()`, `populateLeadData()`, `populateCompanyData()`, `populateMauticLeadData()`, `matchUpData()`, `getFormNotes()`, `getFormDisplaySettings()`, `getFormLeadFields()`, `getFormCompanyFields()`, `dispatchIntegrationKeyEvent()`, `formatMatchedFields()` |
-    | `CrmAbstractIntegration` | `getFormFieldsByObject()`, `getPriorityFieldsForMautic()`, `getPriorityFieldsForIntegration()`, `getFieldsByPriority()`, `cleanPriorityFields()`, `prepareFieldsForPush()` |
 
 - Further methods that documented `@return array` now declare a native `array` (or `?array`) return type. If you extend one of these classes or implement the interface and override the method, add the matching return type to the override, otherwise PHP fails with an incompatible-declaration error:
 
@@ -1899,7 +1886,6 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\CoreBundle\Helper\ThemeHelperInterface` / `ThemeHelper` | `getInstalledThemes()` | `array` |
     | `Mautic\CoreBundle\Controller\AbstractStandardFormController` | `getIndexItems()` | `array` |
     | `Mautic\PluginBundle\Integration\AbstractIntegration` | `mergeApiKeys()` | `?array` |
-    | `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getSyncTimeframeDates()` | `array` |
     | `Mautic\CoreBundle\Entity\IpAddress` | `getIpDetails()` | `?array` |
     | `Mautic\DynamicContentBundle\Entity\DynamicContent` | `getUtmTags()` | `?array` |
     | `Mautic\EmailBundle\Entity\Stat` | `getTokens()` | `?array` |
@@ -2112,9 +2098,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
 - `Mautic\CoreBundle\Helper\ThemeHelperInterface` methods `setDefaultTheme()`, `createThemeHelper()`, `delete()`, `checkForTwigTemplate()`, `getInstalledThemes()`, `getTheme()` and `zip()` gained native `string` parameter types (and `createThemeHelper()`/`getTheme()` a native `ThemeHelper` return type) promoted from their `@param`/`@return` docblocks. Any class implementing `ThemeHelperInterface` must add the matching native types to its method signatures, otherwise PHP raises an incompatible-signature error.
 
-- Several parameters previously documented only as `@param array|null` now declare the native `?array` type. Callers that passed a value of another type (e.g. a scalar), which the method ignored before, now hit a `TypeError`; pass an array or `null`. Affected methods: `Mautic\CoreBundle\Helper\InputHelper::url()` (`$allowedProtocols`), `Mautic\EmailBundle\Entity\EmailRepository::getEmailPendingQuery()` and `Mautic\EmailBundle\Entity\EmailRepository::getEmailPendingLeads()` (`$variantIds`), `Mautic\FormBundle\Entity\Field::showForContact()` (`$submissions`), `Mautic\PluginBundle\Integration\AbstractIntegration::getMauticLead()` (`$socialCache`) and `MauticPlugin\MauticCrmBundle\Integration\SugarcrmIntegration::getCompanies()` (`$query`). The `mautic.nativeTypeForArrayOrIterableDocblock` PHPStan rule enforces this only on the method that declares the parameter, not on overrides. The `getMauticLead()` overrides in `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration`, `MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration` and `MauticPlugin\MauticCrmBundle\Integration\SugarcrmIntegration` also received the `?array $socialCache` type to stay aligned with the parent, but this is optional: if you extend one of the non-final classes and override such a method, leaving the parameter untyped stays compatible with PHP (a valid widening) and the rule does not flag it.
-
-- `MauticPlugin\MauticCrmBundle\Integration\Salesforce\ResultsPaginator` constructor now types `$salesforceBaseUrl` as native `string` (previously documented only via `@param string`). Passing `null` now throws a `TypeError`; pass the Salesforce instance URL. `getNextResultsUrl()` now declares a `?string` return type.
+- Several parameters previously documented only as `@param array|null` now declare the native `?array` type. Callers that passed a value of another type (e.g. a scalar), which the method ignored before, now hit a `TypeError`; pass an array or `null`. Affected methods: `Mautic\CoreBundle\Helper\InputHelper::url()` (`$allowedProtocols`), `Mautic\EmailBundle\Entity\EmailRepository::getEmailPendingQuery()` and `Mautic\EmailBundle\Entity\EmailRepository::getEmailPendingLeads()` (`$variantIds`), `Mautic\FormBundle\Entity\Field::showForContact()` (`$submissions`) and `Mautic\PluginBundle\Integration\AbstractIntegration::getMauticLead()` (`$socialCache`). The `mautic.nativeTypeForArrayOrIterableDocblock` PHPStan rule enforces this only on the method that declares the parameter, not on overrides. An override that leaves the parameter untyped stays compatible with PHP (a valid widening) and the rule does not flag it.
 
 - The `$action` parameter of `dispatchEvent()` now declares the native `string` type (previously untyped). This affects `Mautic\CoreBundle\Model\FormModel::dispatchEvent()` and every model override across the bundles (`LeadModel`, `EmailModel`, `CampaignModel`, `FocusModel`, …). Passing a non-string value now throws a `TypeError`. If you extend one of these and override `dispatchEvent()`, an untyped `$action` override stays compatible with PHP - leaving a parameter untyped is a valid widening. Add `string $action` to keep the signature aligned with the parent:
 
@@ -2138,7 +2122,6 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     - `Mautic\PluginBundle\Integration\AbstractIntegration::matchUpData()` types `$data` as `array|object`. Passing `null` or a scalar now throws; pass the API response as an array or object. An override that leaves `$data` untyped stays compatible.
     - `Mautic\PluginBundle\Integration\AbstractIntegration::cleanIdentifier()` types `$identifier` as `string|array`. Passing `null` now throws; pass a string or an array identifier.
     - `Mautic\CoreBundle\Helper\InputHelper::_()` types `$mask` as `array|string`. Passing `null` now throws; omit the argument to use the default `'clean'` mask.
-    - `MauticPlugin\MauticCrmBundle\Api\SalesforceApi::getLeads()` types `$query` as `string|array`. Passing `null` now throws; pass a SOQL query string or an array to build the query.
     - `Mautic\EmailBundle\Helper\MailHelper::setLead()` types `$lead` as `array` and `Mautic\EmailBundle\Helper\MailHelper::getLead()` returns `?array`. Passing a `Mautic\LeadBundle\Entity\Lead` entity now throws; pass the contact's field array instead (e.g. `$lead->getProfileFields()`).
     - `Mautic\CoreBundle\Helper\InputHelper::url()` types `$defaultProtocol` as `?string`. Passing `false` from a file with `declare(strict_types=1)` now throws a `TypeError`; without strict types it is coerced to `''` and still falls back to `http`. Pass `null` to fall back to `http`, or a protocol string.
     - `Mautic\CoreBundle\Twig\Extension\ContentExtension::getCustomContent()` (Twig function `customContent()`) types `$context` as `?string`. Pass a string context or `null`.
@@ -2169,12 +2152,10 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     - `Mautic\IntegrationsBundle\Sync\VariableExpresser\VariableExpresserHelperInterface::encodeVariable()` and `Mautic\IntegrationsBundle\Sync\VariableExpresser\VariableExpresserHelper::encodeVariable()` type `$var` as `\DateTime|string|int|float|bool|null`. Any other value already threw and now hits a `TypeError` instead. A custom implementation must declare the same type, or leave `$var` untyped.
     - `Mautic\ConfigBundle\Mapper\Helper\ConfigHelper::bindNestedConfigValues()` types `$defaults` as `array|string|int|float|bool|null`. Passing an object now throws.
     - `Mautic\PointBundle\Model\PointModel::triggerAction()` types `$typeId` as `string|int|null`.
-    - `MauticPlugin\MauticCrmBundle\Api\SalesforceApi::getCampaignMembers()` types `$modifiedSince` as `?string`.
-    - `Mautic\PluginBundle\Integration\AbstractIntegration::getMauticLead()` and its overrides in `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` and `MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration` type `$data` as `array|string`. Passing an object now throws; pass an array or a JSON string.
-    - `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration::limitString()` types `$value` as `array|string|int|float|bool|null`.
-    - `Mautic\PluginBundle\Integration\AbstractIntegration::prepareFieldsForSync()` and its overrides in `MauticPlugin\MauticCrmBundle\Integration\SalesforceIntegration`, `MauticPlugin\MauticCrmBundle\Integration\SugarcrmIntegration` and `MauticPlugin\MauticCrmBundle\Integration\ZohoIntegration` type `$object` as `array|string|null`. An override that leaves `$object` untyped stays compatible.
+    - `Mautic\PluginBundle\Integration\AbstractIntegration::getMauticLead()` types `$data` as `array|string`. Passing an object now throws; pass an array or a JSON string.
+    - `Mautic\PluginBundle\Integration\AbstractIntegration::prepareFieldsForSync()` types `$object` as `array|string|null`. An override that leaves `$object` untyped stays compatible.
 - Methods that implicitly returned `null` (a bare `return;` or no return at the end) now return `null` explicitly and declare a native return type:
-    - `Mautic\PluginBundle\Integration\AbstractIntegration::getMauticLead()` and its override in `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` now return `?Mautic\LeadBundle\Entity\Lead`. A plugin integration that overrides `getMauticLead()` must declare `: ?Lead` (or the narrower `: Lead`), otherwise PHP fails with a fatal incompatible-declaration error. Callers must handle `null`.
+    - `Mautic\PluginBundle\Integration\AbstractIntegration::getMauticLead()` now returns `?Mautic\LeadBundle\Entity\Lead`. A plugin integration that overrides `getMauticLead()` must declare `: ?Lead` (or the narrower `: Lead`), otherwise PHP fails with a fatal incompatible-declaration error. Callers must handle `null`.
     - `Mautic\ReportBundle\Model\ReportModel::exportResults()` now returns `StreamedResponse|Response|null` - `null` when a `$handle` is passed and the results are written to it. It also types `$format` as `string` and `$page` as `?int`; pass the page number as an integer.
 
 ### Native parameter and return types for plugin extension points
@@ -2188,24 +2169,6 @@ For overridden methods and interface implementations, keep parameter types compa
 - `setPublishUp()` and `setPublishDown()` on `Mautic\CampaignBundle\Entity\Campaign`, `Mautic\ChannelBundle\Entity\Message`, `Mautic\EmailBundle\Entity\Email` and `Mautic\PageBundle\Entity\Page` now take `?\DateTimeInterface`.
 - `Mautic\CoreBundle\Entity\FormEntity::setDateAdded()`, `setDateModified()` and `setCheckedOut()` now take `?\DateTimeInterface`, including when inherited by plugin entities. Pass a `\DateTime`/`\DateTimeImmutable` object or `null`, rather than a date string.
 - `setCategory()` on `Mautic\CampaignBundle\Entity\Campaign`, `Mautic\ChannelBundle\Entity\Message`, `Mautic\EmailBundle\Entity\Email`, `Mautic\FormBundle\Entity\Form`, `Mautic\NotificationBundle\Entity\Notification`, `Mautic\PointBundle\Entity\Point`, `Mautic\PointBundle\Entity\PointInsight`, `Mautic\PointBundle\Entity\Trigger` and `Mautic\SmsBundle\Entity\Sms` now takes `?Mautic\CategoryBundle\Entity\Category`. Pass a category entity (or an entity reference), or `null` to clear it, rather than an ID.
-
-#### Native types in the Salesforce API client
-
-The following classes are final; update callers rather than overrides.
-
-| Class | Member | New type |
-| --- | --- | --- |
-| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `request()` `$object`, `$queryUrl` | `?string` |
-| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `getLeadFields()` `$object`, `getCampaignMembers()` `$queryUrl` | `?string` |
-| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `updateObject()` `$sfObject`, `$sfObjectId` | `string` |
-| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `createLeadActivity()`, `checkCampaignMembership()` `$object` | `string` |
-| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `getCampaignMembers()`, `checkCampaignMembership()`, `getCampaignMemberStatus()` `$campaignId` | `int\|string` |
-| `MauticPlugin\MauticCrmBundle\Api\SalesforceApi` | `getCompaniesByName()`, `getCompaniesById()` `$requiredFieldString` | `string` |
-| `MauticPlugin\MauticCrmBundle\Api\Salesforce\Helper\RequestUrl` | `get()` `$apiUrl` and return | `string` |
-| `MauticPlugin\MauticCrmBundle\Api\Salesforce\Helper\RequestUrl` | `get()` `$queryUrl`, `$operation`, `$object` | `?string` |
-| `MauticPlugin\MauticCrmBundle\Integration\Salesforce\CampaignMember\Fetcher` | `getQueryForUnknownObjects()` `$object` | `string` |
-| `MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object\Contact`, `MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object\Lead` | `__construct()` `$id`, `$campaignId`; `getId()`, `getCampaignId()` return | `string` |
-| `MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object\Contact`, `MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object\Lead` | `__construct()` `$isDeleted`, `getisDeleted()` return | `bool` |
 
 #### Entity arrays and return types
 
@@ -2375,7 +2338,7 @@ The following members now declare native types. Passed values must satisfy them,
 #### Integration data and additional array parameters
 
 - `Mautic\PluginBundle\Entity\IntegrationEntity::getInternal()` now returns `?array`, and `setInternal()` accepts `?array $internal`: `null` remains valid. `Mautic\PluginBundle\Entity\Integration::getApiKeys()` returns `array`, and `setApiKeys()` requires `array $apiKeys`; pass `[]` rather than `null` for empty keys. Overrides of these getters must declare compatible return types.
-- `Mautic\PluginBundle\Integration\AbstractIntegration::populateMauticLeadData()` and its override in `MauticPlugin\MauticCrmBundle\Integration\ZohoIntegration` now take `?array $config = []`. Both arrays and `null` are accepted; an override restricted to `array $config` is incompatible with the nullable parent parameter.
+- `Mautic\PluginBundle\Integration\AbstractIntegration::populateMauticLeadData()` now takes `?array $config = []`. Both arrays and `null` are accepted; an override restricted to `array $config` is incompatible with the nullable parent parameter.
 
 The following parameters require arrays, including when explicitly passing an empty value.
 
@@ -2391,7 +2354,6 @@ The following parameters require arrays, including when explicitly passing an em
 | `Mautic\PluginBundle\Integration\AbstractIntegration::populateLeadData()` | `$config` |
 | `Mautic\PluginBundle\Integration\AbstractIntegration::appendToForm()` | `$data` |
 | `Mautic\PluginBundle\Integration\AbstractIntegration::modifyForm()` | `$options` |
-| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration::pushLead()` | `$config` |
 | `Mautic\CoreBundle\Helper\Chart\ChartQuery::applyFilters()`, `prepareTimeDataQuery()`, `getCountQuery()`, `count()` | `$filters` |
 | `Mautic\CoreBundle\Helper\Chart\ChartQuery::count()` | `$options` |
 | `Mautic\LeadBundle\Model\LeadModel::getTopOwners()`, `getTopCreators()` | `$filters` |
@@ -2402,25 +2364,6 @@ The following parameters require arrays, including when explicitly passing an em
 | `Mautic\PluginBundle\Helper\IntegrationHelper::getUserProfiles()` | `$fields` |
 
 `AssetModel`, `DashboardModel`, `WebhookModel` and `IntegrationHelper` are final; their entries affect callers, not subclass overrides. In addition, `DashboardModel::populateWidgetsContent()` requires `array|Doctrine\ORM\Tools\Pagination\Paginator &$widgets`. Pass a variable containing an array or that paginator, preserving the by-reference argument.
-
-#### Native types in CRM integrations
-
-The following members now declare native types. Passed values must satisfy them, and overrides or implementations must declare compatible signatures.
-
-| Class, interface or trait | Member | New type |
-| --- | --- | --- |
-| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `$helper` property | `?MauticPlugin\MauticCrmBundle\Api\CrmApi` |
-| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getFetchQuery()` return | `?array` |
-| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getBlankFieldsToUpdate()` return | `array` |
-| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getBlankFieldsToUpdateInMautic()` `$objectFields` | `array` |
-| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getMauticCompany()` `$data`, `$object` | `mixed`, `?string` |
-| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getFormFieldsByObject()` `$object` | `string` |
-| `MauticPlugin\MauticCrmBundle\Integration\DynamicsIntegration` | `populateLeadData()` `$object` | `string` |
-| `MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration` | `formatLeadDataForCreateOrUpdate()` `$lead` | `Mautic\LeadBundle\Entity\Lead` |
-| `MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration` | `getCompanies()` `$executed` | `?int` |
-| `MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration` | `getCompanies()` return | `Mautic\LeadBundle\Entity\Company\|int\|null` |
-
-A plugin integration that extends `CrmAbstractIntegration` and overrides `getFetchQuery()` or `getBlankFieldsToUpdate()` must add a compatible return type, and one that redeclares `$helper` must use the same property type.
 
 #### Native types in Lead, Form, Notification, Sms and Webhook bundles
 
@@ -2667,26 +2610,6 @@ All listed properties are `array` except `LeadModel::$leadFields`, which is `ite
 | `Mautic\LeadBundle\Entity\OperatorListTrait` | `$typeOperators` |
 
 For example, a plugin redeclaring `CommonApiController::$routeParams` must use `protected array $routeParams = [];`, and a `LeadModel` subclass redeclaring `$leadFields` must use `protected iterable $leadFields = [];`.
-
-#### Native types in MauticCrmBundle API clients and transport
-
-The following members now declare native types. Passed values must satisfy them, and overrides or implementations must declare compatible signatures.
-
-| Class, interface or trait | Member | New type |
-| --- | --- | --- |
-| `MauticPlugin\MauticCrmBundle\Services\TransportInterface` | `post()`, `put()`, `get()`, `delete()` `$uri` | `string\|Psr\Http\Message\UriInterface` |
-| `MauticPlugin\MauticCrmBundle\Services\TransportInterface` | `post()`, `put()`, `get()`, `delete()` return | `Psr\Http\Message\ResponseInterface` |
-| `MauticPlugin\MauticCrmBundle\Api\ConnectwiseApi` | `updateContact()` `$id`, `getCampaignMembers()` `$campaignId` | `int\|string` |
-| `MauticPlugin\MauticCrmBundle\Api\HubspotApi` | `createLead()` `$lead` | `Mautic\LeadBundle\Entity\Lead` |
-| `MauticPlugin\MauticCrmBundle\Api\HubspotApi` | `getCompanies()` `$id` | `int\|string\|false` |
-| `MauticPlugin\MauticCrmBundle\Api\HubspotApi` | `createProperty()` `$propertyName` | `string` |
-| `MauticPlugin\MauticCrmBundle\Api\SugarcrmApi` | `createLead()` `$lead` | `Mautic\LeadBundle\Entity\Lead` |
-| `MauticPlugin\MauticCrmBundle\Api\SugarcrmApi` | `getLeadFields()` `$object` | `?string` |
-| `MauticPlugin\MauticCrmBundle\Api\SugarcrmApi` | `createLeadActivity()` `$object` | `string` |
-| `MauticPlugin\MauticCrmBundle\Api\SugarcrmApi` | `getEmailBySugarUserId()`, `getIdBySugarEmail()` `$query` | `?array` |
-| `MauticPlugin\MauticCrmBundle\Api\VtigerApi` | `getLeadFields()` `$object` | `string` |
-| `MauticPlugin\MauticCrmBundle\Api\ZohoApi` | `getLeads()` `$id` | `array\|int\|string\|null` |
-| `MauticPlugin\MauticCrmBundle\Api\ZohoApi` | `getCompanies()` `$id` | `int\|string\|null` |
 
 #### Native property, parameter and return types on installer steps, events and entities
 
