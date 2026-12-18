@@ -181,7 +181,11 @@ class AppKernel extends Kernel
                     continue;
                 }
 
-                array_push($bundleFiles, ...array_filter(glob($directory->getPathname().'/*Bundle.php', GLOB_NOSORT) ?: [], is_file(...)));
+                foreach (new DirectoryIterator($directory->getPathname()) as $file) {
+                    if (str_ends_with($file->getFilename(), 'Bundle.php') && !str_starts_with($file->getFilename(), '.') && $file->isFile()) {
+                        $bundleFiles[] = $file->getPathname();
+                    }
+                }
             }
         }
 
