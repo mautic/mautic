@@ -19,7 +19,7 @@ class TableSchemaHelper
     protected AbstractSchemaManager $sm;
 
     /**
-     * @var Schema
+     * @var Schema|null
      */
     protected $schema;
 
@@ -178,7 +178,7 @@ class TableSchemaHelper
             }
         } finally {
             // reset schema
-            $this->schema     = new Schema([], [], $this->sm->createSchemaConfig());
+            $this->schema     = null;
             $this->dropTables = $this->addTables = [];
         }
     }
