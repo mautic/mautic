@@ -441,22 +441,22 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             return;
         }
 
-        // A contact who turned tracking off still gets the image, but the open isn't recorded on them. This goes first,
-        // since the trackability check stores the visitor's IP address. Checked again here for a hit queued before the
-        // contact turned tracking off.
+        // A contact who turned tracking off still gets the image, but the open isn't recorded on them.
+        // Recheck here before resolving and storing the visitor address for a queued hit.
         if (!$this->contactAllowsOpenTracking($stat)) {
             return;
         }
 
-        if (!$this->ipLookupHelper->isRequestTrackable()) {
+        // A Messenger worker may have no current request. Use the request carried by the hit.
+        $userAgent           = (string) $request->headers->get('User-Agent', '');
+        $checkDeviceDetector = !$this->botRatioHelper->isMailProviderProxy($userAgent);
+        if (!$this->ipLookupHelper->isRequestTrackableForRequest($request, $checkDeviceDetector)) {
             return;
         }
 
-        $ipAddress = $this->ipLookupHelper->getIpAddress();
-
+        $ipAddress    = $this->ipLookupHelper->getIpAddressForRequest($request, $checkDeviceDetector);
         $readDateTime = new DateTimeHelper($hitDateTime);
-        $userAgent    = $request->server->get('HTTP_USER_AGENT');
-        if ($this->botRatioHelper->isHitByBot($stat, $readDateTime->getDateTime(), $ipAddress, (string) $userAgent)) {
+        if ($this->botRatioHelper->isHitByBot($stat, $readDateTime->getDateTime(), $ipAddress, $userAgent)) {
             return;
         }
 

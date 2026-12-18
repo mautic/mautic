@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Functional;
 
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatDevice;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\MessengerBundle\Message\EmailHitNotification;
 use Mautic\MessengerBundle\MessageHandler\EmailHitNotificationHandler;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
@@ -62,16 +66,33 @@ final class EmailOpenTrackingPreferenceAsyncFunctionalTest extends MauticMysqlTe
         $this->assertOpenNotRecorded($stat);
     }
 
-    public function testQueuedOpenIsRecordedForAContactWhoAllowsTracking(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function queuedUserAgents(): iterable
+    {
+        yield 'browser' => ['Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko)'];
+        yield 'Gmail image proxy' => ['Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/27.0.1453.93 Safari/537.36 (via ggpht.com GoogleImageProxy)'];
+        yield 'Yahoo image proxy' => ['Yahoo! Mail Proxy'];
+    }
+
+    #[DataProvider('queuedUserAgents')]
+    public function testQueuedOpenIsRecordedWithItsOriginalAddress(string $userAgent): void
     {
         [, $stat] = $this->createSentEmail('queued-allowed@example.com');
 
-        $this->openEmail($stat);
+        $this->openEmail($stat, $userAgent, '81.2.69.142');
         $this->consumeQueuedHits();
 
         $stat = $this->em->find(Stat::class, $stat->getId());
         $this->assertInstanceOf(Stat::class, $stat);
         $this->assertTrue($stat->getIsRead());
+        $ip = $stat->getIpAddress();
+        $this->assertInstanceOf(IpAddress::class, $ip);
+        $this->assertSame('81.2.69.142', $ip->getIpAddress());
+        $device = $this->em->getRepository(StatDevice::class)->findOneBy(['stat' => $stat]);
+        $this->assertInstanceOf(StatDevice::class, $device);
+        $this->assertSame($ip, $device->getIpAddress());
     }
 
     /**
@@ -112,11 +133,14 @@ final class EmailOpenTrackingPreferenceAsyncFunctionalTest extends MauticMysqlTe
         self::getContainer()->get(ContactTrackingPreferenceHelper::class)->setActivityTracking($contact, $allowed, 'test');
     }
 
-    private function openEmail(Stat $stat): void
-    {
+    private function openEmail(
+        Stat $stat,
+        string $userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+        string $ip = '203.0.113.80',
+    ): void {
         $this->client->request(Request::METHOD_GET, '/email/'.$stat->getTrackingHash().'.gif', [], [], [
-            'HTTP_USER_AGENT' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko)',
-            'REMOTE_ADDR'     => '203.0.113.80',
+            'HTTP_USER_AGENT' => $userAgent,
+            'REMOTE_ADDR'     => $ip,
         ]);
         $this->assertResponseIsSuccessful('the image is served either way');
         $this->em->clear();
@@ -124,6 +148,7 @@ final class EmailOpenTrackingPreferenceAsyncFunctionalTest extends MauticMysqlTe
 
     private function consumeQueuedHits(): void
     {
+        $this->assertNull(self::getContainer()->get(RequestStack::class)->getCurrentRequest());
         $handler = self::getContainer()->get(EmailHitNotificationHandler::class);
 
         foreach ($this->getHitTransport()->getSent() as $envelope) {

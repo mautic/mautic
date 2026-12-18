@@ -262,7 +262,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->botRatioHelperMock        = $this->createMock(BotRatioHelper::class);
         $this->abTestSettingsServiceMock = $this->createMock(AbTestSettingsService::class);
 
-        $this->ipLookupHelper->method('isRequestTrackable')->willReturn(true);
+        $this->ipLookupHelper->method('isRequestTrackableForRequest')->willReturn(true);
 
         $this->emailModel = new EmailModel(
             $this->ipLookupHelper,
@@ -785,7 +785,8 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $stat->setLead($contact);
 
         $this->ipLookupHelper->expects($this->once())
-            ->method('getIpAddress')
+            ->method('getIpAddressForRequest')
+            ->with($request, true)
             ->willReturn($ipAddress);
 
         $this->deviceTrackerMock->expects($this->once())
@@ -841,7 +842,8 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $stat->setLead($contact);
 
         $this->ipLookupHelper->expects($this->once())
-            ->method('getIpAddress')
+            ->method('getIpAddressForRequest')
+            ->with($request, true)
             ->willReturn($ipAddress);
 
         $this->deviceTrackerMock->expects($this->once())
