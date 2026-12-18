@@ -121,6 +121,26 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('0', $form['config[emailconfig][default_signature_text_translations][list][1][value]']->getValue());
     }
 
+    public function testDuplicateTranslationLanguagesAreRejected(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/emailconfig');
+        $this->assertResponseIsSuccessful();
+
+        $form   = $crawler->selectButton('config[buttons][save]')->form();
+        $values = $form->getPhpValues();
+        $values['config']['emailconfig']['unsubscribe_text_translations']['list'] = [
+            ['label' => 'pt_BR', 'value' => 'Descadastrar'],
+            ['label' => 'pt_BR', 'value' => 'Cancelar'],
+        ];
+
+        $this->client->request($form->getMethod(), $form->getUri(), $values);
+        $this->assertResponseIsSuccessful();
+
+        $saved = $this->getConfigParameters()['unsubscribe_text_translations'] ?? [];
+        $this->assertNotContains('Descadastrar', $saved);
+        $this->assertNotContains('Cancelar', $saved);
+    }
+
     /**
      * @param array<string, string> $data
      */
