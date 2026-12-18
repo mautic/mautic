@@ -184,18 +184,16 @@ final class Mailbox
     {
         $this->mailboxes = $parametersHelper->get('monitored_email', []) ?? [];
 
-        if (isset($this->mailboxes['general'])) {
-            $this->settings = $this->mailboxes['general'];
-        } else {
-            $this->settings = [
-                'host'            => '',
-                'port'            => '',
-                'password'        => '',
-                'user'            => '',
-                'encryption'      => '',
-                'use_attachments' => false,
-            ];
-        }
+        $this->mailboxes['general'] ??= [
+            'host'            => '',
+            'port'            => '',
+            'password'        => '',
+            'user'            => '',
+            'encryption'      => '',
+            'use_attachments' => false,
+        ];
+
+        $this->settings = $this->mailboxes['general'];
 
         $this->createAttachmentsDir($pathsHelper);
 
@@ -231,7 +229,7 @@ final class Mailbox
         $key = $bundle.(!empty($mailbox) ? '_'.$mailbox : '');
 
         if (isset($this->mailboxes[$key])) {
-            $this->settings           = (!empty($this->mailboxes[$key]['override_settings'])) ? $this->mailboxes[$key] : ($this->mailboxes['general'] ?? []);
+            $this->settings           = (!empty($this->mailboxes[$key]['override_settings'])) ? $this->mailboxes[$key] : $this->mailboxes['general'];
             $this->imapFolder         = $this->mailboxes[$key]['folder'];
             $this->settings['folder'] = $this->mailboxes[$key]['folder'];
             // Disconnect so that new mailbox settings are used
