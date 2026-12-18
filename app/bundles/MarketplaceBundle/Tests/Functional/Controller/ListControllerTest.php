@@ -249,7 +249,9 @@ final class ListControllerTest extends MauticMysqlTestCase
         $banner = $crawler->filter('section[aria-labelledby="marketplace-catalog-heading"]');
         $this->assertCount(1, $banner);
         $this->assertSame('Browse Mautic plugins, themes, and campaigns', $banner->filter('#marketplace-catalog-heading')->text());
-        $this->assertSame('https://marketplace.mautic.org/assets/images/mautinaut.jpeg', $banner->filter('img')->attr('src'));
+        $bannerSrc = (string) $banner->filter('img')->attr('src');
+        $this->assertStringContainsString('app/bundles/MarketplaceBundle/Assets/img/mautinaut.jpeg', $bannerSrc);
+        $this->assertStringNotContainsString('marketplace.mautic.org', $bannerSrc);
 
         $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/marketplace', ['tmpl' => 'list']);
 

@@ -67,8 +67,21 @@
     .marketplace-catalog__media {
         position: absolute;
         inset-block: 0;
-        right: 0;
+        inset-inline-end: 0;
         inline-size: 75%;
+    }
+
+    :dir(rtl) .marketplace-catalog__hero::before {
+        background: linear-gradient(
+            to left,
+            var(--marketplace-banner-color) 25%,
+            color-mix(in srgb, var(--marketplace-banner-color) 75%, transparent) 50%,
+            transparent 75%
+        );
+    }
+
+    :dir(rtl) .marketplace-catalog__media img {
+        object-position: left;
     }
 
     .marketplace-catalog__media img {
