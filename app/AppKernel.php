@@ -16,6 +16,11 @@ use Symfony\Component\HttpKernel\Kernel;
 class AppKernel extends Kernel
 {
     /**
+     * Folders of version control systems that are not hidden, which plugin discovery skips.
+     */
+    private const VERSION_CONTROL_FOLDERS = ['CVS', '_svn', '_darcs'];
+
+    /**
      * @var bool|null
      */
     private $installed;
@@ -172,11 +177,11 @@ class AppKernel extends Kernel
                     continue;
                 }
 
-                if (str_starts_with($directory->getFilename(), '.')) {
+                if (str_starts_with($directory->getFilename(), '.') || in_array($directory->getFilename(), self::VERSION_CONTROL_FOLDERS, true)) {
                     continue;
                 }
 
-                array_push($bundleFiles, ...(glob($directory->getPathname().'/*Bundle.php', GLOB_NOSORT) ?: []));
+                array_push($bundleFiles, ...array_filter(glob($directory->getPathname().'/*Bundle.php', GLOB_NOSORT) ?: [], is_file(...)));
             }
         }
 
