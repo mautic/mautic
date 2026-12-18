@@ -179,15 +179,57 @@ PHP
         }
     }
 
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testBundlesInVersionControlFoldersAreNotRegistered(): void
+    {
+        $pluginsDir = $this->applicationDir.'/plugins';
+        foreach (['CVS', '_svn', '_darcs'] as $folder) {
+            $this->writePluginBundle($pluginsDir.'/'.$folder, 'VersionControlBundle', $folder);
+        }
+
+        $logFile = tempnam(sys_get_temp_dir(), 'mautic_app_kernel_log_');
+        $this->assertNotFalse($logFile);
+        ini_set('log_errors', '1');
+        ini_set('error_log', $logFile);
+
+        try {
+            $kernel = new class($this->applicationDir) extends \AppKernel {
+                public function __construct(private readonly string $testApplicationDir)
+                {
+                    parent::__construct('prod', false);
+                }
+
+                public function getApplicationDir(): string
+                {
+                    return $this->testApplicationDir;
+                }
+            };
+
+            $bundleClasses = array_map(get_class(...), iterator_to_array($kernel->registerBundles(), false));
+
+            $this->assertSame(
+                ['MauticPlugin\\ReadablePluginBundle\\ReadablePluginBundle'],
+                array_values(array_filter($bundleClasses, static fn (string $bundleClass): bool => str_starts_with($bundleClass, 'MauticPlugin\\')))
+            );
+        } finally {
+            unlink($logFile);
+            foreach (['CVS', '_svn', '_darcs'] as $folder) {
+                unlink($pluginsDir.'/'.$folder.'/VersionControlBundle.php');
+                rmdir($pluginsDir.'/'.$folder);
+            }
+        }
+    }
+
     /**
      * Writes a plugin folder holding one empty bundle class and loads that class.
      */
-    private function writePluginBundle(string $pluginDir, string $bundleName): void
+    private function writePluginBundle(string $pluginDir, string $bundleName, ?string $pluginNamespace = null): void
     {
         mkdir($pluginDir, 0777, true);
         file_put_contents(
             $pluginDir.'/'.$bundleName.'.php',
-            sprintf("<?php\n\nnamespace MauticPlugin\\%s;\n\nfinal class %s extends \\Symfony\\Component\\HttpKernel\\Bundle\\Bundle\n{\n}\n", $bundleName, $bundleName)
+            sprintf("<?php\n\nnamespace MauticPlugin\\%s;\n\nfinal class %s extends \\Symfony\\Component\\HttpKernel\\Bundle\\Bundle\n{\n}\n", $pluginNamespace ?? $bundleName, $bundleName)
         );
         require_once $pluginDir.'/'.$bundleName.'.php';
     }
