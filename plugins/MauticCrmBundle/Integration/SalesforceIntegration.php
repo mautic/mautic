@@ -3056,7 +3056,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         return array_merge($resultsByName, $resultsById);
     }
 
-    public function getCompanyName(?string $accountId, string $field, string $searchBy = 'Id')
+    public function getCompanyName(?string $accountId, string $field, string $searchBy = 'Id'): ?string
     {
         $companyField   = null;
         $accountId      = str_replace("'", "\'", $this->cleanPushData($accountId));

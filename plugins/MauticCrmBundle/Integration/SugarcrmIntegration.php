@@ -1420,7 +1420,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * @param array<string, mixed> $lead
      */
-    private function getOwnerEmail(array $lead)
+    private function getOwnerEmail(array $lead): ?string
     {
         if (isset($lead['owner_id']) && !empty($lead['owner_id'])) {
             /** @var User $user */

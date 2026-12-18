@@ -106,7 +106,7 @@ class LeadModel extends FormModel
 
     protected iterable $leadFields = [];
 
-    protected $leadTrackingId;
+    protected ?string $leadTrackingId = null;
 
     /**
      * @var bool

@@ -145,13 +145,13 @@ final class Mailbox
      */
     public const string CRITERIA_UNREAD = 'UNSEEN';
 
-    private $imapPath;
+    private string $imapPath = '';
 
-    private $imapFullPath;
+    private string $imapFullPath = '';
 
     private ?Connection $imapStream = null;
 
-    private $imapFolder     = 'INBOX';
+    private ?string $imapFolder     = 'INBOX';
 
     private int $imapOptions    = 0;
 
@@ -161,13 +161,19 @@ final class Mailbox
 
     private string $serverEncoding = 'UTF-8';
 
-    private $attachmentsDir;
+    private ?string $attachmentsDir = null;
 
-    private $settings;
+    /**
+     * @var array<string, mixed>
+     */
+    private array $settings;
 
     private bool $isGmail = false;
 
-    private $mailboxes;
+    /**
+     * @var array<string, array<string, mixed>>
+     */
+    private array $mailboxes;
 
     /**
      * @var mixed[]
@@ -176,7 +182,7 @@ final class Mailbox
 
     public function __construct(CoreParametersHelper $parametersHelper, PathsHelper $pathsHelper)
     {
-        $this->mailboxes = $parametersHelper->get('monitored_email', []);
+        $this->mailboxes = $parametersHelper->get('monitored_email', []) ?? [];
 
         if (isset($this->mailboxes['general'])) {
             $this->settings = $this->mailboxes['general'];
