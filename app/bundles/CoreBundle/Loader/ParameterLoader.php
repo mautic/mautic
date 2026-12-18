@@ -4,7 +4,6 @@ namespace Mautic\CoreBundle\Loader;
 
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\Filesystem\Path;
-use Symfony\Component\Finder\Finder;
 use Symfony\Component\HttpFoundation\ParameterBag;
 
 final class ParameterLoader
@@ -166,20 +165,17 @@ final class ParameterLoader
             return;
         }
 
-        $finder = (new Finder())
-            ->files()
-            ->followLinks()
-            ->depth('== 0')
-            ->in(__DIR__.'/../../../bundles/*/Config')
-            ->in(__DIR__.'/../../../../plugins/*/Config')
-            ->name('config.php');
+        foreach ([__DIR__.'/../../../bundles', __DIR__.'/../../../../plugins'] as $searchPath) {
+            $configFiles = glob($searchPath.'/*/Config/config.php', GLOB_NOSORT) ?: [];
+            sort($configFiles);
 
-        foreach ($finder as $file) {
-            /** @var array<string, mixed> $config */
-            $config = include $file->getPathname();
+            foreach ($configFiles as $configFile) {
+                /** @var array<string, mixed> $config */
+                $config = include $configFile;
 
-            $parameters              = $config['parameters'] ?? [];
-            self::$defaultParameters = array_merge(self::$defaultParameters, $parameters);
+                $parameters              = $config['parameters'] ?? [];
+                self::$defaultParameters = array_merge(self::$defaultParameters, $parameters);
+            }
         }
     }
 
