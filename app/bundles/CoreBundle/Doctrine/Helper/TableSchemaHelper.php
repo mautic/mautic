@@ -158,23 +158,29 @@ class TableSchemaHelper
         return $this;
     }
 
+    /**
+     * Drops and creates the queued tables. The queue is emptied even when a change fails, so that the next call does
+     * not run the failed change again.
+     */
     public function executeChanges(): void
     {
-        $platform = $this->db->getDatabasePlatform();
+        try {
+            $platform = $this->db->getDatabasePlatform();
 
-        foreach ($this->dropTables as $t) {
-            $this->sm->dropTable($this->prefix.$t);
+            foreach ($this->dropTables as $t) {
+                $this->sm->dropTable($this->prefix.$t);
+            }
+
+            $sql = $this->getSchema()->toSql($platform);
+
+            foreach ($sql as $s) {
+                $this->db->executeStatement($s);
+            }
+        } finally {
+            // reset schema
+            $this->schema     = new Schema([], [], $this->sm->createSchemaConfig());
+            $this->dropTables = $this->addTables = [];
         }
-
-        $sql = $this->getSchema()->toSql($platform);
-
-        foreach ($sql as $s) {
-            $this->db->executeStatement($s);
-        }
-
-        // reset schema
-        $this->schema     = new Schema([], [], $this->sm->createSchemaConfig());
-        $this->dropTables = $this->addTables = [];
     }
 
     /**
