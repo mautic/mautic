@@ -166,10 +166,7 @@ final class ParameterLoader
         }
 
         foreach ([__DIR__.'/../../../bundles', __DIR__.'/../../../../plugins'] as $searchPath) {
-            $configFiles = array_filter(glob($searchPath.'/*/Config/config.php', GLOB_NOSORT) ?: [], is_file(...));
-            sort($configFiles);
-
-            foreach ($configFiles as $configFile) {
+            foreach ($this->findConfigFiles($searchPath) as $configFile) {
                 /** @var array<string, mixed> $config */
                 $config = include $configFile;
 
@@ -177,6 +174,32 @@ final class ParameterLoader
                 self::$defaultParameters = array_merge(self::$defaultParameters, $parameters);
             }
         }
+    }
+
+    /**
+     * Returns the readable Config/config.php files of the folders in the search path, sorted by path. Hidden folders
+     * and folders that cannot be read are skipped.
+     *
+     * @return string[]
+     */
+    private function findConfigFiles(string $searchPath): array
+    {
+        if (!is_dir($searchPath) || !is_readable($searchPath)) {
+            return [];
+        }
+
+        $configFiles = [];
+        foreach (new \DirectoryIterator($searchPath) as $directory) {
+            $configFile = $directory->getPathname().'/Config/config.php';
+
+            if (!$directory->isDot() && !str_starts_with($directory->getFilename(), '.') && is_file($configFile) && is_readable($configFile)) {
+                $configFiles[] = $configFile;
+            }
+        }
+
+        sort($configFiles);
+
+        return $configFiles;
     }
 
     private function loadLocalParameters(): void
