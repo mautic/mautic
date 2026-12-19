@@ -73,7 +73,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
     public const string TABLE_NAME = 'sms_messages';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['sms:read'])]
     #[ORM\Id]

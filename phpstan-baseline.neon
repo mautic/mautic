@@ -25,26 +25,8 @@ parameters:
 			path: app/bundles/CampaignBundle/Controller/CampaignController.php
 
 		-
-			message: '#^Property Mautic\\CampaignBundle\\Entity\\Campaign\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/Campaign.php
-
-		-
 			message: '#^Method Mautic\\CampaignBundle\\Entity\\Event\:\:convertToDateTime\(\) should return DateTime\|null but returns mixed\.$#'
 			identifier: return.type
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/Event.php
-
-		-
-			message: '#^Property Mautic\\CampaignBundle\\Entity\\Event\:\:\$campaign \(Mautic\\CampaignBundle\\Entity\\Campaign\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/Event.php
-
-		-
-			message: '#^Property Mautic\\CampaignBundle\\Entity\\Event\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
 			count: 1
 			path: app/bundles/CampaignBundle/Entity/Event.php
 
@@ -83,12 +65,6 @@ parameters:
 			identifier: argument.type
 			count: 3
 			path: app/bundles/CampaignBundle/Executioner/Scheduler/Mode/Interval.php
-
-		-
-			message: '#^Property Mautic\\CategoryBundle\\Entity\\Category\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/CategoryBundle/Entity/Category.php
 
 		-
 			message: '#^Method Mautic\\ChannelBundle\\EventListener\\CampaignSubscriber\:\:sendChannelMessage\(\) never returns bool so it can be removed from the return type\.$#'
@@ -223,28 +199,10 @@ parameters:
 			path: app/bundles/CoreBundle/Service/FlashBag.php
 
 		-
-			message: '#^Property Mautic\\CoreBundle\\Test\\AbstractMauticTestCase\:\:\$em \(Doctrine\\ORM\\EntityManager\) does not accept Doctrine\\Persistence\\ObjectManager\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/CoreBundle/Test/AbstractMauticTestCase.php
-
-		-
 			message: '#^Parameter \#2 \$maxUploadSizeMB of method Mautic\\CoreBundle\\Validator\\FileUploadValidator\:\:checkFileSize\(\) expects string, int given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/bundles/CoreBundle/Validator/FileUploadValidator.php
-
-		-
-			message: '#^Property Mautic\\DashboardBundle\\Entity\\Widget\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/DashboardBundle/Entity/Widget.php
-
-		-
-			message: '#^Property Mautic\\DynamicContentBundle\\Entity\\DynamicContent\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/DynamicContentBundle/Entity/DynamicContent.php
 
 		-
 			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
@@ -261,12 +219,6 @@ parameters:
 		-
 			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
 			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/Entity/Email.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\Entity\\Email\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
 			count: 1
 			path: app/bundles/EmailBundle/Entity/Email.php
 
@@ -361,24 +313,6 @@ parameters:
 			path: app/bundles/FormBundle/Controller/FormController.php
 
 		-
-			message: '#^Property Mautic\\FormBundle\\Entity\\Action\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/FormBundle/Entity/Action.php
-
-		-
-			message: '#^Property Mautic\\FormBundle\\Entity\\Field\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/FormBundle/Entity/Field.php
-
-		-
-			message: '#^Property Mautic\\FormBundle\\Entity\\Form\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/FormBundle/Entity/Form.php
-
-		-
 			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
 			identifier: argument.type
 			count: 1
@@ -451,22 +385,10 @@ parameters:
 			path: app/bundles/LeadBundle/Entity/Company.php
 
 		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Company\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Company.php
-
-		-
 			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/bundles/LeadBundle/Entity/CompanyLeadRepository.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\Import\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Import.php
 
 		-
 			message: '#^Method Mautic\\LeadBundle\\Entity\\Lead\:\:__set\(\) with return type void returns \$this\(Mautic\\LeadBundle\\Entity\\Lead\) but should not return anything\.$#'
@@ -485,12 +407,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/LeadBundle/Entity/LeadEventLogRepository.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\LeadField\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadField.php
 
 		-
 			message: '#^Property Mautic\\LeadBundle\\Entity\\LeadField\:\:\$isUniqueIdentifier is never read, only written\.$#'
@@ -571,12 +487,6 @@ parameters:
 			path: app/bundles/LeadBundle/Tracker/ContactTracker.php
 
 		-
-			message: '#^Property Mautic\\NotificationBundle\\Entity\\Notification\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/NotificationBundle/Entity/Notification.php
-
-		-
 			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
 			identifier: argument.type
 			count: 1
@@ -587,12 +497,6 @@ parameters:
 			identifier: argument.type
 			count: 2
 			path: app/bundles/PageBundle/Entity/HitRepository.php
-
-		-
-			message: '#^Property Mautic\\PageBundle\\Entity\\Page\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PageBundle/Entity/Page.php
 
 		-
 			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
@@ -625,12 +529,6 @@ parameters:
 			path: app/bundles/PageBundle/Form/Type/AbTestPropertiesType.php
 
 		-
-			message: '#^Parameter \#1 \$pageIds of method Mautic\\PageBundle\\Entity\\HitRepository\:\:getBounces\(\) expects array\|string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PageBundle/Model/PageModel.php
-
-		-
 			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
 			identifier: argument.type
 			count: 1
@@ -647,54 +545,6 @@ parameters:
 			identifier: catch.neverThrown
 			count: 1
 			path: app/bundles/PluginBundle/Controller/AuthController.php
-
-		-
-			message: '#^Property Mautic\\PluginBundle\\Entity\\Plugin\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PluginBundle/Entity/Plugin.php
-
-		-
-			message: '#^Property Mautic\\PluginBundle\\Event\\AbstractPluginIntegrationEvent\:\:\$integration \(Mautic\\PluginBundle\\Integration\\AbstractIntegration\) does not accept Mautic\\PluginBundle\\Integration\\UnifiedIntegrationInterface\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PluginBundle/Event/PluginIntegrationAuthCallbackUrlEvent.php
-
-		-
-			message: '#^Property Mautic\\PluginBundle\\Event\\AbstractPluginIntegrationEvent\:\:\$integration \(Mautic\\PluginBundle\\Integration\\AbstractIntegration\) does not accept Mautic\\PluginBundle\\Integration\\UnifiedIntegrationInterface\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PluginBundle/Event/PluginIntegrationAuthRedirectEvent.php
-
-		-
-			message: '#^Property Mautic\\PluginBundle\\Event\\AbstractPluginIntegrationEvent\:\:\$integration \(Mautic\\PluginBundle\\Integration\\AbstractIntegration\) does not accept Mautic\\PluginBundle\\Integration\\UnifiedIntegrationInterface\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PluginBundle/Event/PluginIntegrationEvent.php
-
-		-
-			message: '#^Property Mautic\\PluginBundle\\Event\\AbstractPluginIntegrationEvent\:\:\$integration \(Mautic\\PluginBundle\\Integration\\AbstractIntegration\) does not accept Mautic\\PluginBundle\\Integration\\UnifiedIntegrationInterface\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PluginBundle/Event/PluginIntegrationFormBuildEvent.php
-
-		-
-			message: '#^Property Mautic\\PluginBundle\\Event\\AbstractPluginIntegrationEvent\:\:\$integration \(Mautic\\PluginBundle\\Integration\\AbstractIntegration\) does not accept Mautic\\PluginBundle\\Integration\\UnifiedIntegrationInterface\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PluginBundle/Event/PluginIntegrationFormDisplayEvent.php
-
-		-
-			message: '#^Property Mautic\\PluginBundle\\Event\\AbstractPluginIntegrationEvent\:\:\$integration \(Mautic\\PluginBundle\\Integration\\AbstractIntegration\) does not accept Mautic\\PluginBundle\\Integration\\UnifiedIntegrationInterface\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PluginBundle/Event/PluginIntegrationKeyEvent.php
-
-		-
-			message: '#^Property Mautic\\PluginBundle\\Event\\AbstractPluginIntegrationEvent\:\:\$integration \(Mautic\\PluginBundle\\Integration\\AbstractIntegration\) does not accept Mautic\\PluginBundle\\Integration\\UnifiedIntegrationInterface\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PluginBundle/Event/PluginIntegrationRequestEvent.php
 
 		-
 			message: '#^Parameter \#1 \$message of class Mautic\\PluginBundle\\Exception\\ApiErrorException constructor expects string, true given\.$#'
@@ -727,18 +577,6 @@ parameters:
 			path: app/bundles/PointBundle/Entity/LeadTriggerLogRepository.php
 
 		-
-			message: '#^Property Mautic\\PointBundle\\Entity\\Point\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PointBundle/Entity/Point.php
-
-		-
-			message: '#^Property Mautic\\PointBundle\\Entity\\Trigger\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/PointBundle/Entity/Trigger.php
-
-		-
 			message: '#^Parameter \#1 \$objectOrMethod of class ReflectionMethod constructor expects object\|string, null given\.$#'
 			identifier: argument.type
 			count: 1
@@ -757,28 +595,10 @@ parameters:
 			path: app/bundles/ReportBundle/Controller/ReportController.php
 
 		-
-			message: '#^Property Mautic\\ReportBundle\\Entity\\Report\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/ReportBundle/Entity/Report.php
-
-		-
-			message: '#^Property Mautic\\ReportBundle\\Entity\\Report\:\:\$system \(bool\) does not accept string\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/ReportBundle/Entity/Report.php
-
-		-
 			message: '#^Parameter \#1 \$dateFrom of method Mautic\\ReportBundle\\Model\\ReportExportOptions\:\:setDateFrom\(\) expects DateTime, DateTimeInterface given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/bundles/ReportBundle/Model/ReportExporter.php
-
-		-
-			message: '#^Property Mautic\\SmsBundle\\Entity\\Sms\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/SmsBundle/Entity/Sms.php
 
 		-
 			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
@@ -791,12 +611,6 @@ parameters:
 			identifier: arguments.count
 			count: 1
 			path: app/bundles/SmsBundle/Sms/TransportChain.php
-
-		-
-			message: '#^Property Mautic\\StageBundle\\Entity\\Stage\:\:\$id \(int\) does not accept null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/bundles/StageBundle/Entity/Stage.php
 
 		-
 			message: '#^Parameter \#1 \$year of method Mautic\\StatsBundle\\Aggregate\\Collection\\StatCollection\:\:addStat\(\) expects int, string given\.$#'

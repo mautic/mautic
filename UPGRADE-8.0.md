@@ -2064,6 +2064,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 - Setters of datetime entity columns now declare a native `?\DateTimeInterface` parameter (previously untyped): `Mautic\LeadBundle\Entity\Lead::setDateIdentified()` and `setLastActive()`, `Mautic\LeadBundle\Entity\LeadDevice::setDateAdded()`, `Mautic\LeadBundle\Entity\LeadNote::setDateTime()`, `Mautic\NotificationBundle\Entity\Stat::setDateClicked()`, `Mautic\PointBundle\Entity\LeadPointLog::setDateFired()`, `Mautic\PointBundle\Entity\LeadTriggerLog::setDateFired()`, `Mautic\UserBundle\Entity\User::setLastLogin()` and `setLastActive()`, `MauticPlugin\MauticFocusBundle\Entity\Focus::setPublishUp()` and `setPublishDown()` and `MauticPlugin\MauticFocusBundle\Entity\Stat::setDateAdded()`. Passing anything other than a `DateTimeInterface` or `null` (e.g. a date string) now throws a `TypeError`; wrap the value in `new \DateTime(...)` instead.
 - `Mautic\LeadBundle\Controller\FrequencyRuleTrait` now declares `protected array $leadLists = []` (previously untyped and initialized to `null`) and `protected bool $isPublicView = false`. Any class that redeclares these trait properties must use compatible types and defaults; code must no longer assign `null` to `$leadLists`.
 - `Mautic\CoreBundle\Test\AbstractMauticTestCase::$router` now has the native type `Symfony\Component\Routing\RouterInterface`. Plugin tests that redeclare this protected property must use the same type, and assigned test doubles must implement that interface.
+- `Mautic\CoreBundle\Test\AbstractMauticTestCase::$em` now has the native type `Doctrine\ORM\EntityManagerInterface` instead of `Doctrine\ORM\EntityManager`. Plugin tests that redeclare this protected property must use the same type, and tests that pass `$this->em` to code typed with `EntityManager` should type that code with `EntityManagerInterface`.
 
 - Methods with a parameter named `$entity` now declare a native type on it instead of only a `@param` docblock: `object`, `object|array` (where an array is also accepted, e.g. `createForm()`), or `?object` (where the value may be null). A new PHPStan rule (`mautic.entityParamMustHaveType`) enforces this type on new code. If you extend one of these classes and override such a method, an untyped `$entity` override stays compatible with PHP - leaving a parameter untyped is always a valid widening, so no incompatible-declaration error occurs. Add the matching native type to satisfy the PHPStan rule and to keep the signature aligned with the parent; just do not declare a type narrower than the parent, which would break PHP compatibility:
 
@@ -2565,6 +2566,12 @@ Use the declaration from the "New type" column instead of the untyped one. For e
 | `Mautic\UserBundle\Security\SAML\User\UserCreator` | `__construct()` `$defaultRole` | `int\|string\|null` |
 
 `Mautic\ReportBundle\Event\AbstractReportEvent::checkContext()` also compares a string `$context` strictly. Numeric strings no longer match by loose equality: for the stored context `'10'`, `checkContext('1e1')` now returns `false`. Pass the exact context or its prefix.
+
+#### Plugin integration events and report system flag
+
+- The `Mautic\PluginBundle\Event` classes `PluginIntegrationAuthCallbackUrlEvent`, `PluginIntegrationAuthRedirectEvent`, `PluginIntegrationEvent`, `PluginIntegrationFormBuildEvent`, `PluginIntegrationFormDisplayEvent`, `PluginIntegrationKeyEvent` and `PluginIntegrationRequestEvent` now require `Mautic\PluginBundle\Integration\AbstractIntegration $integration` in the constructor instead of `UnifiedIntegrationInterface`. `getIntegration()` already required that type.
+- `Mautic\PluginBundle\Event\AbstractPluginIntegrationEvent::$integration` now has the native `AbstractIntegration` type. A subclass that redeclares it must use the same type.
+- `Mautic\ReportBundle\Entity\Report::setSystem()` takes `?bool $system`; `null` is stored as `false`.
 
 #### Nullable booleans and caller-only type changes
 
