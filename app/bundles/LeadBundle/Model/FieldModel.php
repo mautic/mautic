@@ -763,6 +763,51 @@ class FieldModel extends FormModel
     }
 
     /**
+     * Reorder only the slots occupied by the submitted fields, even on a filtered page.
+     *
+     * @param list<int|string> $ids
+     */
+    public function reorderVisibleFields(array $ids): bool
+    {
+        if ([] === $ids || count(array_unique($ids)) !== count($ids)) {
+            return false;
+        }
+
+        $fields    = $this->leadFieldRepository->findBy([], ['order' => 'ASC', 'id' => 'ASC']);
+        $selected  = array_flip($ids);
+        $positions = [];
+        $slots     = [];
+        $position  = 0;
+        foreach ($fields as $field) {
+            // Contact and company fields can share an order. Break ties without closing existing gaps.
+            $position                   = max($position + 1, (int) $field->getOrder());
+            $positions[$field->getId()] = $position;
+            if (isset($selected[$field->getId()])) {
+                $slots[] = $position;
+            }
+        }
+
+        if (count($slots) !== count($ids)) {
+            return false;
+        }
+
+        foreach ($ids as $index => $id) {
+            $positions[$id] = $slots[$index];
+        }
+
+        foreach ($fields as $field) {
+            $order = $positions[$field->getId()];
+            if ($order !== $field->getOrder()) {
+                $field->setOrder($order);
+                $this->em->persist($field);
+            }
+        }
+        $this->em->flush();
+
+        return true;
+    }
+
+    /**
      * Reorders fields by a list of field ids.
      *
      * @param int $start Number to start the order by (used for paginated reordering)
