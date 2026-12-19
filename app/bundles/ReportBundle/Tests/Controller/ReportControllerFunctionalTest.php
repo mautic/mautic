@@ -9,6 +9,7 @@ use Doctrine\Persistence\Mapping\MappingException;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Page;
@@ -117,6 +118,10 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
         $report = $this->em->getRepository(Report::class)->findOneBy(['name' => 'Report ABC']);
         $this->assertInstanceOf(Report::class, $report);
+
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/reports/view/{$report->getId()}");
+        self::assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('a#clone'));
 
         $crawler = $this->client->request(Request::METHOD_GET, "/s/reports/clone/{$report->getId()}");
         self::assertResponseIsSuccessful();
@@ -462,6 +467,36 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('<small><b>This is allowed HTML</b></small>', (string) $clientResponseContent);
     }
 
+    public function testScheduledReportsSearchCommand(): void
+    {
+        $scheduled = $this->createReport('Scheduled delivery report', 'email', []);
+        $scheduled->setIsScheduled(true);
+        $unscheduled = $this->createReport('Manual delivery report', 'email', []);
+        $this->getContainer()->get(ReportModel::class)->saveEntity($scheduled);
+        $this->em->refresh($scheduled);
+        $this->assertTrue($scheduled->isScheduled());
+
+        foreach (['', '&tmpl=list'] as $template) {
+            $this->client->request('GET', '/s/reports?search=is:scheduled'.$template);
+            self::assertResponseIsSuccessful();
+            $content = (string) $this->client->getResponse()->getContent();
+            $this->assertStringContainsString($scheduled->getName(), $content);
+            $this->assertStringNotContainsString($unscheduled->getName(), $content);
+        }
+
+        $this->client->request('GET', '/s/reports?search=!is:scheduled');
+        self::assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString($unscheduled->getName(), $content);
+        $this->assertStringNotContainsString($scheduled->getName(), $content);
+
+        $this->client->request('GET', '/s/reports?search=');
+        self::assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString($scheduled->getName(), $content);
+        $this->assertStringContainsString($unscheduled->getName(), $content);
+    }
+
     public function testXssUrlFromQuery(): void
     {
         $report = new Report();
@@ -516,7 +551,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(SchedulerRepository::class, $schedulerRepository);
         $scheduler = $schedulerRepository->getSchedulerByReport($report);
 
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/messengerconfig');
         self::assertResponseIsSuccessful();
 
         // Find save & close button
@@ -714,5 +749,85 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
 
         $content = $this->client->getResponse()->getContent();
         $this->assertStringContainsString(self::DEFAULT_TEST_EMAIL, (string) $content);
+    }
+
+    public function testDynamicMultiselectFilterWithSavedValueIsApplied(): void
+    {
+        [$tagA] = $this->createTaggedContacts();
+        $report = $this->createReportWithDynamicTagFilter([$tagA->getId()]);
+
+        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        self::assertResponseIsSuccessful();
+
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('a@example.com', $content);
+        $this->assertStringNotContainsString('b@example.com', $content);
+        $this->assertStringNotContainsString('c@example.com', $content);
+    }
+
+    public function testDynamicMultiselectFilterWithMultipleRequestValuesIsApplied(): void
+    {
+        [$tagA, $tagB] = $this->createTaggedContacts();
+        $report        = $this->createReportWithDynamicTagFilter([$tagA->getId()]);
+
+        $this->client->request('GET', sprintf(
+            '/s/reports/view/%d?tmpl=list&name=report.%d&filterby=tag&value[]=%d&value[]=%d',
+            $report->getId(),
+            $report->getId(),
+            $tagA->getId(),
+            $tagB->getId()
+        ));
+        self::assertResponseIsSuccessful();
+
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('a@example.com', $content);
+        $this->assertStringContainsString('b@example.com', $content);
+        $this->assertStringNotContainsString('c@example.com', $content);
+    }
+
+    /**
+     * @return Tag[]
+     */
+    private function createTaggedContacts(): array
+    {
+        $tags = [];
+        foreach (['a', 'b', 'c'] as $name) {
+            $tag = new Tag('tag-'.$name);
+            $this->em->persist($tag);
+
+            $contact = new Lead();
+            $contact->setEmail($name.'@example.com');
+            $contact->addTag($tag);
+            $this->em->persist($contact);
+
+            $tags[] = $tag;
+        }
+        $this->em->flush();
+
+        return $tags;
+    }
+
+    /**
+     * @param int[] $tagIds
+     */
+    private function createReportWithDynamicTagFilter(array $tagIds): Report
+    {
+        $report = new Report();
+        $report->setName('Report with dynamic tag filter');
+        $report->setSource('leads');
+        $report->setColumns(['l.email']);
+        $report->setFilters([
+            [
+                'column'    => 'tag',
+                'glue'      => 'and',
+                'condition' => 'in',
+                'dynamic'   => 1,
+                'value'     => $tagIds,
+            ],
+        ]);
+
+        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+
+        return $report;
     }
 }

@@ -40,6 +40,7 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
 use Symfony\Component\Mime\Header\HeaderInterface;
 use Symfony\Component\Mime\Header\MailboxListHeader;
 use Symfony\Component\Mime\Header\UnstructuredHeader;
+use Symfony\Component\Mime\MimeTypes;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -98,7 +99,7 @@ class MailHelper
     protected $errors = [];
 
     /**
-     * @var array|Lead
+     * @var array<string, mixed>|null
      */
     protected $lead;
 
@@ -388,9 +389,16 @@ class MailHelper
             /** @var Asset $asset */
             foreach ($this->assets as $asset) {
                 if (!in_array($asset->getId(), $this->attachedAssets)) {
+                    $filePath = $asset->getFilePath();
+
+                    // Null when a local asset resolves outside the upload dir.
+                    if (null === $filePath) {
+                        continue;
+                    }
+
                     $this->attachedAssets[] = $asset->getId();
                     $this->attachFile(
-                        $asset->getFilePath(),
+                        $filePath,
                         $asset->getOriginalFileName(),
                         $asset->getMime()
                     );
@@ -507,8 +515,9 @@ class MailHelper
 
                 break;
             case self::QUEUE_FULL_RESET:
-                $this->message        = $this->getMessageInstance();
-                $this->attachedAssets = [];
+                $this->message             = $this->getMessageInstance();
+                $this->attachedAssets      = [];
+                $this->embedImagesReplaces = [];
                 $this->clearErrors();
                 break;
             case self::QUEUE_RETURN_ERRORS:
@@ -632,6 +641,7 @@ class MailHelper
             $this->email               = null;
             $this->copies              = [];
             $this->message             = $this->getMessageInstance();
+            $this->embedImagesReplaces = [];
             $this->subject             = '';
             $this->subjectInitial      = null;
             $this->plainText           = '';
@@ -845,15 +855,31 @@ class MailHelper
 
                 $path = $match;
                 // if the path contains the site url, make it an absolute path, so it can be fetched.
-                if (str_starts_with($match, $this->coreParametersHelper->get('site_url'))) {
-                    $path = str_replace($this->coreParametersHelper->get('site_url'), '', $match);
-                    $path = $this->pathsHelper->getRootPath().$path;
+                $siteUrl = (string) $this->coreParametersHelper->get('site_url');
+                if (str_starts_with($match, $siteUrl)) {
+                    // Drop the query string and fragment (e.g. asset cache busters) and decode %20 etc. to get the file name.
+                    $path = preg_replace('/[?#].*$/s', '', substr($match, strlen($siteUrl)));
+                    $path = $this->pathsHelper->getRootPath().rawurldecode($path);
+                }
+
+                // A null byte (e.g. from %00) makes file_get_contents() throw instead of returning false.
+                if (str_contains($path, "\0")) {
+                    continue;
                 }
 
                 // Ingore the get_contents errors and use the path in the image src instead if it cannot be fetched.
                 if ($imageContent = @file_get_contents($path)) {
-                    $this->message->embed($imageContent, md5($match));
-                    $this->embedImagesReplaces[$match] = 'cid:'.md5($match);
+                    // Keep the URL if it isn't an image, embedding it would only add an unexpected attachment.
+                    $contentType = (string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($imageContent);
+                    if (!str_starts_with($contentType, 'image/')) {
+                        continue;
+                    }
+
+                    $extension = MimeTypes::getDefault()->getExtensions($contentType)[0] ?? null;
+                    $name      = md5($match).($extension ? '.'.$extension : '');
+
+                    $this->message->embed($imageContent, $name, $contentType);
+                    $this->embedImagesReplaces[$match] = 'cid:'.$name;
                 }
             }
             $content = strtr($content, $this->embedImagesReplaces);
@@ -1169,7 +1195,7 @@ class MailHelper
     }
 
     /**
-     * @return array|Lead
+     * @return array<string, mixed>|null
      */
     public function getLead()
     {
@@ -1177,7 +1203,7 @@ class MailHelper
     }
 
     /**
-     * @param array|Lead $lead
+     * @param array<string, mixed> $lead
      */
     public function setLead($lead, $interalSend = false): void
     {
@@ -1913,7 +1939,7 @@ class MailHelper
     {
         return [
             'name'        => $name,
-            'leadId'      => (!empty($this->lead)) ? $this->lead['id'] : null,
+            'leadId'      => $this->lead['id'] ?? null,
             'emailId'     => (!empty($this->email)) ? $this->email->getId() : null,
             'emailName'   => (!empty($this->email)) ? $this->email->getName() : null,
             'hashId'      => $this->idHash,
@@ -2016,7 +2042,7 @@ class MailHelper
         }
 
         // 3. Set the reply to address from the email "from" setting if set.
-        if ($emailToSend && null !== $emailToSend->getFromAddress() && empty($this->coreParametersHelper->get('mailer_reply_to_email'))) {
+        if ($emailToSend && null !== $emailToSend->getFromAddress()) {
             $this->setMessageReplyTo($emailToSend->getFromAddress());
 
             return;
@@ -2043,7 +2069,7 @@ class MailHelper
         }
 
         // 3. Set the reply to address from the email "from" setting if set and global reply-to is not configured.
-        if ($emailToSend && null !== $emailToSend->getFromAddress() && empty($this->coreParametersHelper->get('mailer_reply_to_email'))) {
+        if ($emailToSend && null !== $emailToSend->getFromAddress()) {
             $this->setMessageReplyTo($emailToSend->getFromAddress());
 
             return;

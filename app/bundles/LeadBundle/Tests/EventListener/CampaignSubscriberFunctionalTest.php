@@ -18,6 +18,7 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\LeadBundle\Entity\Tag;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
@@ -214,6 +215,64 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
             $points = $this->connection->fetchOne("SELECT points FROM {$prefix}leads WHERE id = :id", ['id' => $contact->getId()]);
             $this->assertEquals($expectedPoints, $points);
         }
+    }
+
+    #[DataProvider('numericTagConditionFormats')]
+    public function testTagConditionRuntimeDistinguishesNamesFromLegacyIds(string $format): void
+    {
+        $legacy = new Tag('issue-17561-runtime-legacy');
+        $this->em->persist($legacy);
+        $this->em->flush();
+        $legacyId = (string) $legacy->getId();
+        $numeric = new Tag($legacyId);
+        $this->em->persist($numeric);
+        $this->em->flush();
+
+        $legacyContact = $this->createContact('legacy-tag@example.com');
+        $numericContact = $this->createContact('numeric-tag@example.com');
+        $leadModel = self::getContainer()->get(LeadModel::class);
+        $leadModel->setTags($legacyContact, [$legacy->getId()]);
+        $leadModel->setTags($numericContact, [$numeric->getId()]);
+        $legacyContactId = $legacyContact->getId();
+        $numericContactId = $numericContact->getId();
+        $this->em->clear();
+
+        $properties = ['tags' => [$legacyId]];
+        if ('nested' === $format) {
+            $properties = ['properties' => $properties];
+        } elseif ('unmarked' !== $format) {
+            $properties['tags_format'] = $format;
+        }
+        $namesFormat = in_array($format, ['unmarked', TagRepository::CAMPAIGN_TAG_NAMES], true);
+        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        foreach ([$legacyContactId => !$namesFormat, $numericContactId => $namesFormat] as $contactId => $expected) {
+            $contact = $this->em->find(Lead::class, $contactId);
+            $this->assertInstanceOf(Lead::class, $contact);
+            $this->assertSame(
+                [$contactId === $legacyContactId ? $legacy->getTag() : $numeric->getTag()],
+                array_values($contact->getTags()->map(static fn (Tag $tag): string => $tag->getTag())->toArray())
+            );
+            $execution = new CampaignExecutionEvent([
+                'lead'            => $contact,
+                'event'           => ['type' => 'lead.tags', 'eventType' => 'condition', 'properties' => $properties],
+                'eventDetails'    => [],
+                'systemTriggered' => true,
+                'eventSettings'   => [],
+            ], false);
+            $dispatcher->dispatch($execution, LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION);
+            $this->assertSame($expected, $execution->getResult());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function numericTagConditionFormats(): iterable
+    {
+        yield 'explicit names' => [TagRepository::CAMPAIGN_TAG_NAMES];
+        yield 'historical numeric names' => ['unmarked'];
+        yield 'explicit IDs' => [TagRepository::CAMPAIGN_TAG_IDS];
+        yield 'legacy nested IDs' => ['nested'];
     }
 
     public function testLeadFieldStageValueCondition(): void

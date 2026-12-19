@@ -2,6 +2,7 @@
 
 namespace Mautic\PageBundle\Controller;
 
+use Doctrine\DBAL\Exception as DBALException;
 use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Exception\FileNotFoundException;
 use Mautic\CoreBundle\Exception\InvalidDecodedStringException;
@@ -16,6 +17,7 @@ use Mautic\CoreBundle\Twig\Helper\AnalyticsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
+use Mautic\LeadBundle\Helper\TokenHelper;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServiceInterface;
@@ -403,6 +405,7 @@ final class PublicController extends AbstractFormController
         TrackingHelper $trackingHelper,
         ContactTracker $contactTracker,
         PageModel $model,
+        IpLookupHelper $ipLookupHelper,
     ): JsonResponse {
         $notSuccessResponse = new JsonResponse(
             [
@@ -420,7 +423,23 @@ final class PublicController extends AbstractFormController
             return $notSuccessResponse;
         }
 
-        $lead          = $contactTracker->getContact();
+        // A visitor Mautic doesn't track isn't looked up, and gets nothing back that would let the script recognise them again
+        if (!$ipLookupHelper->isRequestTrackable()) {
+            return new JsonResponse(
+                [
+                    'id'        => null,
+                    'sid'       => null,
+                    'device_id' => null,
+                    'events'    => [],
+                ]
+            );
+        }
+
+        $lead = $contactTracker->getContact();
+        if (null === $lead) {
+            return $notSuccessResponse;
+        }
+
         $trackedDevice = $deviceTrackingService->getTrackedDevice();
         $trackingId    = (null === $trackedDevice ? null : $trackedDevice->getTrackingId());
 
@@ -432,7 +451,7 @@ final class PublicController extends AbstractFormController
         return new JsonResponse(
             [
                 'success'   => 1,
-                'id'        => ($lead) ? $lead->getId() : null,
+                'id'        => $lead->getId(),
                 'sid'       => $trackingId,
                 'device_id' => $trackingId,
                 'events'    => $event->getResponse()->all(),
@@ -484,13 +503,16 @@ final class PublicController extends AbstractFormController
             $url = UrlHelper::appendQueryToUrl($url, http_build_query($query));
         }
 
-        // If the IP address is not trackable, it means it came form a configured "do not track" IP or a "do not track" user agent
-        // This prevents simulated clicks from 3rd party services such as URL shorteners from simulating clicks
-        $ipAddress = $ipLookupHelper->getIpAddress();
+        // A request isn't trackable when it came from a configured "do not track" IP or user agent, which keeps
+        // simulated clicks from 3rd party services such as URL shorteners out, or carries a privacy signal.
+        // With link click tracking off, every click is handled as untracked.
+        // The visitor is only looked up when the click is tracked, since the lookup stores their IP address.
+        $isRequestTrackable = $ipLookupHelper->isRequestTrackable();
+        $isClickTrackable   = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
 
         $isHitTrackable = false;
         if (null !== $ct && '' !== $ct) {
-            if ($ipAddress->isTrackable()) {
+            if ($isClickTrackable) {
                 // Search replace lead fields in the URL
                 try {
                     $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
@@ -518,6 +540,9 @@ final class PublicController extends AbstractFormController
                     $this->dispatcher->dispatch($urlEvent);
                     $url = $urlEvent->getContent();
                 }
+            } else {
+                // No contact data goes into a URL for another site, so contact tokens fall back to their default or to nothing
+                $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
             }
 
             if (str_contains($url, $this->generateUrl('mautic_asset_download'))) {
@@ -529,16 +554,48 @@ final class PublicController extends AbstractFormController
             }
         }
 
+        // A click from a message is still counted, with nothing that links it to the visitor. A clickthrough
+        // that doesn't decode counts as no clickthrough.
+        $clickthrough = $isClickTrackable ? [] : $this->decodeClickthrough($ct);
+        if ([] !== $clickthrough) {
+            try {
+                $pageModel->countUntrackedClick($redirect, $clickthrough);
+            } catch (DBALException $e) {
+                // A count that couldn't be written mustn't keep the visitor from the link
+                $logger->error('Could not count an untracked click: '.$e->getMessage(), ['exception' => $e]);
+            }
+        }
+
         $url = UrlHelper::sanitizeAbsoluteUrl($url);
 
         if (!UrlHelper::isValidUrl($url)) {
             throw $this->createNotFoundException($this->translator->trans('mautic.core.url.error.404', ['%url%' => $url]));
         }
 
+        // The cookie tells the page or asset the link leads to whether this visitor is tracked. With link click
+        // tracking off the click isn't recorded, but the visitor still may be, so it follows the request and not the setting.
+        $isTrackingBlocked = $isClickTrackable ? !$isHitTrackable : !$isRequestTrackable;
+
         $response =  $this->redirect($url);
-        $response->headers->setCookie(new Cookie('Blocked-Tracking', (string) !$isHitTrackable, strtotime('now + 15 seconds')));
+        $response->headers->setCookie(new Cookie('Blocked-Tracking', (string) $isTrackingBlocked, strtotime('now + 15 seconds')));
 
         return $response;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function decodeClickthrough(mixed $ct): array
+    {
+        if (!is_string($ct) || '' === $ct) {
+            return [];
+        }
+
+        try {
+            return ClickthroughHelper::decodeArrayFromUrl($ct);
+        } catch (InvalidDecodedStringException) {
+            return [];
+        }
     }
 
     /**
@@ -563,10 +620,17 @@ final class PublicController extends AbstractFormController
     /**
      * Get the ID of the currently tracked Contact.
      */
-    public function getContactIdAction(DeviceTrackingServiceInterface $trackedDeviceService, ContactTracker $contactTracker): JsonResponse
+    public function getContactIdAction(DeviceTrackingServiceInterface $trackedDeviceService, ContactTracker $contactTracker, IpLookupHelper $ipLookupHelper): JsonResponse
     {
         $data = [];
-        if ($this->security->isAnonymous()) {
+        if ($this->security->isAnonymous() && !$ipLookupHelper->isRequestTrackable()) {
+            // A visitor Mautic doesn't track isn't looked up, and gets nothing back that would let the script recognise them again
+            $data = [
+                'id'        => null,
+                'sid'       => null,
+                'device_id' => null,
+            ];
+        } elseif ($this->security->isAnonymous()) {
             $lead          = $contactTracker->getContact();
             $trackedDevice = $trackedDeviceService->getTrackedDevice();
             $trackingId    = (null === $trackedDevice ? null : $trackedDevice->getTrackingId());

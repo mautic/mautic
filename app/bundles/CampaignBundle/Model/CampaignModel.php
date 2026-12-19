@@ -36,6 +36,7 @@ use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Model\FormModel;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
@@ -72,6 +73,7 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
         private readonly LeadEventLogRepository $leadEventLogRepository,
         private readonly StatRepository $statRepository,
         private readonly FormRepository $formRepository,
+        private readonly TagRepository $tagRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
@@ -743,11 +745,12 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
                             ->where(
                                 $failedSq->expr()->eq('fe.log_id', 't.id')
                             );
-                        $filter['failed_events'] = [
-                            'subquery' => sprintf('NOT EXISTS (%s)', $failedSq->getSQL()),
-                        ];
 
-                        $q       = $query->prepareTimeDataQuery('campaign_lead_event_log', 'date_triggered', $filter);
+                        $q = $query->prepareTimeDataQuery('campaign_lead_event_log', 'date_triggered', $filter);
+                        // Apply the server-built subquery directly on the QueryBuilder rather
+                        // than routing raw SQL through the filter array, which no longer
+                        // accepts a "subquery" fragment (see ChartQuery::applyFilters()).
+                        $q->andWhere(sprintf('NOT EXISTS (%s)', $failedSq->getSQL()));
                         $rawData = $q->executeQuery()->fetchAllAssociative();
                     }
 
@@ -855,13 +858,12 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
         foreach ($entities as $entity) {
             $type       = $entity->getType();
             $properties = $entity->getProperties();
-            if ('lead.changetags' === $type) {
-                $eventTags = array_merge([], $properties['add_tags'], $properties['remove_tags']);
-            }
-            if ('lead.tags' === $type) {
-                $eventTags = $properties['tags'];
-            }
-            if (in_array($tagName, $eventTags)) {
+            $eventTags = match ($type) {
+                'lead.changetags' => array_map(strval(...), array_merge($properties['add_tags'] ?? [], $properties['remove_tags'] ?? [])),
+                'lead.tags'       => $this->tagRepository->getCampaignEventTagNames($properties),
+                default          => [],
+            };
+            if (in_array($tagName, $eventTags, true)) {
                 $dependents[] = $entity->getCampaign()->getId();
             }
         }

@@ -16,12 +16,66 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\Tag;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class CampaignModelFunctionalTest extends MauticMysqlTestCase
 {
+    #[DataProvider('tagDependencyFormats')]
+    public function testTagDependenciesUseRuntimeSelectionSemantics(string $format): void
+    {
+        $legacy = new Tag('dependency-legacy-tag');
+        $this->em->persist($legacy);
+        $this->em->flush();
+        $legacyId = (string) $legacy->getId();
+        $numeric = new Tag($legacyId);
+        $campaign = new Campaign();
+        $campaign->setName('Tag dependency regression');
+        $this->em->persist($numeric);
+        $this->em->persist($campaign);
+        $this->em->flush();
+        $properties = match ($format) {
+            'names' => ['tags' => [$legacyId], 'tags_format' => TagRepository::CAMPAIGN_TAG_NAMES],
+            'unmarked' => ['tags' => [$legacyId]],
+            'ids' => ['tags' => [$legacyId], 'tags_format' => TagRepository::CAMPAIGN_TAG_IDS],
+            'nested' => ['properties' => ['tags' => [$legacyId]]],
+            'cleared' => ['tags' => [], 'tags_format' => TagRepository::CAMPAIGN_TAG_NAMES, 'properties' => ['tags' => [$legacyId]]],
+            'action' => ['add_tags' => [$legacyId]],
+            default => throw new \InvalidArgumentException('Unknown tag format: '.$format),
+        };
+        $event = new Event();
+        $event->setCampaign($campaign);
+        $event->setName('Tag dependency');
+        $event->setType('action' === $format ? 'lead.changetags' : 'lead.tags');
+        $event->setEventType('action' === $format ? 'action' : 'condition');
+        $event->setProperties($properties);
+        $this->em->persist($event);
+        $this->em->flush();
+        $campaignId = $campaign->getId();
+        $this->em->clear();
+
+        $model = self::getContainer()->get(CampaignModel::class);
+        $namesFormat = in_array($format, ['names', 'unmarked', 'action'], true);
+        $this->assertSame($namesFormat ? [$campaignId] : [], array_values($model->getCampaignIdsWithDependenciesOnTagName($legacyId)));
+        $this->assertSame(!$namesFormat && 'cleared' !== $format ? [$campaignId] : [], array_values($model->getCampaignIdsWithDependenciesOnTagName('dependency-legacy-tag')));
+        // Numeric spellings must not compare equal through PHP's loose comparison.
+        $this->assertSame([], $model->getCampaignIdsWithDependenciesOnTagName('0'.$legacyId));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function tagDependencyFormats(): iterable
+    {
+        foreach (['names', 'unmarked', 'ids', 'nested', 'cleared', 'action'] as $format) {
+            yield $format => [$format];
+        }
+    }
+
     /**
      * @throws OptimisticLockException
      * @throws ORMException

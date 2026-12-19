@@ -59,7 +59,7 @@ final class DisplayTestCest
 
         // Assert that each owner follows the format "name (id)"
         foreach ($owners as $owner) {
-            if (empty($owner)) {
+            if (empty($owner) || 'No owner' === $owner) {
                 continue;
             }
             \PHPUnit\Framework\Assert::assertMatchesRegularExpression('/^.+ \(\d+\)$/', $owner);
@@ -146,5 +146,25 @@ final class DisplayTestCest
         foreach ($forms as $form) {
             \PHPUnit\Framework\Assert::assertMatchesRegularExpression('/^.+ \(\d+\)$/', $form);
         }
+    }
+
+    public function testPluginModalKeepsBackgroundWidth(\AcceptanceTester $I): void
+    {
+        $I->resizeWindow(1280, 750);
+        $I->amOnPage('/s/plugins');
+        $plugin = '[data-toggle="ajaxmodal"][href*="/plugins/config/"]';
+        $I->waitForElementVisible($plugin, \AcceptanceTester::TIMEOUT);
+
+        $I->assertGreaterThan(0, $I->executeJS('return window.innerWidth - document.documentElement.clientWidth;'));
+        $measureBackground = 'return document.querySelector("#app-content").getBoundingClientRect().width;';
+        $width             = $I->executeJS($measureBackground);
+
+        $I->click($plugin);
+        $I->waitForElementVisible('.modal.show .modal-body-content:not(.hide)', \AcceptanceTester::TIMEOUT);
+        $I->assertSame($width, $I->executeJS($measureBackground));
+
+        $I->click('.modal.show .btn-close');
+        $I->waitForElementNotVisible('.modal-backdrop', \AcceptanceTester::TIMEOUT);
+        $I->assertSame($width, $I->executeJS($measureBackground));
     }
 }

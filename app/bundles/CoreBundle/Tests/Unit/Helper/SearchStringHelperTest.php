@@ -27,4 +27,108 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertTrue($result->root[0]->missingValue);
         $this->assertSame(SearchStringHelper::COMMAND_POSIT, $result->commands['form']);
     }
+
+    /**
+     * @param array<int, array{command: string, string: string, type: string}> $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('multipleSpacesProvider')]
+    public function testMultipleSpacesBetweenTerms(string $searchString, array $expected): void
+    {
+        $result = SearchStringHelper::parseSearchString($searchString);
+
+        $actual = array_map(
+            fn (\stdClass $filter): array => [
+                'command' => $filter->command,
+                'string'  => $filter->string,
+                'type'    => $filter->type,
+            ],
+            array_values($result->root)
+        );
+
+        $this->assertSame($expected, $actual);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<int, array{command: string, string: string, type: string}>}>
+     */
+    public static function multipleSpacesProvider(): iterable
+    {
+        yield 'three spaces' => ['a   b', [
+            ['command' => '', 'string' => 'a', 'type' => 'and'],
+            ['command' => '', 'string' => 'b', 'type' => 'and'],
+        ]];
+
+        yield 'three spaces followed by another term' => ['a   b c', [
+            ['command' => '', 'string' => 'a', 'type' => 'and'],
+            ['command' => '', 'string' => 'b', 'type' => 'and'],
+            ['command' => '', 'string' => 'c', 'type' => 'and'],
+        ]];
+
+        yield 'six spaces' => ['a      b', [
+            ['command' => '', 'string' => 'a', 'type' => 'and'],
+            ['command' => '', 'string' => 'b', 'type' => 'and'],
+        ]];
+
+        yield 'OR followed by multiple spaces' => ['a OR   b', [
+            ['command' => '', 'string' => 'a', 'type' => 'and'],
+            ['command' => '', 'string' => 'b', 'type' => 'or'],
+        ]];
+
+        yield 'command followed by multiple spaces' => ['email:   b', [
+            ['command' => 'email', 'string' => 'b', 'type' => 'and'],
+        ]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('groupsAndQuotesProvider')]
+    public function testGroupsAndQuotes(string $searchString, string $expectedTerms): void
+    {
+        $this->assertSame($expectedTerms, $this->describeTerms(SearchStringHelper::parseSearchString($searchString)->root));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function groupsAndQuotesProvider(): iterable
+    {
+        yield 'parenthesis right after a word' => ['Acme(Spain)', 'and Acme(Spain)'];
+        yield 'parenthesis right after the value of a command' => ['company:Acme(Spain)', 'and company:acme(spain)'];
+        yield 'parenthesis right after a word of a group' => ['(Acme(Spain) OR b)', 'and (and Acme(Spain), or b)'];
+        yield 'parenthesis right after a plus' => ['+(a)', 'and +(a)'];
+        yield 'parenthesis that is never closed after a word' => ['Acme(Spain', 'and Acme(Spain'];
+        yield 'word before a group' => ['Acme (Spain)', 'and Acme, and Spain'];
+        yield 'two spaces before a group' => ['maria  (a OR b)', 'and maria, and (and a, or b)'];
+        yield 'two spaces before a negated group' => ['a  !(b c)', 'and a, and !(and b, and c)'];
+        yield 'group negated twice' => ['!!(a b)', 'and !(and !(and a, and b))'];
+        yield 'quote right after a word' => ['a"b c"', 'and a"b c"'];
+        yield 'quote before a group' => ['"Maria Lopez" (a OR b)', 'and Maria Lopez, and (and a, or b)'];
+        yield 'quote before a quote' => ['"Maria" "Lopez"', 'and Maria, and Lopez'];
+        yield 'space between a command and its group' => ['email: (a OR b)', 'and email:(and email:a, or email:b)'];
+        yield 'space between a command and its value in parentheses' => ['email: (a)', 'and email:a'];
+        yield 'space between a command and its quote' => ['email: "a b"', 'and email:a b'];
+    }
+
+    public function testGroupAfterAnotherGroup(): void
+    {
+        $terms = SearchStringHelper::parseSearchString('(a OR b) (c OR d)')->root;
+
+        $this->assertSame('and (and c, or d)', $this->describeTerms([end($terms)]));
+    }
+
+    /**
+     * @param \stdClass[] $terms
+     */
+    private function describeTerms(array $terms): string
+    {
+        $descriptions = [];
+        foreach ($terms as $term) {
+            $text = isset($term->children) ? '('.$this->describeTerms($term->children).')' : $term->string;
+            if ('' === $text) {
+                continue;
+            }
+
+            $descriptions[] = $term->type.' '.($term->not ? '!' : '').($term->strict ? '+' : '').($term->command ? $term->command.':' : '').$text;
+        }
+
+        return implode(', ', $descriptions);
+    }
 }
