@@ -38,6 +38,7 @@ use Mautic\EmailBundle\Entity\StatDeviceRepository;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
+use Mautic\EmailBundle\Helper\SendCursorStore;
 use Mautic\EmailBundle\Helper\StatsCollectionHelper;
 use Mautic\EmailBundle\Model\AbTest\EmailVariantConverterService;
 use Mautic\EmailBundle\Model\EmailModel;
@@ -288,6 +289,7 @@ final class EmailModelTest extends TestCase
             $this->companyRepository, // $companyRepository
             $this->statRepository, // $statRepository
             $this->createTrackingPreferenceHelper(),
+            $this->createSendCursorStore(),
         );
     }
 
@@ -586,6 +588,7 @@ final class EmailModelTest extends TestCase
             $this->companyRepository, // $companyRepository
             $this->statRepository, // $statRepository
             $this->createTrackingPreferenceHelper(),
+            $this->createSendCursorStore(),
         );
 
         $contacts = [
@@ -728,6 +731,7 @@ final class EmailModelTest extends TestCase
             $this->companyRepository, // $companyRepository
             $this->statRepository, // $statRepository
             $this->createTrackingPreferenceHelper(),
+            $this->createSendCursorStore(),
         );
 
         $email = new class() extends Email {
@@ -956,6 +960,16 @@ final class EmailModelTest extends TestCase
         $managerRegistry->method('getManagerForClass')->willReturn($entityManager);
 
         return new ContactTrackingPreferenceHelper(new TrackingPreferenceRepository($managerRegistry), $this->createStub(EntityManagerInterface::class));
+    }
+
+    /**
+     * Builds a send cursor store from stubbed dependencies.
+     *
+     * @return SendCursorStore the store, never called while the cursor setting is off
+     */
+    private function createSendCursorStore(): SendCursorStore
+    {
+        return new SendCursorStore($this->createStub(CacheProviderInterface::class), $this->createStub(CoreParametersHelper::class));
     }
 
     /**
