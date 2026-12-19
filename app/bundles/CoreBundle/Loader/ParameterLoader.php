@@ -4,7 +4,6 @@ namespace Mautic\CoreBundle\Loader;
 
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\Filesystem\Path;
-use Symfony\Component\Finder\Finder;
 use Symfony\Component\HttpFoundation\ParameterBag;
 
 final class ParameterLoader
@@ -166,21 +165,41 @@ final class ParameterLoader
             return;
         }
 
-        $finder = (new Finder())
-            ->files()
-            ->followLinks()
-            ->depth('== 0')
-            ->in(__DIR__.'/../../../bundles/*/Config')
-            ->in(__DIR__.'/../../../../plugins/*/Config')
-            ->name('config.php');
+        foreach ([__DIR__.'/../../../bundles', __DIR__.'/../../../../plugins'] as $searchPath) {
+            foreach ($this->findConfigFiles($searchPath) as $configFile) {
+                /** @var array<string, mixed> $config */
+                $config = include $configFile;
 
-        foreach ($finder as $file) {
-            /** @var array<string, mixed> $config */
-            $config = include $file->getPathname();
-
-            $parameters              = $config['parameters'] ?? [];
-            self::$defaultParameters = array_merge(self::$defaultParameters, $parameters);
+                $parameters              = $config['parameters'] ?? [];
+                self::$defaultParameters = array_merge(self::$defaultParameters, $parameters);
+            }
         }
+    }
+
+    /**
+     * Returns the readable Config/config.php files of the folders in the search path, sorted by path. Hidden folders
+     * and folders that cannot be read are skipped.
+     *
+     * @return string[]
+     */
+    private function findConfigFiles(string $searchPath): array
+    {
+        if (!is_dir($searchPath) || !is_readable($searchPath)) {
+            return [];
+        }
+
+        $configFiles = [];
+        foreach (new \DirectoryIterator($searchPath) as $directory) {
+            $configFile = $directory->getPathname().'/Config/config.php';
+
+            if (!$directory->isDot() && !str_starts_with($directory->getFilename(), '.') && is_file($configFile) && is_readable($configFile)) {
+                $configFiles[] = $configFile;
+            }
+        }
+
+        sort($configFiles);
+
+        return $configFiles;
     }
 
     private function loadLocalParameters(): void

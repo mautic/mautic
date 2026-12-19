@@ -16,6 +16,11 @@ use Symfony\Component\HttpKernel\Kernel;
 class AppKernel extends Kernel
 {
     /**
+     * Folders of version control systems that are not hidden, which plugin discovery skips.
+     */
+    private const VERSION_CONTROL_FOLDERS = ['CVS', '_svn', '_darcs'];
+
+    /**
      * @var bool|null
      */
     private $installed;
@@ -157,28 +162,36 @@ class AppKernel extends Kernel
 
         // dynamically register Mautic Plugin Bundles
         $searchPath = $this->getApplicationDir().'/plugins';
-        $finder = [];
+        $bundleFiles = [];
         if (!is_readable($searchPath)) {
             error_log(sprintf('Mautic plugin directory "%s" is not readable; skipping plugin discovery.', $searchPath));
         } else {
             foreach (new DirectoryIterator($searchPath) as $directory) {
-                if ($directory->isDir() && !$directory->isReadable()) {
+                if ($directory->isDot() || !$directory->isDir()) {
+                    continue;
+                }
+
+                if (!$directory->isReadable()) {
                     error_log(sprintf('Mautic plugin directory "%s" is not readable; skipping it.', $directory->getPathname()));
+
+                    continue;
+                }
+
+                if (str_starts_with($directory->getFilename(), '.') || in_array($directory->getFilename(), self::VERSION_CONTROL_FOLDERS, true)) {
+                    continue;
+                }
+
+                foreach (new DirectoryIterator($directory->getPathname()) as $file) {
+                    if (str_ends_with($file->getFilename(), 'Bundle.php') && !str_starts_with($file->getFilename(), '.') && $file->isFile()) {
+                        $bundleFiles[] = $file->getPathname();
+                    }
                 }
             }
-
-            $finder = new Symfony\Component\Finder\Finder();
-            $finder->files()
-                ->followLinks()
-                ->depth('1')
-                ->in($searchPath)
-                ->ignoreUnreadableDirs()
-                ->name('*Bundle.php');
         }
 
-        foreach ($finder as $file) {
-            $dirname  = basename($file->getRelativePath());
-            $filename = substr($file->getFilename(), 0, -4);
+        foreach ($bundleFiles as $file) {
+            $dirname  = basename(dirname($file));
+            $filename = basename($file, '.php');
 
             $class = '\\MauticPlugin\\'.$dirname.'\\'.$filename;
             if (class_exists($class)) {
