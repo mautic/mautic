@@ -63,6 +63,7 @@ abstract class AbstractLookup
     public function setIpAddress($ip)
     {
         $this->ip = $ip;
+        $this->clearDetails();
 
         if ($this->shouldPerformLookup()) {
             // Fetch details from the service
@@ -96,5 +97,22 @@ abstract class AbstractLookup
     protected function shouldPerformLookup(): bool
     {
         return true;
+    }
+
+    /**
+     * Empties the details of the previous IP address, because a lookup sets only the ones its service knows.
+     */
+    private function clearDetails(): void
+    {
+        $this->city         = '';
+        $this->region       = '';
+        $this->zipcode      = '';
+        $this->country      = '';
+        $this->latitude     = '';
+        $this->longitude    = '';
+        $this->isp          = '';
+        $this->organization = '';
+        $this->timezone     = '';
+        $this->extra        = '';
     }
 }
