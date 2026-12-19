@@ -31,9 +31,7 @@ use Mautic\LeadBundle\Helper\Progress;
 use Mautic\UserBundle\Entity\User;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 
 /**
  * @extends FormModel<Import>
@@ -380,7 +378,7 @@ class ImportModel extends FormModel
                 }
 
                 $this->saveEntity($import);
-                $this->dispatchEvent('batch_processed', $import);
+                $this->dispatcher->dispatch(new ImportBatchProcessedEvent($import, false));
 
                 // Stop the import loop if the import got unpublished
                 if (!$isPublished) {
@@ -576,32 +574,6 @@ class ImportModel extends FormModel
         }
 
         return parent::getEntity($id);
-    }
-
-    /**
-     * @param Import $entity
-     *
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent(string $action, object &$entity, bool $isNew = false, ?Event $event = null): ?Event
-    {
-        if ('batch_processed' !== $action) {
-            return parent::dispatchEvent($action, $entity, $isNew, $event);
-        }
-
-        if (!$entity instanceof Import) {
-            throw new MethodNotAllowedHttpException(['Import']);
-        }
-
-        $event = new ImportBatchProcessedEvent($entity, $isNew);
-
-        if (!$this->dispatcher->hasListeners($event::class)) {
-            return null;
-        }
-
-        $this->dispatcher->dispatch($event);
-
-        return $event;
     }
 
     /**

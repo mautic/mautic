@@ -608,7 +608,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\LeadBundle\Event\CompanyPreDeleteEvent` | `EntityPreDelete` (check `instanceof Company`) |
     | `Mautic\LeadBundle\Event\CompanyPostDeleteEvent` | `EntityPostDelete` (check `instanceof Company`) |
 
-    `Mautic\LeadBundle\Event\ImportEvent` is kept (still extended by `ImportBatchProcessedEvent`); only its four lifecycle subclasses are removed. `Mautic\CampaignBundle\Event\CampaignEvent` is removed too: `CampaignImportExportSubscriber` no longer dispatches it after importing a campaign, as `CampaignModel::saveEntity()` already dispatches `EntityPostSave` - subscribe to that and check `instanceof Campaign`. Note that `EntityPostSave` fires on every campaign save, not only on import, so a listener that needs import-only behavior must add its own guard. `ImportModel::dispatchEvent()` keeps a slim override for its non-lifecycle `batch_processed` action and delegates the four lifecycle actions to the parent. `Mautic\LeadBundle\Event\CompanyEvent` (abstract) is kept too (still extended by `CompanySoftDeleteEvent`, which is unchanged); the `ApiBundle` `ClientModel` only dispatched `post_save`/`post_delete`, so only those two Client event classes existed and are removed.
+    `Mautic\LeadBundle\Event\ImportEvent` is kept (still extended by `ImportBatchProcessedEvent`); only its four lifecycle subclasses are removed. `Mautic\CampaignBundle\Event\CampaignEvent` is removed too: `CampaignImportExportSubscriber` no longer dispatches it after importing a campaign, as `CampaignModel::saveEntity()` already dispatches `EntityPostSave` - subscribe to that and check `instanceof Campaign`. Note that `EntityPostSave` fires on every campaign save, not only on import, so a listener that needs import-only behavior must add its own guard. `Mautic\LeadBundle\Event\CompanyEvent` (abstract) is kept too (still extended by `CompanySoftDeleteEvent`, which is unchanged); the `ApiBundle` `ClientModel` only dispatched `post_save`/`post_delete`, so only those two Client event classes existed and are removed.
 
     The entity setters `Mautic\AssetBundle\Event\AssetEvent::setAsset()`, `Mautic\SmsBundle\Event\SmsEvent::setSms()` and `Mautic\LeadBundle\Event\LeadNoteEvent::setLeadNote()` have no replacement: `AbstractEntityEvent` only exposes `getEntity()`, so a `pre_save` listener must modify the entity in place instead of swapping it.
 
@@ -787,7 +787,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\LeadBundle\Event\FieldPostDeleteEvent` | `Mautic\CoreBundle\Event\EntityPostDelete` (check `instanceof LeadField`) |
     | `Mautic\LeadBundle\Event\LeadFieldEvent` | generic entity events above; `getField()` becomes `getEntity()` and `setField()` has no replacement |
 
-- Message queue (`Mautic\ChannelBundle\Entity\MessageQueue`) lifecycle events moved to the generic entity events. `Mautic\ChannelBundle\Model\MessageQueueModel` now dispatches `Mautic\CoreBundle\Event\EntityPreSave` / `EntityPostSave` / `EntityPreDelete` / `EntityPostDelete` for message queue entities; its `dispatchEvent()` override only keeps the `process_message_queue` and `process_batch_message_queue` actions. Subscribe to the generic event and check `instanceof MessageQueue`:
+- Message queue (`Mautic\ChannelBundle\Entity\MessageQueue`) lifecycle events moved to the generic entity events. `Mautic\ChannelBundle\Model\MessageQueueModel` now dispatches `Mautic\CoreBundle\Event\EntityPreSave` / `EntityPostSave` / `EntityPreDelete` / `EntityPostDelete` for message queue entities. Subscribe to the generic event and check `instanceof MessageQueue`:
 
     | Removed | Replacement |
     |---|---|
@@ -860,6 +860,18 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     - `Mautic\StageBundle\StageEvents::STAGE_ON_ACTION`
     - `Mautic\WebhookBundle\WebhookEvents::WEBHOOK_POST_EXECUTE`
     - `Mautic\WebhookBundle\WebhookEvents::WEBHOOK_PRE_EXECUTE`
+
+- `dispatchEvent()` overrides removed from `Mautic\LeadBundle\Model\ImportModel`, `Mautic\LeadBundle\Model\ListModel` and `Mautic\ChannelBundle\Model\MessageQueueModel`. The models dispatch their own events directly, so listeners keep working without a change. A subclass that calls or overrides `dispatchEvent()` with one of these actions must dispatch or listen to the event class instead:
+
+    | Removed action | Event class |
+    |---|---|
+    | `batch_processed` in `ImportModel` | `Mautic\LeadBundle\Event\ImportBatchProcessedEvent` |
+    | `on_list_delete` in `ListModel` | `Mautic\LeadBundle\Event\ListDeleteEvent` |
+    | `pre_unpublish` in `ListModel` | `Mautic\LeadBundle\Event\ListPreUnpublishEvent`, dispatched by `ListModel::togglePublishStatus()` |
+    | `process_message_queue` in `MessageQueueModel` | `Mautic\ChannelBundle\Event\MessageQueueProcessEvent` |
+    | `process_batch_message_queue` in `MessageQueueModel` | `Mautic\ChannelBundle\Event\MessageQueueBatchProcessEvent` |
+
+    `Mautic\CoreBundle\Model\FormModel::togglePublishStatus()` no longer calls `dispatchEvent('pre_unpublish', ...)`. A plugin model override handling that action silently stops running; override `togglePublishStatus()` instead and run that logic before calling the parent, as `ListModel` does. Guard it with `if ($entity->isPublished(false))`, so it runs only when unpublishing; this matches the `expired`, `pending` and `published` statuses the removed action was limited to.
 
 ## Changed code
 
