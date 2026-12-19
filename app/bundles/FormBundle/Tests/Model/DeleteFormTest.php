@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Model;
 
+use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
 use Mautic\CoreBundle\Doctrine\Helper\TableSchemaHelper;
@@ -104,5 +105,54 @@ final class DeleteFormTest extends \PHPUnit\Framework\TestCase
         $formModel->deleteEntity($form);
 
         $this->assertSame(1, $form->deletedId);
+    }
+
+    public function testFormIsDeletedWhenItsResultsTableCannotBeDropped(): void
+    {
+        $form = $this->createStub(Form::class);
+        $form->method('getId')->willReturnOnConsecutiveCalls(7, null);
+        $form->method('getAlias')->willReturn('contact_us');
+
+        $tableSchemaHelper = $this->createMock(TableSchemaHelper::class);
+        $tableSchemaHelper->expects($this->once())->method('deleteTable')->with('form_results_7_contact_us');
+        $tableSchemaHelper->method('executeChanges')->willThrowException(new DBALException('Lock wait timeout exceeded'));
+
+        $formRepository = $this->createMock(FormRepository::class);
+        $formRepository->expects($this->once())->method('deleteEntity')->with($form);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error')->with($this->stringContains('deleted form 7: Lock wait timeout exceeded'));
+
+        $this->createFormModel($tableSchemaHelper, $formRepository, $logger)->deleteEntity($form);
+
+        $this->assertSame(7, $form->deletedId);
+    }
+
+    private function createFormModel(TableSchemaHelper $tableSchemaHelper, FormRepository $formRepository, LoggerInterface $logger): FormModel
+    {
+        return new FormModel(
+            $this->createStub(RequestStack::class),
+            $this->createStub(Environment::class),
+            $this->createStub(ThemeHelperInterface::class),
+            $this->createStub(ActionModel::class),
+            $this->createStub(FieldModel::class),
+            $this->createStub(FormFieldHelper::class),
+            $this->createStub(PrimaryCompanyHelper::class),
+            $this->createStub(LeadFieldModel::class),
+            $this->createStub(FormUploader::class),
+            $this->createStub(ContactTracker::class),
+            $this->createStub(ColumnSchemaHelper::class),
+            $tableSchemaHelper,
+            $this->createStub(MappedObjectCollectorInterface::class),
+            $this->createStub(EntityManagerInterface::class),
+            $this->createStub(CorePermissions::class),
+            $this->createStub(EventDispatcher::class),
+            $this->createStub(UrlGeneratorInterface::class),
+            $this->createStub(Translator::class),
+            $this->createStub(UserHelper::class),
+            $logger,
+            $this->createStub(CoreParametersHelper::class),
+            $formRepository
+        );
     }
 }

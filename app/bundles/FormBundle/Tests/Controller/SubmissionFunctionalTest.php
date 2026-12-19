@@ -1687,8 +1687,7 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
 
         $tablePrefix = self::getContainer()->getParameter('mautic.db_table_prefix');
 
-        // we are expecting form results table to be deleted in background, so the table should exists
-        $this->assertTrue($this->connection->createSchemaManager()->tablesExist("{$tablePrefix}form_results_{$formId}_{$formAlias}"));
+        $this->assertFalse($this->connection->createSchemaManager()->tablesExist("{$tablePrefix}form_results_{$formId}_{$formAlias}"));
 
         $submissions = $submissionRepository->findBy(['form' => $formId]);
 
