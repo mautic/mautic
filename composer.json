@@ -225,7 +225,6 @@
     "sort-packages": true,
     "allow-plugins": {
       "composer/installers": true,
-      "composer/package-versions-deprecated": true,
       "symfony/flex": true,
       "phpstan/extension-installer": true,
       "php-http/discovery": true,

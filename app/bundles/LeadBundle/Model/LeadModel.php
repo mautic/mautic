@@ -9,7 +9,6 @@ use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\Tools\Pagination\Paginator;
-use Illuminate\Support\Collection;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
@@ -1738,26 +1737,18 @@ class LeadModel extends FormModel
         // See which companies belong to the lead already
         $leadCompanies = $this->companyLeadRepository->getCompaniesByLeadId($lead->getId());
 
-        $requestedCompanies = new Collection($companies);
-        $currentCompanies   = new Collection($leadCompanies)->keyBy('company_id');
+        $currentCompanyIds = array_column($leadCompanies, 'company_id');
 
-        // Add companies that are not in the array of found companies
-        $addCompanies = $requestedCompanies->reject(
-            // Reject if the lead is already in the given company
-            fn ($companyId) => $currentCompanies->has($companyId)
-        );
-        if ($addCompanies->count()) {
-            $this->companyModel->addLeadToCompany($addCompanies->toArray(), $lead);
+        // Add companies the lead is not in yet
+        $addCompanyIds = array_diff($companies, $currentCompanyIds);
+        if ([] !== $addCompanyIds) {
+            $this->companyModel->addLeadToCompany($addCompanyIds, $lead);
         }
 
         // Remove companies that are not in the array of given companies
-        $removeCompanies = $currentCompanies->reject(
-            fn (array $company) =>
-                // Reject if the found company is still in the list of companies given
-                $requestedCompanies->contains($company['company_id'])
-        );
-        if ($removeCompanies->count()) {
-            $this->companyModel->removeLeadFromCompany($removeCompanies->keys()->toArray(), $lead);
+        $removeCompanyIds = array_diff($currentCompanyIds, $companies);
+        if ([] !== $removeCompanyIds) {
+            $this->companyModel->removeLeadFromCompany(array_values($removeCompanyIds), $lead);
         }
     }
 
