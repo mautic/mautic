@@ -10,6 +10,8 @@ use MauticPlugin\MauticFocusBundle\Enum\FocusJsScope;
 use MauticPlugin\MauticFocusBundle\Event\FocusViewEvent;
 use MauticPlugin\MauticFocusBundle\FocusEvents;
 use MauticPlugin\MauticFocusBundle\Model\FocusModel;
+use MauticPlugin\MauticFocusBundle\Security\PersonalizationRequest;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Service\Attribute\Required;
@@ -36,6 +38,27 @@ final class PublicController extends CommonController
     public function trackingAction($id): Response
     {
         return $this->buildJavascript($id, [FocusJsScope::TRACKING]);
+    }
+
+    public function personalizationAction(int $id, Request $request, PersonalizationRequest $policy, ContactTracker $contactTracker): JsonResponse
+    {
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+        if (!$policy->isAllowed($request)) {
+            return new JsonResponse([], Response::HTTP_FORBIDDEN, $headers);
+        }
+
+        $focus = $this->focusModel->getEntity($id);
+        if (!$focus || !$focus->isPublished()) {
+            return new JsonResponse([], Response::HTTP_NOT_FOUND, $headers);
+        }
+
+        $contact = $contactTracker->getContactForPersonalization();
+
+        return new JsonResponse(
+            $contact ? ['content' => $this->focusModel->getPersonalizedContent($focus, $contact)] : [],
+            Response::HTTP_OK,
+            $headers
+        );
     }
 
     public function viewPixelAction(Request $request, ContactTracker $contactTracker): Response

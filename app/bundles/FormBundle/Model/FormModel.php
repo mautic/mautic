@@ -768,6 +768,19 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
      */
     public function populateValuesWithLead(Form $form, &$formHtml, ?string $formName = null): void
     {
+        $this->populateAutofill($form, $formHtml, $formName, null);
+    }
+
+    public function populateAutofillForContact(Form $form, string &$formHtml, string $formName, Lead $contact): void
+    {
+        $this->populateAutofill($form, $formHtml, $formName, $contact);
+    }
+
+    /**
+     * @param string $formHtml
+     */
+    private function populateAutofill(Form $form, &$formHtml, ?string $formName, ?Lead $contact): void
+    {
         if (!(bool) $this->coreParametersHelper->get('form_field_autofill', false)) {
             return;
         }
@@ -794,7 +807,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
             return;
         }
 
-        $lead = $this->tracksVisitors() ? $this->contactTracker->getContact() : null;
+        $lead = $this->tracksVisitors() ? ($contact ?? $this->contactTracker->getContact()) : null;
         if (!$lead instanceof Lead) {
             return;
         }

@@ -28,6 +28,12 @@ return [
                 'path'       => '/focus/{id}/tracking.js',
                 'controller' => 'MauticPlugin\MauticFocusBundle\Controller\PublicController::trackingAction',
             ],
+            'mautic_focus_personalization' => [
+                'path'         => '/focus/{id}/personalization',
+                'controller'   => 'MauticPlugin\MauticFocusBundle\Controller\PublicController::personalizationAction',
+                'method'       => 'POST',
+                'requirements' => ['id' => '\d+'],
+            ],
             'mautic_focus_pixel' => [
                 'path'       => '/focus/{id}/viewpixel.gif',
                 'controller' => 'MauticPlugin\MauticFocusBundle\Controller\PublicController::viewPixelAction',
