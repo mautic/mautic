@@ -29,6 +29,7 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
     {
         $this->configParams['queue_mode']             = WebhookModel::IMMEDIATE_PROCESS;
         $this->configParams['disable_auto_unpublish'] = 'testDisableAutoUnpublishIsEnabled' === $this->name();
+        $this->configParams['webhook_disable_limit']  = 2;
         parent::setUp();
 
         $this->webhookModel                = self::$kernel->getContainer()->get(WebhookModel::class);
@@ -65,6 +66,23 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         yield 'all failed previous logs' => [[401, 403], false, 3];
     }
 
+    /**
+     * A webhook not edited recently stays published and is marked unhealthy when its first answer fails, because the disable limit is not reached yet.
+     */
+    public function testWebhookStaysPublishedAfterItsFirstFailedAnswer(): void
+    {
+        $this->getClientMockHandler()->append(new Response(500));
+        $webhook = $this->createWebhook();
+        $webhook->setWebhookUrl('https://8.8.8.8');
+
+        $this->em->flush();
+        $this->processWebhook($webhook);
+
+        $this->assertTrue($webhook->getIsPublished());
+        $this->assertInstanceOf(\DateTimeImmutable::class, $webhook->getMarkedUnhealthyAt());
+        $this->assertNumberOfLogs(1);
+    }
+
     public function test404DoesNotProduceRedundantLog(): void
     {
         $this->clientMockHandler->append(new Response(404));
@@ -72,12 +90,13 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $webhook = $this->createWebhook();
         $webhook->setUnHealthySince(new \DateTimeImmutable());
         $this->createWebhookLog($webhook, 401);
+        $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertFalse($webhook->getIsPublished());
-        $this->assertNumberOfLogs(2);
+        $this->assertNumberOfLogs(3);
     }
 
     public function testWebhookIsNotUnpublishedIfModifiedRecently(): void
@@ -85,12 +104,13 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $webhook = $this->createWebhook();
         $webhook->setDateModified(new \DateTime('-1 day'));
         $this->createWebhookLog($webhook, 401);
+        $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertTrue($webhook->getIsPublished());
-        $this->assertNumberOfLogs(2);
+        $this->assertNumberOfLogs(3);
     }
 
     public function testWebhookIsUnpublishedIfNotModifiedRecently(): void
@@ -98,24 +118,26 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $webhook = $this->createWebhook();
         $webhook->setUnHealthySince(new \DateTimeImmutable());
         $this->createWebhookLog($webhook, 401);
+        $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertFalse($webhook->getIsPublished());
-        $this->assertNumberOfLogs(2);
+        $this->assertNumberOfLogs(3);
     }
 
     public function testDisableAutoUnpublishIsEnabled(): void
     {
         $webhook = $this->createWebhook();
         $this->createWebhookLog($webhook, 401);
+        $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertTrue($webhook->getIsPublished());
-        $this->assertNumberOfLogs(2);
+        $this->assertNumberOfLogs(3);
     }
 
     /**
