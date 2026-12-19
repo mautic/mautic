@@ -796,6 +796,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\ChannelBundle\Event\MessageQueueEvent::setMessageQueue()` | None; modify the entity in place |
     | `Mautic\ChannelBundle\ChannelEvents::MESSAGE_QUEUED` | `Mautic\CoreBundle\Event\EntityPostSave` (check `$event->getEntity() instanceof MessageQueue`) |
 
+- The segment list row template `@MauticLead/List/_list_row.html.twig` was removed. The segment list renders its rows through `@MauticLead/List/_list.html.twig` only, so a theme or plugin that overrides the old file no longer has any effect; override `_list.html.twig` instead.
+
 ## Changed code
 
 - SAML login now uses `robrichards/xmlseclibs` 4, which refuses encrypted assertions that use RSA-1.5 (PKCS#1 v1.5) key transport (`http://www.w3.org/2001/04/xmlenc#rsa-1_5`, `RobRichards\XMLSecLibs\XMLSecurityKey::RSA_1_5`). If your identity provider encrypts assertions with RSA-1.5, switch it to RSA-OAEP (`http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p`, `RobRichards\XMLSecLibs\XMLSecurityKey::RSA_OAEP_MGF1P`) before upgrading, or SAML login fails. xmlseclibs 4 also refuses signatures that use an XPath transform (`http://www.w3.org/TR/1999/REC-xpath-19991116`), encrypted or not; SAML identity providers do not normally use one.
