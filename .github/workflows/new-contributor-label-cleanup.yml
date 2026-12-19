@@ -21,17 +21,17 @@ jobs:
           sparse-checkout: .all-contributorsrc
           sparse-checkout-cone-mode: false
       - name: Remove the label from open PRs whose author is now listed
-        # Unlike the default shell, this enables pipefail, so a failing PR lookup fails the job.
-        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
           jq -e '.contributors | type == "array" and all(.login | type == "string")' .all-contributorsrc > /dev/null
 
-          # The issues endpoint also returns PRs; keep only those.
-          gh api --paginate "repos/$REPO/issues?state=open&labels=new-contributor&per_page=100" \
-            --jq '.[] | select(.pull_request) | "\(.number) \(.user.login)"' |
+          # Fetch every page before removing labels: a removal shifts later PRs
+          # onto pages already read. The issues endpoint also returns PRs; keep only those.
+          prs=$(gh api --paginate "repos/$REPO/issues?state=open&labels=new-contributor&per_page=100" \
+            --jq '.[] | select(.pull_request) | "\(.number) \(.user.login)"')
+
           while read -r pr author; do
             if jq -e --arg login "$author" \
                 '.contributors | any(.login | ascii_downcase == ($login | ascii_downcase))' \
@@ -39,4 +39,4 @@ jobs:
               gh api -X DELETE "repos/$REPO/issues/$pr/labels/new-contributor"
               echo "Removed label from #$pr ($author)"
             fi
-          done
+          done <<< "$prs"
