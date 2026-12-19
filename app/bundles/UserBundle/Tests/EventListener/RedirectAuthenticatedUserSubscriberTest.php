@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\Tests\EventListener;
 
+use Mautic\DashboardBundle\Controller\DashboardController;
 use Mautic\UserBundle\Controller\SecurityController;
 use Mautic\UserBundle\EventListener\RedirectAuthenticatedUserSubscriber;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -56,7 +57,7 @@ final class RedirectAuthenticatedUserSubscriberTest extends TestCase
      */
     public static function provideIgnoredControllers(): \Iterator
     {
-        yield 'another controller' => ['Mautic\DashboardBundle\Controller\DashboardController::indexAction'];
+        yield 'another controller' => [DashboardController::class.'::indexAction'];
         yield 'OIDC required' => [SecurityController::class.'::oidcRequiredAction'];
         yield 'OIDC check' => [SecurityController::class.'::oidcCheckAction'];
         yield 'OIDC login' => [SecurityController::class.'::oidcLoginAction'];
@@ -74,7 +75,7 @@ final class RedirectAuthenticatedUserSubscriberTest extends TestCase
         $request = new Request(attributes: ['_controller' => $controller]);
         $event   = new RequestEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
 
-        (new RedirectAuthenticatedUserSubscriber($authorizationChecker, $urlGenerator))->onKernelRequest($event);
+        new RedirectAuthenticatedUserSubscriber($authorizationChecker, $urlGenerator)->onKernelRequest($event);
 
         return $event;
     }
