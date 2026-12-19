@@ -6169,7 +6169,7 @@
             "dist": {
                 "type": "path",
                 "url": "app",
-                "reference": "5f8752e53a79c13225df09a5bc138a5543de0714"
+                "reference": "a07cf93ae927ad6bea289758273eafc4aa933ba1"
             },
             "require": {
                 "api-platform/core": "^4.4.11",
@@ -6265,7 +6265,7 @@
                 "symfonycasts/sass-bundle": "^0.9",
                 "twbs/bootstrap": "5.3.9",
                 "twig/string-extra": "^3.21",
-                "twilio/sdk": "^5.25",
+                "twilio/sdk": "^8.15",
                 "wikimedia/less.php": "^5.5"
             },
             "conflict": {
@@ -15205,25 +15205,25 @@
         },
         {
             "name": "twilio/sdk",
-            "version": "5.42.2",
+            "version": "8.15.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/twilio/twilio-php.git",
-                "reference": "0cfcb871b18a9c427dd9e8f0ed7458d43009b48a"
+                "reference": "db454d04db19f7af749b639eac744867047bcb60"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/twilio/twilio-php/zipball/0cfcb871b18a9c427dd9e8f0ed7458d43009b48a",
-                "reference": "0cfcb871b18a9c427dd9e8f0ed7458d43009b48a",
+                "url": "https://api.github.com/repos/twilio/twilio-php/zipball/db454d04db19f7af749b639eac744867047bcb60",
+                "reference": "db454d04db19f7af749b639eac744867047bcb60",
                 "shasum": ""
             },
             "require": {
-                "php": ">=5.5.0"
+                "php": ">=7.1.0"
             },
             "require-dev": {
-                "apigen/apigen": "^4.1",
-                "guzzlehttp/guzzle": "^6.3",
-                "phpunit/phpunit": ">=4.5"
+                "friendsofphp/php-cs-fixer": "3.94.2",
+                "guzzlehttp/guzzle": "7.15.3",
+                "phpunit/phpunit": "9.6.34"
             },
             "suggest": {
                 "guzzlehttp/guzzle": "An HTTP client to execute the API requests"
@@ -15245,7 +15245,7 @@
                 }
             ],
             "description": "A PHP wrapper for Twilio's API",
-            "homepage": "http://github.com/twilio/twilio-php",
+            "homepage": "https://github.com/twilio/twilio-php",
             "keywords": [
                 "api",
                 "sms",
@@ -15253,9 +15253,10 @@
             ],
             "support": {
                 "issues": "https://github.com/twilio/twilio-php/issues",
-                "source": "https://github.com/twilio/twilio-php/tree/5.42.2"
+                "source": "https://github.com/twilio/twilio-php/tree/8.15.1"
             },
-            "time": "2020-02-05T19:55:13+00:00"
+            "time": "2026-12-15T12:39:56+00:00",
+            "published-time": "2026-12-15T13:00:58+00:00"
         },
         {
             "name": "voku/portable-ascii",

@@ -107,7 +107,7 @@
     "symfony/twig-bundle": "~8.2.0",
     "symfony/validator": "~8.2.0",
     "symfonycasts/sass-bundle": "^0.9",
-    "twilio/sdk": "^5.25",
+    "twilio/sdk": "^8.15",
     "twbs/bootstrap": "5.3.9",
     "twig/string-extra": "^3.21",
     "wikimedia/less.php": "^5.5"
