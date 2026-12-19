@@ -1095,8 +1095,21 @@ final class MailHelper
         // Append pixel to body before send
         $this->appendTrackingPixel = true;
 
+        $this->markIdHashUntrackedIfTrackingOff();
+    }
+
+    /**
+     * A copy of an email with tracking off gets a marked hash, so it stays untracked if the email turns tracking on
+     * later. The hash can be set before or after the email, so this runs from both.
+     */
+    private function markIdHashUntrackedIfTrackingOff(): void
+    {
+        if (null !== $this->idHash && $this->email instanceof Email && !$this->email->allowsTracking()) {
+            $this->idHash = Stat::markHashUntracked($this->idHash);
+        }
+
         // Add the trackingID to the $message object in order to update the stats if the email failed to send
-        $this->message->updateLeadIdHash($idHash);
+        $this->message->updateLeadIdHash($this->idHash);
     }
 
     /**
@@ -1154,6 +1167,10 @@ final class MailHelper
 
         $this->email = $email;
 
+        if (null !== $this->idHash) {
+            $this->markIdHashUntrackedIfTrackingOff();
+        }
+
         $subject = $email->getSubject();
 
         // Set message settings from the email
@@ -1186,7 +1203,8 @@ final class MailHelper
             ]);
         }
 
-        $this->setBody($customHtml, 'text/html', null, $ignoreTrackingPixel);
+        // An email with tracking off gets no open pixel
+        $this->setBody($customHtml, 'text/html', null, $ignoreTrackingPixel || !$email->allowsTracking());
 
         // Reset attachments
         $this->assets = $this->attachedAssets = [];
@@ -1329,8 +1347,9 @@ final class MailHelper
     {
         $tokens = array_merge($this->globalTokens, $this->eventTokens);
 
-        // Include the tracking pixel token as it's auto appended to the body
-        if ($this->appendTrackingPixel) {
+        // Include the tracking pixel token as it's auto appended to the body. An email with tracking off gets a blank one,
+        // also where the token was placed in the content by hand.
+        if ($this->shouldAddTrackingPixel()) {
             $tokens['{tracking_pixel}'] = $this->router->generate(
                 'mautic_email_tracker',
                 [
@@ -1343,6 +1362,15 @@ final class MailHelper
         }
 
         return $tokens;
+    }
+
+    private function shouldAddTrackingPixel(): bool
+    {
+        if (!$this->appendTrackingPixel) {
+            return false;
+        }
+
+        return !$this->email instanceof Email || $this->email->allowsTracking();
     }
 
     public function getGlobalTokens(): array

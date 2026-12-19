@@ -11,6 +11,7 @@ use Mautic\CoreBundle\Twig\Helper\AnalyticsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Event\EmailDisplayEvent;
 use Mautic\EmailBundle\Event\TransportWebhookEvent;
 use Mautic\EmailBundle\Form\Type\EmailPreviewOptionsType;
 use Mautic\EmailBundle\Form\Type\ValidateEmailType;
@@ -18,6 +19,7 @@ use Mautic\EmailBundle\Helper\EmailAddressLinkMatcher;
 use Mautic\EmailBundle\Helper\EmailConfig;
 use Mautic\EmailBundle\Helper\EmailDefaultsHelper;
 use Mautic\EmailBundle\Helper\EmailPreviewHelper;
+use Mautic\EmailBundle\Helper\ForwardTokenHelper;
 use Mautic\EmailBundle\Helper\MailHashHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Model\EmailModel;
@@ -126,7 +128,11 @@ final class PublicController extends CommonFormController
                 $content = '';
             }
 
-            $content = $analyticsHelper->addCode($content);
+            // The analytics code tracks the visitor, so a copy sent with tracking off, or an email that has it off now,
+            // doesn't get it in the browser either
+            if ($stat->allowsTracking()) {
+                $content = $analyticsHelper->addCode($content);
+            }
 
             // Add subject as title
             if (!empty($subject)) {
@@ -237,6 +243,49 @@ final class PublicController extends CommonFormController
                 'template'              => $themeName,
             ]
         ));
+    }
+
+    /**
+     * The copy of an email that its recipients pass on to somebody else. It is the same for everybody: it carries
+     * none of the links or tracking that belong to a recipient, and whoever opens it is not recorded.
+     */
+    #[Route(
+        path: '/email/forward/{objectId}/{hash}',
+        name: 'mautic_email_forward',
+        requirements: ['objectId' => '\\d+']
+    )]
+    public function forwardAction(AssetsHelper $assetsHelper, MailHashHelper $mailHash, string $objectId, string $hash): Response
+    {
+        $email = $this->emailModel->getEntity((int) $objectId);
+        if (!$email instanceof Email || !$email->isPublished() || !hash_equals($mailHash->getForwardHash((int) $email->getId()), $hash)) {
+            return $this->notFound();
+        }
+
+        $content = $this->generateContent($email, $assetsHelper, false);
+
+        // An email that doesn't offer the copy to its recipients has none, so nothing is public that nobody chose to share
+        if (!ForwardTokenHelper::isOfferedIn($content, $email->getPlainText(), (string) json_encode($email->getDynamicContent()))) {
+            return $this->notFound();
+        }
+
+        $event = new EmailDisplayEvent(
+            null,
+            [
+                'content'       => ForwardTokenHelper::removeRecipientLinks($content),
+                'email'         => $email,
+                'tokens'        => ['{tracking_pixel}' => ''],
+                'internalSend'  => true,
+                'forwardedCopy' => true,
+            ]
+        );
+        $this->dispatcher->dispatch($event);
+
+        $response = new Response($event->getContent(true));
+        $response->headers->set('X-Robots-Tag', 'noindex');
+        // The pages the copy links to don't learn which email the visitor came from
+        $response->headers->set('Referrer-Policy', 'no-referrer');
+
+        return $response;
     }
 
     /**
@@ -623,7 +672,8 @@ final class PublicController extends CommonFormController
 
         $analytics = $analyticsHelper->getCode();
 
-        if (!empty($analytics)) {
+        // Same as in the browser view, a page reached from an email with tracking off doesn't get the analytics code
+        if (!empty($analytics) && (!$hasStat || $stat->allowsTracking())) {
             $assetsHelper->addCustomDeclaration($analytics);
         }
 
@@ -728,7 +778,8 @@ final class PublicController extends CommonFormController
         $content = $this->generateContent($emailEntity, $assetsHelper, $draftEnabled, $objectType);
         $content = $previewHelper->generatePreviewContent($emailEntity, $contact, $company, $content);
 
-        if ($this->security->isAnonymous()) {
+        // Same as in the browser view, an email with tracking off doesn't get the analytics code
+        if ($this->security->isAnonymous() && $emailEntity->allowsTracking()) {
             $content = $analyticsHelper->addCode($content);
         }
 

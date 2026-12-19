@@ -476,11 +476,14 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
     {% endif %}
     <div>
         <div class="row">
+            {# A placeholder is not a name: each input gets one, and the input an error belongs to points at its message #}
+            {% set invalidFields = form.vars.errors|map(error => error.origin ? error.origin.name : null) %}
+            {% set errorAttr = {'aria-invalid': 'true', 'aria-describedby': form.vars.id ~ '_errors'} %}
             <div class="col-xs-6 me-0 pe-0 border-end-0">
-            {{ form_widget(form.label, {'attr': {'class': 'form-control sortable-label', 'placeholder': form.label.vars.label}}) }}
+            {{ form_widget(form.label, {'attr': {'class': 'form-control sortable-label', 'placeholder': form.label.vars.label, 'aria-label': form.label.vars.label|trans}|merge('label' in invalidFields ? errorAttr : {})}) }}
             </div>
             <div class="col-xs-6 ms-0 ps-0">
-            {{ form_widget(form.value, {'attr': {'class': 'form-control sortable-value', 'placeholder': form.value.vars.label}}) }}
+            {{ form_widget(form.value, {'attr': {'class': 'form-control sortable-value', 'placeholder': form.value.vars.label, 'aria-label': form.value.vars.label|trans}|merge('value' in invalidFields ? errorAttr : {})}) }}
             </div>
         </div>
     </div>
@@ -499,7 +502,9 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
 {% block sortablelist_entry_row %}
 <div class="sortable">
     {{ form_widget(item) }}
-    {{ form_errors(item) }}
+    {% if item.vars.errors|length > 0 %}
+    <div id="{{ item.vars.id }}_errors">{{ form_errors(item) }}</div>
+    {% endif %}
 </div>
 {% endblock %}
 
