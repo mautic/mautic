@@ -439,6 +439,44 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         $this->assertTrue($merged);
     }
 
+    #[DataProvider('midnightTimeProvider')]
+    public function testSharedFieldUpdateWritesMidnightHour(string $time): void
+    {
+        $lead = new Lead();
+        $field = ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00'];
+        $lead->setFields(['core' => ['custom_time' => $field]]);
+        $this->leadModel->setFieldValues($lead, ['custom_time' => $time], false, false);
+        $this->assertSame($time, $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function midnightTimeProvider(): iterable
+    {
+        yield 'midnight hour' => ['00:30:00'];
+        yield 'midnight' => ['00:00:00'];
+    }
+
+    #[DataProvider('invalidTimePlaceholderProvider')]
+    public function testTimeUpdateStillIgnoresInvalidPlaceholders(string $time): void
+    {
+        $lead = new Lead();
+        $field = ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00'];
+        $lead->setFields(['core' => ['custom_time' => $field]]);
+        $this->leadModel->setFieldValues($lead, ['custom_time' => $time], false, false);
+        $this->assertSame('12:00:00', $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidTimePlaceholderProvider(): iterable
+    {
+        yield 'zero date placeholder' => ['0000-00-00'];
+        yield 'invalid midnight time' => ['00:99:99'];
+    }
+
     public function testSetFieldValuesWithStage(): void
     {
         $lead = new Lead();
