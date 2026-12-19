@@ -26,6 +26,9 @@ jobs:
           gh api -H 'Accept: application/vnd.github.raw+json' \
             "repos/$REPO/contents/.all-contributorsrc?ref=$DEFAULT_BRANCH" > contributors.json
 
+          # Fail on a broken file instead of treating every author as new.
+          jq -e '.contributors | type == "array" and all(.login | type == "string")' contributors.json > /dev/null
+
           if jq -e --arg login "$AUTHOR" \
               '.contributors | any(.login | ascii_downcase == ($login | ascii_downcase))' \
               contributors.json > /dev/null; then
