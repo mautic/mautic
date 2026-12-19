@@ -1,0 +1,36 @@
+name: Remove new-contributor label from listed authors
+
+on:
+  push:
+    paths: [.all-contributorsrc]
+
+permissions: {}
+
+jobs:
+  unlabel:
+    # The contributors list is kept on the default branch only.
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # to read .all-contributorsrc
+      pull-requests: write # to remove the label
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .all-contributorsrc
+          sparse-checkout-cone-mode: false
+      - name: Remove the label from open PRs whose author is now listed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr list --repo "$REPO" --state open --label new-contributor --limit 200 \
+            --json number,author --jq '.[] | "\(.number) \(.author.login)"' |
+          while read -r pr author; do
+            if jq -e --arg login "$author" \
+                '.contributors | any(.login | ascii_downcase == ($login | ascii_downcase))' \
+                .all-contributorsrc > /dev/null; then
+              gh api -X DELETE "repos/$REPO/issues/$pr/labels/new-contributor"
+              echo "Removed label from #$pr ($author)"
+            fi
+          done
