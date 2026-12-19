@@ -8,16 +8,16 @@
     "packages": [
         {
             "name": "api-platform/core",
-            "version": "v4.4.11",
+            "version": "v5.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/core.git",
-                "reference": "34b510d0406a574ea0f120fa374d1b19a1e619e6"
+                "reference": "9851ccfefb16b770eab8d480af09499a62a1c91f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/api-platform/core/zipball/34b510d0406a574ea0f120fa374d1b19a1e619e6",
-                "reference": "34b510d0406a574ea0f120fa374d1b19a1e619e6",
+                "url": "https://api.github.com/repos/api-platform/core/zipball/9851ccfefb16b770eab8d480af09499a62a1c91f",
+                "reference": "9851ccfefb16b770eab8d480af09499a62a1c91f",
                 "shasum": ""
             },
             "require": {
@@ -34,7 +34,7 @@
                 "symfony/property-info": "^7.4 || ^8.0",
                 "symfony/serializer": "^7.4.23 || ^8.1.11",
                 "symfony/translation-contracts": "^3.3",
-                "symfony/type-info": "^7.4 || ^8.0",
+                "symfony/type-info": "^7.4.20 || ^8.1.8",
                 "symfony/validator": "^7.4 || ^8.0",
                 "symfony/web-link": "^7.4 || ^8.0",
                 "willdurand/negotiation": "^3.1"
@@ -73,10 +73,10 @@
                 "api-platform/serializer": "self.version",
                 "api-platform/state": "self.version",
                 "api-platform/symfony": "self.version",
+                "api-platform/test": "self.version",
                 "api-platform/validator": "self.version"
             },
             "require-dev": {
-                "doctrine/common": "^3.2.2",
                 "doctrine/dbal": "^4.0",
                 "doctrine/doctrine-bundle": "^2.11.1 || ^3.1",
                 "doctrine/orm": "^2.17 || ^3.3",
@@ -102,7 +102,7 @@
                 "phpstan/phpstan-doctrine": "^2.0",
                 "phpstan/phpstan-phpunit": "^2.0",
                 "phpstan/phpstan-symfony": "^2.0",
-                "phpunit/phpunit": "^11.5 || ^12.2",
+                "phpunit/phpunit": "^11.5 || ^12.2 || ^13.0",
                 "psr/log": "^1.0 || ^2.0 || ^3.0",
                 "ramsey/uuid": "^4.7",
                 "ramsey/uuid-doctrine": "^2.0",
@@ -124,12 +124,13 @@
                 "symfony/framework-bundle": "^7.4 || ^8.0",
                 "symfony/http-client": "^7.4 || ^8.0",
                 "symfony/intl": "^7.4 || ^8.0",
+                "symfony/json-schema": "^8.2",
                 "symfony/json-streamer": "^7.4 || ^8.0",
                 "symfony/maker-bundle": "^1.24",
                 "symfony/mcp-bundle": "^0.15",
                 "symfony/mercure-bundle": "^0.5",
                 "symfony/messenger": "^7.4 || ^8.0",
-                "symfony/object-mapper": "^7.4 || ^8.0",
+                "symfony/object-mapper": "^7.4.26 || ^8.1.14",
                 "symfony/routing": "^7.4 || ^8.0",
                 "symfony/security-bundle": "^7.4 || ^8.0",
                 "symfony/security-core": "^7.4 || ^8.0",
@@ -140,12 +141,13 @@
                 "symfony/var-exporter": "^7.4 || ^8.0",
                 "symfony/web-profiler-bundle": "^7.4 || ^8.0",
                 "symfony/yaml": "^7.4 || ^8.0",
-                "twig/twig": "^1.42.3 || ^2.12 || ^3.0",
+                "twig/twig": "^1.42.3 || ^2.12 || ^3.0 || ^4.0",
                 "webonyx/graphql-php": "^15.0"
             },
             "suggest": {
                 "doctrine/mongodb-odm-bundle": "To support MongoDB. Only versions 4.0 and later are supported.",
                 "elasticsearch/elasticsearch": "To support Elasticsearch.",
+                "ext-deepclone": "To speed up the PHP files metadata cache with symfony/var-exporter 8.1+ (install symfony/deepclone with PIE).",
                 "opensearch-project/opensearch-php": "To support OpenSearch (^2.5).",
                 "phpstan/phpdoc-parser": "To support extracting metadata from PHPDoc.",
                 "psr/cache-implementation": "To use metadata caching.",
@@ -154,6 +156,7 @@
                 "symfony/config": "To load XML configuration files.",
                 "symfony/expression-language": "To use authorization features.",
                 "symfony/http-client": "To use the HTTP cache invalidation system.",
+                "symfony/json-schema": "To generate JSON Schemas with the Symfony JsonSchema component (opt-in, api_platform.json_schema.generator).",
                 "symfony/json-streamer": "To use the JSON Streamer component.",
                 "symfony/messenger": "To support messenger integration.",
                 "symfony/security": "To use authorization features.",
@@ -181,7 +184,9 @@
                     "dev-3.4": "3.4.x-dev",
                     "dev-4.1": "4.1.x-dev",
                     "dev-4.2": "4.2.x-dev",
-                    "dev-main": "4.4.x-dev"
+                    "dev-5.0": "5.0.x-dev",
+                    "dev-5.1": "5.1.x-dev",
+                    "dev-main": "5.2.x-dev"
                 }
             },
             "autoload": {
@@ -220,9 +225,10 @@
             ],
             "support": {
                 "issues": "https://github.com/api-platform/core/issues",
-                "source": "https://github.com/api-platform/core/tree/v4.4.11"
+                "source": "https://github.com/api-platform/core/tree/v5.1.0"
             },
-            "time": "2026-12-04T18:17:27+00:00"
+            "time": "2026-12-19T08:04:19+00:00",
+            "published-time": "2026-12-19T08:04:38+00:00"
         },
         {
             "name": "aws/aws-crt-php",
@@ -6169,10 +6175,10 @@
             "dist": {
                 "type": "path",
                 "url": "app",
-                "reference": "5f8752e53a79c13225df09a5bc138a5543de0714"
+                "reference": "4ef697d700b36b97c65d640e3081315874dc7047"
             },
             "require": {
-                "api-platform/core": "^4.4.11",
+                "api-platform/core": "^5.1",
                 "aws/aws-sdk-php": "~3.413",
                 "barryvdh/elfinder-flysystem-driver": "^0.6",
                 "beberlei/doctrineextensions": "^1.5",
