@@ -1,0 +1,44 @@
+.marketplace-detail__description :is(h1, h2, h3, h4, h5, h6) {
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+.marketplace-detail__description :is(h1, h2) {
+    margin-block: 0 var(--spacing-03);
+}
+
+.marketplace-detail__description h1 {
+    font-size: min(35px, 21.5px + 1.125vw);
+}
+
+.marketplace-detail__description h2 {
+    font-size: min(28px, 20.8px + .6vw);
+}
+
+.marketplace-detail__description h3 {
+    font-size: min(24.5px, 20.45px + .3375vw);
+    margin-block: var(--spacing-09) var(--spacing-06);
+}
+
+.marketplace-detail__description h4 {
+    font-size: min(21px, 20.1px + .075vw);
+    margin-block: var(--spacing-08) var(--spacing-05);
+}
+
+.marketplace-detail__description h5 {
+    font-size: 17.5px;
+    margin-block: var(--spacing-07) var(--spacing-04);
+}
+
+.marketplace-detail__description h6 {
+    font-size: 14px;
+    margin-block: var(--spacing-06) var(--spacing-03);
+}
+
+.marketplace-detail__description :is(p, ul, ol, blockquote, code, pre) {
+    margin-block-end: var(--spacing-05);
+}
+
+.marketplace-detail__description li {
+    margin-block-end: var(--spacing-02);
+}

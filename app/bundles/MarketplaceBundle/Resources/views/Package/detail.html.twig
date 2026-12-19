@@ -136,11 +136,10 @@
         gradientStyleSchemeColor: bannerUrl ? '#000000' : '#e6e6e6',
     } only %}
 
+    {% include '@Marketplace/Package/Details/section--description.html.twig' %}
+
     <div class="mt-24">
         {% if latestVersion.extra.mautic.headline|default('') %}<p class="lead">{{ latestVersion.extra.mautic.headline }}</p>{% endif %}
-        {% if packageDetail.packageBase.description %}
-            <div class="text-muted mt-12">{{ packageDetail.packageBase.description|purify }}</div>
-        {% endif %}
         <div class="d-flex gap-3 mt-12">
             {% include '@MauticCore/Helper/_tag.html.twig' with {
                 tags: [
@@ -183,17 +182,21 @@
     </div>
     <hr>
 
+    {% set detailTabs = [] %}
+    {% set overviewContent = include('@bundles/MarketplaceBundle/Resources/views/Package/Details/details--tab_overview.html.twig', {showInstallationLink: false}) %}
+    {% if overviewContent|trim is not empty %}
+        {% set detailTabs = detailTabs|merge([{
+            'title': 'mautic.core.overview',
+            'content': overviewContent
+        }]) %}
+    {% endif %}
+    {% set detailTabs = detailTabs|merge([{
+        'title': 'mautic.core.details',
+        'content': include('@bundles/MarketplaceBundle/Resources/views/Package/Details/details--tab_details.html.twig')
+    }]) %}
+
     {% include '@MauticCore/Helper/nav_tabs.html.twig' with {
-        'tabs': [
-            {
-                'title': 'mautic.core.overview',
-                'content': include('@bundles/MarketplaceBundle/Resources/views/Package/Details/details--tab_overview.html.twig')
-            },
-            {
-                'title': 'mautic.core.details',
-                'content': include('@bundles/MarketplaceBundle/Resources/views/Package/Details/details--tab_details.html.twig')
-            }
-        ],
+        'tabs': detailTabs,
         'style': 'line'
     } %}
 
