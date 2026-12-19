@@ -26,7 +26,7 @@ interface CustomFieldRepositoryInterface
      *
      * @return OrmQueryBuilder
      */
-    public function getEntitiesOrmQueryBuilder($order);
+    public function getEntitiesOrmQueryBuilder(string $order);
 
     /**
      * Requires table alias.

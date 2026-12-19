@@ -12,7 +12,7 @@ final class PhoneNumberHelper
      *
      * @return string
      */
-    public function format($number, $format = PhoneNumberFormat::E164)
+    public function format(string $number, $format = PhoneNumberFormat::E164)
     {
         $phoneUtil   = PhoneNumberUtil::getInstance();
         $phoneNumber = $phoneUtil->parse($number, 'US');
@@ -20,7 +20,7 @@ final class PhoneNumberHelper
         return $phoneUtil->format($phoneNumber, $format);
     }
 
-    public function getFormattedNumberList($number): array
+    public function getFormattedNumberList(string $number): array
     {
         return array_unique(
             [
@@ -36,12 +36,12 @@ final class PhoneNumberHelper
         );
     }
 
-    public function formatNumericalInternational($number): ?string
+    public function formatNumericalInternational(string $number): ?string
     {
         return preg_replace('/[^0-9]/', '', $this->format($number, PhoneNumberFormat::INTERNATIONAL));
     }
 
-    public function formatNumericalNational($number): ?string
+    public function formatNumericalNational(string $number): ?string
     {
         return preg_replace('/[^0-9]/', '', $this->format($number, PhoneNumberFormat::NATIONAL));
     }

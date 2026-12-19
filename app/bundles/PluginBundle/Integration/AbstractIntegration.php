@@ -19,6 +19,7 @@ use Mautic\CoreBundle\Helper\EncryptionHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Model\NotificationModel;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
+use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
@@ -361,11 +362,12 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     }
 
     /**
-     * @param bool|false $return Returns the key array rather than setting them
+     * @param array<string, mixed>|null $withKeys
+     * @param bool|false                $return   Returns the key array rather than setting them
      *
      * @return null|mixed[]
      */
-    public function mergeApiKeys(array $mergeKeys, $withKeys = [], bool $return = false): ?array
+    public function mergeApiKeys(array $mergeKeys, ?array $withKeys = [], bool $return = false): ?array
     {
         if (empty($withKeys)) {
             $withKeys = $this->keys;
@@ -589,7 +591,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
      *
      * @return string|mixed[]
      */
-    public function getErrorsFromResponse($response)
+    public function getErrorsFromResponse(mixed $response)
     {
         if (is_object($response)) {
             if (!empty($response->errors)) {
@@ -797,15 +799,15 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
                     ]);
                     break;
             }
-        } catch (RequestException $exception) {
+        } catch (RequestException $requestException) {
             if (!empty($settings['return_raw'])) {
-                return $exception->getResponse();
+                return $requestException->getResponse();
             }
 
             return [
                 'error' => [
-                    'message' => $exception->getResponse()->getBody()->getContents(),
-                    'code'    => $exception->getCode(),
+                    'message' => $requestException->getResponse()->getBody()->getContents(),
+                    'code'    => $requestException->getCode(),
                 ],
             ];
         }
@@ -823,9 +825,9 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
 
     public function createIntegrationEntity(
         string $integrationEntity,
-        $integrationEntityId,
-        $internalEntity,
-        $internalEntityId,
+        int|string|null $integrationEntityId,
+        ?string $internalEntity,
+        int|string|null $internalEntityId,
         ?array $internal = null,
         bool $persist = true,
     ): ?IntegrationEntity {
@@ -863,7 +865,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
      *
      * @return array{array<mixed>, array<mixed>}
      */
-    public function prepareRequest(string $url, array $parameters, string $method, array $settings, $authType): array
+    public function prepareRequest(string $url, array $parameters, string $method, array $settings, ?string $authType): array
     {
         $clientIdKey     = $this->getClientIdKey();
         $clientSecretKey = $this->getClientSecretKey();
@@ -1109,7 +1111,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * Extacts the auth keys from response and saves entity.
      */
-    public function extractAuthKeys($data, $tokenOverride = null): bool|string|array
+    public function extractAuthKeys(mixed $data, ?string $tokenOverride = null): bool|string|array
     {
         // check to see if an entity exists
         $entity = $this->settings;
@@ -1163,7 +1165,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
      *
      * @return mixed
      */
-    public function prepareResponseForExtraction($data)
+    public function prepareResponseForExtraction(mixed $data)
     {
         return $data;
     }
@@ -1298,9 +1300,12 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * Get an array of public activity.
      *
+     * @param array<string, mixed> $identifier
+     * @param array<string, mixed> $socialCache
+     *
      * @return array|void
      */
-    public function getPublicActivity($identifier, &$socialCache)
+    public function getPublicActivity(array $identifier, array &$socialCache)
     {
         return [];
     }
@@ -1308,9 +1313,12 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * Get an array of public data.
      *
+     * @param array<string, mixed> $identifier
+     * @param array<string, mixed> $socialCache
+     *
      * @return mixed[]|ResponseInterface|void
      */
-    public function getUserData($identifier, &$socialCache)
+    public function getUserData(array $identifier, array &$socialCache)
     {
         return [];
     }
@@ -1514,7 +1522,8 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
         $matched = [];
 
         foreach ($availableFields as $key => $field) {
-            $integrationKey = $matchIntegrationKey = $this->convertLeadFieldKey($key, $field);
+            $integrationKey = $this->convertLeadFieldKey($key, $field);
+            $matchIntegrationKey = $integrationKey;
             if (!isset($config['leadFields'][$integrationKey])) {
                 continue;
             }
@@ -1598,9 +1607,10 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * Takes profile data from an integration and maps it to Mautic's lead fields.
      *
-     * @param string|null $object
+     * @param array<string, mixed> $data
+     * @param string|null          $object
      */
-    public function populateMauticLeadData($data, ?array $config = [], $object = null): array
+    public function populateMauticLeadData(array $data, ?array $config = [], $object = null): array
     {
         // Glean supported fields from what was returned by the integration
         $gleanedData = $data;
@@ -1752,8 +1762,10 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
 
     /**
      * Return key recognized by integration.
+     *
+     * @param array<string, mixed> $field
      */
-    public function convertLeadFieldKey(string $key, $field): string
+    public function convertLeadFieldKey(string $key, array $field): string
     {
         return $key;
     }
@@ -1842,6 +1854,8 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
 
     /**
      * Get the path to the profile templates for this integration.
+     *
+     * @return string|null
      */
     public function getSocialProfileTemplate()
     {
@@ -1964,6 +1978,8 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * Returns notes specific to sections of the integration form (if applicable).
      *
+     * @param string $section
+     *
      * @return array{string, string}|array{template: string, parameters: array<mixed>}
      */
     public function getFormNotes($section): array
@@ -2079,7 +2095,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * @return string
      */
-    public function getContactTimelineLink($contactId)
+    public function getContactTimelineLink(int|string $contactId)
     {
         return $this->router->generate(
             'mautic_plugin_timeline_view',
@@ -2123,7 +2139,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * @return bool|float|string
      */
-    public function cleanPushData($value, string $fieldType = self::FIELD_TYPE_STRING)
+    public function cleanPushData(string|int|float|bool|null $value, string $fieldType = self::FIELD_TYPE_STRING)
     {
         return Cleaner::clean($value, $fieldType);
     }
@@ -2141,7 +2157,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
      * @throws ApiErrorException
      * @throws Exception
      */
-    protected function cleanupFromSync(&$leadsToSync = [], $error = false)
+    protected function cleanupFromSync(array &$leadsToSync = [], $error = false)
     {
         $duplicates = 0;
         if ($this->mauticDuplicates) {
@@ -2154,10 +2170,12 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
             $this->mauticDuplicates = [];
         }
 
-        if (!empty($leadsToSync)) {
+        if ($leadsToSync !== []) {
             // Let's only sync thos that have actual changes to prevent a loop
-            $this->integrationEntityRepository->saveEntities($leadsToSync);
-            $this->integrationEntityRepository->deleteEntity($leadsToSync);
+            // The contact and company repositories also save custom fields, which are not mapped in ORM
+            $repository = reset($leadsToSync) instanceof Company ? $this->companyModel->getRepository() : $this->leadRepository;
+            $repository->saveEntities($leadsToSync);
+            $repository->detachEntities($leadsToSync);
             $leadsToSync = [];
         }
 
@@ -2188,7 +2206,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * @param array $mapping array of [$mauticId => ['entity' => FormEntity, 'integration_entity_id' => $integrationId]]
      */
-    protected function buildIntegrationEntities(array $mapping, $integrationEntity, $internalEntity, array $params = [])
+    protected function buildIntegrationEntities(array $mapping, string $integrationEntity, string $internalEntity, array $params = []): void
     {
         $integrationEntities = $this->integrationEntityRepository->getIntegrationEntities(
             $this->getName(),
@@ -2266,9 +2284,12 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     }
 
     /**
+     * @param array<mixed>      $fields
+     * @param array<int|string> $keys
+     *
      * @return mixed
      */
-    public function prepareFieldsForSync($fields, $keys, array|string|null $object = null)
+    public function prepareFieldsForSync(array $fields, array $keys, array|string|null $object = null)
     {
         return $fields;
     }
@@ -2304,7 +2325,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * @return int
      */
-    public function getLeadDoNotContact($leadId, string $channel = 'email')
+    public function getLeadDoNotContact(int|string $leadId, string $channel = 'email')
     {
         $isDoNotContact = 0;
         if (($lead = $this->leadModel->getEntity($leadId)) instanceof Lead) {
@@ -2355,11 +2376,13 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * Update the record in each system taking the last modified record.
      *
-     * @param string $channel
+     * @param string               $channel
+     * @param array<string, mixed> $records
+     * @param array<string, mixed> $integrationData
      *
-     * @return int
+     * @return array<string, mixed>
      */
-    public function getLeadDoNotContactByDate($channel, $records, $object, $lead, $integrationData, array $params = [])
+    public function getLeadDoNotContactByDate($channel, array $records, ?string $object, Lead $lead, array $integrationData, array $params = []): array
     {
         return $records;
     }

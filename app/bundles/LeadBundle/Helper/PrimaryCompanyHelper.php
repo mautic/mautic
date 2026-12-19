@@ -20,7 +20,7 @@ final readonly class PrimaryCompanyHelper
         );
     }
 
-    public function mergePrimaryCompanyWithProfileFields($contactId, array $profileFields): array
+    public function mergePrimaryCompanyWithProfileFields(int|string|null $contactId, array $profileFields): array
     {
         return $this->mergeInPrimaryCompany(
             $this->companyLeadRepository->getCompaniesByLeadId($contactId),

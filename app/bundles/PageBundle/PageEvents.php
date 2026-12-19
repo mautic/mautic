@@ -10,26 +10,11 @@ namespace Mautic\PageBundle;
 final class PageEvents
 {
     /**
-     * The mautic.video_on_hit event is thrown when a public page is browsed and a hit recorded in the analytics table.
-     *
-     * The event listener receives a Mautic\PageBundle\Event\VideoHitEvent instance.
-     */
-    public const string VIDEO_ON_HIT = 'mautic.video_on_hit';
-
-    /**
      * The mautic.page_on_hit event is thrown when a public page is browsed and a hit recorded in the analytics table.
      *
      * The event listener receives a Mautic\PageBundle\Event\PageHitEvent instance.
      */
     public const string PAGE_ON_HIT = 'mautic.page_on_hit';
-
-    /**
-     * The mautic.redirect_do_not_track event is thrown when converting email links to trackables/redirectables in order to compile of list of tokens/URLs
-     * to ignore.
-     *
-     * The event listener receives a Mautic\PageBundle\Event\UntrackableUrlsEvent instance.
-     */
-    public const string REDIRECT_DO_NOT_TRACK = 'mautic.redirect_do_not_track';
 
     /**
      * The mautic.page.on_campaign_trigger_decision event is fired when the campaign decision triggers.
@@ -48,14 +33,6 @@ final class PageEvents
     public const string ON_CAMPAIGN_BATCH_ACTION = 'mautic.page.on_campaign_batch_action';
 
     /**
-     * The mautic.page.on_redirect_generate event is fired when generating a redirect.
-     *
-     * The event listener receives a
-     * Mautic\PageBundle\Event\RedirectGenerationEvent
-     */
-    public const string ON_REDIRECT_GENERATE = 'mautic.page.on_redirect_generate';
-
-    /**
      * The mautic.page.on_bounce_rate_winner event is fired when there is a need to determine bounce rate winner.
      *
      * The event listener receives a
@@ -70,12 +47,4 @@ final class PageEvents
      * Mautic\CoreBundles\Event\DetermineWinnerEvent
      */
     public const string ON_DETERMINE_DWELL_TIME_WINNER = 'mautic.page.on_dwell_time_winner';
-
-    /**
-     * The mautic.page.on_contact_tracked event is dispatched when a contact is tracked via the mt() tracking event.
-     *
-     * The event listener receives a
-     * Mautic\PageBundle\Event\TrackingEvent
-     */
-    public const string ON_CONTACT_TRACKED = 'mautic.page.on_contact_tracked';
 }

@@ -8,6 +8,9 @@ final class IteratorExportDataModel implements \Iterator
 {
     private int $position = 0;
 
+    /**
+     * @var callable
+     */
     private $callback;
 
     private int $total = 0;

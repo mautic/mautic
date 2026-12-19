@@ -20,7 +20,7 @@ final class MessageQueueProcessEvent extends CommonEvent
         return $this->entity;
     }
 
-    public function checkContext($channel): bool
+    public function checkContext(string $channel): bool
     {
         return $channel === $this->entity->getChannel();
     }

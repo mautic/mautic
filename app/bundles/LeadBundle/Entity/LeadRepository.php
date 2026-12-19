@@ -196,7 +196,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     /**
      * @return Lead[]
      */
-    public function getContactsByEmail($email): array
+    public function getContactsByEmail(string $email): array
     {
         $contacts = $this->getLeadsByFieldValue('email', $email);
 
@@ -340,7 +340,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     /**
      * Get leads by IP address.
      */
-    public function getLeadsByIp($ip, bool $byId = false): array
+    public function getLeadsByIp(int|string|null $ip, bool $byId = false): array
     {
         $q = $this->createQueryBuilder('l')
             ->leftJoin('l.ipAddresses', 'i');
@@ -358,7 +358,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         return $results;
     }
 
-    public function getLead($id): array
+    public function getLead(int|string $id): array
     {
         $fq = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $fq->select('l.*')
@@ -563,7 +563,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     /**
      * @param mixed[] $args
      */
-    public function getEntitiesOrmQueryBuilder($order, array $args=[]): \Doctrine\ORM\QueryBuilder
+    public function getEntitiesOrmQueryBuilder(string $order, array $args=[]): \Doctrine\ORM\QueryBuilder
     {
         $alias           = $this->getTableAlias();
         $select          = [$alias, 'u', $order];
@@ -601,7 +601,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         ?array $filters = [],
         $entityColumnName = 'id',
         ?array $additionalJoins = null,
-        $contactColumnName = 'lead_id',
+        ?string $contactColumnName = 'lead_id',
         ?\DateTimeInterface $dateFrom = null,
         ?\DateTimeInterface $dateTo = null,
     ): array {
@@ -1370,7 +1370,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     /**
      * Get the next contact after an specific ID; mainly used in deduplication.
      */
-    public function getNextIdentifiedContact($lastId): ?Lead
+    public function getNextIdentifiedContact(int $lastId): ?Lead
     {
         $alias = $this->getTableAlias();
         $qb    = $this->getEntityManager()->getConnection()->createQueryBuilder()
@@ -1379,7 +1379,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
 
         $qb->where(
             $qb->expr()->and(
-                $qb->expr()->gt("{$alias}.id", (string) ((int) $lastId)),
+                $qb->expr()->gt("{$alias}.id", (string) $lastId),
                 $qb->expr()->isNotNull("{$alias}.date_identified")
             )
         )
@@ -1443,7 +1443,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         $q->groupBy('l.id');
     }
 
-    protected function updateContactPoints(array $changes, $id, int $tries = 1): int
+    protected function updateContactPoints(array $changes, int|string $id, int $tries = 1): int
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->update(MAUTIC_TABLE_PREFIX.'leads')
@@ -1461,8 +1461,8 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
 
         try {
             $qb->executeStatement();
-        } catch (DriverException $exception) {
-            $message = $exception->getMessage();
+        } catch (DriverException $driverException) {
+            $message = $driverException->getMessage();
 
             if (str_contains($message, 'Deadlock') && $tries <= 3) {
                 ++$tries;

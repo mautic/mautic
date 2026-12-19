@@ -46,7 +46,7 @@ final class StatsEvent extends Event
     private ?CommonRepository $repository = null;
 
     public function __construct(
-        $table,
+        string $table,
         /**
          * The page where to start with.
          */
@@ -70,7 +70,7 @@ final class StatsEvent extends Event
      *
      * @param CommonRepository<object>|null $repository
      */
-    public function isLookingForTable($table, ?CommonRepository $repository = null): bool
+    public function isLookingForTable(string $table, ?CommonRepository $repository = null): bool
     {
         $this->tables[] = $table = str_replace(MAUTIC_TABLE_PREFIX, '', $table);
         if ($repository) {
@@ -187,7 +187,7 @@ final class StatsEvent extends Event
     /**
      * @return mixed
      */
-    public function getTableColumns($table = null)
+    public function getTableColumns(?string $table = null)
     {
         ksort($this->tableColumns);
 

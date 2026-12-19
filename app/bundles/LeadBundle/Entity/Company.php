@@ -59,7 +59,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
     public const string TABLE_NAME  = 'companies';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['company:read'])]
     #[ORM\Id]
@@ -282,7 +282,7 @@ class Company extends FormEntity implements CustomFieldEntityInterface, Identifi
     }
 
     /**
-     * @return int
+     * @return int|null
      */
     public function getId()
     {

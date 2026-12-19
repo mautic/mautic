@@ -109,7 +109,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
         ];
     }
 
-    public function prepareResponseForExtraction($data)
+    public function prepareResponseForExtraction(mixed $data)
     {
         // Extract expiry and set expires for zoho
         if (is_array($data) && isset($data['expires_in'])) {
@@ -121,11 +121,8 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
     /**
      * Amend mapped lead data before creating to Mautic.
-     *
-     * @param array  $data
-     * @param string $object
      */
-    public function amendLeadDataBeforeMauticPopulate($data, $object = null): array
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object = null): array
     {
         if ('company' === $object) {
             $object = 'Accounts';
@@ -402,11 +399,9 @@ final class ZohoIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string $query
-     *
      * @param-out int $executed
      */
-    public function getLeads(array $params, $query, &$executed, array $result = [], string $object = 'Lead'): int
+    public function getLeads(array $params, array|string|null $query, array|int|null &$executed, array $result = [], string $object = 'Lead'): int
     {
         if ('Lead' === $object || 'Contact' === $object) {
             $object .= 's'; // pluralize object name for Zoho
@@ -478,8 +473,8 @@ final class ZohoIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $executed;
@@ -487,8 +482,10 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
     /**
      * @param array<string, mixed> $params
+     *
+     * @param-out int $executed
      */
-    public function getCompanies(array $params = [], $query = null, &$executed = null, array &$result = []): int
+    public function getCompanies(array $params = [], array|string|null $query = null, ?int &$executed = null, array &$result = []): int
     {
         $executed = 0;
         $object   = 'company';
@@ -556,17 +553,14 @@ final class ZohoIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $executed;
     }
 
-    /**
-     * @param array $data
-     */
-    public function populateMauticLeadData($data, ?array $config = [], $object = 'Leads'): array
+    public function populateMauticLeadData(array $data, ?array $config = [], $object = 'Leads'): array
     {
         // Match that data with mapped lead fields
         $aFields       = $this->getAvailableLeadFields($config);
@@ -767,16 +761,16 @@ final class ZohoIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (ApiErrorException $exception) {
-            $this->logIntegrationError($exception);
+        } catch (ApiErrorException $apiErrorException) {
+            $this->logIntegrationError($apiErrorException);
 
             if (!$silenceExceptions) {
-                if (str_contains($exception->getMessage(), 'Invalid Ticket Id')) {
+                if (str_contains($apiErrorException->getMessage(), 'Invalid Ticket Id')) {
                     // Use a bit more friendly message
-                    $exception = new ApiErrorException('There was an issue with communicating with Zoho. Please try to reauthorize.');
+                    $apiErrorException = new ApiErrorException('There was an issue with communicating with Zoho. Please try to reauthorize.');
                 }
 
-                throw $exception;
+                throw $apiErrorException;
             }
 
             return [];
@@ -800,7 +794,9 @@ final class ZohoIntegration extends CrmAbstractIntegration
         $config                = $this->mergeConfigToFeatureSettings();
         $fieldsToUpdateInZoho  = isset($config['update_mautic']) ? array_keys($config['update_mautic'], 0) : [];
         $leadFields            = array_unique(array_values($config['leadFields']));
-        $totalUpdated          = $totalCreated = $totalErrors = 0;
+        $totalUpdated          = 0;
+        $totalCreated = 0;
+        $totalErrors = 0;
         if ($key = array_search('mauticContactTimelineLink', $leadFields, true)) {
             unset($leadFields[$key]);
         }
@@ -1074,18 +1070,18 @@ final class ZohoIntegration extends CrmAbstractIntegration
 
                 return true;
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return false;
     }
 
-    public function getBlankFieldsToUpdate(array $fields, $sfRecord, array $objectFields, array $config): array
+    public function getBlankFieldsToUpdate(array $fields, ?array $sfRecord, array $objectFields, array $config): array
     {
         // check if update blank fields is selected
         if (isset($config['updateBlanks']) && isset($config['updateBlanks'][0]) && 'updateBlanks' == $config['updateBlanks'][0]) {
-            foreach ($sfRecord as $fieldName => $sfField) {
+            foreach ($sfRecord ?? [] as $fieldName => $sfField) {
                 if (array_key_exists($fieldName, $objectFields['required']['fields'])) {
                     continue; // this will be treated differently
                 }
@@ -1224,11 +1220,7 @@ final class ZohoIntegration extends CrmAbstractIntegration
         return $this->prepareFieldsForSync($fields, $fieldsToUpdate, $objects);
     }
 
-    /**
-     * @param array $fields
-     * @param array $keys
-     */
-    public function prepareFieldsForSync($fields, $keys, array|string|null $object = null): array
+    public function prepareFieldsForSync(array $fields, array $keys, array|string|null $object = null): array
     {
         $leadFields = [];
         $object ??= 'Leads';

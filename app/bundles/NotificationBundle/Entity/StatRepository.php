@@ -38,7 +38,7 @@ final class StatRepository extends CommonRepository
     /**
      * Updates lead ID (e.g. after a lead merge).
      */
-    public function getSentStats($notificationId, $listId = null): array
+    public function getSentStats(int $notificationId, ?int $listId = null): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('s.lead_id')
@@ -181,16 +181,16 @@ final class StatRepository extends CommonRepository
     /**
      * Updates lead ID (e.g. after a lead merge).
      */
-    public function updateLead($fromLeadId, $toLeadId): void
+    public function updateLead(int $fromLeadId, int $toLeadId): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'push_notification_stats')
-            ->set('notification_id', (int) $toLeadId)
-            ->where('notification_id = '.(int) $fromLeadId)
+            ->set('notification_id', $toLeadId)
+            ->where('notification_id = '.$fromLeadId)
             ->executeStatement();
     }
 
-    public function deleteStat($id): void
+    public function deleteStat(int|string $id): void
     {
         $this->getEntityManager()->getConnection()->delete(MAUTIC_TABLE_PREFIX.'push_notification_stats', ['id' => (int) $id]);
     }
