@@ -805,8 +805,10 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\ChannelBundle\ChannelEvents::PROCESS_MESSAGE_QUEUE` | `Mautic\ChannelBundle\Event\MessageQueueProcessEvent` |
     | `Mautic\ChannelBundle\ChannelEvents::PROCESS_MESSAGE_QUEUE_BATCH` | `Mautic\ChannelBundle\Event\MessageQueueBatchProcessEvent` |
     | `MauticPlugin\MauticFocusBundle\FocusEvents::FOCUS_ON_VIEW` | `MauticPlugin\MauticFocusBundle\Event\FocusViewEvent` |
+    | `Mautic\FormBundle\FormEvents::FORM_ON_BUILD` | `Mautic\FormBundle\Event\FormBuilderEvent` |
     | `Mautic\FormBundle\FormEvents::ON_FIELD_COLLECT` | `Mautic\FormBundle\Event\FieldCollectEvent` |
     | `Mautic\FormBundle\FormEvents::ON_OBJECT_COLLECT` | `Mautic\FormBundle\Event\ObjectCollectEvent` |
+    | `Mautic\LeadBundle\LeadEvents::ADJUST_FILTER_FORM_TYPE_FOR_FIELD` | `Mautic\LeadBundle\Event\FormAdjustmentEvent` |
     | `Mautic\LeadBundle\LeadEvents::COLLECT_FILTER_CHOICES_FOR_LIST_FIELD_TYPE` | `Mautic\LeadBundle\Event\ListFieldChoicesEvent` |
     | `Mautic\LeadBundle\LeadEvents::COLLECT_OPERATORS_FOR_FIELD` | `Mautic\LeadBundle\Event\FieldOperatorsEvent` |
     | `Mautic\LeadBundle\LeadEvents::COLLECT_OPERATORS_FOR_FIELD_TYPE` | `Mautic\LeadBundle\Event\TypeOperatorsEvent` |
@@ -839,6 +841,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\ReportBundle\ReportEvents::REPORT_ON_BUILD` | `Mautic\ReportBundle\Event\ReportBuilderEvent` |
     | `Mautic\ReportBundle\ReportEvents::REPORT_ON_COLUMN_COLLECT` | `Mautic\ReportBundle\Event\ColumnCollectEvent` |
     | `Mautic\ReportBundle\ReportEvents::REPORT_ON_DISPLAY` | `Mautic\ReportBundle\Event\ReportDataEvent` |
+    | `Mautic\ReportBundle\ReportEvents::REPORT_ON_GENERATE` | `Mautic\ReportBundle\Event\ReportGeneratorEvent` |
     | `Mautic\ReportBundle\ReportEvents::REPORT_ON_GRAPH_GENERATE` | `Mautic\ReportBundle\Event\ReportGraphEvent` |
     | `Mautic\ReportBundle\ReportEvents::REPORT_PERMANENT_FILE_CREATED` | `Mautic\ReportBundle\Event\PermanentReportFileCreatedEvent` |
     | `Mautic\ReportBundle\ReportEvents::REPORT_QUERY_PRE_EXECUTE` | `Mautic\ReportBundle\Event\ReportQueryEvent` |
@@ -847,6 +850,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\WebhookBundle\WebhookEvents::WEBHOOK_ON_BUILD` | `Mautic\WebhookBundle\Event\WebhookBuilderEvent` |
     | `Mautic\WebhookBundle\WebhookEvents::WEBHOOK_ON_REQUEST` | `Mautic\WebhookBundle\Event\WebhookRequestEvent` |
     | `Mautic\WebhookBundle\WebhookEvents::WEBHOOK_QUEUE_ON_ADD` | `Mautic\WebhookBundle\Event\WebhookQueueEvent` |
+
+    `Mautic\ReportBundle\ReportEvents` had no constants left and is removed too.
 
     These constants are removed with no replacement, as no event was dispatched for them:
 
@@ -1139,7 +1144,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
      }
     ```
 
-    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, ReportEvents::REPORT_ON_BUILD)` becomes `$dispatcher->dispatch($event)`. The unused `Mautic\ReportBundle\ReportEvents` constants for the events below have been removed (see the Removed code section). The `REPORT_PRE_SAVE` / `REPORT_POST_SAVE` / `REPORT_PRE_DELETE` / `REPORT_POST_DELETE` constants were removed in favor of the generic entity lifecycle events (see the Removed code section).
+    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, ReportEvents::REPORT_ON_BUILD)` becomes `$dispatcher->dispatch($event)`. The `Mautic\ReportBundle\ReportEvents` class and its constants have been removed (see the Removed code section). The `REPORT_PRE_SAVE` / `REPORT_POST_SAVE` / `REPORT_PRE_DELETE` / `REPORT_POST_DELETE` constants were removed in favor of the generic entity lifecycle events (see the Removed code section).
 
     Full mapping of the converted constants to their event class (all in the `Mautic\ReportBundle\Event` namespace):
 

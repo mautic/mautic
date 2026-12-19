@@ -10,14 +10,6 @@ namespace Mautic\FormBundle;
 final class FormEvents
 {
     /**
-     * The mautic.form_on_build event is dispatched before displaying the form builder form to allow adding of custom form
-     * fields and submit actions.
-     *
-     * The event listener receives a Mautic\FormBundle\Event\FormBuilderEvent instance.
-     */
-    public const string FORM_ON_BUILD = 'mautic.form_on_build';
-
-    /**
      * The mautic.on_form_validate event is dispatched when a form is validated.
      *
      * The event listener receives a Mautic\FormBundle\Event\ValidationEvent instance.

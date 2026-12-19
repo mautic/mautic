@@ -592,7 +592,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
-     * Gets array of custom fields and submit actions from bundles subscribed FormEvents::FORM_ON_BUILD.
+     * Gets array of custom fields and submit actions from bundles subscribed to FormBuilderEvent.
      *
      * @return mixed
      */

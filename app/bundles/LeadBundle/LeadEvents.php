@@ -97,14 +97,6 @@ final class LeadEvents
     public const string COMPANY_POST_DELETE = 'mautic.company_post_delete';
 
     /**
-     * The mautic.adjust_filter_form_type_for_field event is dispatched when the segment filter form is built so events can add new or modify existing fields.
-     *
-     * The event listener receives a
-     * Symfony\Component\Form\FormEvent
-     */
-    public const string ADJUST_FILTER_FORM_TYPE_FOR_FIELD = 'mautic.adjust_filter_form_type_for_field';
-
-    /**
      * The mautic.lead_on_segments_change event is thrown to change lead's segments.
      *
      * The event listener receives a Mautic\FormBundle\Event\SubmissionEvent instance.
