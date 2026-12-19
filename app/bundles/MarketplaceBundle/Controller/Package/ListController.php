@@ -84,6 +84,7 @@ final class ListController extends CommonController
                     'limit'             => $limit,
                     'tmpl'              => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'isComposerEnabled' => $this->config->isComposerEnabled(),
+                    'bannerUrl'         => 'app/bundles/MarketplaceBundle/Assets/img/mautinaut.jpeg',
                 ],
                 'contentTemplate' => '@Marketplace/Package/list.html.twig',
                 'passthroughVars' => [
