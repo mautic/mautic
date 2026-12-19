@@ -100,5 +100,11 @@ return RectorConfig::configure()
         Rector\Php81\Rector\Property\ReadOnlyPropertyRector::class => [
             __DIR__.'/app/bundles/EmailBundle/Helper/MailHelper.php',
         ],
+
+        // asserts in data provider closures and in CampaignControllerTrait, which the rule does not detect
+        Rector\PHPUnit\PHPUnit60\Rector\ClassMethod\AddDoesNotPerformAssertionToNonAssertingTestRector::class => [
+            __DIR__.'/app/bundles/CampaignBundle/Tests/Functional/Campaign/CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest.php',
+            __DIR__.'/app/bundles/CampaignBundle/Tests/Functional/Validator/OrphanEventsValidationFunctionalTest.php',
+        ],
     ])
     ->reportUnusedSkips();

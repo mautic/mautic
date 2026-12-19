@@ -57,7 +57,7 @@ class Notification extends FormEntity implements UuidInterface, TranslationEntit
     use TranslationEntityTrait;
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['notification:read'])]
     #[ORM\Id]

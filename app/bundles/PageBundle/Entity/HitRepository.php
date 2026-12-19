@@ -226,7 +226,7 @@ final class HitRepository extends CommonRepository
     /**
      * Get the number of bounces.
      *
-     * @param array|string $pageIds
+     * @param array|int|string $pageIds
      *
      * @return mixed[]
      */

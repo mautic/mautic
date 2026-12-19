@@ -79,7 +79,7 @@ class Event implements ChannelInterface, UuidInterface
     public const string CHANNEL_EMAIL = 'email';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['event:read', 'campaign:read'])]
     #[ORM\Id]
@@ -177,13 +177,10 @@ class Event implements ChannelInterface, UuidInterface
     #[ORM\Column(name: 'trigger_mode', type: 'string', length: 10, nullable: true)]
     private $triggerMode;
 
-    /**
-     * @var Campaign
-     */
     #[Groups(['event:write'])]
     #[ORM\ManyToOne(targetEntity: Campaign::class, inversedBy: 'events')]
     #[ORM\JoinColumn(name: 'campaign_id', nullable: false, onDelete: 'CASCADE')]
-    private $campaign;
+    private ?Campaign $campaign = null;
 
     /**
      * @var ArrayCollection<int, Event>
@@ -422,7 +419,7 @@ class Event implements ChannelInterface, UuidInterface
     }
 
     /**
-     * @return int
+     * @return int|null
      */
     public function getId()
     {

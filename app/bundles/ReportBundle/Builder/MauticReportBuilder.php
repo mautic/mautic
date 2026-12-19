@@ -144,7 +144,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
     {
         $event = new ReportGeneratorEvent($this->entity, $options, $this->db->createQueryBuilder(), $this->channelListHelper);
 
-        // Trigger the REPORT_ON_GENERATE event to initialize the QueryBuilder
+        // Trigger the ReportGeneratorEvent to initialize the QueryBuilder
         $this->dispatcher->dispatch($event);
 
         // Build the QUERY

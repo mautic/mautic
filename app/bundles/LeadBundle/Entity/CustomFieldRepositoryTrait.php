@@ -12,7 +12,7 @@ use Mautic\LeadBundle\Helper\CustomFieldHelper;
 
 trait CustomFieldRepositoryTrait
 {
-    protected $useDistinctCount = false;
+    protected bool $useDistinctCount = false;
 
     protected array $customFieldList = [];
 
@@ -23,8 +23,10 @@ trait CustomFieldRepositoryTrait
 
     /**
      * @param string $object
+     *
+     * @return mixed[]
      */
-    public function getEntitiesWithCustomFields($object, array $args, ?callable $resultsCallback = null)
+    public function getEntitiesWithCustomFields($object, array $args, ?callable $resultsCallback = null): array
     {
         $skipOrdering           = $args['skipOrdering'] ?? false;
         [$fields, $fixedFields] = $this->getCustomFieldList($object);

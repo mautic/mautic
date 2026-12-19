@@ -1854,6 +1854,8 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
 
     /**
      * Get the path to the profile templates for this integration.
+     *
+     * @return string|null
      */
     public function getSocialProfileTemplate()
     {
@@ -2204,7 +2206,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * @param array $mapping array of [$mauticId => ['entity' => FormEntity, 'integration_entity_id' => $integrationId]]
      */
-    protected function buildIntegrationEntities(array $mapping, string $integrationEntity, string $internalEntity, array $params = [])
+    protected function buildIntegrationEntities(array $mapping, string $integrationEntity, string $internalEntity, array $params = []): void
     {
         $integrationEntities = $this->integrationEntityRepository->getIntegrationEntities(
             $this->getName(),

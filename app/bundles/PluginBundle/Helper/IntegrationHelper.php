@@ -493,8 +493,10 @@ final class IntegrationHelper
 
     /**
      * Gets an array of the HTML for share buttons.
+     *
+     * @return array<string, string>
      */
-    public function getShareButtons()
+    public function getShareButtons(): array
     {
         static $shareBtns = [];
 

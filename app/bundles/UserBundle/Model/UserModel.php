@@ -336,7 +336,7 @@ final class UserModel extends FormModel implements GlobalSearchInterface
     /**
      * Get user preference.
      */
-    public function getPreference(string $key, mixed $default = null, ?User $user = null)
+    public function getPreference(string $key, mixed $default = null, ?User $user = null): mixed
     {
         if (null == $user) {
             $user = $this->userHelper->getUser();
