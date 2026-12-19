@@ -3,6 +3,7 @@
 ## Platform requirements
 
 - The minimum required PHP version has been increased from **8.2** to **8.4**.
+- The PHP extension `bcmath` is now required. `ip2location/ip2location-php` was updated from version 7 to 9, which uses it to look up IPv6 addresses.
 
 ## Removed code
 
