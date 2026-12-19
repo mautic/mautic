@@ -360,8 +360,12 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
             'config' => $event['properties'],
         ];
 
+        $callbackObject = null;
         if (is_array($settings['callback'])) {
             $reflection = new \ReflectionMethod($settings['callback'][0], $settings['callback'][1]);
+            if (is_object($settings['callback'][0])) {
+                $callbackObject = $settings['callback'][0];
+            }
         } elseif (str_contains($settings['callback'], '::')) {
             $parts      = explode('::', $settings['callback']);
             $reflection = new \ReflectionMethod($parts[0], $parts[1]);
@@ -378,7 +382,7 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
             }
         }
 
-        return $reflection->invokeArgs($this, $pass);
+        return $reflection->invokeArgs($callbackObject, $pass);
     }
 
     /**
