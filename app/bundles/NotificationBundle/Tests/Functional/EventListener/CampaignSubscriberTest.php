@@ -515,10 +515,10 @@ final class CampaignSubscriberTest extends MauticMysqlTestCase
             $headers = $request->getHeaders();
             unset($headers['Content-Length']);
             Assert::assertSame([
-                'User-Agent'    => ['GuzzleHttp/7'],
-                'Host'          => ['onesignal.com'],
+                'User-Agent'    => ['GuzzleHttp/8'],
                 'Authorization' => ['Basic '.self::REST_API_ID],
                 'Content-Type'  => ['application/json'],
+                'Host'          => ['onesignal.com'],
             ], $headers);
 
             return new Response($status, [], $body);

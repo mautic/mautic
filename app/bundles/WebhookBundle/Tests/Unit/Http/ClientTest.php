@@ -95,7 +95,7 @@ final class ClientTest extends TestCase
 
     public function testPostWithoutSecretSendsEmptySignature(): void
     {
-        $this->parametersMock->method('get')
+        $this->parametersMock->expects($this->atLeast(2))->method('get')
             ->willReturnMap([
                 ['site_url', null, 'https://mautic.test'],
                 ['webhook_allowed_private_addresses', null, []],

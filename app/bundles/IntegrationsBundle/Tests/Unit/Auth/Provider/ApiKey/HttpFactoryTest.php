@@ -129,7 +129,7 @@ final class HttpFactoryTest extends TestCase
             $client->request('GET', 'http://foobar.invalid/test');
         } catch (ConnectException $connectException) {
             $query = $connectException->getRequest()->getUri()->getQuery();
-            $this->assertEquals('abc=123', $query);
+            $this->assertSame('abc=123', $query);
         }
     }
 }
