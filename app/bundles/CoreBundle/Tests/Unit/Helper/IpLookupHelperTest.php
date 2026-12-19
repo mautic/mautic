@@ -410,6 +410,74 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($helper->isVisitorUntracked());
     }
 
+    public function testQueuedRequestChecksPrivacyWithoutPersistingAnAddress(): void
+    {
+        $repository = $this->createMock(IpAddressRepository::class);
+        $repository->expects($this->never())->method('saveEntity');
+        $this->deviceDetector->method('isBot')->willReturn(true);
+        $helper = $this->getIpHelper(mockRepository: $repository);
+
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142']);
+        $this->assertFalse($helper->isRequestTrackableForRequest($request));
+        $this->assertTrue($helper->isRequestTrackableForRequest($request, false));
+
+        $request->headers->set('Sec-Purpose', 'anonymous-client-ip; prefetch');
+        $this->assertFalse($helper->isRequestTrackableForRequest($request, false));
+        $request->headers->remove('Sec-Purpose');
+        $request->headers->set('Sec-GPC', '1');
+        $this->assertFalse($helper->isRequestTrackableForRequest($request, false));
+        $request->headers->remove('Sec-GPC');
+        $request->headers->set('DNT', '1');
+        $this->assertFalse($helper->isRequestTrackableForRequest($request, false));
+        $request->headers->remove('DNT');
+        $request->setMethod('HEAD');
+        $this->assertFalse($helper->isRequestTrackableForRequest($request, false));
+    }
+
+    public function testQueuedRequestChecksBlockedIpAndAgentBeforeAnonymizing(): void
+    {
+        $repository = $this->createMock(IpAddressRepository::class);
+        $repository->expects($this->never())->method('saveEntity');
+        $parameters = $this->createStub(CoreParametersHelper::class);
+        $parameters->method('get')->willReturnMap([
+            ['anonymize_ip', null, true],
+            ['do_not_track_ips', null, ['81.2.69.142']],
+            ['do_not_track_bots', null, ['ConfiguredBot']],
+        ]);
+        $helper = $this->getIpHelper(mockCoreParametersHelper: $parameters, mockRepository: $repository);
+
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142']);
+        $this->assertFalse($helper->isRequestTrackableForRequest($request, false));
+
+        $request->server->set('REMOTE_ADDR', '81.2.69.143');
+        $request->headers->set('User-Agent', 'ConfiguredBot');
+        $this->assertFalse($helper->isRequestTrackableForRequest($request, false));
+    }
+
+    public function testAcceptedQueuedHitReusesRealAddressAcrossWorkerResets(): void
+    {
+        $repository = $this->createMock(IpAddressRepository::class);
+        $request    = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142']);
+        $stored     = null;
+        $repository->method('__call')->with('findOneByIpAddress', ['81.2.69.142'])
+            ->willReturnCallback(static function () use (&$stored): ?\Mautic\CoreBundle\Entity\IpAddress {
+                return $stored;
+            });
+        $repository->expects($this->once())->method('saveEntity')
+            ->willReturnCallback(static function (\Mautic\CoreBundle\Entity\IpAddress $address) use (&$stored): void {
+                $stored = $address;
+            });
+        $helper = $this->getIpHelper(mockRepository: $repository);
+
+        $this->assertTrue($helper->isRequestTrackableForRequest($request));
+        $first = $helper->getIpAddressForRequest($request);
+        $this->assertSame('81.2.69.142', $first->getIpAddress());
+
+        $helper->reset();
+        $this->assertTrue($helper->isRequestTrackableForRequest($request));
+        $this->assertSame($first, $helper->getIpAddressForRequest($request));
+    }
+
     private function getIpHelper(?Request $request = null, ?CoreParametersHelper $mockCoreParametersHelper = null, ?IpAddressRepository $mockRepository = null): IpLookupHelper
     {
         $requestStack = new RequestStack();
