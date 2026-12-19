@@ -360,14 +360,11 @@ class StatRepository extends CommonRepository
             );
         }
 
+        $toDateUtc = null;
         if (null !== $toDate) {
-            $dt = new DateTimeHelper($toDate);
+            $toDateUtc = (new DateTimeHelper($toDate))->toUtcString();
             $sq->andWhere(
-                $sq->expr()->lte('e.date_sent', $sq->expr()->literal($dt->toUtcString())),
-                $sq->expr()->or(
-                    $sq->expr()->lte('e.date_read', $sq->expr()->literal($dt->toUtcString())),
-                    $sq->expr()->isNull('e.date_read')
-                )
+                $sq->expr()->lte('e.date_sent', $sq->expr()->literal($toDateUtc))
             );
         }
 
@@ -394,6 +391,18 @@ class StatRepository extends CommonRepository
         // now get a read count
         $sq->andWhere('e.is_read = :true')
             ->setParameter('true', true, 'boolean');
+
+        if (null !== $toDateUtc) {
+            // An email sent in the test window still counts as sent if it is opened later,
+            // but only opens up to the end of the window count as opened
+            $sq->andWhere(
+                $sq->expr()->or(
+                    $sq->expr()->lte('e.date_read', $sq->expr()->literal($toDateUtc)),
+                    $sq->expr()->isNull('e.date_read')
+                )
+            );
+        }
+
         $readCounts = $sq->executeQuery()->fetchAllAssociative();
 
         foreach ($readCounts as $r) {
