@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Mautic\MessengerBundle\Tests\Form\Type;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\MessengerBundle\Retry\RetryStrategy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 
 final class ConfigTypeTest extends MauticMysqlTestCase
 {
@@ -19,6 +22,35 @@ final class ConfigTypeTest extends MauticMysqlTestCase
      * GreaterThanOrEqual(0), so this exact message is unique to the multiplier.
      */
     private const MIN_MULTIPLIER_ERROR = 'greater than or equal to 1';
+
+    public function testZeroMaxRetriesTurnsRetriesOff(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_max_retries]', '0');
+        $this->setUpSymfony($this->configParams);
+
+        $this->assertFalse(self::getContainer()->get(RetryStrategy::class)->isRetryable(new Envelope(new \stdClass())));
+    }
+
+    public function testBlankMaxRetriesIsRejected(): void
+    {
+        $this->assertStringContainsString('should not be blank', $this->submitField('config[messengerconfig][messenger_retry_strategy_max_retries]', ''));
+    }
+
+    /**
+     * A blank max retries submitted after a saved one keeps the saved number: a message retried 4 times is retried
+     * again, one retried 5 times is not.
+     */
+    public function testFailedMessagesKeepTheSavedMaxRetriesAfterABlankMaxRetriesIsSubmitted(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_max_retries]', '5');
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_max_retries]', '');
+        $this->setUpSymfony($this->configParams);
+
+        $retryStrategy = self::getContainer()->get(RetryStrategy::class);
+
+        $this->assertTrue($retryStrategy->isRetryable(new Envelope(new \stdClass(), [new RedeliveryStamp(4)])));
+        $this->assertFalse($retryStrategy->isRetryable(new Envelope(new \stdClass(), [new RedeliveryStamp(5)])));
+    }
 
     /**
      * Regression for https://github.com/mautic/mautic/issues/16017.
@@ -82,5 +114,31 @@ final class ConfigTypeTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         return $this->client->getResponse()->getContent() ?: '';
+    }
+
+    public function testZeroDelayRetriesAtOnce(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '0');
+        $this->setUpSymfony($this->configParams);
+
+        $this->assertSame(0, self::getContainer()->get(RetryStrategy::class)->getWaitingTime(new Envelope(new \stdClass())));
+    }
+
+    public function testBlankDelayIsRejected(): void
+    {
+        $this->assertStringContainsString('should not be blank', $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', ''));
+    }
+
+    /**
+     * A blank delay submitted after a saved one keeps the saved delay, within the retry strategy's default jitter of 10 %.
+     */
+    public function testFailedMessagesWaitTheSavedDelayAfterABlankDelayIsSubmitted(): void
+    {
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_max_delay]', '0');
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '5000');
+        $this->submitField('config[messengerconfig][messenger_retry_strategy_delay]', '');
+        $this->setUpSymfony($this->configParams);
+
+        $this->assertEqualsWithDelta(5000, self::getContainer()->get(RetryStrategy::class)->getWaitingTime(new Envelope(new \stdClass())), 500);
     }
 }
