@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Mautic\PageBundle\Tests\Entity;
 
+use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManager;
+use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
@@ -11,6 +14,7 @@ use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
+use Mautic\PageBundle\Entity\TrackableRepository;
 use Mautic\PageBundle\Model\TrackableModel;
 
 final class TrackableRepositoryFunctionalTest extends MauticMysqlTestCase
@@ -60,6 +64,30 @@ final class TrackableRepositoryFunctionalTest extends MauticMysqlTestCase
         $this->assertNotEmpty($count);
         $this->assertArrayHasKey($segment->getId(), $count);
         $this->assertSame(2, (int) $count[$segment->getId()]);
+    }
+
+    public function testCreationLockHoldsForOneChannelItemUntilItIsReleased(): void
+    {
+        $repository             = $this->model->getRepository();
+        $otherProcessRepository = $this->createRepositoryOfAnotherProcess();
+
+        $this->assertTrue($repository->lockCreation('email', 1, 0));
+        $this->assertFalse($otherProcessRepository->lockCreation('email', 1, 0));
+        $this->assertTrue($otherProcessRepository->lockCreation('email', 2, 0));
+        $this->assertTrue($otherProcessRepository->lockCreation('focus', 1, 0));
+
+        $repository->unlockCreation('email', 1);
+
+        $this->assertTrue($otherProcessRepository->lockCreation('email', 1, 0));
+    }
+
+    private function createRepositoryOfAnotherProcess(): TrackableRepository
+    {
+        $entityManager = new EntityManager(DriverManager::getConnection($this->connection->getParams()), $this->em->getConfiguration());
+        $registry      = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManagerForClass')->willReturn($entityManager);
+
+        return new TrackableRepository($registry);
     }
 
     private function createTrackable(string $channel, int $channelId, Redirect $redirect): void
