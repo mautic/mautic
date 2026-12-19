@@ -193,18 +193,6 @@ parameters:
 			path: app/bundles/CoreBundle/Helper/EncryptionHelper.php
 
 		-
-			message: '#^Method Mautic\\CoreBundle\\Helper\\FileHelper\:\:convertBytesToMegabytes\(\) has parameter \$b with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CoreBundle/Helper/FileHelper.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Helper\\FileHelper\:\:convertMegabytesToBytes\(\) has parameter \$mb with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/CoreBundle/Helper/FileHelper.php
-
-		-
 			message: '#^Parameter \#2 \$value of function apache_setenv expects string, int given\.$#'
 			identifier: argument.type
 			count: 1
@@ -227,18 +215,6 @@ parameters:
 			identifier: mautic.noGetRepository
 			count: 1
 			path: app/bundles/CoreBundle/Model/AbstractCommonModel.php
-
-		-
-			message: '#^Property Mautic\\CoreBundle\\Model\\IteratorExportDataModel\:\:\$callback has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/CoreBundle/Model/IteratorExportDataModel.php
-
-		-
-			message: '#^Property Mautic\\CoreBundle\\Security\\Exception\\PermissionException\:\:\$code has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/CoreBundle/Security/Exception/PermissionException.php
 
 		-
 			message: '#^Parameter \#3 \$isRead of method Mautic\\CoreBundle\\Model\\NotificationModel\:\:addNotification\(\) expects bool, int given\.$#'
@@ -353,42 +329,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/EmailBundle/Model/EmailModel.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\MonitoredEmail\\Mailbox\:\:\$attachmentsDir has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Mailbox.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\MonitoredEmail\\Mailbox\:\:\$imapFolder has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Mailbox.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\MonitoredEmail\\Mailbox\:\:\$imapFullPath has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Mailbox.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\MonitoredEmail\\Mailbox\:\:\$imapPath has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Mailbox.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\MonitoredEmail\\Mailbox\:\:\$mailboxes has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Mailbox.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\MonitoredEmail\\Mailbox\:\:\$settings has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/EmailBundle/MonitoredEmail/Mailbox.php
 
 		-
 			message: '#^Property Mautic\\EmailBundle\\Stat\\Reference\:\:\$leadId \(int\|string\) is never assigned string so it can be removed from the property type\.$#'
@@ -523,18 +463,6 @@ parameters:
 			path: app/bundles/LeadBundle/Entity/CompanyLeadRepository.php
 
 		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:getEntitiesWithCustomFields\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\CompanyRepository\:\:\$useDistinctCount has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyRepository.php
-
-		-
 			message: '#^Property Mautic\\LeadBundle\\Entity\\Import\:\:\$id \(int\) does not accept null\.$#'
 			identifier: assign.propertyType
 			count: 1
@@ -543,18 +471,6 @@ parameters:
 		-
 			message: '#^Method Mautic\\LeadBundle\\Entity\\Lead\:\:__set\(\) with return type void returns \$this\(Mautic\\LeadBundle\\Entity\\Lead\) but should not return anything\.$#'
 			identifier: return.void
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\Lead\:\:addPushIDEntry\(\) has parameter \$identifier with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\Lead\:\:setTags\(\) has parameter \$tags with no type specified\.$#'
-			identifier: missingType.parameter
 			count: 1
 			path: app/bundles/LeadBundle/Entity/Lead.php
 
@@ -587,18 +503,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/LeadBundle/Entity/LeadNoteRepository.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\LeadRepository\:\:getEntitiesWithCustomFields\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Entity\\LeadRepository\:\:\$useDistinctCount has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadRepository.php
 
 		-
 			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
@@ -640,12 +544,6 @@ parameters:
 			message: '#^Parameter \#3 \$dateTo of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string\|null given\.$#'
 			identifier: argument.type
 			count: 2
-			path: app/bundles/LeadBundle/Model/LeadModel.php
-
-		-
-			message: '#^Property Mautic\\LeadBundle\\Model\\LeadModel\:\:\$leadTrackingId has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
 			path: app/bundles/LeadBundle/Model/LeadModel.php
 
 		-
@@ -799,24 +697,6 @@ parameters:
 			path: app/bundles/PluginBundle/Event/PluginIntegrationRequestEvent.php
 
 		-
-			message: '#^Method Mautic\\PluginBundle\\Helper\\IntegrationHelper\:\:getShareButtons\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/PluginBundle/Helper/IntegrationHelper.php
-
-		-
-			message: '#^Method Mautic\\PluginBundle\\Integration\\AbstractIntegration\:\:buildIntegrationEntities\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/PluginBundle/Integration/AbstractIntegration.php
-
-		-
-			message: '#^Method Mautic\\PluginBundle\\Integration\\AbstractIntegration\:\:getSocialProfileTemplate\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/PluginBundle/Integration/AbstractIntegration.php
-
-		-
 			message: '#^Parameter \#1 \$message of class Mautic\\PluginBundle\\Exception\\ApiErrorException constructor expects string, true given\.$#'
 			identifier: argument.type
 			count: 1
@@ -919,12 +799,6 @@ parameters:
 			path: app/bundles/StageBundle/Entity/Stage.php
 
 		-
-			message: '#^Method Mautic\\StatsBundle\\Aggregate\\Collection\\StatCollection\:\:addStatByDateTimeStringInUTC\(\) has parameter \$dateTimeInUTC with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: app/bundles/StatsBundle/Aggregate/Collection/StatCollection.php
-
-		-
 			message: '#^Parameter \#1 \$year of method Mautic\\StatsBundle\\Aggregate\\Collection\\StatCollection\:\:addStat\(\) expects int, string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -965,12 +839,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/bundles/UserBundle/Event/AuthenticationEvent.php
-
-		-
-			message: '#^Method Mautic\\UserBundle\\Model\\UserModel\:\:getPreference\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: app/bundles/UserBundle/Model/UserModel.php
 
 		-
 			message: '#^Property Mautic\\WebhookBundle\\Entity\\Webhook\:\:\$removedEvents is never read, only written\.$#'
@@ -1117,22 +985,10 @@ parameters:
 			path: plugins/MauticCrmBundle/Integration/HubspotIntegration.php
 
 		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Integration\\SalesforceIntegration\:\:getCompanyName\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: plugins/MauticCrmBundle/Integration/SalesforceIntegration.php
-
-		-
 			message: '#^Parameter \#1 \$id of method Mautic\\PluginBundle\\Model\\IntegrationEntityModel\:\:getEntityByIdAndSetSyncDate\(\) expects int, string given\.$#'
 			identifier: argument.type
 			count: 4
 			path: plugins/MauticCrmBundle/Integration/SalesforceIntegration.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCrmBundle\\Integration\\SugarcrmIntegration\:\:getOwnerEmail\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: plugins/MauticCrmBundle/Integration/SugarcrmIntegration.php
 
 		-
 			message: '#^Parameter \#1 \$internalEntityId of method Mautic\\PluginBundle\\Entity\\IntegrationEntity\:\:setInternalEntityId\(\) expects int, string given\.$#'

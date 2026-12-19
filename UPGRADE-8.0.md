@@ -2696,6 +2696,27 @@ The following methods now declare native types. Overrides must declare compatibl
 - `Mautic\DashboardBundle\Event\WidgetDetailEvent::setType()` now types its parameter as `?string` and `setErrorMessage()` as `string` (previously untyped).
 - `Mautic\PageBundle\Entity\Hit::getReferer()` and `getUrl()` now declare a `?string` return type.
 
+#### Remaining native types in Core, Lead, Plugin, Stats, User and CRM bundles
+
+These methods now declare native parameter types. Pass a value of the listed type:
+
+- `Mautic\CoreBundle\Helper\FileHelper::convertBytesToMegabytes(int|float $b)` and `convertMegabytesToBytes(int|float|string $mb)`. Passing `null` now throws a `TypeError`.
+- `Mautic\LeadBundle\Entity\Lead::addPushIDEntry()` takes `string $identifier`, and `setTags()` takes `Doctrine\Common\Collections\Collection $tags`. Wrap an array of tags in an `ArrayCollection`.
+- `Mautic\StatsBundle\Aggregate\Collection\StatCollection::addStatByDateTimeStringInUTC()` takes `string $dateTimeInUTC`.
+
+These methods now declare a native return type. A subclass that overrides one of them must declare a compatible return type:
+
+- `Mautic\LeadBundle\Entity\CustomFieldRepositoryTrait::getEntitiesWithCustomFields()`: `array`
+- `Mautic\PluginBundle\Helper\IntegrationHelper::getShareButtons()`: `array`
+- `Mautic\PluginBundle\Integration\AbstractIntegration::buildIntegrationEntities()`: `void`
+- `Mautic\UserBundle\Model\UserModel::getPreference()`: `mixed`
+- `MauticPlugin\MauticCrmBundle\Integration\SalesforceIntegration::getCompanyName()`: `?string`
+
+These properties now declare a native type. A subclass that redeclares one of them must use the same type:
+
+- `Mautic\LeadBundle\Entity\CustomFieldRepositoryTrait::$useDistinctCount`: `bool`
+- `Mautic\LeadBundle\Model\LeadModel::$leadTrackingId`: `?string`
+
 #### Native types in MauticFullContactBundle
 
 The following classes are final; update callers rather than overrides. These parameters now have the native `string` type:
