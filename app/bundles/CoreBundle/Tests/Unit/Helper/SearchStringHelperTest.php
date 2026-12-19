@@ -18,6 +18,34 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertEquals(1, $result->root[0]->not);
     }
 
+    public function testSingleParenthesizedCommandIsParsed(): void
+    {
+        $filters = SearchStringHelper::parseSearchString('segment:first (segment_source:manually_removed) OR email:outside@example.com');
+        $this->assertSame('segment_source', $filters->root[1]->children[0]->command);
+        $this->assertSame('manually_removed', $filters->root[1]->children[0]->string);
+        $this->assertSame('or', $filters->root[2]->type);
+    }
+
+    public function testConsecutiveParsedGroupsKeepBothBranches(): void
+    {
+        $result = SearchStringHelper::parseSearchString('(segment:first segment_source:manually_removed) OR (segment:second segment_source:filter_added)');
+        $this->assertCount(2, $result->root);
+        $this->assertSame('and', $result->root[0]->type);
+        $this->assertSame('or', $result->root[1]->type);
+        $this->assertSame('first', $result->root[0]->children[0]->string);
+        $this->assertSame('second', $result->root[1]->children[0]->string);
+    }
+
+    public function testParsedGroupDoesNotSwallowFollowingTerm(): void
+    {
+        $result = SearchStringHelper::parseSearchString('(email:one@mail.tld OR email:two@mail.tld) AND email:three@mail.tld');
+        $this->assertCount(2, $result->root);
+        $this->assertCount(2, $result->root[0]->children);
+        $this->assertSame('and', $result->root[1]->type);
+        $this->assertSame('email', $result->root[1]->command);
+        $this->assertSame('three@mail.tld', $result->root[1]->string);
+    }
+
     public function testCommandWithoutValueIsMarkedAsMissing(): void
     {
         $result = SearchStringHelper::parseSearchString('form:');
