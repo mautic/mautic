@@ -4,12 +4,14 @@ namespace Mautic\EmailBundle\EventListener;
 
 use Mautic\CoreBundle\Helper\ArrayHelper;
 use Mautic\DashboardBundle\Entity\Widget;
+use Mautic\DashboardBundle\Event\GenerateWidgetDetailEvent;
 use Mautic\DashboardBundle\Event\WidgetDetailEvent;
 use Mautic\DashboardBundle\EventListener\DashboardSubscriber as MainDashboardSubscriber;
 use Mautic\EmailBundle\Form\Type\DashboardEmailsInTimeWidgetType;
 use Mautic\EmailBundle\Form\Type\DashboardMostHitEmailRedirectsWidgetType;
 use Mautic\EmailBundle\Form\Type\DashboardSentEmailToContactsWidgetType;
 use Mautic\EmailBundle\Model\EmailModel;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
 
 final class DashboardSubscriber extends MainDashboardSubscriber
@@ -61,6 +63,7 @@ final class DashboardSubscriber extends MainDashboardSubscriber
     /**
      * Set a widget detail when needed.
      */
+    #[AsEventListener(event: GenerateWidgetDetailEvent::class)]
     public function onWidgetDetailGenerate(WidgetDetailEvent $event): void
     {
         $this->checkPermissions($event);

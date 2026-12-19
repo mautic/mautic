@@ -8,9 +8,9 @@ use Mautic\DashboardBundle\Event\WidgetDetailEvent;
 use Mautic\DashboardBundle\Event\WidgetFormEvent;
 use Mautic\DashboardBundle\Event\WidgetTypeListEvent;
 use Psr\Cache\InvalidArgumentException;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-class DashboardSubscriber implements EventSubscriberInterface
+class DashboardSubscriber
 {
     /**
      * Define the name of the bundle/category of the widget(s).
@@ -29,21 +29,12 @@ class DashboardSubscriber implements EventSubscriberInterface
      */
     protected array $permissions = [];
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            WidgetTypeListEvent::class                           => ['onWidgetListGenerate', 0],
-            WidgetFormEvent::class                               => ['onWidgetFormGenerate', 0],
-            PreLoadWidgetDetailEvent::class                      => ['onWidgetDetailPreLoad', 0],
-            GenerateWidgetDetailEvent::class                     => ['onWidgetDetailGenerate', 0],
-        ];
-    }
-
     /**
      * Generates widget preview without data.
      *
      * @throws InvalidArgumentException
      */
+    #[AsEventListener(event: PreLoadWidgetDetailEvent::class)]
     public function onWidgetDetailPreLoad(WidgetDetailEvent $event): void
     {
         $event->setTemplate('@MauticCore/Helper/chart.html.twig');
@@ -53,6 +44,7 @@ class DashboardSubscriber implements EventSubscriberInterface
     /**
      * Adds widget new widget types to the list of available widget types.
      */
+    #[AsEventListener(event: WidgetTypeListEvent::class)]
     public function onWidgetListGenerate(WidgetTypeListEvent $event): void
     {
         if ($this->permissions && !$event->hasPermissions($this->permissions)) {
@@ -69,6 +61,7 @@ class DashboardSubscriber implements EventSubscriberInterface
     /**
      * Set a widget edit form when needed.
      */
+    #[AsEventListener(event: WidgetFormEvent::class)]
     public function onWidgetFormGenerate(WidgetFormEvent $event): void
     {
         if (isset($this->types[$event->getType()])) {
@@ -80,6 +73,7 @@ class DashboardSubscriber implements EventSubscriberInterface
     /**
      * Set a widget detail when needed.
      */
+    #[AsEventListener(event: GenerateWidgetDetailEvent::class)]
     public function onWidgetDetailGenerate(WidgetDetailEvent $event): void
     {
     }

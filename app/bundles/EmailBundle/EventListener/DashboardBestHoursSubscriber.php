@@ -3,10 +3,12 @@
 namespace Mautic\EmailBundle\EventListener;
 
 use Mautic\CoreBundle\Helper\ArrayHelper;
+use Mautic\DashboardBundle\Event\GenerateWidgetDetailEvent;
 use Mautic\DashboardBundle\Event\WidgetDetailEvent;
 use Mautic\DashboardBundle\EventListener\DashboardSubscriber as MainDashboardSubscriber;
 use Mautic\EmailBundle\Form\Type\DashboardBestHoursWidgetType;
 use Mautic\EmailBundle\Model\EmailModel;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 final class DashboardBestHoursSubscriber extends MainDashboardSubscriber
 {
@@ -44,6 +46,7 @@ final class DashboardBestHoursSubscriber extends MainDashboardSubscriber
     /**
      * Set a widget detail when needed.
      */
+    #[AsEventListener(event: GenerateWidgetDetailEvent::class)]
     public function onWidgetDetailGenerate(WidgetDetailEvent $event): void
     {
         $this->checkPermissions($event);

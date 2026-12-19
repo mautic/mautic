@@ -15,59 +15,19 @@ use Mautic\UserBundle\Security\OIDC\Factory\ClientFactoryInterface;
 use Mautic\UserBundle\Security\OIDC\Settings;
 use Mautic\UserBundle\Security\SAML\Helper as SAMLHelper;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
-use Symfony\Component\HttpKernel\Event\RequestEvent;
-use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 use Symfony\Component\Security\Core\Exception\BadCredentialsException;
 use Symfony\Component\Security\Core\Exception\DisabledException;
 use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
-use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class SecurityController extends CommonController implements EventSubscriberInterface
+final class SecurityController extends CommonController
 {
-    private AuthorizationCheckerInterface $authorizationChecker;
-
-    #[Required]
-    public function autowireSecurityController(
-        AuthorizationCheckerInterface $authorizationChecker,
-    ): void {
-        $this->authorizationChecker = $authorizationChecker;
-    }
-
-    public function onRequest(RequestEvent $event): void
-    {
-        $controller = $event->getRequest()->attributes->get('_controller');
-        \assert(is_string($controller));
-
-        if (!str_contains($controller, self::class)) {
-            return;
-        }
-
-        // Don't redirect from OIDC actions - oidcRequiredAction needs user to link account,
-        // oidcCheckAction needs to return 404 for direct access
-        if (str_contains($controller, 'oidcRequiredAction')
-            || str_contains($controller, 'oidcCheckAction')
-            || str_contains($controller, 'oidcLoginAction')) {
-            return;
-        }
-
-        // redirect user if they are already authenticated
-        if ($this->authorizationChecker->isGranted('IS_AUTHENTICATED_FULLY')
-            || $this->authorizationChecker->isGranted('IS_AUTHENTICATED_REMEMBERED')
-        ) {
-            $redirectUrl = $this->generateUrl('mautic_dashboard_index');
-            $event->setResponse(new RedirectResponse($redirectUrl));
-        }
-    }
-
     /**
      * Generates login form and processes login.
      */
@@ -244,15 +204,5 @@ final class SecurityController extends CommonController implements EventSubscrib
             'parameters' => $oidcSettings,
             'hasOidcLinked' => (bool) $repository->findOneBy(['user' => $user]),
         ]);
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            KernelEvents::REQUEST => 'onRequest',
-        ];
     }
 }
