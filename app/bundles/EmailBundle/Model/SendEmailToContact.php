@@ -39,6 +39,8 @@ class SendEmailToContact
 
     private array $contact = [];
 
+    private bool $createdStatForCurrentContact = false;
+
     public function __construct(
         private readonly MailHelper $mailer,
         private readonly StatHelper $statHelper,
@@ -129,7 +131,8 @@ class SendEmailToContact
      */
     public function setContact(array $contact, array $tokens = []): static
     {
-        $this->contact = $contact;
+        $this->createdStatForCurrentContact = false;
+        $this->contact                      = $contact;
 
         if (!$this->emailEntityId) {
             // There was an error configuring the email so auto fail
@@ -138,20 +141,24 @@ class SendEmailToContact
 
         $this->mailer->setTokens($tokens);
         $this->mailer->setLead($contact);
-        $this->mailer->setIdHash(); // auto generates
+
+        $added = false;
 
         try {
-            if (!$this->mailer->addTo($contact['email'], $contact['firstname'].' '.$contact['lastname'])) {
-                $this->failContact();
-            }
+            $added = $this->mailer->addTo($contact['email'], $contact['firstname'].' '.$contact['lastname']);
         } catch (BatchQueueMaxException) {
-            // Queue full so flush then try again
+            // Queue full so flush then try again. Keep the current id hash until that
+            // flush, so the sent batch does not carry the contact who has not been added.
             $this->flush(false);
 
-            if (!$this->mailer->addTo($contact['email'], $contact['firstname'].' '.$contact['lastname'])) {
-                $this->failContact();
-            }
+            $added = $this->mailer->addTo($contact['email'], $contact['firstname'].' '.$contact['lastname']);
         }
+
+        if (!$added) {
+            $this->failContact();
+        }
+
+        $this->mailer->setIdHash(); // auto generates
 
         return $this;
     }
@@ -225,11 +232,13 @@ class SendEmailToContact
         $this->errorMessages[$this->contact['id']]  = $errorMessages;
         $this->failedContacts[$this->contact['id']] = $this->contact['email'];
 
-        try {
-            $stat = $this->statHelper->getStat($this->contact['email']);
-            $this->downEmailSentCount($stat->getEmailId());
-            $this->statHelper->markForDeletion($stat);
-        } catch (StatNotFoundException) {
+        if ($this->createdStatForCurrentContact) {
+            try {
+                $stat = $this->statHelper->getStat($this->contact['email']);
+                $this->downEmailSentCount($stat->getEmailId());
+                $this->statHelper->markForDeletion($stat);
+            } catch (StatNotFoundException) {
+            }
         }
 
         if ($hasBadEmail) {
@@ -296,6 +305,7 @@ class SendEmailToContact
         $this->statHelper->storeStat($stat, $email);
 
         $this->upEmailSentCount($stat->getEmail()->getId());
+        $this->createdStatForCurrentContact = true;
     }
 
     /**
@@ -336,13 +346,11 @@ class SendEmailToContact
      */
     protected function sendStandardEmail()
     {
-        // Dispatch the event to generate the tokens
-        $this->mailer->dispatchSendEvent();
+        // Pre-send veto, then tokens, then the stat, then the transport. queue(true) runs that order once.
+        $this->mailer->afterTokensAreGenerated(function (): void {
+            $this->createContactStatEntry($this->contact['email']);
+        });
 
-        // Create the stat to ensure it is available for emails sent
-        $this->createContactStatEntry($this->contact['email']);
-
-        // Now send but don't redispatch the event
-        return $this->mailer->queue(false, MailHelper::QUEUE_RETURN_ERRORS);
+        return $this->mailer->queue(true, MailHelper::QUEUE_RETURN_ERRORS);
     }
 }
