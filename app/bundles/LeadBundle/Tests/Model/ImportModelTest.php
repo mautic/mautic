@@ -18,6 +18,7 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\Import;
 use Mautic\LeadBundle\Entity\ImportRepository;
 use Mautic\LeadBundle\Entity\LeadEventLogRepository;
+use Mautic\LeadBundle\Event\ImportBatchProcessedEvent;
 use Mautic\LeadBundle\Event\ImportProcessEvent;
 use Mautic\LeadBundle\Exception\ImportDelayedException;
 use Mautic\LeadBundle\Exception\ImportFailedException;
@@ -450,16 +451,18 @@ final class ImportModelTest extends StandardImportTestHelper
 
         $this->dispatcher = $this->createMock(EventDispatcherInterface::class);
 
-        $this->dispatcher->expects($this->exactly(4))
-            ->method('dispatch')
-            ->with(
-                $this->callback(function (ImportProcessEvent $event): true {
-                    // Emulate a subscriber.
-                    $event->setWasMerged(false);
+        $dispatchedEventClasses = [];
+        $this->dispatcher->method('dispatch')
+            ->willReturnCallback(function (object $event) use (&$dispatchedEventClasses): object {
+                $dispatchedEventClasses[] = $event::class;
 
-                    return true;
-                })
-            );
+                // Emulate a subscriber.
+                if ($event instanceof ImportProcessEvent) {
+                    $event->setWasMerged(false);
+                }
+
+                return $event;
+            });
 
         $importModel = new ImportModel(
             $pathsHelper,
@@ -495,5 +498,13 @@ final class ImportModelTest extends StandardImportTestHelper
 
         $this->assertSame(4, $entity->getInsertedCount());
         $this->assertSame(Import::STOPPED, $entity->getStatus());
+        $this->assertSame([
+            ImportProcessEvent::class,
+            ImportProcessEvent::class,
+            ImportProcessEvent::class,
+            ImportBatchProcessedEvent::class,
+            ImportProcessEvent::class,
+            ImportBatchProcessedEvent::class,
+        ], $dispatchedEventClasses);
     }
 }
