@@ -413,7 +413,7 @@ final class ConnectwiseIntegration extends CrmAbstractIntegration
      * @param array<string, mixed>|string|null $query
      * @param array<int, int>|null             $executed
      */
-    public function getLeads(array $params = [], $query = null, &$executed = null, ?array $result = [], string $object = 'Contact'): int
+    public function getLeads(array $params = [], array|string|null $query = null, array|int|null &$executed = null, ?array $result = [], string $object = 'Contact'): int
     {
         return $this->getRecords($params, $object);
     }
@@ -490,11 +490,10 @@ final class ConnectwiseIntegration extends CrmAbstractIntegration
      * Ammend mapped lead data before creating to Mautic.
      *
      * @param array<string, mixed> $data
-     * @param string               $object
      *
      * @return mixed[]
      */
-    public function amendLeadDataBeforeMauticPopulate($data, $object): array
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object): array
     {
         $fieldsValues = [];
 
@@ -785,10 +784,9 @@ final class ConnectwiseIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string|null $object
-     * @param string      $priorityObject
+     * @param string $priorityObject
      */
-    protected function getPriorityFieldsForMautic(array $config, $object = null, $priorityObject = 'mautic'): array
+    protected function getPriorityFieldsForMautic(array $config, ?string $object = null, $priorityObject = 'mautic'): array
     {
         if ('company' == $object) {
             $priority = parent::getPriorityFieldsForMautic($config, $object, 'mautic_company');
