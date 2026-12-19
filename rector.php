@@ -105,8 +105,8 @@ return RectorConfig::configure()
 
         // asserts in data provider closures and in CampaignControllerTrait, which the rule does not detect
         Rector\PHPUnit\PHPUnit60\Rector\ClassMethod\AddDoesNotPerformAssertionToNonAssertingTestRector::class => [
-            __DIR__.'/app/bundles/CampaignBundle/Tests/Functional/Campaign/CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest.php',
-            __DIR__.'/app/bundles/CampaignBundle/Tests/Functional/Validator/OrphanEventsValidationFunctionalTest.php',
+            __DIR__.'/app/tests/CampaignBundle/Tests/Functional/Campaign/CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest.php',
+            __DIR__.'/app/tests/CampaignBundle/Tests/Functional/Validator/OrphanEventsValidationFunctionalTest.php',
         ],
     ])
     ->reportUnusedSkips();
