@@ -608,7 +608,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\LeadBundle\Event\CompanyPreDeleteEvent` | `EntityPreDelete` (check `instanceof Company`) |
     | `Mautic\LeadBundle\Event\CompanyPostDeleteEvent` | `EntityPostDelete` (check `instanceof Company`) |
 
-    `Mautic\LeadBundle\Event\ImportEvent` is kept (still extended by `ImportBatchProcessedEvent`); only its four lifecycle subclasses are removed. `Mautic\CampaignBundle\Event\CampaignEvent` is removed too: `CampaignImportExportSubscriber` no longer dispatches it after importing a campaign, as `CampaignModel::saveEntity()` already dispatches `EntityPostSave` - subscribe to that and check `instanceof Campaign`. Note that `EntityPostSave` fires on every campaign save, not only on import, so a listener that needs import-only behavior must add its own guard. `ImportModel::dispatchEvent()` keeps a slim override for its non-lifecycle `batch_processed` action and delegates the four lifecycle actions to the parent. `Mautic\LeadBundle\Event\CompanyEvent` (abstract) is kept too (still extended by `CompanySoftDeleteEvent`, which is unchanged); the `ApiBundle` `ClientModel` only dispatched `post_save`/`post_delete`, so only those two Client event classes existed and are removed.
+    `Mautic\LeadBundle\Event\ImportEvent` is kept (still extended by `ImportBatchProcessedEvent`); only its four lifecycle subclasses are removed. `Mautic\CampaignBundle\Event\CampaignEvent` is removed too: `CampaignImportExportSubscriber` no longer dispatches it after importing a campaign, as `CampaignModel::saveEntity()` already dispatches `EntityPostSave` - subscribe to that and check `instanceof Campaign`. Note that `EntityPostSave` fires on every campaign save, not only on import, so a listener that needs import-only behavior must add its own guard. `Mautic\LeadBundle\Event\CompanyEvent` (abstract) is kept too (still extended by `CompanySoftDeleteEvent`, which is unchanged); the `ApiBundle` `ClientModel` only dispatched `post_save`/`post_delete`, so only those two Client event classes existed and are removed.
 
     The entity setters `Mautic\AssetBundle\Event\AssetEvent::setAsset()`, `Mautic\SmsBundle\Event\SmsEvent::setSms()` and `Mautic\LeadBundle\Event\LeadNoteEvent::setLeadNote()` have no replacement: `AbstractEntityEvent` only exposes `getEntity()`, so a `pre_save` listener must modify the entity in place instead of swapping it.
 
@@ -787,7 +787,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\LeadBundle\Event\FieldPostDeleteEvent` | `Mautic\CoreBundle\Event\EntityPostDelete` (check `instanceof LeadField`) |
     | `Mautic\LeadBundle\Event\LeadFieldEvent` | generic entity events above; `getField()` becomes `getEntity()` and `setField()` has no replacement |
 
-- Message queue (`Mautic\ChannelBundle\Entity\MessageQueue`) lifecycle events moved to the generic entity events. `Mautic\ChannelBundle\Model\MessageQueueModel` now dispatches `Mautic\CoreBundle\Event\EntityPreSave` / `EntityPostSave` / `EntityPreDelete` / `EntityPostDelete` for message queue entities; its `dispatchEvent()` override only keeps the `process_message_queue` and `process_batch_message_queue` actions. Subscribe to the generic event and check `instanceof MessageQueue`:
+- Message queue (`Mautic\ChannelBundle\Entity\MessageQueue`) lifecycle events moved to the generic entity events. `Mautic\ChannelBundle\Model\MessageQueueModel` now dispatches `Mautic\CoreBundle\Event\EntityPreSave` / `EntityPostSave` / `EntityPreDelete` / `EntityPostDelete` for message queue entities. Subscribe to the generic event and check `instanceof MessageQueue`:
 
     | Removed | Replacement |
     |---|---|
@@ -795,6 +795,83 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\ChannelBundle\Event\MessageQueueEvent::getMessageQueue()` | `Mautic\CoreBundle\Event\AbstractEntityEvent::getEntity()` |
     | `Mautic\ChannelBundle\Event\MessageQueueEvent::setMessageQueue()` | None; modify the entity in place |
     | `Mautic\ChannelBundle\ChannelEvents::MESSAGE_QUEUED` | `Mautic\CoreBundle\Event\EntityPostSave` (check `$event->getEntity() instanceof MessageQueue`) |
+
+- Unused event name constants removed. Their events are dispatched by event class, so the constants were no longer read anywhere and a listener keyed on them was never called. Key the listener on the event class instead:
+
+    | Removed constant | Event class to listen to |
+    |---|---|
+    | `Mautic\ChannelBundle\ChannelEvents::ADD_CHANNEL` | `Mautic\ChannelBundle\Event\ChannelEvent` |
+    | `Mautic\ChannelBundle\ChannelEvents::CHANNEL_BROADCAST` | `Mautic\ChannelBundle\Event\ChannelBroadcastEvent` |
+    | `Mautic\ChannelBundle\ChannelEvents::PROCESS_MESSAGE_QUEUE` | `Mautic\ChannelBundle\Event\MessageQueueProcessEvent` |
+    | `Mautic\ChannelBundle\ChannelEvents::PROCESS_MESSAGE_QUEUE_BATCH` | `Mautic\ChannelBundle\Event\MessageQueueBatchProcessEvent` |
+    | `MauticPlugin\MauticFocusBundle\FocusEvents::FOCUS_ON_VIEW` | `MauticPlugin\MauticFocusBundle\Event\FocusViewEvent` |
+    | `Mautic\FormBundle\FormEvents::FORM_ON_BUILD` | `Mautic\FormBundle\Event\FormBuilderEvent` |
+    | `Mautic\FormBundle\FormEvents::ON_FIELD_COLLECT` | `Mautic\FormBundle\Event\FieldCollectEvent` |
+    | `Mautic\FormBundle\FormEvents::ON_OBJECT_COLLECT` | `Mautic\FormBundle\Event\ObjectCollectEvent` |
+    | `Mautic\LeadBundle\LeadEvents::ADJUST_FILTER_FORM_TYPE_FOR_FIELD` | `Mautic\LeadBundle\Event\FormAdjustmentEvent` |
+    | `Mautic\LeadBundle\LeadEvents::COLLECT_FILTER_CHOICES_FOR_LIST_FIELD_TYPE` | `Mautic\LeadBundle\Event\ListFieldChoicesEvent` |
+    | `Mautic\LeadBundle\LeadEvents::COLLECT_OPERATORS_FOR_FIELD` | `Mautic\LeadBundle\Event\FieldOperatorsEvent` |
+    | `Mautic\LeadBundle\LeadEvents::COLLECT_OPERATORS_FOR_FIELD_TYPE` | `Mautic\LeadBundle\Event\TypeOperatorsEvent` |
+    | `Mautic\LeadBundle\LeadEvents::COMPANY_BUILD_SEARCH_COMMANDS` | `Mautic\LeadBundle\Event\CompanyBuildSearchEvent` |
+    | `Mautic\LeadBundle\LeadEvents::IMPORT_ON_FIELD_MAPPING` | `Mautic\LeadBundle\Event\ImportMappingEvent` |
+    | `Mautic\LeadBundle\LeadEvents::IMPORT_ON_INITIALIZE` | `Mautic\LeadBundle\Event\ImportInitEvent` |
+    | `Mautic\LeadBundle\LeadEvents::IMPORT_ON_PROCESS` | `Mautic\LeadBundle\Event\ImportProcessEvent` |
+    | `Mautic\LeadBundle\LeadEvents::IMPORT_ON_VALIDATE` | `Mautic\LeadBundle\Event\ImportValidateEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LEAD_BUILD_SEARCH_COMMANDS` | `Mautic\LeadBundle\Event\LeadBuildSearchEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LEAD_CATEGORY_CHANGE` | `Mautic\LeadBundle\Event\CategoryChangeEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LEAD_FIELD_PRE_ADD_COLUMN` | `Mautic\LeadBundle\Field\Event\AddColumnEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LEAD_FIELD_PRE_ADD_COLUMN_BACKGROUND_JOB` | `Mautic\LeadBundle\Field\Event\AddColumnBackgroundEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LEAD_FIELD_PRE_DELETE_COLUMN` | `Mautic\LeadBundle\Field\Event\DeleteColumnEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LEAD_FIELD_PRE_DELETE_COLUMN_BACKGROUND_JOB` | `Mautic\LeadBundle\Field\Event\DeleteColumnBackgroundEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LEAD_FIELD_PRE_UPDATE_COLUMN` | `Mautic\LeadBundle\Field\Event\UpdateColumnEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LEAD_FIELD_PRE_UPDATE_COLUMN_BACKGROUND_JOB` | `Mautic\LeadBundle\Field\Event\UpdateColumnBackgroundEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LEAD_UTMTAGS_ADD` | `Mautic\LeadBundle\Event\LeadUtmTagsEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LIST_FILTERS_MERGE` | `Mautic\LeadBundle\Event\LeadListMergeFiltersEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LIST_FILTERS_OPERATORS_ON_GENERATE` | `Mautic\LeadBundle\Event\LeadListFiltersOperatorsEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LIST_FILTERS_OPERATOR_QUERYBUILDER_ON_GENERATE` | `Mautic\LeadBundle\Event\SegmentOperatorQueryBuilderEvent` |
+    | `Mautic\LeadBundle\LeadEvents::LIST_FILTERS_QUERYBUILDER_GENERATED` | `Mautic\LeadBundle\Event\LeadListQueryBuilderGeneratedEvent` |
+    | `Mautic\LeadBundle\LeadEvents::SEGMENT_ON_DECORATOR_DELEGATE` | `Mautic\LeadBundle\Event\LeadListFiltersDecoratorDelegateEvent` |
+    | `Mautic\LeadBundle\LeadEvents::TIMELINE_ON_GENERATE` | `Mautic\LeadBundle\Event\LeadTimelineEvent` |
+    | `Mautic\NotificationBundle\NotificationEvents::NOTIFICATION_ON_SEND` | `Mautic\NotificationBundle\Event\NotificationSendEvent` |
+    | `Mautic\PageBundle\PageEvents::ON_CONTACT_TRACKED` | `Mautic\PageBundle\Event\TrackingEvent` |
+    | `Mautic\PageBundle\PageEvents::ON_REDIRECT_GENERATE` | `Mautic\PageBundle\Event\RedirectGenerationEvent` |
+    | `Mautic\PageBundle\PageEvents::REDIRECT_DO_NOT_TRACK` | `Mautic\PageBundle\Event\UntrackableUrlsEvent` |
+    | `Mautic\PageBundle\PageEvents::VIDEO_ON_HIT` | `Mautic\PageBundle\Event\VideoHitEvent` |
+    | `Mautic\PointBundle\PointEvents::POINT_ON_ACTION` | `Mautic\PointBundle\Event\PointActionEvent` |
+    | `Mautic\ReportBundle\ReportEvents::REPORT_ON_BUILD` | `Mautic\ReportBundle\Event\ReportBuilderEvent` |
+    | `Mautic\ReportBundle\ReportEvents::REPORT_ON_COLUMN_COLLECT` | `Mautic\ReportBundle\Event\ColumnCollectEvent` |
+    | `Mautic\ReportBundle\ReportEvents::REPORT_ON_DISPLAY` | `Mautic\ReportBundle\Event\ReportDataEvent` |
+    | `Mautic\ReportBundle\ReportEvents::REPORT_ON_GENERATE` | `Mautic\ReportBundle\Event\ReportGeneratorEvent` |
+    | `Mautic\ReportBundle\ReportEvents::REPORT_ON_GRAPH_GENERATE` | `Mautic\ReportBundle\Event\ReportGraphEvent` |
+    | `Mautic\ReportBundle\ReportEvents::REPORT_PERMANENT_FILE_CREATED` | `Mautic\ReportBundle\Event\PermanentReportFileCreatedEvent` |
+    | `Mautic\ReportBundle\ReportEvents::REPORT_QUERY_PRE_EXECUTE` | `Mautic\ReportBundle\Event\ReportQueryEvent` |
+    | `Mautic\ReportBundle\ReportEvents::REPORT_SCHEDULE_SEND` | `Mautic\ReportBundle\Event\ReportScheduleSendEvent` |
+    | `Mautic\StageBundle\StageEvents::STAGE_ON_BUILD` | `Mautic\StageBundle\Event\StageBuilderEvent` |
+    | `Mautic\WebhookBundle\WebhookEvents::WEBHOOK_ON_BUILD` | `Mautic\WebhookBundle\Event\WebhookBuilderEvent` |
+    | `Mautic\WebhookBundle\WebhookEvents::WEBHOOK_ON_REQUEST` | `Mautic\WebhookBundle\Event\WebhookRequestEvent` |
+    | `Mautic\WebhookBundle\WebhookEvents::WEBHOOK_QUEUE_ON_ADD` | `Mautic\WebhookBundle\Event\WebhookQueueEvent` |
+
+    `Mautic\ReportBundle\ReportEvents` had no constants left and is removed too.
+
+    These constants are removed with no replacement, as no event was dispatched for them:
+
+    - `Mautic\LeadBundle\LeadEvents::FILTER_CHOICE_FIELDS`
+    - `Mautic\NotificationBundle\NotificationEvents::NOTIFICATION_ON_FORM_ACTION_SEND`
+    - `Mautic\StageBundle\StageEvents::STAGE_ON_ACTION`
+    - `Mautic\WebhookBundle\WebhookEvents::WEBHOOK_POST_EXECUTE`
+    - `Mautic\WebhookBundle\WebhookEvents::WEBHOOK_PRE_EXECUTE`
+
+- `dispatchEvent()` overrides removed from `Mautic\LeadBundle\Model\ImportModel`, `Mautic\LeadBundle\Model\ListModel` and `Mautic\ChannelBundle\Model\MessageQueueModel`. The models dispatch their own events directly, so listeners keep working without a change. A subclass that calls or overrides `dispatchEvent()` with one of these actions must dispatch or listen to the event class instead:
+
+    | Removed action | Event class |
+    |---|---|
+    | `batch_processed` in `ImportModel` | `Mautic\LeadBundle\Event\ImportBatchProcessedEvent` |
+    | `on_list_delete` in `ListModel` | `Mautic\LeadBundle\Event\ListDeleteEvent` |
+    | `pre_unpublish` in `ListModel` | `Mautic\LeadBundle\Event\ListPreUnpublishEvent`, dispatched by `ListModel::togglePublishStatus()` |
+    | `process_message_queue` in `MessageQueueModel` | `Mautic\ChannelBundle\Event\MessageQueueProcessEvent` |
+    | `process_batch_message_queue` in `MessageQueueModel` | `Mautic\ChannelBundle\Event\MessageQueueBatchProcessEvent` |
+
+    `Mautic\CoreBundle\Model\FormModel::togglePublishStatus()` no longer calls `dispatchEvent('pre_unpublish', ...)`. A plugin model override handling that action silently stops running; override `togglePublishStatus()` instead and run that logic before calling the parent, as `ListModel` does. Guard it with `if ($entity->isPublished(false))`, so it runs only when unpublishing; this matches the `expired`, `pending` and `published` statuses the removed action was limited to.
 
 ## Changed code
 
@@ -1006,7 +1083,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
      }
     ```
 
-    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, ChannelEvents::CHANNEL_BROADCAST)` becomes `$dispatcher->dispatch($event)`. The `Mautic\ChannelBundle\ChannelEvents` constants are kept for backwards compatibility but are no longer used internally for the events below. `ON_CAMPAIGN_BATCH_ACTION`, which shares `Mautic\CampaignBundle\Event\PendingEvent` across bundles, is unchanged. The `MESSAGE_PRE_SAVE` / `MESSAGE_POST_SAVE` / `MESSAGE_PRE_DELETE` / `MESSAGE_POST_DELETE` constants were removed in favor of the generic entity lifecycle events (see the Removed code section).
+    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, ChannelEvents::CHANNEL_BROADCAST)` becomes `$dispatcher->dispatch($event)`. The unused `Mautic\ChannelBundle\ChannelEvents` constants for the events below have been removed (see the Removed code section). `ON_CAMPAIGN_BATCH_ACTION`, which shares `Mautic\CampaignBundle\Event\PendingEvent` across bundles, is unchanged. The `MESSAGE_PRE_SAVE` / `MESSAGE_POST_SAVE` / `MESSAGE_PRE_DELETE` / `MESSAGE_POST_DELETE` constants were removed in favor of the generic entity lifecycle events (see the Removed code section).
 
     Full mapping of the converted constants to their event class (all in the `Mautic\ChannelBundle\Event` namespace):
 
@@ -1030,7 +1107,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
      }
     ```
 
-    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, WebhookEvents::WEBHOOK_ON_BUILD)` becomes `$dispatcher->dispatch($event)`. The `Mautic\WebhookBundle\WebhookEvents` constants are kept for backwards compatibility but are no longer used internally for the events below.
+    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, WebhookEvents::WEBHOOK_ON_BUILD)` becomes `$dispatcher->dispatch($event)`. The unused `Mautic\WebhookBundle\WebhookEvents` constants for the events below have been removed (see the Removed code section).
 
     | `WebhookEvents` constant | New event class (in `Mautic\WebhookBundle\Event`) |
     | --- | --- |
@@ -1044,7 +1121,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
      }
     ```
 
-    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, PageEvents::PAGE_ON_DISPLAY)` becomes `$dispatcher->dispatch($event)`. The `Mautic\PageBundle\PageEvents` constants are kept for backwards compatibility but are no longer used internally for the events below. Constants that share an event class stay as string constants: the `DetermineWinnerEvent` pair (`ON_DETERMINE_BOUNCE_RATE_WINNER`, `ON_DETERMINE_DWELL_TIME_WINNER`) are unchanged, as are the campaign constants (`ON_CAMPAIGN_TRIGGER_DECISION`, `ON_CAMPAIGN_BATCH_ACTION`) whose events are shared across bundles.
+    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, PageEvents::PAGE_ON_DISPLAY)` becomes `$dispatcher->dispatch($event)`. The unused `Mautic\PageBundle\PageEvents` constants for the events below have been removed (see the Removed code section). Constants that share an event class stay as string constants: the `DetermineWinnerEvent` pair (`ON_DETERMINE_BOUNCE_RATE_WINNER`, `ON_DETERMINE_DWELL_TIME_WINNER`) are unchanged, as are the campaign constants (`ON_CAMPAIGN_TRIGGER_DECISION`, `ON_CAMPAIGN_BATCH_ACTION`) whose events are shared across bundles.
 
     Full mapping of the converted constants to their event class (all in the `Mautic\PageBundle\Event` namespace):
 
@@ -1056,7 +1133,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `PageEvents::REDIRECT_DO_NOT_TRACK` | `UntrackableUrlsEvent` |
     | `PageEvents::ON_REDIRECT_GENERATE` | `RedirectGenerationEvent` |
     | `PageEvents::ON_CONTACT_TRACKED` | `TrackingEvent` |
-- The `Mautic\NotificationBundle\Event\NotificationSendEvent` (`NotificationEvents::NOTIFICATION_ON_SEND`) is now dispatched by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the `mautic.notification_on_send` string constant. Update any listener that keys on `NotificationEvents::NOTIFICATION_ON_SEND` to key on `NotificationSendEvent::class` instead. The constant is kept for backwards compatibility but is no longer used internally. The `NotificationEvent` CRUD events (`NOTIFICATION_PRE_SAVE` / `POST_SAVE` / `PRE_DELETE` / `POST_DELETE`) share one event object and are still dispatched under their string names.
+- The `Mautic\NotificationBundle\Event\NotificationSendEvent` (`NotificationEvents::NOTIFICATION_ON_SEND`) is now dispatched by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the `mautic.notification_on_send` string constant. Update any listener that keys on `NotificationEvents::NOTIFICATION_ON_SEND` to key on `NotificationSendEvent::class` instead. The constant has been removed (see the Removed code section). The `NotificationEvent` CRUD events (`NOTIFICATION_PRE_SAVE` / `POST_SAVE` / `PRE_DELETE` / `POST_DELETE`) share one event object and are still dispatched under their string names.
 - DashboardBundle events are now dispatched by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the `Mautic\DashboardBundle\DashboardEvents` string constants. Update any subscriber or listener that keys on one of the converted `DashboardEvents::*` constants to key on the event class instead:
 - ReportBundle events are now dispatched by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the `Mautic\ReportBundle\ReportEvents` string constants. Update any subscriber or listener that keys on one of the converted `ReportEvents::*` constants to key on the event class instead:
 
@@ -1078,7 +1155,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | --- | --- |
     | `DashboardEvents::DASHBOARD_ON_MODULE_LIST_GENERATE` | `WidgetTypeListEvent` |
     | `DashboardEvents::DASHBOARD_ON_MODULE_FORM_GENERATE` | `WidgetFormEvent` |
-- StageBundle now dispatches its stage-builder event by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the `Mautic\StageBundle\StageEvents::STAGE_ON_BUILD` string constant. Update any subscriber or listener that keys on `StageEvents::STAGE_ON_BUILD` (or the raw string `mautic.stage_on_build`) to key on `Mautic\StageBundle\Event\StageBuilderEvent::class` instead, and drop the redundant second argument when dispatching, e.g. `$dispatcher->dispatch($event, StageEvents::STAGE_ON_BUILD)` becomes `$dispatcher->dispatch($event)`. The remaining `StageEvents` constants are kept for backwards compatibility, and `ON_CAMPAIGN_BATCH_ACTION` (a `PendingEvent`) is unchanged. The `STAGE_PRE_SAVE` / `STAGE_POST_SAVE` / `STAGE_PRE_DELETE` / `STAGE_POST_DELETE` constants were removed in favor of the generic entity lifecycle events (see the Removed code section).
+- StageBundle now dispatches its stage-builder event by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the `Mautic\StageBundle\StageEvents::STAGE_ON_BUILD` string constant. Update any subscriber or listener that keys on `StageEvents::STAGE_ON_BUILD` (or the raw string `mautic.stage_on_build`) to key on `Mautic\StageBundle\Event\StageBuilderEvent::class` instead, and drop the redundant second argument when dispatching, e.g. `$dispatcher->dispatch($event, StageEvents::STAGE_ON_BUILD)` becomes `$dispatcher->dispatch($event)`. The `STAGE_ON_BUILD` and `STAGE_ON_ACTION` constants have been removed (see the Removed code section), and `ON_CAMPAIGN_BATCH_ACTION` (a `PendingEvent`) is unchanged. The `STAGE_PRE_SAVE` / `STAGE_POST_SAVE` / `STAGE_PRE_DELETE` / `STAGE_POST_DELETE` constants were removed in favor of the generic entity lifecycle events (see the Removed code section).
 - SmsBundle events are now dispatched by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the `Mautic\SmsBundle\SmsEvents` string constants. Update any subscriber or listener that keys on one of the converted `SmsEvents::*` constants to key on the event class instead:
 
     ```diff
@@ -1108,7 +1185,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
      }
     ```
 
-    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, ReportEvents::REPORT_ON_BUILD)` becomes `$dispatcher->dispatch($event)`. The `Mautic\ReportBundle\ReportEvents` constants are kept for backwards compatibility but are no longer used internally for the events below. The `REPORT_PRE_SAVE` / `REPORT_POST_SAVE` / `REPORT_PRE_DELETE` / `REPORT_POST_DELETE` constants were removed in favor of the generic entity lifecycle events (see the Removed code section).
+    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, ReportEvents::REPORT_ON_BUILD)` becomes `$dispatcher->dispatch($event)`. The `Mautic\ReportBundle\ReportEvents` class and its constants have been removed (see the Removed code section). The `REPORT_PRE_SAVE` / `REPORT_POST_SAVE` / `REPORT_PRE_DELETE` / `REPORT_POST_DELETE` constants were removed in favor of the generic entity lifecycle events (see the Removed code section).
 
     Full mapping of the converted constants to their event class (all in the `Mautic\ReportBundle\Event` namespace):
 
@@ -1123,7 +1200,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `ReportEvents::REPORT_ON_COLUMN_COLLECT` | `ColumnCollectEvent` |
     | `ReportEvents::REPORT_PERMANENT_FILE_CREATED` | `PermanentReportFileCreatedEvent` |
 
-- Several more bundles now dispatch their convertible events by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the bundle's `*Events` string constants. The constants are kept for backwards compatibility but are no longer used internally for the events below, except `PointGroupEvents::SCORE_CHANGE` and `CategoryEvents::CATEGORY_ON_BUNDLE_LIST_BUILD`, which were removed together with their `*Events` classes (see the Removed code section). Update any subscriber or listener that keys on a converted constant to key on the event class instead. Constants whose event object is shared across several names (pre-post groups) or whose events cross bundle boundaries stay as string constants and are unchanged. The `pre_save` / `post_save` / `pre_delete` / `post_delete` CRUD constants of the bundles migrated to the generic entity lifecycle events are the exception: they were removed (see the Removed code section). Each new event class lives in its bundle's `Event` namespace.
+- Several more bundles now dispatch their convertible events by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the bundle's `*Events` string constants. The constants are kept for backwards compatibility but are no longer used internally for the events below, except `PointGroupEvents::SCORE_CHANGE` and `CategoryEvents::CATEGORY_ON_BUNDLE_LIST_BUILD`, which were removed together with their `*Events` classes, and `PointEvents::POINT_ON_ACTION`, which was removed as unused (see the Removed code section). Update any subscriber or listener that keys on a converted constant to key on the event class instead. Constants whose event object is shared across several names (pre-post groups) or whose events cross bundle boundaries stay as string constants and are unchanged. The `pre_save` / `post_save` / `pre_delete` / `post_delete` CRUD constants of the bundles migrated to the generic entity lifecycle events are the exception: they were removed (see the Removed code section). Each new event class lives in its bundle's `Event` namespace.
 
     | Bundle | `*Events` constant | New event class |
     | --- | --- | --- |
@@ -1150,7 +1227,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
      }
     ```
 
-    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS)` becomes `$dispatcher->dispatch($event)`. The `Mautic\LeadBundle\LeadEvents` constants are kept for backwards compatibility but are no longer used internally for the events below.
+    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, LeadEvents::LEAD_BUILD_SEARCH_COMMANDS)` becomes `$dispatcher->dispatch($event)`. The unused `Mautic\LeadBundle\LeadEvents` constants for the events below have been removed (see the Removed code section).
 
     Full mapping of the converted constants to their event class (in `Mautic\LeadBundle\Event`, except the `LEAD_FIELD_PRE_*_COLUMN*` events which live in `Mautic\LeadBundle\Field\Event`):
 
@@ -1197,7 +1274,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
      }
     ```
 
-    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, FormEvents::FORM_ON_BUILD)` becomes `$dispatcher->dispatch($event)`. The `Mautic\FormBundle\FormEvents` constants are kept for backwards compatibility but are no longer used internally for the events below.
+    Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, FormEvents::FORM_ON_BUILD)` becomes `$dispatcher->dispatch($event)`. The unused `Mautic\FormBundle\FormEvents` constants for the events below have been removed (see the Removed code section).
 
     Full mapping of the converted constants to their event class (all in the `Mautic\FormBundle\Event` namespace):
 
@@ -1210,7 +1287,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
     `FormEvents::FORM_ON_SUBMIT` is still used as the webhook type identifier (its string value) in `WebhookSubscriber`, so the constant remains referenced there even though the event is dispatched and subscribed by class. Constants that share an event object across several names (`ON_EXECUTE_SUBMIT_ACTION`, `ON_FORM_VALIDATE`, and the campaign action/condition constants whose generic event classes are shared across bundles) are unchanged.
 
-- MauticFocusBundle events are now dispatched by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the `MauticPlugin\MauticFocusBundle\FocusEvents` string constant. The `FOCUS_ON_VIEW` event now dispatches and is subscribed by `MauticPlugin\MauticFocusBundle\Event\FocusViewEvent`; update any listener keyed on `FocusEvents::FOCUS_ON_VIEW` to key on `FocusViewEvent::class`. Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, FocusEvents::FOCUS_ON_VIEW)` becomes `$dispatcher->dispatch($event)`. The `FocusEvents` constant is kept for backwards compatibility. Note `MauticPlugin\MauticFocusBundle\FocusEventTypes::FOCUS_ON_VIEW` is a separate stat-type identifier and is unchanged.
+- MauticFocusBundle events are now dispatched by the event object alone, so the event name is the event class (Symfony 4.3+) instead of the `MauticPlugin\MauticFocusBundle\FocusEvents` string constant. The `FOCUS_ON_VIEW` event now dispatches and is subscribed by `MauticPlugin\MauticFocusBundle\Event\FocusViewEvent`; update any listener keyed on `FocusEvents::FOCUS_ON_VIEW` to key on `FocusViewEvent::class`. Dispatching drops the redundant second argument, e.g. `$dispatcher->dispatch($event, FocusEvents::FOCUS_ON_VIEW)` becomes `$dispatcher->dispatch($event)`. The `FocusEvents::FOCUS_ON_VIEW` constant has been removed (see the Removed code section). Note `MauticPlugin\MauticFocusBundle\FocusEventTypes::FOCUS_ON_VIEW` is a separate stat-type identifier and is unchanged.
 
 - `Mautic\CoreBundle\Factory\ModelFactory` now builds its service locator from a `defaultIndexMethod` on the `mautic.model` tag, replacing the removed `Mautic\CoreBundle\DependencyInjection\Compiler\ModelPass`. Every model (a service implementing `Mautic\CoreBundle\Model\MauticModelInterface`) declares its `ModelFactory::getModel()` lookup key via a static `getName()` method:
 
@@ -1560,6 +1637,87 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     `ContactIdentificationEvent::getIdentifier()` now returns `?string` and `ListPreProcessListEvent::getResult()` returns `?bool`.
 
     When there is no where or having expression, pass `null` to `LeadRepository::applySearchQueryRelationship()`, not `false`. Pass the `ExpressionBuilder::func()` operand as a SQL expression string, e.g. `func('ABS', '-1')` instead of `func('ABS', -1)`.
+
+- More public and protected methods of extendable classes and traits now carry native parameter types instead of untyped parameters. Callers that pass a value of another type, e.g. `null` to a non-nullable parameter or any other type from a file with `declare(strict_types=1)`, now hit a `TypeError`. If you extend one of these classes or use one of these traits and override one of the methods, the override must stay compatible with the parent - either drop the parameter type or use the parent's type (or a wider one).
+
+    | Class | Method | New parameter types |
+    | --- | --- | --- |
+    | `Mautic\CampaignBundle\Entity\Event` | `getLogByContactAndRotation()` (`$rotation`) | `int\|string\|null` |
+    | `Mautic\CampaignBundle\Entity\Event` | `addContactLog()` | `Mautic\CampaignBundle\Entity\LeadEventLog` |
+    | `Mautic\CoreBundle\Doctrine\QueryFormatter\AbstractFormatter` | `toDateTime()`, `toDate()`, `toTime()`, `toNumeric()` (`$field`) | `string` |
+    | `Mautic\CoreBundle\Entity\DynamicContentEntityTrait` (used by `Mautic\EmailBundle\Entity\Email`) | `setDynamicContent()` | `?array` |
+    | `Mautic\EmailBundle\Entity\Email` | `setContent()` | `array\|string` |
+    | `Mautic\EmailBundle\Entity\Email` | `setRevision()` | `int` |
+    | `Mautic\EmailBundle\Entity\Email` | `setSessionId()` | `int\|string\|null` |
+    | `Mautic\FormBundle\Form\Type\SortableListTrait` | `addSortableList()` (`$listName`, `$listData`, `$formName`) | `string`, `?array`, `string` |
+    | `Mautic\FormBundle\Model\FormModel` | `setFields()`, `deleteFields()`, `setActions()` (second parameter) | `array` |
+    | `Mautic\FormBundle\Model\FormModel` | `populateValuesWithGetParameters()` (`&$formHtml`) | `string` |
+    | `Mautic\LeadBundle\Model\CompanyModel` | `organizeFieldsByGroup()` | `iterable` |
+    | `Mautic\LeadBundle\Model\CompanyModel` | `removeLeadFromCompany()` | `Mautic\LeadBundle\Entity\Company\|array`, `Mautic\LeadBundle\Entity\Lead\|array\|int\|string` |
+    | `Mautic\LeadBundle\Model\CompanyModel` | `importCompany()` (`$owner`) | `int\|string\|null` |
+    | `Mautic\LeadBundle\Model\DoNotContact` | `createDncRecord()` (`$channel`, `$reason`) | `array\|string`, `int` |
+    | `Mautic\LeadBundle\Model\DoNotContact` | `updateDncRecord()` (`$channel`, `$reason`) | `string`, `int` |
+    | `Mautic\NotificationBundle\Entity\Notification`, `Mautic\SmsBundle\Entity\Sms` | `setPublishUp()`, `setPublishDown()` | `?\DateTimeInterface` |
+    | `Mautic\NotificationBundle\Entity\Notification`, `Mautic\SmsBundle\Entity\Sms` | `setSentCount()` | `int` |
+    | `Mautic\NotificationBundle\Entity\Notification` | `setReadCount()` | `int` |
+
+    `Mautic\EmailBundle\Entity\Email::getSessionId()` now declares the `string|int|null` return type. An override must declare a compatible return type, e.g. `string|int|null` or a narrower one like `?string`; an override without a return type is a fatal error.
+
+- Public methods of these final classes now carry native parameter types as well. They cannot be overridden, but callers that pass a value of another type now get a `TypeError`. Before the call, convert ids to `int` where only `int` is accepted, pass keys, names and phone numbers as `string`, and pass an empty array instead of `null` to `array` parameters. For example, use `$event->setActionFeedback((string) $key, $feedback)` for an integer key.
+
+    | Class | Method | New parameter types |
+    | --- | --- | --- |
+    | `Mautic\CampaignBundle\Entity\LeadEventLogRepository` | `updateLead()` | `int`, `int` |
+    | `Mautic\ChannelBundle\Model\MessageModel` | `getLeadStatsPost()` | `?int $messageId`, `?\DateTime $dateFrom`, `?\DateTime $dateTo`, `?string $channel` |
+    | `Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder` | `addNamedField()` | `string $name`, `string $type`, `string $columnName` |
+    | `Mautic\CoreBundle\Entity\AuditLogRepository` | `getAuditLogsForLeads()` | `\DateTimeInterface\|string\|null $dateAdded` |
+    | `Mautic\CoreBundle\Entity\AuditLogRepository` | `getLogForObject()` | `?\DateTimeInterface $afterDate`, `?string $bundle` |
+    | `Mautic\CoreBundle\Event\CustomButtonEvent` | `__construct()` | `?string $location`, `mixed $item` |
+    | `Mautic\CoreBundle\Event\CustomButtonEvent` | `addButtons()` | `array\|string\|null $location`, `array\|string\|null $route` |
+    | `Mautic\CoreBundle\Event\CustomButtonEvent` | `checkLocationContext()` | `array\|string\|null $location` |
+    | `Mautic\CoreBundle\Event\StatsEvent` | `__construct()` | `string $table` |
+    | `Mautic\CoreBundle\Event\StatsEvent` | `isLookingForTable()` | `string $table` |
+    | `Mautic\CoreBundle\Event\StatsEvent` | `getTableColumns()` | `?string $table` |
+    | `Mautic\CoreBundle\Helper\PhoneNumberHelper` | `format()`, `getFormattedNumberList()`, `formatNumericalInternational()`, `formatNumericalNational()` | `string $number` |
+    | `Mautic\DynamicContentBundle\Entity\StatRepository` | `getSentStats()` | `int $dynamicContentId` |
+    | `Mautic\DynamicContentBundle\Entity\StatRepository`, `Mautic\NotificationBundle\Entity\StatRepository`, `Mautic\SmsBundle\Entity\StatRepository` | `updateLead()` | `int $fromLeadId`, `int $toLeadId` |
+    | `Mautic\DynamicContentBundle\Entity\StatRepository`, `Mautic\EmailBundle\Entity\StatRepository`, `Mautic\NotificationBundle\Entity\StatRepository`, `Mautic\SmsBundle\Entity\StatRepository` | `deleteStat()` | `int\|string $id` |
+    | `Mautic\EmailBundle\Entity\StatRepository` | `getOpenedStatIds()` | `?int $listId` |
+    | `Mautic\EmailBundle\Entity\StatRepository` | `findContactEmailStats()` | `int $leadId`, `int $emailId` |
+    | `Mautic\EmailBundle\Entity\StatRepository` | `getSentCountForContacts()` | `int $emailId` |
+    | `Mautic\EmailBundle\Helper\EmailValidator` | `isValidFormat()`, `hasValidCharacters()`, `hasValidDomain()` | `string $address` |
+    | `Mautic\FormBundle\Event\SubmissionEvent` | `setActionFeedback()` | `string $key`, `mixed $feedback` |
+    | `Mautic\FormBundle\Event\SubmissionEvent` | `getActionFeedback()`, `getPostSubmitCallbackResponse()` | `?string $key` |
+    | `Mautic\FormBundle\Helper\FormFieldHelper` | `validateFieldValue()` | `string $type`, `mixed $value` |
+    | `Mautic\FormBundle\Helper\FormFieldHelper` | `populateField()` | `mixed $value`, `string &$formHtml` |
+    | `Mautic\IntegrationsBundle\Entity\ObjectMappingRepository` | `getInternalObject()` | `int\|string\|null $integrationObjectId` |
+    | `Mautic\IntegrationsBundle\Entity\ObjectMappingRepository` | `getIntegrationObject()` | `?string $integration`, `int\|string\|null $internalObjectId`, `string $integrationObjectName` |
+    | `Mautic\IntegrationsBundle\Helper\TokenParser` | `buildTokenWithDefaultOptions()` | `string $integration`, `string $default`, `string $linkText`, `string $baseURL` |
+    | `Mautic\LeadBundle\Entity\CompanyLeadRepository` | `getCompaniesByLeadId()` | `int\|string\|null $leadId`, `int\|string\|null $companyId` |
+    | `Mautic\LeadBundle\Entity\CompanyLeadRepository` | `getLatestCompanyForLead()` | `int\|string $leadId` |
+    | `Mautic\LeadBundle\Entity\CompanyLeadRepository` | `getCompanyLeadEntity()` | `int $leadId`, `int $companyId` |
+    | `Mautic\LeadBundle\Entity\LeadDeviceRepository` | `getDevice()` | `array\|string\|null` for `$deviceNames`, `$deviceBrands`, `$deviceModels` and `$deviceOss`, `int\|string\|null $deviceId` |
+    | `Mautic\LeadBundle\Segment\Query\Expression\ExpressionBuilder` | `between()`, `notBetween()` | `string $x`, `array $arr` |
+    | `Mautic\LeadBundle\Segment\Query\Expression\ExpressionBuilder` | `exists()` | `string $input` |
+    | `Mautic\LeadBundle\Segment\Query\QueryException` | `unknownAlias()`, `nonUniqueAlias()` | `string $alias`, `array $registeredAliases` |
+    | `Mautic\NotificationBundle\Entity\StatRepository` | `getSentStats()` | `int $notificationId`, `?int $listId` |
+    | `Mautic\PageBundle\Entity\HitRepository` | `updateLeadByTrackingId()` | `int\|string $leadId`, `?string $newTrackingId`, `string $oldTrackingId` |
+    | `Mautic\PageBundle\Entity\HitRepository` | `updateLead()` | `int $fromLeadId`, `int $toLeadId` |
+    | `Mautic\PluginBundle\Helper\IntegrationHelper` | `getIntegrationCount()` | `array\|string $plugin` |
+    | `Mautic\PluginBundle\Helper\IntegrationHelper` | `getUserIdentifierField()` | `array $fields` |
+    | `Mautic\PluginBundle\Helper\IntegrationHelper` | `getIconPath()` | `array\|Mautic\PluginBundle\Entity\Plugin\|Mautic\PluginBundle\Integration\UnifiedIntegrationInterface $integration` |
+    | `Mautic\PluginBundle\Model\IntegrationEntityModel` | `getSyncedRecords()` | `string $integrationName`, `array\|string $recordList`, `?int $internalEntityId` |
+    | `Mautic\PluginBundle\Model\IntegrationEntityModel` | `getMauticContactsById()` | `array\|string $mauticContactIds`, `string $integrationName`, `string $internalObject` |
+    | `Mautic\SmsBundle\Entity\StatRepository` | `getSentStats()` | `int $smsId`, `?int $listId` |
+    | `Mautic\SmsBundle\Model\SmsModel` | `createStatEntry()` | `array\|string\|null $source`, `int\|string\|null $listId` |
+    | `Mautic\SmsBundle\Model\SmsModel` | `getSmsStatByLeadId()` | `int $smsId`, `int $leadId` |
+    | `Mautic\UserBundle\Model\UserModel` | `setPreference()` | `string $key`, `mixed $value` |
+    | `Mautic\UserBundle\Model\UserModel` | `getPreference()` | `string $key`, `mixed $default` |
+    | `Mautic\WebhookBundle\Model\WebhookModel` | `queueWebhooks()` | `array $webhookEvents`, `array $payload` |
+    | `Mautic\WebhookBundle\Model\WebhookModel` | `queueWebhook()` | `?Mautic\WebhookBundle\Entity\Event $event` |
+    | `Mautic\WebhookBundle\Model\WebhookModel` | `serializeData()` | `array $payload` |
+
+    `Mautic\CoreBundle\Doctrine\QueryFormatter\MysqlFormatter::toNumeric()` now declares the `string` return type. Its `$field` parameter requires a `string`, so pass a column name or SQL expression; `null` now throws a `TypeError`.
 
 - The `$action` parameter of controller helpers now declares a native `string` type: `AbstractStandardFormController::afterEntitySave()`, `afterFormProcessed()`, `beforeEntitySave()`, `beforeFormProcessed()`, `checkActionPermission()`, `getFormEntity()`, `getFormView()`, `getPostActionRedirectArguments()`, `getPostActionControllerAction()` and `getViewArguments()`, `FetchCommonApiController::checkEntityAccess()` and `ListController::changeList()`, plus their overrides in core controllers. Callers that pass a non-string action now get a `TypeError`. Plugin controllers that override one of these methods may keep the parameter untyped or declare `string`.
 
@@ -2012,6 +2170,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 - Setters of datetime entity columns now declare a native `?\DateTimeInterface` parameter (previously untyped): `Mautic\LeadBundle\Entity\Lead::setDateIdentified()` and `setLastActive()`, `Mautic\LeadBundle\Entity\LeadDevice::setDateAdded()`, `Mautic\LeadBundle\Entity\LeadNote::setDateTime()`, `Mautic\NotificationBundle\Entity\Stat::setDateClicked()`, `Mautic\PointBundle\Entity\LeadPointLog::setDateFired()`, `Mautic\PointBundle\Entity\LeadTriggerLog::setDateFired()`, `Mautic\UserBundle\Entity\User::setLastLogin()` and `setLastActive()`, `MauticPlugin\MauticFocusBundle\Entity\Focus::setPublishUp()` and `setPublishDown()` and `MauticPlugin\MauticFocusBundle\Entity\Stat::setDateAdded()`. Passing anything other than a `DateTimeInterface` or `null` (e.g. a date string) now throws a `TypeError`; wrap the value in `new \DateTime(...)` instead.
 - `Mautic\LeadBundle\Controller\FrequencyRuleTrait` now declares `protected array $leadLists = []` (previously untyped and initialized to `null`) and `protected bool $isPublicView = false`. Any class that redeclares these trait properties must use compatible types and defaults; code must no longer assign `null` to `$leadLists`.
 - `Mautic\CoreBundle\Test\AbstractMauticTestCase::$router` now has the native type `Symfony\Component\Routing\RouterInterface`. Plugin tests that redeclare this protected property must use the same type, and assigned test doubles must implement that interface.
+- `Mautic\CoreBundle\Test\AbstractMauticTestCase::$em` now has the native type `Doctrine\ORM\EntityManagerInterface` instead of `Doctrine\ORM\EntityManager`. Plugin tests that redeclare this protected property must use the same type, and tests that pass `$this->em` to code typed with `EntityManager` should type that code with `EntityManagerInterface`.
 
 - Methods with a parameter named `$entity` now declare a native type on it instead of only a `@param` docblock: `object`, `object|array` (where an array is also accepted, e.g. `createForm()`), or `?object` (where the value may be null). A new PHPStan rule (`mautic.entityParamMustHaveType`) enforces this type on new code. If you extend one of these classes and override such a method, an untyped `$entity` override stays compatible with PHP - leaving a parameter untyped is always a valid widening, so no incompatible-declaration error occurs. Add the matching native type to satisfy the PHPStan rule and to keep the signature aligned with the parent; just do not declare a type narrower than the parent, which would break PHP compatibility:
 
@@ -2240,11 +2399,27 @@ These parameters now have the native `array` type.
 | `Mautic\LeadBundle\Model\LeadModel::getAnonymousVsIdentifiedPieChartData()`, `getLeadMapData()`, `getLeadList()` | `$filters` |
 
 - `Mautic\ApiBundle\Controller\FetchCommonApiController::prepareEntitiesForView()` and `prepareEntityResultsToArray()` now take `iterable $results` and return `array`.
+- These `Mautic\LeadBundle\Entity` traits now declare native parameter types. Classes using them that override these methods must keep compatible signatures:
+    - `Mautic\LeadBundle\Entity\CustomFieldEntityTrait::__get()` takes `string $name`, `__set()` takes `string $name, mixed $value`, `getEventData()` takes `string $key` and `setEventData()` takes `string $key, mixed $value`.
+    - `Mautic\LeadBundle\Entity\CustomFieldRepositoryTrait::getEntitiesWithCustomFields()` takes `?callable $resultsCallback`, `getFieldValues()` takes `int|string|array $id` and `getValueList()` takes `string $field`.
+    - `Mautic\LeadBundle\Entity\ExpressionHelperTrait::generateFilterExpression()` takes `string $column`, `string $operator` and `string|array $parameter`.
+- These `Mautic\LeadBundle\Entity` repositories now declare native parameter types. Pass values of these types, e.g. check for a missing email before calling `getContactsByEmail()`:
+    - `Mautic\LeadBundle\Entity\CompanyRepository::getCompaniesByLeadId()` takes `int|string $leadId, int|string|null $companyId`, `getLeadCount()` takes `int|array $companyIds`, `identifyCompany()` takes `mixed $companyName, ?string $city, ?string $country, ?string $state` and `getAjaxSimpleList()` takes `?string $labelColumn`.
+    - `Mautic\LeadBundle\Entity\LeadListRepository::checkLeadSegmentsByIds()` takes `?array $ids`, `arrangeFilters()` takes `array $filters` (pass `[]` instead of `null`) and the protected `createFilterExpressionSubQuery()` takes `string $table`, `?string $column`, `mixed $value` and `int|string|null $leadId`.
+    - `Mautic\LeadBundle\Entity\LeadRepository::getContactsByEmail()` takes `string $email`, `getLeadsByIp()` takes `int|string|null $ip`, `getLead()` takes `int|string $id`, `getEntityContacts()` takes `?string $contactColumnName`, `getNextIdentifiedContact()` takes `int $lastId` and the protected `updateContactPoints()` takes `int|string $id`.
 - `Mautic\CoreBundle\Controller\CommonController::exportResultsAs()` now takes `array|\Iterator $toExport`. An `\IteratorAggregate` is not an `\Iterator`; pass an array or an iterator instead. `Mautic\CoreBundle\Helper\ExportHelper::exportDataAs()` has the same restriction on `$data`.
 - `Mautic\CoreBundle\Entity\CommonRepository::deleteEntities()` now takes `array $entities`, while `saveEntities()` takes `iterable $entities`. The latter also applies to `Mautic\LeadBundle\Entity\CustomFieldRepositoryTrait::saveEntities()` and `Mautic\LeadBundle\Entity\CompanyLeadRepository::saveEntities()`.
+- `Mautic\CampaignBundle\Entity\LeadRepository` now declares native parameter types: `getLeadDetails(int $campaignId, ?array $leads = null)`, `getLeads(int $campaignId, ?int $eventId = null)`, `updateLead(int|string $fromLeadId, int|string $toLeadId)`, `getInactiveContactCount(int $campaignId, ...)` and `getContactRotations(array $contactIds, int $campaignId)`.
+- `Mautic\CampaignBundle\Model\CampaignModel` now declares native parameter types: `setEvents()` takes `array $sessionEvents`, `setCanvasSettings()` takes `Doctrine\Common\Collections\Collection|array|null $events`, `setLeadSources()` takes `array $addedSources`, `getLeadDetails()` takes `Mautic\CampaignBundle\Entity\Campaign|int $campaign` and `Doctrine\ORM\PersistentCollection|array|null $leads`, and `getCampaignListIds()` takes `int|string $id`. Pass `[]` instead of `null` to `setEvents()` and `setLeadSources()`. `setCanvasSettings()` still accepts `null` to use the events of the campaign.
 - `Mautic\CoreBundle\Model\FormModel::saveEntities()` now takes `iterable $entities`, as do its overrides in `Mautic\EmailBundle\Model\EmailModel`, `Mautic\LeadBundle\Model\CompanyModel`, `Mautic\LeadBundle\Model\FieldModel`, `Mautic\NotificationBundle\Model\NotificationModel` and `Mautic\SmsBundle\Model\SmsModel`. Plugin overrides that declare `array $entities` must widen it to `iterable` (or leave it untyped).
+- `Mautic\PageBundle\Entity\TrackableRepository` now declares native parameter types: `findByChannel(string $channel, int $channelId)`, `findByUrl(string $url, string $channel, int $channelId)`, `findByUrls(array $urls, string $channel, int $channelId)`, `upHitCount()` takes `int $redirectId, string $channel, int $channelId` and `getCount()` takes `int|array|null $channelIds` and `bool|int|array|null $listId`.
+- `Mautic\PageBundle\Model\TrackableModel` now declares native parameter types: `getTrackableByUrl()` takes `string $url` and `int $channelId`, `getTrackablesByUrls()` takes `array $urls, string $channel, int $channelId` and `getTrackableList()` takes `int $channelId`.
+- `Mautic\LeadBundle\Model\LeadModel` now declares native parameter types: `addToCompany()` takes `Mautic\LeadBundle\Entity\Company|int|string $company`, `setPrimaryCompany()` takes `int|string $companyId, int|string $leadId`, `scoreContactsCompany()` takes `int $score` and `updateLeadOwner()` takes `int|string $ownerId`.
+- `Mautic\LeadBundle\Model\ListModel` now declares native parameter types: `getLifeCycleSegmentChartData()` takes `?string $unit`, `?string $dateFormat` and `string $listName`, `getStagesBarChartData()` and `getDeviceGranularityData()` take `?string $unit` and `?string $dateFormat`, and `getSegmentsWithDependenciesOnSegment()` takes `int $segmentId`.
 - `Mautic\ApiBundle\Controller\CommonApiController::processBatchForm()` now types `$method` as `string`; pass the HTTP method as a string. As with the other form hooks documented above, an untyped override remains compatible.
+- `Mautic\FormBundle\Entity\SubmissionRepository` now declares native parameter types: `getSubmissionCountsByPage()` takes `int|array $pageId`, `getSubmissionCountsByEmail()` takes `int|array $emailId`, `updateLead()` takes `int|string $fromLeadId, int|string $toLeadId` and `validateSubmissions()` takes `array $ids, int $formId`.
 - These methods now declare a native return type. If a plugin class overrides one of them or implements the interface, add the same return type to the override, otherwise PHP fails with an incompatible-declaration error: `Mautic\CoreBundle\Entity\CommonRepository::buildIndexByClause()`, `buildSelectClause()`, `buildWhereClause()`, `buildWhereClauseFromArray()` and `parseSearchFilters()` (`void`); `Mautic\CoreBundle\Entity\CommonEntity::__call()` (`mixed`) and `addChange()` (`void`); `Mautic\LeadBundle\Entity\CustomFieldEntityTrait::__call()` (`mixed`); `Mautic\ApiBundle\Controller\CommonApiController::processBatchForm()` and `setCategory()` (`void`); `Mautic\CoreBundle\Controller\CommonController::setListFilters()`, `Mautic\CoreBundle\Controller\AbstractStandardFormController::setListFilters()` and `Mautic\CoreBundle\Controller\AbstractFormController::copyErrorsRecursively()` (`void`); `Mautic\EmailBundle\Stats\Helper\StatHelperInterface::fetchStats()` (`array`) and `generateStats()` (`void`).
+- `Mautic\EmailBundle\Model\EmailModel` now declares native parameter types: `getEmailStati(int $emailId, int $leadId)`, `getEmailListStats()` and `getEmailGeneralStats()` take `Mautic\EmailBundle\Entity\Email|int $email` (the latter also `?string $unit`), `getEmailClickStats()` takes `int $emailId`, `setEmailDoNotContact()` takes `string $email` and `int|array|null $leadId`, `getMonitoredMailbox(string $bundleKey, string $folderKey)`, and `sendSampleEmailToUser()` takes `array|int $users`.
 
 #### Native types in Campaign, Channel, DynamicContent and Email bundles
 
@@ -2320,6 +2495,40 @@ The following parameters require arrays, including when explicitly passing an em
 | `Mautic\PluginBundle\Helper\IntegrationHelper::getUserProfiles()` | `$fields` |
 
 `AssetModel`, `DashboardModel`, `WebhookModel` and `IntegrationHelper` are final; their entries affect callers, not subclass overrides. In addition, `DashboardModel::populateWidgetsContent()` requires `array|Doctrine\ORM\Tools\Pagination\Paginator &$widgets`. Pass a variable containing an array or that paginator, preserving the by-reference argument.
+
+#### Native types in CRM integrations
+
+The following members now declare native types. Passed values must satisfy them, and overrides or implementations must declare compatible signatures.
+
+| Class, interface or trait | Member | New type |
+| --- | --- | --- |
+| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `$helper` property | `?MauticPlugin\MauticCrmBundle\Api\CrmApi` |
+| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getFetchQuery()` return | `?array` |
+| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getBlankFieldsToUpdate()` return | `array` |
+| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getBlankFieldsToUpdateInMautic()` `$objectFields` | `array` |
+| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getMauticCompany()` `$data`, `$object` | `mixed`, `?string` |
+| `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` | `getFormFieldsByObject()` `$object` | `string` |
+| `MauticPlugin\MauticCrmBundle\Integration\DynamicsIntegration` | `populateLeadData()` `$object` | `string` |
+| `MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration` | `formatLeadDataForCreateOrUpdate()` `$lead` | `Mautic\LeadBundle\Entity\Lead` |
+| `MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration` | `getCompanies()` `$executed` | `?int` |
+| `MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration` | `getCompanies()` return | `Mautic\LeadBundle\Entity\Company\|int\|null` |
+
+A plugin integration that extends `CrmAbstractIntegration` and overrides `getFetchQuery()` or `getBlankFieldsToUpdate()` must add a compatible return type, and one that redeclares `$helper` must use the same property type.
+
+These `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` methods now declare native parameter types. Overrides may keep these parameters untyped, but a narrower native type is incompatible. Callers passing other values now hit a `TypeError`.
+
+| Method | Parameter types |
+| --- | --- |
+| `amendLeadDataBeforeMauticPopulate()` | `mixed $data`, `?string $object` |
+| `amendLeadDataBeforePush()` | `array &$mappedData` |
+| `getBlankFieldsToUpdate()` | `?array $sfRecord` |
+| `getLeads()` | `array\|string\|null $query`, `array\|int\|null &$executed` |
+| `getPriorityFieldsForIntegration()`, `getPriorityFieldsForMautic()` | `?string $entityObject` |
+| `prepareFieldsForPush()` | `array $fields` |
+
+`MauticPlugin\MauticCrmBundle\Integration\ZohoIntegration::getCompanies()` now takes `array|string|null $query` and `?int &$executed`.
+
+The unused `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration::$auth` property was removed. Declare it in your own integration if you rely on it.
 
 #### Native types in Lead, Form, Notification, Sms and Webhook bundles
 
@@ -2464,6 +2673,12 @@ Use the declaration from the "New type" column instead of the untyped one. For e
 
 `Mautic\ReportBundle\Event\AbstractReportEvent::checkContext()` also compares a string `$context` strictly. Numeric strings no longer match by loose equality: for the stored context `'10'`, `checkContext('1e1')` now returns `false`. Pass the exact context or its prefix.
 
+#### Plugin integration events and report system flag
+
+- The `Mautic\PluginBundle\Event` classes `PluginIntegrationAuthCallbackUrlEvent`, `PluginIntegrationAuthRedirectEvent`, `PluginIntegrationEvent`, `PluginIntegrationFormBuildEvent`, `PluginIntegrationFormDisplayEvent`, `PluginIntegrationKeyEvent` and `PluginIntegrationRequestEvent` now require `Mautic\PluginBundle\Integration\AbstractIntegration $integration` in the constructor instead of `UnifiedIntegrationInterface`. `getIntegration()` already required that type.
+- `Mautic\PluginBundle\Event\AbstractPluginIntegrationEvent::$integration` now has the native `AbstractIntegration` type. A subclass that redeclares it must use the same type.
+- `Mautic\ReportBundle\Entity\Report::setSystem()` takes `?bool $system`; `null` is stored as `false`.
+
 #### Nullable booleans and caller-only type changes
 
 These setters now take `?bool`: `Mautic\CampaignBundle\Entity\LeadEventLog::setNonActionPathTaken()`, `Mautic\EmailBundle\Entity\Email::setUseOwnerAsMailer()` / `setPublicPreview()`, `Mautic\FormBundle\Entity\Field::setShowLabel()` / `setShowWhenValueExists()` / `setAlwaysDisplay()`, and `Mautic\LeadBundle\Entity\CompanyLead::setPrimary()`. Pass `true`, `false` or `null`. Non-boolean scalars can be coerced by callers without strict types, but are rejected by callers using `declare(strict_types=1)`.
@@ -2473,6 +2688,73 @@ The following classes are final; update callers rather than overrides:
 - `Mautic\UserBundle\Model\RoleModel::setRolePermissions()` requires `?array $rawPermissions`. Arrays and `null` remain valid; other values are rejected.
 - `Mautic\CampaignBundle\Entity\CampaignRepository::getContactSingleSegmentByCampaign()` requires `int|string|null $contactId`. Pass the contact ID or `null`, not a contact object.
 - `Mautic\CoreBundle\Helper\PRedisConnectionHelper::getRedisEndpoints()` requires `iterable|string $configuredUrls`. Pass a URL string or an iterable of URLs; `null` is not accepted.
+- `Mautic\CoreBundle\ErrorHandler\ErrorHandler::handleError()` requires `int $level` and `string $message`, `handleException()` requires `\Throwable $exception`, and `prepareExceptionForOutput()` requires `\Throwable|Symfony\Component\ErrorHandler\Exception\FlattenException $exception`. `setDebugLogger()` takes `?Psr\Log\LoggerInterface $logger`, and `getDebugLogger()` now returns `?Psr\Log\LoggerInterface`.
+- `Mautic\CoreBundle\Event\CustomAssetsEvent` methods used by plugin listeners now have native parameter types: `addCustomDeclaration(string $declaration)`, `addScript(string|array $script, ..., ?string $name = null)`, `addScriptDeclaration(string $script)`, `addStylesheet(string|array $stylesheet)` and `addStyleDeclaration(string $styles)`. Callers with `declare(strict_types=1)` must pass these types.
+
+#### Message queues, notifications and statistics
+
+Update plugin calls to match the parameter types below. Incompatible arguments can raise a `TypeError`. Pass a `\DateTimeInterface` instance for the queue start time and convert numeric notification user IDs and limits to integers. The global `prof_flag()` function now requires a string label (`string $str`).
+
+| Class | Method | Newly typed parameters |
+| --- | --- | --- |
+| `Mautic\ChannelBundle\Entity\MessageQueueRepository` | `findMessage()` | `string $channel`, `int\|string $channelId`, `int\|string $leadId` |
+| `MessageQueueRepository` | `getQueuedMessages()` | `int $limit`, `\DateTimeInterface $processStarted`, `?string $channel`, `int\|string\|null $channelId` |
+| `MessageQueueRepository` | `getQueuedChannelCount()` | `string $channel` |
+| `Mautic\ChannelBundle\Model\MessageQueueModel` | `processFrequencyRules()` | `int\|string\|null $campaignEventId` |
+| `MessageQueueModel` | `sendMessages()` | `?string $channel`, `int\|string\|null $channelId` |
+| `MessageQueueModel` | `reschedule()` | `int\|string\|null $leadId`, `?string $channel`, `int\|string\|null $channelId` |
+| `Mautic\CoreBundle\Entity\NotificationRepository` | `markAllReadForUser()` | `?int $userId` |
+| `NotificationRepository` | `clearNotificationsForUser()` | `?int $userId`, `?int $id`, `?int $limit` |
+| `NotificationRepository` | `getNotifications()` | `?int $userId`, `int\|string\|null $afterId`, `?string $type`, `?int $limit` |
+
+For `Mautic\StatsBundle\Aggregate\Helper\CalculatorHelper`, pass a year as an integer or string. Format other periods as strings before calling these methods. Each label method also requires a `string $labelFormat`.
+
+| Methods | Period parameter | Example |
+| --- | --- | --- |
+| `getYearLabel()`, `getYearDateString()` | `int\|string $year` | `2026` |
+| `getMonthLabel()`, `getMonthDateString()` | `string $month` | `'2026-03'` |
+| `getDayLabel()`, `getDayDateString()` | `string $day` | `'2026-03-16'` |
+| `getWeekDateString()` | `string $date` | `'2026-12'` (week 12) |
+| `getHourLabel()`, `getHourDateString()` | `string $hour` | `'2026-03-16 09'` |
+
+#### Legacy integration parameters
+
+`Mautic\PluginBundle\Integration\AbstractIntegration` methods now declare native parameter types (#18632). Overrides may keep these parameters untyped, but a narrower native type is incompatible. Callers passing other values now hit a `TypeError`.
+
+| Method | Parameter types |
+| --- | --- |
+| `buildIntegrationEntities()` | `string $integrationEntity`, `string $internalEntity` |
+| `cleanPushData()` | `string\|int\|float\|bool\|null $value` |
+| `cleanupFromSync()` | `array &$leadsToSync` |
+| `convertLeadFieldKey()` | `array $field` |
+| `createIntegrationEntity()` | `int\|string\|null $integrationEntityId`, `?string $internalEntity`, `int\|string\|null $internalEntityId` |
+| `extractAuthKeys()` | `mixed $data`, `?string $tokenOverride` |
+| `getContactTimelineLink()` | `int\|string $contactId` |
+| `getErrorsFromResponse()` | `mixed $response` |
+| `getLeadDoNotContact()` | `int\|string $leadId` |
+| `getLeadDoNotContactByDate()` | `array $records`, `?string $object`, `Mautic\LeadBundle\Entity\Lead $lead`, `array $integrationData` |
+| `getPublicActivity()`, `getUserData()` | `array $identifier`, `array &$socialCache` |
+| `mergeApiKeys()` | `?array $withKeys` |
+| `populateMauticLeadData()` | `array $data` |
+| `prepareFieldsForSync()` | `array $fields`, `array $keys` |
+| `prepareRequest()` | `?string $authType` |
+| `prepareResponseForExtraction()` | `mixed $data` |
+
+`getLeadDoNotContactByDate()` now also declares an `array` return type, so overrides must add `: array`.
+
+#### Integration repository parameters
+
+When calling `Mautic\PluginBundle\Entity\IntegrationEntityRepository`, pass entity names as strings and IDs as integers or strings. For a single ID, call `getIntegrationEntity()` or wrap the ID in an array for `getIntegrationEntities()`. Pass date strings or `null` for the date range. Incompatible values can raise a `TypeError`.
+
+| Method | Newly typed parameters |
+| --- | --- |
+| `getIntegrationEntity()` | `string $integration`, `string $integrationEntity`, `string $internalEntity`, `int\|string $internalEntityId`, `?string $leadFields` |
+| `getIntegrationEntities()` | `string $integration`, `string $integrationEntity`, `string $internalEntity`, `array $internalEntityIds` |
+| `findLeadsToUpdate()` | `?string $fromDate`, `?string $toDate` |
+| `findLeadsToCreate()` | `string $integration`, `string $leadFields`, `?string $fromDate`, `?string $toDate` |
+| `getIntegrationEntityCount()` | `int\|string $leadId`, `?string $integration`, `?string $integrationEntity`, `?string $internalEntity` |
+| `getIntegrationEntityByLead()` | `int\|string $leadId`, `?string $integrationEntity`, `?string $internalEntity` |
+| `findLeadsToDelete()`, `updateErrorLeads()` | `int\|string $leadId` |
 
 #### Native array and iterable property types
 
@@ -2541,6 +2823,27 @@ The following methods now declare native types. Overrides must declare compatibl
 
 - `Mautic\DashboardBundle\Event\WidgetDetailEvent::setType()` now types its parameter as `?string` and `setErrorMessage()` as `string` (previously untyped).
 - `Mautic\PageBundle\Entity\Hit::getReferer()` and `getUrl()` now declare a `?string` return type.
+
+#### Remaining native types in Core, Lead, Plugin, Stats, User and CRM bundles
+
+These methods now declare native parameter types. Pass a value of the listed type:
+
+- `Mautic\CoreBundle\Helper\FileHelper::convertBytesToMegabytes(int|float $b)` and `convertMegabytesToBytes(int|float|string $mb)`. Passing `null` now throws a `TypeError`.
+- `Mautic\LeadBundle\Entity\Lead::addPushIDEntry()` takes `string $identifier`, and `setTags()` takes `Doctrine\Common\Collections\Collection $tags`. Wrap an array of tags in an `ArrayCollection`.
+- `Mautic\StatsBundle\Aggregate\Collection\StatCollection::addStatByDateTimeStringInUTC()` takes `string $dateTimeInUTC`.
+
+These methods now declare a native return type. A subclass that overrides one of them must declare a compatible return type:
+
+- `Mautic\LeadBundle\Entity\CustomFieldRepositoryTrait::getEntitiesWithCustomFields()`: `array`
+- `Mautic\PluginBundle\Helper\IntegrationHelper::getShareButtons()`: `array`
+- `Mautic\PluginBundle\Integration\AbstractIntegration::buildIntegrationEntities()`: `void`
+- `Mautic\UserBundle\Model\UserModel::getPreference()`: `mixed`
+- `MauticPlugin\MauticCrmBundle\Integration\SalesforceIntegration::getCompanyName()`: `?string`
+
+These properties now declare a native type. A subclass that redeclares one of them must use the same type:
+
+- `Mautic\LeadBundle\Entity\CustomFieldRepositoryTrait::$useDistinctCount`: `bool`
+- `Mautic\LeadBundle\Model\LeadModel::$leadTrackingId`: `?string`
 
 #### Native types in MauticFullContactBundle
 

@@ -12,7 +12,7 @@ use Mautic\LeadBundle\Helper\CustomFieldHelper;
 
 trait CustomFieldRepositoryTrait
 {
-    protected $useDistinctCount = false;
+    protected bool $useDistinctCount = false;
 
     protected array $customFieldList = [];
 
@@ -23,8 +23,10 @@ trait CustomFieldRepositoryTrait
 
     /**
      * @param string $object
+     *
+     * @return mixed[]
      */
-    public function getEntitiesWithCustomFields($object, array $args, $resultsCallback = null)
+    public function getEntitiesWithCustomFields($object, array $args, ?callable $resultsCallback = null): array
     {
         $skipOrdering           = $args['skipOrdering'] ?? false;
         [$fields, $fixedFields] = $this->getCustomFieldList($object);
@@ -172,9 +174,10 @@ trait CustomFieldRepositoryTrait
     }
 
     /**
+     * @param int|string|array<string, mixed> $id
      * @param string $object
      */
-    public function getFieldValues($id, bool $byGroup = true, $object = 'lead'): array
+    public function getFieldValues(int|string|array $id, bool $byGroup = true, $object = 'lead'): array
     {
         // use DBAL to get entity fields
         $q = $this->getEntitiesDbalQueryBuilder();
@@ -203,7 +206,7 @@ trait CustomFieldRepositoryTrait
      * @param int    $limit
      * @param int    $start
      */
-    public function getValueList($field, $search = '', $limit = 10, $start = 0): array
+    public function getValueList(string $field, $search = '', $limit = 10, $start = 0): array
     {
         // Includes prefix
         $table = $this->getEntityManager()->getClassMetadata($this->getClassName())->getTableName();

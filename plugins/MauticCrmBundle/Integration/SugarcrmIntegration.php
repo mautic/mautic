@@ -512,12 +512,9 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param array|null $query
-     * @param int|null   $executed
-     *
      * @param-out int $executed
      */
-    public function getLeads(array $params = [], $query = null, &$executed = null, ?array $result = [], string $object = 'Leads'): int
+    public function getLeads(array $params = [], array|string|null $query = null, array|int|null &$executed = null, ?array $result = [], string $object = 'Leads'): int
     {
         $params['max_results'] = 100;
 
@@ -552,7 +549,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * @return string
      */
-    public function getErrorsFromResponse($response)
+    public function getErrorsFromResponse(mixed $response)
     {
         if ('6' == $this->keys['version']) {
             if (!empty($response['name'])) {
@@ -575,9 +572,9 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
         return true;
     }
 
-    public function prepareRequest(string $url, array $parameters, string $method, array $settings, $authType): array
+    public function prepareRequest(string $url, array $parameters, string $method, array $settings, ?string $authType): array
     {
-        if ('oauth2' == $authType && empty($settings['authorize_session']) && isset($this->keys['access_token'])) {
+        if ('oauth2' === $authType && empty($settings['authorize_session']) && isset($this->keys['access_token'])) {
             // Append the access token as the oauth-token header
             $headers = [
                 "oauth-token: {$this->keys['access_token']}",
@@ -638,7 +635,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
         return parent::isAuthorized();
     }
 
-    public function prepareResponseForExtraction($data)
+    public function prepareResponseForExtraction(mixed $data)
     {
         // Extract expiry and set expires for 7.x
         if (is_array($data) && isset($data['expires_in'])) {
@@ -650,11 +647,8 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
 
     /**
      * Amend mapped lead data before creating to Mautic.
-     *
-     * @param array  $data
-     * @param string $object
      */
-    public function amendLeadDataBeforeMauticPopulate($data, $object): int
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object): int
     {
         $settings['feature_settings']['objects'][] = $object;
 
@@ -1079,7 +1073,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * Return key recognized by integration.
      */
-    public function convertLeadFieldKey(string $key, $field): string
+    public function convertLeadFieldKey(string $key, array $field): string
     {
         $search = [];
         foreach ($this->objects as $object) {
@@ -1420,7 +1414,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * @param array<string, mixed> $lead
      */
-    private function getOwnerEmail(array $lead)
+    private function getOwnerEmail(array $lead): ?string
     {
         if (isset($lead['owner_id']) && !empty($lead['owner_id'])) {
             /** @var User $user */
@@ -1590,11 +1584,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
         return $this->prepareFieldsForSync($fields, $fieldsToUpdate, $objects);
     }
 
-    /**
-     * @param array $fields
-     * @param array $keys
-     */
-    public function prepareFieldsForSync($fields, $keys, array|string|null $object = null): array
+    public function prepareFieldsForSync(array $fields, array $keys, array|string|null $object = null): array
     {
         $leadFields = [];
         $object ??= 'Lead';
@@ -1629,10 +1619,9 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string|null $object
-     * @param string      $priorityObject
+     * @param string $priorityObject
      */
-    protected function getPriorityFieldsForMautic(array $config, $object = null, $priorityObject = 'mautic'): array
+    protected function getPriorityFieldsForMautic(array $config, ?string $object = null, $priorityObject = 'mautic'): array
     {
         $fields = parent::getPriorityFieldsForMautic($config, $object, $priorityObject);
 
@@ -1642,7 +1631,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * @param array<string, mixed> $fields
      */
-    protected function prepareFieldsForPush($fields): array
+    protected function prepareFieldsForPush(array $fields): array
     {
         $fieldMappings = [];
         $required      = [];

@@ -332,14 +332,13 @@ final class SalesforceIntegration extends CrmAbstractIntegration
 
     /**
      * @param array<string, mixed> $data
-     * @param string               $object
      * @param array<mixed>         $params
      *
      * @return array<mixed>
      *
      * @throws ApiErrorException
      */
-    public function amendLeadDataBeforeMauticPopulate($data, $object, $params = []): array
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object, $params = []): array
     {
         $updated               = 0;
         $created               = 0;
@@ -620,11 +619,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         }
     }
 
-    /**
-     * @param array $fields
-     * @param array $keys
-     */
-    public function prepareFieldsForSync($fields, $keys, array|string|null $object = null): array
+    public function prepareFieldsForSync(array $fields, array $keys, array|string|null $object = null): array
     {
         $leadFields = [];
         $object ??= 'Lead';
@@ -697,7 +692,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                         $fieldsToUpdate = $this->getBlankFieldsToUpdate($fieldsToUpdate, $existingPersons[$object], $mappedData, $config);
                         $personFound    = true;
                         foreach ($existingPersons[$object] as $person) {
-                            if (!empty($fieldsToUpdate)) {
+                            if ($fieldsToUpdate !== []) {
                                 if (isset($fieldsToUpdate['AccountId'])) {
                                     $accountId = $this->getCompanyName($fieldsToUpdate['AccountId'], 'Id', 'Name');
                                     if (!$accountId) {
@@ -830,7 +825,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
      *
      * @phpstan-impure
      */
-    public function getLeads(array $params = [], $query = null, &$executed = null, array $result = [], string $object = 'Lead'): array
+    public function getLeads(array $params = [], array|string|null $query = null, array|int|null &$executed = null, array $result = [], string $object = 'Lead'): array
     {
         if (!$query) {
             $query = $this->getFetchQuery($params);
@@ -1070,8 +1065,10 @@ final class SalesforceIntegration extends CrmAbstractIntegration
 
     /**
      * Return key recognized by integration.
+     *
+     * @param array<string, mixed> $field
      */
-    public function convertLeadFieldKey(string $key, $field): string
+    public function convertLeadFieldKey(string $key, array $field): string
     {
         $search = [];
         foreach ($this->objects as $object) {
@@ -1785,7 +1782,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
 
             $this->amendLeadDataBeforePush($body);
 
-            if ($body) {
+            if ($body !== []) {
                 $url = '/services/data/v38.0/sobjects/'.$object;
                 if ($objectId) {
                     $url .= '/'.$objectId;
@@ -1828,7 +1825,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     /**
      * @param array<string, mixed> $config
      */
-    protected function prepareFieldsForPush($config): array
+    protected function prepareFieldsForPush(array $config): array
     {
         $leadFields = array_unique(array_values($config['leadFields'] ?? []));
         $leadFields = array_combine($leadFields, $leadFields);
@@ -1888,10 +1885,9 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string|null $object
-     * @param string      $priorityObject
+     * @param string $priorityObject
      */
-    protected function getPriorityFieldsForMautic(array $config, $object = null, $priorityObject = 'mautic'): array
+    protected function getPriorityFieldsForMautic(array $config, ?string $object = null, $priorityObject = 'mautic'): array
     {
         $fields = parent::getPriorityFieldsForMautic($config, $object, $priorityObject);
 
@@ -1899,10 +1895,9 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string|null $object
-     * @param string      $priorityObject
+     * @param string $priorityObject
      */
-    protected function getPriorityFieldsForIntegration(array $config, $object = null, $priorityObject = 'mautic'): array
+    protected function getPriorityFieldsForIntegration(array $config, ?string $object = null, $priorityObject = 'mautic'): array
     {
         $fields = parent::getPriorityFieldsForIntegration($config, $object, $priorityObject);
         unset($fields['Contact']['Id'], $fields['Lead']['Id']);
@@ -2457,7 +2452,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     /**
      * @param array<mixed> $mappedData
      */
-    public function amendLeadDataBeforePush(&$mappedData): void
+    public function amendLeadDataBeforePush(array &$mappedData): void
     {
         // normalize for multiselect field
         foreach ($mappedData as &$data) {
@@ -3058,7 +3053,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
         return array_merge($resultsByName, $resultsById);
     }
 
-    public function getCompanyName(?string $accountId, string $field, string $searchBy = 'Id')
+    public function getCompanyName(?string $accountId, string $field, string $searchBy = 'Id'): ?string
     {
         $companyField   = null;
         $accountId      = str_replace("'", "\'", $this->cleanPushData($accountId));
@@ -3078,9 +3073,10 @@ final class SalesforceIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param Lead $lead
+     * @param array<string, mixed> $matchedFields
+     * @param array<string, mixed> $sfData
      */
-    public function getLeadDoNotContactByDate($channel, $matchedFields, $object, $lead, $sfData, array $params = [])
+    public function getLeadDoNotContactByDate($channel, array $matchedFields, ?string $object, Lead $lead, array $sfData, array $params = []): array
     {
         if (isset($matchedFields['mauticContactIsContactableByEmail']) && $this->updateDncByDate()) {
             $matchedFields['internal_entity_id']    = $lead->getId();

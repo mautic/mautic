@@ -225,7 +225,6 @@ class FormModel extends AbstractCommonModel
                 case 'expired':
                 case 'pending':
                 case 'published':
-                    $this->dispatchEvent('pre_unpublish', $entity);
                     $entity->setIsPublished(false);
                     break;
             }

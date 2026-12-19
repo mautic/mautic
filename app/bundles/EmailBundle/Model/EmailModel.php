@@ -631,12 +631,12 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      *
      * @return array<int, Stat>
      */
-    public function getEmailStati($emailId, $leadId): array
+    public function getEmailStati(int $emailId, int $leadId): array
     {
         return $this->statRepository->findBy(
             [
-                'email' => (int) $emailId,
-                'lead'  => (int) $leadId,
+                'email' => $emailId,
+                'lead'  => $leadId,
             ],
             ['dateSent' => 'DESC']
         );
@@ -666,7 +666,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * Get a stats for email by list.
      */
-    public function getEmailListStats($email, bool $includeVariants = false, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null): array
+    public function getEmailListStats(Email|int $email, bool $includeVariants = false, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null): array
     {
         $dateTo = $dateTo ? (clone $dateTo)->setTime(23, 59, 59) : null;
 
@@ -854,7 +854,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * @throws InvalidStatHelperException
      */
-    public function getEmailGeneralStats($email, bool $includeVariants, $unit, \DateTime $dateFrom, \DateTime $dateTo): array
+    public function getEmailGeneralStats(Email|int $email, bool $includeVariants, ?string $unit, \DateTime $dateFrom, \DateTime $dateTo): array
     {
         $dateTo = (clone $dateTo)->setTime(23, 59, 59);
 
@@ -907,7 +907,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * Get an array of tracked links.
      */
-    public function getEmailClickStats($emailId, ?string $orderBy = null, ?string $orderByDir = null): array
+    public function getEmailClickStats(int $emailId, ?string $orderBy = null, ?string $orderByDir = null): array
     {
         $stats = $this->pageTrackableModel->getTrackableList('email', $emailId);
 
@@ -1549,7 +1549,10 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
 
         $mailer            = $this->mailHelper->getMailer();
-        $lead['companies'] ??= $this->companyRepository->getCompaniesByLeadId($lead['id']);
+        $lead['id']        ??= null;
+        $lead['companies'] ??= isset($lead['id'])
+            ? $this->companyRepository->getCompaniesByLeadId($lead['id'])
+            : [];
         $mailer->setLead($lead, true);
         $mailer->setTokens($tokens);
         $mailer->setEmail($email, false, $assetAttachments, !$saveStat);
@@ -1729,7 +1732,10 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
     }
 
-    public function setEmailDoNotContact($email, int $reason = DoNotContact::BOUNCED, ?string $comments = '', bool $flush = true, $leadId = null): array
+    /**
+     * @param int|int[]|null $leadId
+     */
+    public function setEmailDoNotContact(string $email, int $reason = DoNotContact::BOUNCED, ?string $comments = '', bool $flush = true, int|array|null $leadId = null): array
     {
         if (null === $leadId) {
             $leadId = (array) $this->leadRepository->getLeadByEmail($email, true);
@@ -1754,7 +1760,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * Get the settings for a monitored mailbox or false if not enabled.
      */
-    public function getMonitoredMailbox($bundleKey, $folderKey): false|array
+    public function getMonitoredMailbox(string $bundleKey, string $folderKey): false|array
     {
         if ($this->mailboxHelper->isConfigured($bundleKey, $folderKey)) {
             return $this->mailboxHelper->getMailboxSettings();
@@ -2116,6 +2122,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     /**
      * Send an email to lead(s).
      *
+     * @param mixed[]|int             $users
      * @param array<string>|Lead|null $leadFields
      *
      * @return false|mixed[]
@@ -2123,7 +2130,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      */
     public function sendSampleEmailToUser(
         Email $email,
-        $users,
+        array|int $users,
         $leadFields = null,
         array $tokens = [],
         array $assetAttachments = [],

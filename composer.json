@@ -258,6 +258,9 @@
       "twig/twig": {
         "Make IntegrationTestCase data providers static for PHPUnit 11": "patches/twig-integration-testcase-static-data-providers.patch"
       },
+      "jumbojett/openid-connect-php": {
+        "Mark nullable parameters explicitly for PHP 8.4+, from upstream #462; drop it once a release newer than v1.0.2 is out": "patches/jumbojett-openid-connect-explicit-nullable.patch"
+      },
       "lightsaml2/lightsaml": {
         "Declare getIterator() return type for IteratorAggregate compatibility": "patches/lightsaml-getiterator-return-type.patch",
         "Load keys kept as PEM text, as xmlseclibs 4 does": "patches/lightsaml-castkey-pem-keys.patch"

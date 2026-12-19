@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\PluginBundle\Event;
 
-use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 
 final class PluginIntegrationFormDisplayEvent extends AbstractPluginIntegrationEvent
 {
@@ -12,7 +12,7 @@ final class PluginIntegrationFormDisplayEvent extends AbstractPluginIntegrationE
      * @param array<string, mixed> $settings
      */
     public function __construct(
-        UnifiedIntegrationInterface $integration,
+        AbstractIntegration $integration,
         private array $settings,
     ) {
         $this->integration = $integration;
