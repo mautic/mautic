@@ -949,11 +949,11 @@ EMAIL;
         $this->assertCount(count($expectedCompanies), $companies);
         $this->assertEquals($expectedCompanies, array_column($companies, 'company_id'));
         // Only one should be primary
-        $primary = array_filter($companies, static fn (array $company): bool => !empty($company['is_primary']));
+        $primary = array_values(array_filter($companies, static fn (array $company): bool => !empty($company['is_primary'])));
         $this->assertCount(1, $primary);
         // Primary company name should match
         $primaryCompanyName = $this->getLeadPrimaryCompany($leadId);
-        $this->assertEquals($primary->first()['companyname'], $primaryCompanyName);
+        $this->assertEquals($primary[0]['companyname'], $primaryCompanyName);
         // Primary company should be in the UI of the details dropdown tray
         $details = $crawler->filter('#lead-details')->html();
         $this->assertStringContainsString($primaryCompanyName, $details);
