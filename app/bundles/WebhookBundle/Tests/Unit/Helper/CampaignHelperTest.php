@@ -74,7 +74,7 @@ final class CampaignHelperTest extends TestCase
 
         $this->client->expects($this->once())
             ->method('request')
-            ->with('post', 'https://mautic.org', [
+            ->with('POST', 'https://mautic.org', [
                 RequestOptions::FORM_PARAMS => ['test'  => 'tee', 'email' => 'john@doe.email', 'IP' => '127.0.0.1,127.0.0.2'],
                 RequestOptions::HEADERS     => ['test' => 'tee', 'company' => 'Mautic'],
                 RequestOptions::TIMEOUT     => 10,
@@ -89,7 +89,7 @@ final class CampaignHelperTest extends TestCase
         $config = $this->provideSampleConfig('post', 'application/json');
         $this->client->expects($this->once())
             ->method('request')
-            ->with('post', 'https://mautic.org', [
+            ->with('POST', 'https://mautic.org', [
                 RequestOptions::HEADERS => [
                     'test'         => 'tee',
                     'company'      => 'Mautic',
