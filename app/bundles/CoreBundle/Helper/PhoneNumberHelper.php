@@ -7,12 +7,7 @@ use libphonenumber\PhoneNumberUtil;
 
 final class PhoneNumberHelper
 {
-    /**
-     * @param int $format
-     *
-     * @return string
-     */
-    public function format(string $number, $format = PhoneNumberFormat::E164)
+    public function format(string $number, PhoneNumberFormat $format = PhoneNumberFormat::E164): string
     {
         $phoneUtil   = PhoneNumberUtil::getInstance();
         $phoneNumber = $phoneUtil->parse($number, 'US');
