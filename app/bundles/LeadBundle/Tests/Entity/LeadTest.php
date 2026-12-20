@@ -66,7 +66,7 @@ final class LeadTest extends TestCase
         $lead = new Lead();
 
         foreach ($frequencyRules as $channel => $rule) {
-            $frequencyRule = (new FrequencyRule())
+            $frequencyRule = new FrequencyRule()
                 ->setPreferredChannel((bool) $rule['preferredChannel'])
                 ->setFrequencyNumber($rule['frequencyNumber'])
                 ->setFrequencyTime($rule['frequencyTime'])
@@ -77,11 +77,53 @@ final class LeadTest extends TestCase
             $lead->addFrequencyRule($frequencyRule);
         }
 
-        $dnc = (new DoNotContact())->setChannel('channel4');
+        $dnc = new DoNotContact()->setChannel('channel4');
         $lead->addDoNotContactEntry($dnc);
 
         $channelRules = Lead::generateChannelRules($lead->getFrequencyRules()->toArray(), $lead->getDoNotContact()->toArray());
         $this->assertSame(['channel2', 'channel3', 'channel5', 'channel6', 'channel1', 'channel4'], array_keys($channelRules));
+    }
+
+    public function testPrimaryIdentifierDefaultOrderPrefersCompanyOverEmail(): void
+    {
+        $lead = new Lead();
+        $lead->setCompany('Acme');
+        $lead->setEmail('john@acme.com');
+
+        $this->assertSame('Acme', $lead->getPrimaryIdentifier());
+    }
+
+    public function testPrimaryIdentifierOrderCanBeChanged(): void
+    {
+        $lead = new Lead();
+        $lead->setCompany('Acme');
+        $lead->setEmail('john@acme.com');
+        $lead->setPrimaryIdentifierOrder(['name', 'email', 'company', 'social', 'ip']);
+
+        $this->assertSame('john@acme.com', $lead->getPrimaryIdentifier());
+
+        $lead->setFirstname('John');
+        $this->assertSame('John', $lead->getPrimaryIdentifier());
+    }
+
+    public function testPrimaryIdentifierSupportsCustomFieldAlias(): void
+    {
+        $lead = new Lead();
+        $lead->setEmail('john@acme.com');
+        $lead->setFields(['core' => ['customer_number' => ['value' => 4711, 'type' => 'number']]]);
+        $lead->setPrimaryIdentifierOrder(['customer_number', 'email']);
+
+        $this->assertSame('4711', $lead->getPrimaryIdentifier());
+    }
+
+    public function testPrimaryIdentifierSkipsNonScalarAndUnknownAliases(): void
+    {
+        $lead = new Lead();
+        $lead->setEmail('john@acme.com');
+        $lead->setFields(['core' => ['interests' => ['value' => ['a', 'b'], 'type' => 'multiselect']]]);
+        $lead->setPrimaryIdentifierOrder(['interests', 'unknown_alias', 'imported', 'email']);
+
+        $this->assertSame('john@acme.com', $lead->getPrimaryIdentifier());
     }
 
     public function testAdjustPoints(): void
@@ -212,7 +254,7 @@ final class LeadTest extends TestCase
         $lead = new Lead();
         $lead->addUpdatedField('attribution', 100);
         $lead->checkAttributionDate();
-        $this->assertEquals((new \DateTime())->format('Y-m-d'), $lead->getFieldValue('attribution_date'));
+        $this->assertEquals(new \DateTime()->format('Y-m-d'), $lead->getFieldValue('attribution_date'));
         $this->assertNotEmpty($lead->getChanges());
     }
 
@@ -278,8 +320,8 @@ final class LeadTest extends TestCase
 
     public function testIpAddressChanges(): void
     {
-        $ip1 = (new IpAddress())->setIpAddress('1.2.3.4');
-        $ip2 = (new IpAddress())->setIpAddress('1.2.3.5');
+        $ip1 = new IpAddress()->setIpAddress('1.2.3.4');
+        $ip2 = new IpAddress()->setIpAddress('1.2.3.5');
 
         $contact = new Lead();
 
@@ -304,13 +346,13 @@ final class LeadTest extends TestCase
     {
         $lead = new Lead();
 
-        $lead->addEventLog((new LeadEventLog())->setAction('first')->setDateAdded(new \DateTime('2017-01-01')));
-        $lead->addEventLog((new LeadEventLog())->setAction('first')->setDateAdded(new \DateTime('2018-01-01')));
-        $lead->addEventLog($lastFirst = (new LeadEventLog())->setAction('first')->setDateAdded(new \DateTime('2019-01-01')));
+        $lead->addEventLog(new LeadEventLog()->setAction('first')->setDateAdded(new \DateTime('2017-01-01')));
+        $lead->addEventLog(new LeadEventLog()->setAction('first')->setDateAdded(new \DateTime('2018-01-01')));
+        $lead->addEventLog($lastFirst = new LeadEventLog()->setAction('first')->setDateAdded(new \DateTime('2019-01-01')));
 
-        $lead->addEventLog((new LeadEventLog())->setAction('second')->setDateAdded(new \DateTime('2017-01-01')));
-        $lead->addEventLog((new LeadEventLog())->setAction('second')->setDateAdded(new \DateTime('2018-01-01')));
-        $lead->addEventLog($lastSecond = (new LeadEventLog())->setAction('second')->setDateAdded(new \DateTime('2019-01-01')));
+        $lead->addEventLog(new LeadEventLog()->setAction('second')->setDateAdded(new \DateTime('2017-01-01')));
+        $lead->addEventLog(new LeadEventLog()->setAction('second')->setDateAdded(new \DateTime('2018-01-01')));
+        $lead->addEventLog($lastSecond = new LeadEventLog()->setAction('second')->setDateAdded(new \DateTime('2019-01-01')));
 
         $this->assertSame($lastFirst, $lead->getLastEventLogByAction('first'));
         $this->assertSame($lastSecond, $lead->getLastEventLogByAction('second'));

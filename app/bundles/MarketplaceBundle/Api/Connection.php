@@ -11,19 +11,19 @@ use Mautic\MarketplaceBundle\Exception\ApiException;
 use Mautic\MarketplaceBundle\Service\Config;
 use Psr\Log\LoggerInterface;
 
-class Connection
+final readonly class Connection
 {
     public function __construct(
-        private readonly ClientInterface $httpClient,
-        private readonly LoggerInterface $logger,
-        private readonly Config $config,
+        private ClientInterface $httpClient,
+        private LoggerInterface $logger,
+        private Config $config,
     ) {
     }
 
     /**
      * @throws ApiException
      */
-    public function getPlugins(int $page, int $limit, string $query = ''): array
+    public function getPlugins(int $page, int $limit, string $query = '', string $type = ''): array
     {
         $queryParams = [
             'page'  => $page,
@@ -31,6 +31,9 @@ class Connection
         ];
         if ('' !== $query) {
             $queryParams['query'] = $query;
+        }
+        if ('' !== $type) {
+            $queryParams['type'] = $type;
         }
         $url = $this->config->getRegistryUrl().'/api/registry/v1/packages?'.http_build_query($queryParams);
 
@@ -62,8 +65,8 @@ class Connection
 
         try {
             $response = $this->httpClient->send($request);
-        } catch (GuzzleException $e) {
-            throw new ApiException($e->getMessage(), $e->getCode(), $e);
+        } catch (GuzzleException $guzzleException) {
+            throw new ApiException($guzzleException->getMessage(), $guzzleException->getCode(), $guzzleException);
         }
 
         $body = (string) $response->getBody();

@@ -41,10 +41,9 @@ final class FullContactIntegration extends AbstractIntegration
 
     /**
      * @param FormBuilder|Form $builder
-     * @param array            $data
      * @param string           $formArea
      */
-    public function appendToForm(&$builder, $data, $formArea): void
+    public function appendToForm($builder, array $data, $formArea): void
     {
         if ('keys' === $formArea) {
             $builder->add(
@@ -64,7 +63,7 @@ final class FullContactIntegration extends AbstractIntegration
                 'stats',
                 TextareaType::class,
                 [
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'label'      => 'mautic.plugin.fullcontact.stats',
                     'required'   => false,
                     'attr'       => [

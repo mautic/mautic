@@ -17,7 +17,8 @@ final class FormSubmitActionUserEmailType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $builder->add('useremail',
+        $builder->add(
+            'useremail',
             EmailSendType::class,
             [
                 'label' => 'mautic.email.emails',
@@ -34,7 +35,7 @@ final class FormSubmitActionUserEmailType extends AbstractType
             UserListType::class,
             [
                 'label'      => 'mautic.email.form.users',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.core.help.autocomplete',

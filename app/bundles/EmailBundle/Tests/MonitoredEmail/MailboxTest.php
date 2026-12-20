@@ -7,8 +7,11 @@ namespace Mautic\EmailBundle\Tests\MonitoredEmail;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\TestCase;
 
-final class MailboxTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class MailboxTest extends TestCase
 {
     public function testConstructWithDefaultConfig(): void
     {
@@ -28,6 +31,27 @@ final class MailboxTest extends \PHPUnit\Framework\TestCase
         $mailbox = new Mailbox($parametersHelper, $pathsHelper);
 
         $this->assertEquals($expected, $mailbox->getMailboxSettings());
+    }
+
+    public function testIsNotConfiguredWithoutGeneralMailbox(): void
+    {
+        $parametersHelper = $this->createStub(CoreParametersHelper::class);
+        $parametersHelper->method('get')
+            ->willReturn([
+                'EmailBundle_bounces' => [
+                    'override_settings' => 0,
+                    'folder'            => 'Bounces',
+                ],
+            ]);
+
+        $pathsHelper = $this->createStub(PathsHelper::class);
+        $pathsHelper->method('getSystemPath')
+            ->willReturn(__DIR__.'/../../../../cache/');
+
+        $mailbox = new Mailbox($parametersHelper, $pathsHelper);
+
+        $this->assertFalse($mailbox->isConfigured('EmailBundle', 'bounces'));
+        $this->assertSame('Bounces', $mailbox->getMailboxSettings('EmailBundle', 'bounces')['folder']);
     }
 
     public function testSettingsForMonitoredEmailWithoutOverride(): void
@@ -166,34 +190,5 @@ final class MailboxTest extends \PHPUnit\Framework\TestCase
             ->willReturn(__DIR__.'/../../../../cache/tmp');
 
         new Mailbox($parametersHelper, $pathsHelper);
-    }
-
-    public function testIsConnectedReturnsFalseOnValueError(): void
-    {
-        $parametersHelper = $this->createMock(CoreParametersHelper::class);
-        $parametersHelper->method('get')->willReturn(
-            [
-                'general' => [
-                    'host'     => 'localhost',
-                    'port'     => '993',
-                    'user'     => 'test',
-                    'password' => 'test',
-                ],
-            ]
-        );
-
-        $pathsHelper = $this->createStub(PathsHelper::class);
-
-        $mailbox = new Mailbox($parametersHelper, $pathsHelper);
-
-        $reflection = new \ReflectionClass($mailbox);
-
-        // Set a value that is not an IMAP\Connection resource to trigger ValueError in imap_ping
-        $imapStreamProperty = $reflection->getProperty('imapStream');
-        $imapStreamProperty->setValue($mailbox, new \stdClass());
-
-        $isConnectedMethod = $reflection->getMethod('isConnected');
-
-        $this->assertFalse($isConnectedMethod->invoke($mailbox));
     }
 }

@@ -2,9 +2,14 @@
 
 namespace Mautic\AssetBundle\Helper;
 
+use Mautic\AssetBundle\Entity\Asset;
+
 final class PointActionHelper
 {
-    public static function validateAssetDownload($eventDetails, array $action): bool
+    /**
+     * @param array<string, mixed> $action
+     */
+    public static function validateAssetDownload(Asset $eventDetails, array $action): bool
     {
         $assetId       = $eventDetails->getId();
         $limitToAssets = $action['properties']['assets'];

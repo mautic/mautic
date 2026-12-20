@@ -24,12 +24,11 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        /** @var CacheProvider $cacheProvider */
-        $cacheProvider = self::getContainer()->get(CacheProvider::class);
+        $cacheProvider = $this->getService(CacheProvider::class);
         if ($fromCache) {
             $contactCountDetail = [
                 'contactCount'   => $expectedContacts,
-                'countFetchedAt' => (new DateTimeHelper())->toUtcString(),
+                'countFetchedAt' => new DateTimeHelper()->toUtcString(),
             ];
             $item = $cacheProvider->getItem(sprintf('%s.%s.%s', 'campaign', $campaign->getId(), 'lead'));
             $item->set($contactCountDetail);

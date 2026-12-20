@@ -9,6 +9,9 @@ use FM\ElfinderBundle\Loader\ElFinderLoader;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Psr\Container\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -18,8 +21,7 @@ final class LocalFileAdapterServiceTest extends MauticMysqlTestCase
 
     protected function beforeTearDown(): void
     {
-        /** @var PathsHelper $pathsHelper */
-        $pathsHelper = self::getContainer()->get(PathsHelper::class);
+        $pathsHelper = $this->getService(PathsHelper::class);
         $folderPath  = "{$pathsHelper->getImagePath()}/{$this->folderName}";
 
         if (is_dir($folderPath)) {
@@ -27,6 +29,8 @@ final class LocalFileAdapterServiceTest extends MauticMysqlTestCase
         }
     }
 
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testElfinderCreateFolderPermissions(): void
     {
         $elFinderLoader = new class(self::getContainer()) extends ElFinderLoader {
@@ -54,7 +58,7 @@ final class LocalFileAdapterServiceTest extends MauticMysqlTestCase
         self::getContainer()->set('fm_elfinder.loader', $elFinderLoader);
 
         $this->folderName = (string) time();
-        $user             = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user             = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
         $_SERVER['REQUEST_METHOD'] = Request::METHOD_POST;
@@ -63,8 +67,7 @@ final class LocalFileAdapterServiceTest extends MauticMysqlTestCase
             "efconnect?cmd=mkdir&name={$this->folderName}&target=fls1_Lw"
         );
         self::assertResponseIsSuccessful();
-        /** @var PathsHelper $pathsHelper */
-        $pathsHelper = self::getContainer()->get(PathsHelper::class);
+        $pathsHelper = $this->getService(PathsHelper::class);
         $folderPath  = "{$pathsHelper->getImagePath()}/{$this->folderName}";
         $this->assertDirectoryExists($folderPath);
         $this->assertSame('777', substr(sprintf('%o', fileperms($folderPath)), -3));

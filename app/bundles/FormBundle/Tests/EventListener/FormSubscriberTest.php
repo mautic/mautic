@@ -88,12 +88,37 @@ New line',
         ], 'Form data should be decode before posting to next form');
     }
 
+    public function testOnFormSubmitActionRepostForKioskSubmissionWithoutIpAddressOrContact(): void
+    {
+        $postData = [
+            'first_name' => 'Kiosk',
+            'formId'     => '1',
+            'return'     => '',
+            'formName'   => 'form190122',
+        ];
+
+        $request    = new Request();
+        $submission = new Submission();
+        $submission->setForm($this->getForm());
+
+        $submissionEvent = new SubmissionEvent($submission, $postData, $request->server, $request);
+        $submissionEvent->setResults(['first_name' => 'Kiosk'])
+            ->setFields($this->getFormFields())
+            ->setAction($this->getFormRepostAction());
+
+        $this->subscriber->onFormSubmitActionRepost($submissionEvent);
+
+        $payload = $submissionEvent->getPostSubmitPayload();
+        $this->assertSame('Kiosk', $payload['first_name']);
+        $this->assertSame([], $payload['mautic_contact']);
+    }
+
     public function testParseResponseThrowsRuntimeExceptionForServerError(): void
     {
         $method = new \ReflectionMethod(FormSubscriber::class, 'parseResponse');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Remote system failed');
+        $this->expectExceptionMessageIsOrContains('Remote system failed');
 
         $method->invoke($this->subscriber, new Response(500, [], 'Remote system failed'), []);
     }
@@ -109,8 +134,8 @@ New line',
                 ['remote_email' => 'email']
             );
             $this->fail('Expected ValidationException was not thrown.');
-        } catch (ValidationException $exception) {
-            $this->assertSame(['email' => 'Required value'], $exception->getViolations());
+        } catch (ValidationException $validationException) {
+            $this->assertSame(['email' => 'Required value'], $validationException->getViolations());
         }
     }
 
@@ -119,7 +144,7 @@ New line',
         $method = new \ReflectionMethod(FormSubscriber::class, 'parseResponse');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Repost endpoint returned HTTP 502');
+        $this->expectExceptionMessageIsOrContains('Repost endpoint returned HTTP 502');
 
         $method->invoke($this->subscriber, new Response(502, [], ''), []);
     }

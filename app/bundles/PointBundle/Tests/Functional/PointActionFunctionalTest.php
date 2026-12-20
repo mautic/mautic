@@ -12,6 +12,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PointBundle\Entity\Group;
 use Mautic\PointBundle\Entity\Point;
+use Symfony\Component\HttpFoundation\Request;
 
 final class PointActionFunctionalTest extends MauticMysqlTestCase
 {
@@ -19,8 +20,7 @@ final class PointActionFunctionalTest extends MauticMysqlTestCase
     {
         $this->logoutUser();
 
-        /** @var LeadModel $leadModel */
-        $leadModel = self::getContainer()->get(LeadModel::class);
+        $leadModel = $this->getService(LeadModel::class);
 
         $lead  = $this->createLead('john@doe.email');
         $email = $this->createEmail();
@@ -28,7 +28,7 @@ final class PointActionFunctionalTest extends MauticMysqlTestCase
         $trackingHash = 'tracking_hash_123';
         $this->createEmailStat($lead, $email, $trackingHash);
         $pointAction = $this->createReadEmailAction(5);
-        $this->client->request('GET', '/email/'.$trackingHash.'.gif');
+        $this->client->request(Request::METHOD_GET, '/email/'.$trackingHash.'.gif');
 
         $lead = $leadModel->getEntity($lead->getId());
         $this->assertInstanceOf(Lead::class, $lead);
@@ -40,8 +40,7 @@ final class PointActionFunctionalTest extends MauticMysqlTestCase
     {
         $this->logoutUser();
 
-        /** @var LeadModel $leadModel */
-        $leadModel = self::getContainer()->get(LeadModel::class);
+        $leadModel = $this->getService(LeadModel::class);
 
         $lead   = $this->createLead('john@doe.email');
         $email  = $this->createEmail();
@@ -50,7 +49,7 @@ final class PointActionFunctionalTest extends MauticMysqlTestCase
         $trackingHash = 'tracking_hash_123';
         $this->createEmailStat($lead, $email, $trackingHash);
         $pointAction = $this->createReadEmailAction(5, $group);
-        $this->client->request('GET', '/email/'.$trackingHash.'.gif');
+        $this->client->request(Request::METHOD_GET, '/email/'.$trackingHash.'.gif');
         $this->em->clear();
         $lead        = $leadModel->getEntity($lead->getId());
         $this->assertInstanceOf(Lead::class, $lead);
@@ -63,8 +62,7 @@ final class PointActionFunctionalTest extends MauticMysqlTestCase
 
     public function testPointActionEarlyReturnWhenNoPointsAvailable(): void
     {
-        /** @var LeadModel $leadModel */
-        $leadModel = self::getContainer()->get(LeadModel::class);
+        $leadModel = $this->getService(LeadModel::class);
 
         $lead  = $this->createLead('jane@doe.email');
         $email = $this->createEmail();
@@ -74,7 +72,7 @@ final class PointActionFunctionalTest extends MauticMysqlTestCase
         // Note: No point actions created for email.open type
 
         $initialPoints = $lead->getPoints();
-        $this->client->request('GET', '/email/'.$trackingHash.'.gif');
+        $this->client->request(Request::METHOD_GET, '/email/'.$trackingHash.'.gif');
 
         $lead = $leadModel->getEntity($lead->getId());
         $this->assertInstanceOf(Lead::class, $lead);
@@ -104,8 +102,7 @@ final class PointActionFunctionalTest extends MauticMysqlTestCase
         Email $email,
         string $trackingHash,
     ): Stat {
-        /** @var StatRepository $statRepository */
-        $statRepository = self::getContainer()->get(StatRepository::class);
+        $statRepository = $this->getService(StatRepository::class);
 
         $stat = new Stat();
         $stat->setTrackingHash($trackingHash);

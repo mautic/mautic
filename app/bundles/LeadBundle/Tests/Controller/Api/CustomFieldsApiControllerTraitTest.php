@@ -8,10 +8,14 @@ use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\LeadBundle\Controller\Api\CustomFieldsApiControllerTrait;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\FieldModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Form;
+use Symfony\Component\HttpFoundation\RequestStack;
 
-final class CustomFieldsApiControllerTraitTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class CustomFieldsApiControllerTraitTest extends TestCase
 {
     public function testGetEntityFormOptions(): void
     {
@@ -28,7 +32,7 @@ final class CustomFieldsApiControllerTraitTest extends \PHPUnit\Framework\TestCa
 
         $paginator = $this->createMock(Paginator::class);
         $paginator->method('getIterator')
-            ->willReturn($result);
+            ->willReturn(new \ArrayIterator($result));
 
         $modelFake = $this->createMock(FieldModel::class);
         $modelFake->expects($this->once())
@@ -41,7 +45,7 @@ final class CustomFieldsApiControllerTraitTest extends \PHPUnit\Framework\TestCa
             private string $entityNameOne = 'lead';
 
             public function __construct(
-                private object $model,
+                private readonly object $model,
             ) {
             }
 
@@ -52,12 +56,8 @@ final class CustomFieldsApiControllerTraitTest extends \PHPUnit\Framework\TestCa
             {
                 return $this->getEntityFormOptions();
             }
-
-            public function getModel(?string $name): object
-            {
-                return $this->model;
-            }
         };
+        $controller->autowireCustomFieldsApiControllerTrait($modelFake, new RequestStack());
 
         $this->assertSame($result, (array) $controller->getEntityFormOptionsPublic()['fields']); // Calling once, should be live
         $this->assertSame($result, (array) $controller->getEntityFormOptionsPublic()['fields']); // Calling twice, should be cached
@@ -90,11 +90,11 @@ final class CustomFieldsApiControllerTraitTest extends \PHPUnit\Framework\TestCa
             private string $entityNameOne = 'lead';
 
             public function __construct(
-                private object $model,
+                private readonly object $model,
             ) {
             }
 
-            public function getModel(?string $name): object
+            public function getModel(string $name): object
             {
                 return $this->model;
             }

@@ -10,16 +10,15 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\CopyRepository;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Event\EmailSendEvent;
-use Mautic\EmailBundle\Exception\InvalidEmailException;
 use Mautic\EmailBundle\Helper\FromEmailHelper;
 use Mautic\EmailBundle\Helper\MailHashHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Helper\SMimeHelper;
 use Mautic\EmailBundle\Mailer\Exception\BatchQueueMaxException;
+use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
@@ -30,14 +29,17 @@ use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\TrackableModel;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\LogicException;
+use Symfony\Component\Mime\Header\AbstractHeader;
 use Symfony\Component\Mime\Header\HeaderInterface;
 use Symfony\Component\Mime\Header\MailboxListHeader;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -45,9 +47,10 @@ use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Twig\Environment;
 
+#[AllowMockObjectsWithoutExpectations]
 final class MailHelperTest extends TestCase
 {
-    private const MINIFY_HTML = '<!doctype html>
+    private const string MINIFY_HTML = '<!doctype html>
     <html lang=3D"en" xmlns=3D"http://www.w3.org/1999/xhtml" xmlns:v=3D"urn:schemas-microsoft-com:vml" xmlns:o=3D"urn:schemas-microsoft-com:office:office">
       <head>
         <title>Test</title>
@@ -69,17 +72,17 @@ final class MailHelperTest extends TestCase
 
     private CoreParametersHelper&MockObject $coreParametersHelper;
 
-    private Mailbox&\PHPUnit\Framework\MockObject\Stub $mailbox;
+    private Mailbox&Stub $mailbox;
 
     private LeadRepository&MockObject $contactRepository;
 
-    private LoggerInterface&\PHPUnit\Framework\MockObject\Stub $logger;
+    private LoggerInterface&Stub $logger;
 
     private RouterInterface&MockObject $router;
 
-    private Environment&\PHPUnit\Framework\MockObject\Stub $twig;
+    private Environment&Stub $twig;
 
-    private ThemeHelper&\PHPUnit\Framework\MockObject\Stub $themeHelper;
+    private ThemeHelper&Stub $themeHelper;
 
     private EventDispatcherInterface&MockObject $dispatcher;
 
@@ -87,19 +90,19 @@ final class MailHelperTest extends TestCase
 
     private MailHashHelper $mailHashHelper;
 
-    private RequestStack&\PHPUnit\Framework\MockObject\Stub $requestStack;
+    private RequestStack&Stub $requestStack;
 
     private EntityManagerInterface&MockObject $entityManager;
 
     private SMimeHelper&MockObject $sMimeHelper;
 
-    private \PHPUnit\Framework\MockObject\Stub&AssetModel $assetModel;
+    private Stub&AssetModel $assetModel;
 
-    private \PHPUnit\Framework\MockObject\Stub&TrackableModel $trackableModel;
+    private Stub&TrackableModel $trackableModel;
 
-    private \PHPUnit\Framework\MockObject\Stub&RedirectModel $redirectModel;
+    private Stub&RedirectModel $redirectModel;
 
-    private \PHPUnit\Framework\MockObject\Stub&EmailStatModel $emailStatModel;
+    private Stub&EmailStatModel $emailStatModel;
 
     /**
      * @var array<array<string,string|int>>
@@ -137,13 +140,21 @@ final class MailHelperTest extends TestCase
 
     protected function setUp(): void
     {
-        defined('MAUTIC_ENV') || define('MAUTIC_ENV', 'test');
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', 'test');
+        }
 
         // Some local environments do not have ext-imap loaded, but Mailbox uses these
         // constants in method signatures and class loading fails without them.
-        defined('SORTARRIVAL') || define('SORTARRIVAL', 0);
-        defined('SE_UID') || define('SE_UID', 1);
-        defined('FT_PEEK') || define('FT_PEEK', 2);
+        if (!defined('SORTARRIVAL')) {
+            define('SORTARRIVAL', 0);
+        }
+        if (!defined('SE_UID')) {
+            define('SE_UID', 1);
+        }
+        if (!defined('FT_PEEK')) {
+            define('FT_PEEK', 2);
+        }
 
         $this->contactRepository    = $this->createMock(LeadRepository::class);
         $this->coreParametersHelper = $this->createMock(CoreParametersHelper::class);
@@ -423,7 +434,7 @@ final class MailHelperTest extends TestCase
         $this->assertCount(3, $fromAddresses); // 3, not 4, because the last contact has the same owner as the first contact.
         $this->assertCount(3, $fromNames);
         $this->assertSame(['owner1@owner.com', 'nobody@nowhere.com', 'owner2@owner.com'], $fromAddresses);
-        $this->assertSame(['owner 1', 'No Body\'s Business', 'owner 2'], $fromNames);
+        $this->assertSame(['owner 1', "No Body's Business", 'owner 2'], $fromNames);
     }
 
     public function testQueuedAdvancedFromUsesResolvedMetadataFromAddressOnFlush(): void
@@ -744,109 +755,6 @@ final class MailHelperTest extends TestCase
         }
     }
 
-    #[DataProvider('provideEmails')]
-    public function testValidateEmails(string $email, bool $isValid): void
-    {
-        $helper = $this->mockEmptyMailHelper();
-        if (!$isValid) {
-            $this->expectException(InvalidEmailException::class);
-        }
-        $this->assertNull($helper::validateEmail($email)); /** @phpstan-ignore-line as it's testing a deprecated method */
-    }
-
-    public function testValidateValidEmails(): void
-    {
-        $helper    = $this->mockEmptyMailHelper();
-        $addresses = [
-            'john@doe.com',
-            'john@doe.email',
-            'john.doe@email.com',
-            'john+doe@email.com',
-            'john@doe.whatevertldtheycomewithinthefuture',
-        ];
-
-        foreach ($addresses as $address) {
-            // will throw InvalidEmailException if it will find the address invalid
-            $this->assertNull($helper::validateEmail($address)); /** @phpstan-ignore-line as it's testing a deprecated method */
-        }
-    }
-
-    /**
-     * @return \Iterator<(int|string), mixed>
-     */
-    public static function provideEmails(): \Iterator
-    {
-        yield ['john@doe.com', true];
-        yield ['john@doe.email', true];
-        yield ['john@doe.whatevertldtheycomewithinthefuture', true];
-        yield ['john.doe@email.com', true];
-        yield ['john+doe@email.com', true];
-        yield ['john@doe', false];
-        yield ['jo hn@doe.email', false];
-        yield ['jo^hn@doe.email', false];
-        yield ['jo\'hn@doe.email', false];
-        yield ['jo;hn@doe.email', false];
-        yield ['jo&hn@doe.email', false];
-        yield ['jo*hn@doe.email', false];
-        yield ['jo%hn@doe.email', false];
-    }
-
-    public function testValidateEmailWithoutTld(): void
-    {
-        $helper = $this->mockEmptyMailHelper();
-        $this->expectException(InvalidEmailException::class);
-        $helper::validateEmail('john@doe'); /** @phpstan-ignore-line as it's testing a deprecated method */
-    }
-
-    public function testValidateEmailWithSpaceInIt(): void
-    {
-        $helper = $this->mockEmptyMailHelper();
-        $this->expectException(InvalidEmailException::class);
-        $helper::validateEmail('jo hn@doe.email'); /** @phpstan-ignore-line as it's testing a deprecated method */
-    }
-
-    public function testValidateEmailWithCaretInIt(): void
-    {
-        $helper = $this->mockEmptyMailHelper();
-        $this->expectException(InvalidEmailException::class);
-        $helper::validateEmail('jo^hn@doe.email'); /** @phpstan-ignore-line as it's testing a deprecated method */
-    }
-
-    public function testValidateEmailWithApostropheInIt(): void
-    {
-        $helper = $this->mockEmptyMailHelper();
-        $this->expectException(InvalidEmailException::class);
-        $helper::validateEmail('jo\'hn@doe.email'); /** @phpstan-ignore-line as it's testing a deprecated method */
-    }
-
-    public function testValidateEmailWithSemicolonInIt(): void
-    {
-        $helper = $this->mockEmptyMailHelper();
-        $this->expectException(InvalidEmailException::class);
-        $helper::validateEmail('jo;hn@doe.email'); /** @phpstan-ignore-line as it's testing a deprecated method */
-    }
-
-    public function testValidateEmailWithAmpersandInIt(): void
-    {
-        $helper = $this->mockEmptyMailHelper();
-        $this->expectException(InvalidEmailException::class);
-        $helper::validateEmail('jo&hn@doe.email'); /** @phpstan-ignore-line as it's testing a deprecated method */
-    }
-
-    public function testValidateEmailWithStarInIt(): void
-    {
-        $helper = $this->mockEmptyMailHelper();
-        $this->expectException(InvalidEmailException::class);
-        $helper::validateEmail('jo*hn@doe.email'); /** @phpstan-ignore-line as it's testing a deprecated method */
-    }
-
-    public function testValidateEmailWithPercentInIt(): void
-    {
-        $helper = $this->mockEmptyMailHelper();
-        $this->expectException(InvalidEmailException::class);
-        $helper::validateEmail('jo%hn@doe.email'); /** @phpstan-ignore-line as it's testing a deprecated method */
-    }
-
     public function testGlobalHeadersAreSet(): void
     {
         $params = [
@@ -862,7 +770,7 @@ final class MailHelperTest extends TestCase
 
         $customHeadersFounds = [];
 
-        /** @var array<\Symfony\Component\Mime\Header\AbstractHeader> $headers */
+        /** @var array<AbstractHeader> $headers */
         $headers = $mailer->message->getHeaders()->all();
         foreach ($headers as $header) {
             if (str_contains($header->getName(), 'X-Mautic-Test')) {
@@ -926,7 +834,7 @@ final class MailHelperTest extends TestCase
 
         $customHeadersFounds = [];
 
-        /** @var array<\Symfony\Component\Mime\Header\AbstractHeader> $headers */
+        /** @var array<AbstractHeader> $headers */
         $headers = $mailer->message->getHeaders()->all();
 
         foreach ($headers as $header) {
@@ -1248,6 +1156,45 @@ final class MailHelperTest extends TestCase
         }
     }
 
+    public function testImagesAreEmbeddedAgainAfterTheMailerIsReset(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(5))->method('get')
+            ->willReturnMap(
+                [
+                    ['mailer_from_email', null, 'nobody@nowhere.com'],
+                    ['mailer_convert_embed_images', null, true],
+                    ['mailer_from_name', null, 'Test'],
+                    ['secret_key', null, 'secret'],
+                    ['site_url', null, 'https://mautic.url'],
+                ]
+            );
+
+        $this->router->method('generate')->willReturn('http://tracking.url');
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithTransport($transport);
+
+        // We should use a local image to avoid network requests.
+        $sampleImagePath = __DIR__.'/../../../../assets/images/avatar.png';
+
+        // Simulate two batches sent by the same long-running process.
+        foreach ([$this->contacts[0], $this->contacts[1]] as $contact) {
+            $email = new Email();
+            $email->setSubject('Test');
+            $email->setCustomHtml('<img src="'.$sampleImagePath.'">');
+
+            $mailer->reset(true);
+            $mailer->setEmail($email);
+            $mailer->addTo($contact['email']);
+            $mailer->setLead($contact);
+            $mailer->send();
+
+            $message = $transport->getMessage();
+            $this->assertInstanceOf(MauticMessage::class, $message);
+            $this->assertCount(1, $message->getAttachments(), 'The image must be embedded in every message.');
+            $this->assertStringContainsString('src="cid:'.md5($sampleImagePath).'.png"', (string) $message->getHtmlBody());
+        }
+    }
+
     public function testThatWeDontEmbedAlreadyEmbeddedImages(): void
     {
         $this->coreParametersHelper->expects($this->atLeast(6))->method('get')
@@ -1284,6 +1231,101 @@ final class MailHelperTest extends TestCase
         $body = $transport->getMessage()->getHtmlBody();
 
         $this->assertSame('<img src="cid:abcdefg"><img height="1" width="1" src="{tracking_pixel}" alt="" />', $body);
+    }
+
+    public function testLocalImagesWithQueryStringOrEncodedCharactersAreEmbedded(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(5))->method('get')
+            ->willReturnMap(
+                [
+                    ['mailer_from_email', null, 'nobody@nowhere.com'],
+                    ['mailer_convert_embed_images', null, true],
+                    ['mailer_from_name', null, 'Test'],
+                    ['secret_key', null, 'secret'],
+                    ['site_url', null, 'https://mautic.url'],
+                ]
+            );
+
+        $rootPath = sys_get_temp_dir().'/mautic-embed-'.bin2hex(random_bytes(4));
+        mkdir($rootPath.'/media/images', 0777, true);
+        $sampleImagePath = __DIR__.'/../../../../assets/images/avatar.png';
+        copy($sampleImagePath, $rootPath.'/media/images/My File.png');
+        copy($sampleImagePath, $rootPath.'/media/images/logo.png');
+        $this->pathsHelper->method('getRootPath')->willReturn($rootPath);
+
+        $this->router->method('generate')->willReturn('http://tracking.url');
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithTransport($transport);
+
+        $encodedUrl    = 'https://mautic.url/media/images/My%20File.png';
+        $cacheBusted   = 'https://mautic.url/media/images/logo.png?v1a2b3c4d#top';
+        $email         = new Email();
+        $email->setSubject('Test');
+        $email->setCustomHtml('<img src="'.$encodedUrl.'"> <img src="'.$cacheBusted.'">');
+
+        try {
+            $mailer->setEmail($email);
+            $mailer->addTo($this->contacts[0]['email']);
+            $mailer->setLead($this->contacts[0]);
+            $mailer->send();
+        } finally {
+            unlink($rootPath.'/media/images/My File.png');
+            unlink($rootPath.'/media/images/logo.png');
+            rmdir($rootPath.'/media/images');
+            rmdir($rootPath.'/media');
+            rmdir($rootPath);
+        }
+
+        $message = $transport->getMessage();
+        $body    = (string) $message->getHtmlBody();
+        $this->assertCount(2, $message->getAttachments());
+        $this->assertStringContainsString('src="cid:'.md5($encodedUrl).'.png"', $body);
+        $this->assertStringContainsString('src="cid:'.md5($cacheBusted).'.png"', $body);
+    }
+
+    public function testLocalUrlsWithNullByteOrNonImageContentAreNotEmbedded(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(5))->method('get')
+            ->willReturnMap(
+                [
+                    ['mailer_from_email', null, 'nobody@nowhere.com'],
+                    ['mailer_convert_embed_images', null, true],
+                    ['mailer_from_name', null, 'Test'],
+                    ['secret_key', null, 'secret'],
+                    ['site_url', null, 'https://mautic.url'],
+                ]
+            );
+
+        $rootPath = sys_get_temp_dir().'/mautic-embed-'.bin2hex(random_bytes(4));
+        mkdir($rootPath);
+        file_put_contents($rootPath.'/thumbnail.php', '<?php echo "not an image";');
+        $this->pathsHelper->method('getRootPath')->willReturn($rootPath);
+
+        $this->router->method('generate')->willReturn('http://tracking.url');
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithTransport($transport);
+
+        $nullByteUrl = 'https://mautic.url/media/images/a%00.png';
+        $scriptUrl   = 'https://mautic.url/thumbnail.php?id=42';
+        $email       = new Email();
+        $email->setSubject('Test');
+        $email->setCustomHtml('<img src="'.$nullByteUrl.'"> <img src="'.$scriptUrl.'">');
+
+        try {
+            $mailer->setEmail($email);
+            $mailer->addTo($this->contacts[0]['email']);
+            $mailer->setLead($this->contacts[0]);
+            $mailer->send();
+        } finally {
+            unlink($rootPath.'/thumbnail.php');
+            rmdir($rootPath);
+        }
+
+        $message = $transport->getMessage();
+        $body    = (string) $message->getHtmlBody();
+        $this->assertCount(0, $message->getAttachments());
+        $this->assertStringContainsString('src="'.$nullByteUrl.'"', $body);
+        $this->assertStringContainsString('src="'.$scriptUrl.'"', $body);
     }
 
     public function testAddToWithLongAddress(): void
@@ -1522,8 +1564,8 @@ final class MailHelperTest extends TestCase
         $trackedHtml = $initialHtml.'{unsubscribe_url}<img height="1" width="1" src="{tracking_pixel}" alt="" />';
 
         $this->dispatcher->method('dispatch')
-            ->willReturnCallback(function (EmailSendEvent $event, string $eventName): EmailSendEvent {
-                if (EmailEvents::EMAIL_ON_SEND === $eventName) {
+            ->willReturnCallback(function (EmailSendEvent $event): EmailSendEvent {
+                if (EmailSendEvent::class === $event::class) {
                     $event->addToken('{ token }', 'https://mautic.com/app/assets/images/flags/Venezuela.png');
                     $event->addToken('{ country }', 'Venezuela');
                 }
@@ -1546,15 +1588,20 @@ final class MailHelperTest extends TestCase
         try {
             $mailer->message->getBody();
             $this->fail('The body should be empty before send');
-        } catch (LogicException $e) {
-            $this->assertSame('A message must have a text or an HTML part or attachments.', $e->getMessage());
+        } catch (LogicException $logicException) {
+            $this->assertSame('A message must have a text or an HTML part or attachments.', $logicException->getMessage());
         }
 
         $this->assertSame($trackedHtml, $mailer->getBody());
         $mailer->send(true);
 
-        $this->assertMatchesRegularExpression('#^Text <a href="https://mautic\.com">Mautic</a> <img src="cid:abc" /> <img src="cid:2cb7cfd2ffccfbbbaf0e4d8891df2d79" /> <img src="cid:2cb7cfd2ffccfbbbaf0e4d8891df2d79"/> <img src="https://mautic\.com/fake\.jpg">\{unsubscribe_url\}<img height="1" width="1" src="/tracking\.gif\?ct=[A-Za-z0-9%]+" alt="" />$#', $mailer->message->getHtmlBody());
+        $this->assertMatchesRegularExpression('#^Text <a href="https://mautic\.com">Mautic</a> <img src="cid:abc" /> <img src="cid:2cb7cfd2ffccfbbbaf0e4d8891df2d79\.png" /> <img src="cid:2cb7cfd2ffccfbbbaf0e4d8891df2d79\.png"/> <img src="https://mautic\.com/fake\.jpg">\{unsubscribe_url\}<img height="1" width="1" src="/tracking\.gif\?ct=[A-Za-z0-9%]+" alt="" />$#', $mailer->message->getHtmlBody());
         $this->assertSame($trackedHtml, $mailer->getBody());
+
+        $attachments = $mailer->message->getAttachments();
+        $this->assertCount(1, $attachments);
+        $this->assertSame('image/png', $attachments[0]->getContentType());
+        $this->assertSame('2cb7cfd2ffccfbbbaf0e4d8891df2d79.png', $attachments[0]->getFilename());
     }
 
     public function testEmailWithDefaultSignature(): void
@@ -1600,8 +1647,8 @@ final class MailHelperTest extends TestCase
         $onSendDispatchCount = 0;
         $eventDispatcher->expects($this->atLeastOnce())
             ->method('dispatch')
-            ->willReturnCallback(function (object $event, ?string $eventName = null) use (&$onSendDispatchCount): object {
-                if ($event instanceof EmailSendEvent && EmailEvents::EMAIL_ON_SEND === $eventName) {
+            ->willReturnCallback(function (object $event) use (&$onSendDispatchCount): object {
+                if (EmailSendEvent::class === $event::class) {
                     ++$onSendDispatchCount;
                     $event->addToken('{signature}', 'Demo Signature');
                 }

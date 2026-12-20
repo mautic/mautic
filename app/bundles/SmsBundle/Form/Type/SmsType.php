@@ -41,12 +41,15 @@ final class SmsType extends AbstractType
         $builder->addEventSubscriber(new CleanFormSubscriber(['content' => 'html', 'customHtml' => 'html']));
         $builder->addEventSubscriber(new FormExitSubscriber('sms.sms', $options));
 
+        /** @var Sms $sms */
+        $sms = $options['data'];
+
         $builder->add(
             'name',
             TextType::class,
             [
                 'label'      => 'mautic.sms.form.internal.name',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -56,7 +59,7 @@ final class SmsType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.sms.form.internal.description',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
                 'required'   => false,
             ]
@@ -67,7 +70,7 @@ final class SmsType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.sms.form.message',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'                => 'form-control',
                     'data-token-activator' => '{',
@@ -86,7 +89,7 @@ final class SmsType extends AbstractType
             YesNoButtonGroupType::class,
             [
                 'label' => 'mautic.sms.form.is_mms',
-                'data'  => (bool) $options['data']->getIsMms(),
+                'data'  => (bool) $sms->getIsMms(),
                 'attr'  => [
                     'onchange' => 'Mautic.toggleIsMms()',
                 ],
@@ -126,7 +129,7 @@ final class SmsType extends AbstractType
                 LeadListType::class,
                 [
                     'label'      => 'mautic.email.form.list',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'        => 'form-control',
                     ],
@@ -157,7 +160,7 @@ final class SmsType extends AbstractType
             LocaleType::class,
             [
                 'label'      => 'mautic.core.language',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class' => 'form-control',
                 ],
@@ -178,7 +181,7 @@ final class SmsType extends AbstractType
             SmsListType::class, // A new form type to be created
             [
                 'label'      => 'mautic.core.form.translation_parent',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.core.form.translation_parent.help',
@@ -187,9 +190,9 @@ final class SmsType extends AbstractType
                 'multiple'       => false,
                 'placeholder'    => 'mautic.core.form.translation_parent.empty',
                 'top_level'      => 'translation',
-                'ignore_ids'     => [(int) $options['data']->getId()],
+                'ignore_ids'     => [(int) $sms->getId()],
                 'mapped'         => false,
-                'data'           => ($options['data']->getTranslationParent()) ? $options['data']->getTranslationParent()->getId() : null,
+                'data'           => ($sms->getTranslationParent()) ? $sms->getTranslationParent()->getId() : null,
             ]
         );
 

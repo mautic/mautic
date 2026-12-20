@@ -7,10 +7,60 @@ namespace Mautic\ChannelBundle\Tests\Controller\Api;
 use Mautic\ChannelBundle\Entity\Channel;
 use Mautic\ChannelBundle\Entity\Message;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\EmailBundle\Entity\Email;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Request;
 
 final class MessageApiControllerTest extends MauticMysqlTestCase
 {
+    public function testReadAndEditMessageWithRemovedTweetChannel(): void
+    {
+        $email = new Email();
+        $email->setName('Retained email');
+        $email->setSubject('Retained email subject');
+        $email->setEmailType('template');
+        $this->em->persist($email);
+        $this->em->flush();
+
+        $message = new Message();
+        $message->setName('Message with a removed channel');
+
+        foreach (['tweet' => 123, 'email' => $email->getId()] as $type => $channelId) {
+            $channel = new Channel();
+            $channel->setChannel($type);
+            $channel->setChannelId($channelId);
+            $channel->setIsEnabled(true);
+            $message->addChannel($channel);
+            $this->em->persist($channel);
+        }
+
+        $this->em->persist($message);
+        $this->em->flush();
+        $messageId = $message->getId();
+        $emailId   = $email->getId();
+        $this->em->clear();
+
+        foreach ([Request::METHOD_GET, Request::METHOD_PATCH] as $method) {
+            $url = '/api/messages/'.$messageId;
+            if (Request::METHOD_PATCH === $method) {
+                $url .= '/edit';
+            }
+
+            $this->client->request($method, $url, Request::METHOD_PATCH === $method ? ['name' => 'Updated message'] : []);
+            self::assertResponseIsSuccessful();
+            $payload  = json_decode($this->client->getResponse()->getContent(), true);
+            $channels = array_column($payload['message']['channels'], null, 'channel');
+
+            $this->assertCount(2, $channels);
+            $this->assertSame(123, $channels['tweet']['channelId']);
+            $this->assertTrue($channels['tweet']['isEnabled']);
+            $this->assertNull($channels['tweet']['channelName']);
+            $this->assertSame($emailId, $channels['email']['channelId']);
+            $this->assertSame('Retained email', $channels['email']['channelName']);
+            $this->assertSame(Request::METHOD_PATCH === $method ? 'Updated message' : 'Message with a removed channel', $payload['message']['name']);
+        }
+    }
+
     public function testCreateMessage(): void
     {
         $payloadJson = <<<'JSON'
@@ -29,7 +79,7 @@ JSON;
 
         $payloadArray = json_decode($payloadJson, true);
 
-        $this->client->request('POST', '/api/messages/new', $payloadArray);
+        $this->client->request(Request::METHOD_POST, '/api/messages/new', $payloadArray);
         $responseJson = $this->client->getResponse()->getContent();
         self::assertResponseStatusCodeSame(201, $responseJson);
         $this->assertMessagePayload($payloadArray, json_decode($responseJson, true)['message'], $responseJson);
@@ -58,7 +108,7 @@ JSON;
         $this->em->detach($message);
 
         $patchPayload = ['id' => $message->getId()] + $payload;
-        $this->client->request('PATCH', "/api/messages/{$message->getId()}/edit", $patchPayload);
+        $this->client->request(Request::METHOD_PATCH, "/api/messages/{$message->getId()}/edit", $patchPayload);
         $responseJson = $this->client->getResponse()->getContent();
         self::assertResponseIsSuccessful($responseJson);
         $this->assertMessagePayload(
@@ -151,7 +201,7 @@ JSON;
             ['id' => $message1->getId(), 'name' => 'API message 1 (updated)'],
             ['id' => $message2->getId(), 'channels' => ['email' => ['channelId' => 14, 'isEnabled' => false]]],
         ];
-        $this->client->request('PATCH', '/api/messages/batch/edit', $patchPayload);
+        $this->client->request(Request::METHOD_PATCH, '/api/messages/batch/edit', $patchPayload);
         $responseJson = $this->client->getResponse()->getContent();
         self::assertResponseIsSuccessful($responseJson);
         $responseArray = json_decode($responseJson, true);
@@ -190,8 +240,8 @@ JSON;
     }
 
     /**
-     * @param mixed[] $expectedPayload
-     * @param mixed[] $actualPayload
+     * @param array<array<string, mixed>, mixed> $expectedPayload
+     * @param array<string, mixed>               $actualPayload
      */
     private function assertMessagePayload(array $expectedPayload, array $actualPayload, string $deliveredPayloadJson): void
     {

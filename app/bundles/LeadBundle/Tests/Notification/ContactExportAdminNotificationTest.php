@@ -13,9 +13,11 @@ use Mautic\LeadBundle\Notification\ContactExportAdminNotification;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ContactExportAdminNotificationTest extends TestCase
 {
     public function testRequestedNotifiesOtherPublishedAdmins(): void
@@ -24,7 +26,7 @@ final class ContactExportAdminNotificationTest extends TestCase
         $otherAdmin             = $this->createUser(11, 'Admin User', 'admin@example.com', true, true);
         $sameAdmin              = $this->createUser(10, 'Requester User', 'requester@example.com', true, true);
         $inactiveAdmin          = $this->createUser(12, 'Inactive Admin', 'inactive@example.com', false, true);
-        $contactExportScheduler = (new ContactExportScheduler())
+        $contactExportScheduler = new ContactExportScheduler()
             ->setUser($requestingUser)
             ->setScheduledDateTime(new \DateTimeImmutable('2026-05-12 10:30:00 +00:00'))
             ->setData(['fileType' => 'csv']);
@@ -40,7 +42,7 @@ final class ContactExportAdminNotificationTest extends TestCase
                 // Intentionally bypass the parent constructor because this test double only records notifications.
             }
 
-            public function addNotification($message, $type = null, $isRead = false, $header = null, $iconClass = null, ?\DateTime $datetime = null, ?User $user = null, ?string $deduplicateValue = null, ?\DateTime $deduplicateDateTimeFrom = null): void
+            public function addNotification($message, $type = null, bool $isRead = false, $header = null, $iconClass = null, ?\DateTime $datetime = null, ?User $user = null, ?string $deduplicateValue = null, ?\DateTime $deduplicateDateTimeFrom = null): void
             {
                 $this->notifications[] = func_get_args();
             }
@@ -71,7 +73,7 @@ final class ContactExportAdminNotificationTest extends TestCase
             ->method('getMailer');
 
         $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
-        $coreParametersHelper->method('get')
+        $coreParametersHelper->expects($this->once())->method('get')
             ->with('contact_export_notify_admins')
             ->willReturn(true);
 
@@ -102,7 +104,7 @@ final class ContactExportAdminNotificationTest extends TestCase
         $thirdAdmin             = $this->createUser(14, 'Audit Admin', 'audit@example.com', true, true);
         $sameAdmin              = $this->createUser(10, 'Requester User', 'requester@example.com', true, true);
         $inactiveAdmin          = $this->createUser(12, 'Inactive Admin', 'inactive@example.com', false, true);
-        $contactExportScheduler = (new ContactExportScheduler())
+        $contactExportScheduler = new ContactExportScheduler()
             ->setUser($requestingUser)
             ->setScheduledDateTime(new \DateTimeImmutable('2026-05-12 10:30:00 +00:00'))
             ->setData(['fileType' => 'csv']);
@@ -173,7 +175,7 @@ final class ContactExportAdminNotificationTest extends TestCase
             ->with(true);
 
         $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
-        $coreParametersHelper->method('get')
+        $coreParametersHelper->expects($this->once())->method('get')
             ->with('contact_export_notify_admins')
             ->willReturn(true);
 
@@ -185,7 +187,7 @@ final class ContactExportAdminNotificationTest extends TestCase
     {
         $requestingUser = $this->createUser(10, 'Requester User', 'requester@example.com', true, true);
 
-        $contactExportScheduler = (new ContactExportScheduler())
+        $contactExportScheduler = new ContactExportScheduler()
             ->setUser($requestingUser)
             ->setScheduledDateTime(new \DateTimeImmutable('2026-05-12 10:30:00 +00:00'))
             ->setData(['fileType' => 'csv']);
@@ -205,7 +207,7 @@ final class ContactExportAdminNotificationTest extends TestCase
             ->method('getMailer');
 
         $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
-        $coreParametersHelper->method('get')
+        $coreParametersHelper->expects($this->exactly(2))->method('get')
             ->with('contact_export_notify_admins')
             ->willReturn(false);
 

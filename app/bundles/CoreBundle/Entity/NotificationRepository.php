@@ -3,18 +3,19 @@
 namespace Mautic\CoreBundle\Entity;
 
 use Doctrine\Common\Collections\Order;
+use Doctrine\DBAL\Exception\InvalidArgumentException;
 
 /**
  * @extends CommonRepository<Notification>
  */
-class NotificationRepository extends CommonRepository
+final class NotificationRepository extends CommonRepository
 {
     public function getTableAlias(): string
     {
         return 'n';
     }
 
-    public function getDefaultOrder(): array
+    protected function getDefaultOrder(): array
     {
         return [
             ['n.dateAdded', 'DESC'],
@@ -24,15 +25,15 @@ class NotificationRepository extends CommonRepository
     /**
      * Mark user notifications as read.
      */
-    public function markAllReadForUser($userId): void
+    public function markAllReadForUser(?int $userId): void
     {
-        $this->_em->getConnection()->update(MAUTIC_TABLE_PREFIX.'notifications', ['is_read' => 1], ['user_id' => (int) $userId]);
+        $this->getEntityManager()->getConnection()->update(MAUTIC_TABLE_PREFIX.'notifications', ['is_read' => 1], ['user_id' => (int) $userId]);
     }
 
     /**
-     * @throws \Doctrine\DBAL\Exception\InvalidArgumentException
+     * @throws InvalidArgumentException
      */
-    public function clearNotificationsForUser($userId, $id = null, $limit = null): void
+    public function clearNotificationsForUser(?int $userId, ?int $id = null, ?int $limit = null): void
     {
         if (!empty($id)) {
             $this->getEntityManager()->getConnection()->update(
@@ -64,10 +65,7 @@ class NotificationRepository extends CommonRepository
         }
     }
 
-    /**
-     * @return mixed|null
-     */
-    public function getUpstreamLastDate()
+    public function getUpstreamLastDate(): ?\DateTimeInterface
     {
         $qb = $this->createQueryBuilder('n')
             ->select('partial n.{id, dateAdded}')
@@ -78,17 +76,13 @@ class NotificationRepository extends CommonRepository
         /** @var Notification $result */
         $result = $qb->getQuery()->getOneOrNullResult();
 
-        return null === $result ? null : $result->getDateAdded();
+        return $result?->getDateAdded();
     }
 
     /**
      * Fetch notifications for this user.
-     *
-     * @param bool $includeRead
-     *
-     * @return array
      */
-    public function getNotifications($userId, $afterId = null, $includeRead = false, $type = null, $limit = null)
+    public function getNotifications(?int $userId, int|string|null $afterId = null, bool $includeRead = false, ?string $type = null, ?int $limit = null): array
     {
         $qb = $this->createQueryBuilder('n');
 

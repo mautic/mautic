@@ -7,10 +7,10 @@ use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\PageBundle\Entity\HitRepository;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final readonly class DetermineWinnerSubscriber implements EventSubscriberInterface
+final readonly class DetermineWinnerSubscriber
 {
     public function __construct(
         private StatRepository $statRepository,
@@ -19,21 +19,17 @@ final readonly class DetermineWinnerSubscriber implements EventSubscriberInterfa
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EmailEvents::ON_DETERMINE_OPEN_RATE_WINNER         => ['onDetermineOpenRateWinner', 0],
-            EmailEvents::ON_DETERMINE_CLICKTHROUGH_RATE_WINNER => ['onDetermineClickthroughRateWinner', 0],
-        ];
-    }
-
     /**
      * Determines the winner of A/B test based on open rate.
      */
+    #[AsEventListener(
+        event: EmailEvents::ON_DETERMINE_OPEN_RATE_WINNER,
+    )]
     public function onDetermineOpenRateWinner(DetermineWinnerEvent $event): void
     {
         $parameters = $event->getParameters();
         $parent     = $parameters['parent'];
+        /** @var array<int, Email> $children */
         $children   = $parameters['children'];
 
         /** @var Email $parent */
@@ -44,8 +40,10 @@ final readonly class DetermineWinnerSubscriber implements EventSubscriberInterfa
             // get their bounce rates
             $counts = $this->statRepository->getOpenedRates($ids, $startDate, $parent->getVariantEndDate());
 
-            if ($counts) {
-                $rates      = $support      = $data      = [];
+            if ([] !== $counts) {
+                $rates      = [];
+                $support      = [];
+                $data      = [];
                 $hasResults = [];
 
                 $parentId = $parent->getId();
@@ -120,10 +118,14 @@ final readonly class DetermineWinnerSubscriber implements EventSubscriberInterfa
     /**
      * Determines the winner of A/B test based on clickthrough rates.
      */
+    #[AsEventListener(
+        event: EmailEvents::ON_DETERMINE_CLICKTHROUGH_RATE_WINNER,
+    )]
     public function onDetermineClickthroughRateWinner(DetermineWinnerEvent $event): void
     {
         $parameters = $event->getParameters();
         $parent     = $parameters['parent'];
+        /** @var array<int, Email> $children */
         $children   = $parameters['children'];
 
         /** @var Email $parent */
@@ -135,8 +137,10 @@ final readonly class DetermineWinnerSubscriber implements EventSubscriberInterfa
             $clickthroughCounts = $this->hitRepository->getEmailClickthroughHitCount($ids, $startDate, 200, $parent->getVariantEndDate());
             $sentCounts         = $this->statRepository->getSentCounts($ids, $startDate, $parent->getVariantEndDate());
 
-            if ($clickthroughCounts) {
-                $rates      = $support      = $data      = [];
+            if ([] !== $clickthroughCounts) {
+                $rates      = [];
+                $support      = [];
+                $data      = [];
                 $hasResults = [];
 
                 $parentId = $parent->getId();
@@ -144,9 +148,7 @@ final readonly class DetermineWinnerSubscriber implements EventSubscriberInterfa
                     if ($id !== $parentId && !array_key_exists($id, $children)) {
                         continue;
                     }
-                    if (!isset($sentCounts[$id])) {
-                        $sentCounts[$id] = 0;
-                    }
+                    $sentCounts[$id] ??= 0;
 
                     $rates[$id] = $sentCounts[$id] ? round(($count / $sentCounts[$id]) * 100, 2) : 0;
 

@@ -107,16 +107,16 @@ trait FormSubmissionTrait
     /**
      * @param mixed[] $payload
      *
-     * @return mixed[]
+     * @return array{int, string}
      */
-    private function createForm($payload): array
+    private function createForm(array $payload): array
     {
         $this->client->request(Request::METHOD_POST, '/api/forms/new', $payload);
         $clientResponse = $this->client->getResponse();
         $response       = json_decode($clientResponse->getContent(), true);
         $formId         = $response['form']['id'];
         $formAlias      = $response['form']['alias'];
-        Assert::assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), $clientResponse->getContent());
+        Assert::assertSame(Response::HTTP_CREATED, $clientResponse->getStatusCode(), (string) $clientResponse->getContent());
 
         return [$formId, $formAlias];
     }
@@ -146,7 +146,7 @@ trait FormSubmissionTrait
     /**
      * @param array<string, string|int|mixed> $values
      */
-    private function submitForm(int $formId, string $formAlias, $values): void
+    private function submitForm(int $formId, string $formAlias, array $values): void
     {
         $crawler     = $this->client->request(Request::METHOD_GET, "/form/{$formId}");
         $formCrawler = $crawler->filter('form[id=mauticform_'.$formAlias.']');

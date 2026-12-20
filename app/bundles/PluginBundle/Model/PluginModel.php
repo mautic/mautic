@@ -4,55 +4,45 @@ namespace Mautic\PluginBundle\Model;
 
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\Table;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Mautic\CoreBundle\Helper\BundleHelper;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\FormModel;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Field\FieldList;
-use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\PluginBundle\Entity\Integration;
-use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
 use Mautic\PluginBundle\Entity\Plugin;
 use Mautic\PluginBundle\Entity\PluginRepository;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Plugin>
  */
-class PluginModel extends FormModel
+final class PluginModel extends FormModel
 {
-    public function __construct(
-        protected FieldModel $leadFieldModel,
-        private readonly FieldList $fieldList,
-        CoreParametersHelper $coreParametersHelper,
-        private readonly BundleHelper $bundleHelper,
-        EntityManagerInterface $em,
-        CorePermissions $security,
-        EventDispatcherInterface $dispatcher,
-        UrlGeneratorInterface $router,
-        Translator $translator,
-        UserHelper $userHelper,
-        LoggerInterface $mauticLogger,
-        private readonly PluginRepository $pluginRepository,
-        private readonly IntegrationEntityRepository $integrationEntityRepository,
-    ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
+    public static function getName(): string
+    {
+        return 'plugin.plugin';
+    }
+
+    private FieldList $fieldList;
+
+    private BundleHelper $bundleHelper;
+
+    private PluginRepository $pluginRepository;
+
+    #[Required]
+    public function autowirePluginModel(
+        FieldList $fieldList,
+        BundleHelper $bundleHelper,
+        PluginRepository $pluginRepository,
+    ): void {
+        $this->fieldList        = $fieldList;
+        $this->bundleHelper     = $bundleHelper;
+        $this->pluginRepository = $pluginRepository;
     }
 
     public function getRepository(): PluginRepository
     {
         return $this->pluginRepository;
-    }
-
-    public function getIntegrationEntityRepository(): IntegrationEntityRepository
-    {
-        return $this->integrationEntityRepository;
     }
 
     public function getPermissionBase(): string
@@ -97,7 +87,7 @@ class PluginModel extends FormModel
      *
      * @return Plugin[]
      */
-    public function getInstalledPlugins()
+    public function getInstalledPlugins(): array
     {
         return $this->getEntities(
             [
@@ -121,9 +111,7 @@ class PluginModel extends FormModel
 
             if (str_contains($namespace, 'MauticPlugin')) {
                 $bundleName = preg_replace('/\\\Entity$/', '', $namespace);
-                if (!isset($pluginsMetadata[$bundleName])) {
-                    $pluginsMetadata[$bundleName] = [];
-                }
+                $pluginsMetadata[$bundleName] ??= [];
                 $pluginsMetadata[$bundleName][$meta->getName()] = $meta;
             }
         }
@@ -147,9 +135,7 @@ class PluginModel extends FormModel
             foreach ($pluginMetadata as $meta) {
                 $table = $meta->getTableName();
 
-                if (!isset($installedPluginsTables[$bundleName])) {
-                    $installedPluginsTables[$bundleName] = [];
-                }
+                $installedPluginsTables[$bundleName] ??= [];
 
                 if ($currentSchema->hasTable($table)) {
                     $installedPluginsTables[$bundleName][] = $currentSchema->getTable($table);

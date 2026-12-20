@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\EventListener;
 
+use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\OptimisticLockException;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
-use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
+use Mautic\CampaignBundle\Event\ConditionEvent;
+use Mautic\CampaignBundle\Event\PendingEvent;
+use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
+use Mautic\CampaignBundle\EventCollector\Accessor\Event\ActionAccessor;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Entity\Lead;
@@ -25,12 +30,15 @@ use Mautic\LeadBundle\Segment\OperatorOptions;
 use Mautic\LeadBundle\Tests\Traits\LeadFieldTestTrait;
 use Mautic\PointBundle\Entity\Group;
 use Mautic\PointBundle\Entity\GroupContactScore;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
 {
     use LeadFieldTestTrait;
@@ -80,15 +88,12 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
 
     protected function setUp(): void
     {
-        if ('testUpdatesContactCampaignActionWithBooleanFields' === $this->name()) {
-            $this->useCleanupRollback = false;
-        } else {
-            $this->useCleanupRollback = true;
-        }
-
+        // The cleanup transaction stays off for every test here: they create custom field
+        // columns, and DDL makes MySQL commit the open transaction, which then fails the
+        // ORM's own commit under ORM 3.
         parent::setUp();
 
-        $this->contactRepository = self::getContainer()->get(LeadRepository::class);
+        $this->contactRepository = $this->getService(LeadRepository::class);
     }
 
     protected function beforeBeginTransaction(): void
@@ -114,7 +119,8 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
             }
         }
 
-        $parentEvent  = $this->createEvent($campaign,
+        $parentEvent  = $this->createEvent(
+            $campaign,
             'Check if contact is in segment',
             'lead.segments',
             'condition',
@@ -125,7 +131,8 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $expectedPoints = 10;
 
-        $childEvent = $this->createEvent($campaign,
+        $childEvent = $this->createEvent(
+            $campaign,
             'Update points',
             'lead.updatelead',
             'action',
@@ -167,7 +174,8 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($tag);
         $this->em->flush();
 
-        $parentEvent  = $this->createEvent($campaign,
+        $parentEvent  = $this->createEvent(
+            $campaign,
             'Check if contact has tag',
             'lead.tags',
             'condition',
@@ -178,7 +186,8 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $expectedPoints = 10;
 
-        $childEvent = $this->createEvent($campaign,
+        $childEvent = $this->createEvent(
+            $campaign,
             'Update points',
             'lead.updatelead',
             'action',
@@ -192,8 +201,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($childEvent);
         $this->em->flush();
 
-        /** @var LeadModel $model */
-        $model = self::getContainer()->get(LeadModel::class);
+        $model = $this->getService(LeadModel::class);
 
         foreach ($contacts as $contact) {
             $model->setTags($contact, [$tag->getId()]);
@@ -245,30 +253,27 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $stageIds = $this->createStages();
         $this->addStageToContacts($contacts, $stageIds[0]);
 
-        $args = [
-            'event' => [
-                'type'       => 'lead.stages',
-                'properties' => [
-                    'type'   => 'lead.stages',
-                    'stages' => [0 => '1'],
-                ],
-            ],
-            'eventDetails'    => [],
-            'systemTriggered' => true,
-            'eventSettings'   => [],
-        ];
-
         foreach ($contacts as $contact) {
-            $args['lead'] = $this->contactRepository->getEntity($contact->getId());
+            $log = $this->createStub(LeadEventLog::class);
+            $log->method('getLead')->willReturn($this->contactRepository->getEntity($contact->getId()));
+            $campaignEvent = new Event();
+            $campaignEvent->setType('lead.stages');
+            $campaignEvent->setProperties([
+                'type'   => 'lead.stages',
+                // The created stage's id, not a hard-coded 1: auto-increment does not
+                // restart per test now that the cleanup transaction is off.
+                'stages' => [0 => (string) $stageIds[0]],
+            ]);
+            $log->method('getEvent')->willReturn($campaignEvent);
 
-            $event      = new CampaignExecutionEvent($args, true);
-            $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
-            $result     = $dispatcher->dispatch(
+            $event      = new ConditionEvent($this->createStub(AbstractEventAccessor::class), $log);
+            $dispatcher = $this->getService(EventDispatcherInterface::class);
+            $dispatcher->dispatch(
                 $event,
                 LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION
             );
 
-            $this->assertTrue($event->getResult());
+            $this->assertTrue($event->wasConditionSatisfied());
         }
     }
 
@@ -410,6 +415,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals('abcdaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', $address1Value, 'Shortening too long messages did not work properly');
     }
 
+    #[ResetDatabase]
     public function testUpdatesContactCampaignActionWithBooleanFields(): void
     {
         $this->createField([
@@ -437,8 +443,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $lead3      = $this->createContact('test_true_'.uniqid().'@example.com');
         $contactId3 = $lead3->getId();
 
-        /** @var LeadModel $leadModel */
-        $leadModel = $this->getContainer()->get(LeadModel::class);
+        $leadModel = $this->getService(LeadModel::class);
 
         $leadModel->setFieldValues($lead1, [
             'bool1' => null,
@@ -527,7 +532,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return Lead[]
+     * @return array{Lead, Lead, Lead}
      */
     private function createContacts(): array
     {
@@ -540,7 +545,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
     private function createStages(): array
     {
         foreach ($this->stages as $key => $stage) {
-            $this->client->request('POST', '/api/stages/new', $stage);
+            $this->client->request(Request::METHOD_POST, '/api/stages/new', $stage);
             $clientResponse = $this->client->getResponse();
             $response       = json_decode($clientResponse->getContent(), true);
 
@@ -558,7 +563,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
     private function addStageToContacts(array $contacts, int $stageId): void
     {
         foreach ($contacts as $contact) {
-            $this->client->request('POST', "/api/stages/{$stageId}/contact/{$contact->getId()}/add");
+            $this->client->request(Request::METHOD_POST, "/api/stages/{$stageId}/contact/{$contact->getId()}/add");
             $clientResponse = $this->client->getResponse();
 
             $this->assertEquals(Response::HTTP_OK, $clientResponse->getStatusCode(), $clientResponse->getContent());
@@ -622,7 +627,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $properties
+     * @param array<array<string, mixed>, mixed> $properties
      */
     private function createEvent(Campaign $campaign, string $name, string $type, string $eventType, array $properties): Event
     {
@@ -742,7 +747,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $event2 = new Event();
         $event2->setCampaign($campaign);
-        $event2->setName('Change contact\'s stage');
+        $event2->setName("Change contact's stage");
         $event2->setType('stage.change');
         $event2->setEventType('action');
         $event2->setTriggerMode('immediate');
@@ -904,7 +909,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $event2 = new Event();
         $event2->setCampaign($campaign);
-        $event2->setName('Change contact\'s points');
+        $event2->setName("Change contact's points");
         $event2->setType('lead.changepoints');
         $event2->setEventType('action');
         $event2->setTriggerMode('immediate');
@@ -1044,18 +1049,12 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $lead = new Lead();
         $log  = new LeadEventLog();
         $log->setEvent($campaignEvent);
+        $log->setLead($lead);
 
-        $args = [
-            'lead'            => $lead,
-            'event'           => $campaignEvent,
-            'eventDetails'    => null,
-            'systemTriggered' => false,
-            'eventSettings'   => [],
-        ];
-
-        $event           = new CampaignExecutionEvent($args, false, $log);
-        $eventDispatcher = self::getContainer()->get(EventDispatcherInterface::class);
-        $eventDispatcher->dispatch($event, 'mautic.lead.on_campaign_trigger_action');
+        $eventAccessor   = new ActionAccessor([]);
+        $event           = new PendingEvent($eventAccessor, $campaignEvent, new ArrayCollection([$log]));
+        $eventDispatcher = $this->getService(EventDispatcherInterface::class);
+        $eventDispatcher->dispatch($event, LeadEvents::ON_CAMPAIGN_BATCH_ACTION);
 
         $leadManipulator = $lead->getManipulator();
         $this->assertInstanceOf(LeadManipulator::class, $leadManipulator);
@@ -1074,9 +1073,9 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
     }
 
     #[DataProvider('regexOperatorProvider')]
+    #[ResetDatabase]
     public function testRegexOperatorOnDateFieldCondition(string $operator, string $regex, string $fieldValue, bool $expectedResult): void
     {
-        $this->useCleanupRollback = false;
 
         // Create the custom date field
         $this->createField([
@@ -1088,8 +1087,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
 
         // Create a contact and set the custom field value
         $contact   = $this->createContact('john.doe@example.com');
-        /** @var LeadModel $leadModel */
-        $leadModel = self::getContainer()->get(LeadModel::class);
+        $leadModel = $this->getService(LeadModel::class);
         $leadModel->setFieldValues($contact, ['test_date' => $fieldValue]);
         $leadModel->saveEntity($contact);
 
@@ -1097,36 +1095,29 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
         $contact = $this->contactRepository->getEntity($contact->getId());
 
-        $eventArgs = [
-            'lead'  => $contact,
-            'event' => [
-                'type'       => 'lead.field_value',
-                'eventType'  => 'condition',
-                'properties' => [
-                    'field'    => 'test_date',
-                    'value'    => $regex,
-                    'operator' => $operator,
-                ],
-            ],
-            'eventDetails'    => [],
-            'systemTriggered' => true,
-            'eventSettings'   => [],
-        ];
+        $log = $this->createStub(LeadEventLog::class);
+        $log->method('getLead')->willReturn($contact);
+        $campaignEvent = new Event();
+        $campaignEvent->setType('lead.field_value');
+        $campaignEvent->setEventType('condition');
+        $campaignEvent->setProperties([
+            'field'    => 'test_date',
+            'value'    => $regex,
+            'operator' => $operator,
+        ]);
+        $log->method('getEvent')->willReturn($campaignEvent);
 
-        // Required: CampaignSubscriber::onCampaignTriggerCondition only supports CampaignExecutionEvent (deprecated)
-        // @phpstan-ignore-next-line new.deprecated
-        $event = new CampaignExecutionEvent($eventArgs, true);
+        $event = new ConditionEvent($this->createStub(AbstractEventAccessor::class), $log);
 
-        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
 
         // The test passes if no exception is thrown and the result is as expected
         $dispatcher->dispatch($event, LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION);
 
-        $this->assertSame($expectedResult, $event->getResult(), 'Regex operator should not cause exception and should match as expected.');
+        $this->assertSame($expectedResult, $event->wasConditionSatisfied(), 'Regex operator should not cause exception and should match as expected.');
 
         // Clean up
-        /** @var FieldModel $fieldModel */
-        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
         $field      = $fieldModel->getEntityByAlias('test_date');
         if ($field) {
             $fieldModel->deleteEntity($field);

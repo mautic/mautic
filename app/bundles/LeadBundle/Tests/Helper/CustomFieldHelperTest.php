@@ -7,8 +7,10 @@ namespace Mautic\LeadBundle\Tests\Helper;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Helper\CustomFieldHelper;
 use Mautic\LeadBundle\Segment\OperatorOptions;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CustomFieldHelperTest extends TestCase
 {
     public function testFixValueTypeForBooleans(): void
@@ -96,9 +98,9 @@ final class CustomFieldHelperTest extends TestCase
         ];
 
         $expected = [
-            'customdate'         => (new DateTimeHelper('-1 day'))->toUtcString('Y-m-d'),
-            'customdatetime'     => (new DateTimeHelper('-1 day'))->toUtcString('Y-m-d H:i:s'),
-            'customtime'         => (new DateTimeHelper('-20 minutes'))->toUtcString('H:i:s'),
+            'customdate'         => new DateTimeHelper('-1 day')->toUtcString('Y-m-d'),
+            'customdatetime'     => new DateTimeHelper('-1 day')->toUtcString('Y-m-d H:i:s'),
+            'customtime'         => new DateTimeHelper('-20 minutes')->toUtcString('H:i:s'),
             'customnulldatetime' => null,
         ];
 
@@ -180,17 +182,17 @@ final class CustomFieldHelperTest extends TestCase
 
         $field  = ['type' => 'datetime'];
         $value  = 'now';
-        $result = CustomFieldHelper::fieldValueTransfomer($field, $value, $mockDateTimeHelper);
+        $result = CustomFieldHelper::fieldValueTransformer($field, $value, null, $mockDateTimeHelper);
         $this->assertEquals('2023-05-20 00:00:00', $result, 'FieldValueTransformer was not able to transform datetime field properly');
 
         $field  = ['type' => 'date'];
         $value  = 'today';
-        $result = CustomFieldHelper::fieldValueTransfomer($field, $value, $mockDateTimeHelper);
+        $result = CustomFieldHelper::fieldValueTransformer($field, $value, null, $mockDateTimeHelper);
         $this->assertEquals('2023-05-20 00:00:00', $result, 'FieldValueTransformer was not able to transform date field properly');
 
         $field  = ['type' => 'time'];
         $value  = 'now';
-        $result = CustomFieldHelper::fieldValueTransfomer($field, $value, $mockDateTimeHelper);
+        $result = CustomFieldHelper::fieldValueTransformer($field, $value, null, $mockDateTimeHelper);
         $this->assertEquals('2023-05-20 00:00:00', $result, 'FieldValueTransformer was not able to transform time field properly');
     }
 
@@ -208,17 +210,17 @@ final class CustomFieldHelperTest extends TestCase
         try {
             $field  = ['type' => 'datetime'];
             $value  = '2025-01-24 00:30:00';
-            $result = CustomFieldHelper::fieldValueTransfomer($field, $value);
+            $result = CustomFieldHelper::fieldValueTransformer($field, $value);
             $this->assertEquals('2025-01-23 22:30:00', $result, 'Datetime was not converted from Etc/GMT-2 to UTC correctly');
 
             $field  = ['type' => 'date'];
             $value  = '2025-01-24 00:30:00';
-            $result = CustomFieldHelper::fieldValueTransfomer($field, $value);
+            $result = CustomFieldHelper::fieldValueTransformer($field, $value);
             $this->assertEquals('2025-01-23', $result, 'Date was not converted from Etc/GMT-2 to UTC correctly');
 
             $field  = ['type' => 'date'];
             $value  = '2025-01-24';
-            $result = CustomFieldHelper::fieldValueTransfomer($field, $value);
+            $result = CustomFieldHelper::fieldValueTransformer($field, $value);
             // Date strings without a time component are parsed using PHP's default timezone (UTC here),
             // so the date remains unchanged.
             $this->assertEquals('2025-01-24', $result, 'Date was not converted from Etc/GMT-2 to UTC correctly');

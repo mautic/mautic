@@ -11,10 +11,11 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Field\Helper\IndexHelper;
+use PHPUnit\Framework\TestCase;
 
-final class IndexHelperTest extends \PHPUnit\Framework\TestCase
+final class IndexHelperTest extends TestCase
 {
-    public const COLUMN_NAME_KEY = 'Column_name';
+    public const string COLUMN_NAME_KEY = 'Column_name';
 
     public function testGetIndexCountAndColumns(): void
     {

@@ -3,16 +3,16 @@
 namespace Mautic\EmailBundle\EventListener;
 
 use Mautic\CoreBundle\Event\TokenReplacementEvent;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Event\EmailDisplayEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Helper\PrimaryCompanyHelper;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
-class TokenSubscriber implements EventSubscriberInterface
+final readonly class TokenSubscriber
 {
     use MatchFilterForLeadTrait;
 
@@ -23,15 +23,14 @@ class TokenSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            EmailEvents::EMAIL_ON_SEND     => ['decodeTokens', 254],
-            EmailEvents::EMAIL_ON_DISPLAY  => ['decodeTokens', 254],
-            EmailEvents::TOKEN_REPLACEMENT => ['onTokenReplacement', -254],
-        ];
-    }
-
+    #[AsEventListener(
+        event: EmailSendEvent::class,
+        priority: 254
+    )]
+    #[AsEventListener(
+        event: EmailDisplayEvent::class,
+        priority: 254
+    )]
     public function decodeTokens(EmailSendEvent $event): void
     {
         if ($event->isDynamicContentParsing()) {
@@ -65,11 +64,15 @@ class TokenSubscriber implements EventSubscriberInterface
                 $email,
                 $event->isInternalSend()
             );
-            $this->dispatcher->dispatch($tokenEvent, EmailEvents::TOKEN_REPLACEMENT);
+            $this->dispatcher->dispatch($tokenEvent);
             $event->addTokens($tokenEvent->getTokens());
         }
     }
 
+    #[AsEventListener(
+        event: TokenReplacementEvent::class,
+        priority: -254
+    )]
     public function onTokenReplacement(TokenReplacementEvent $event): void
     {
         $clickthrough = $event->getClickthrough();
@@ -100,7 +103,7 @@ class TokenSubscriber implements EventSubscriberInterface
             }
 
             // Replace lead tokens in dynamic content (but no recurrence on dynamic content to avoid infinite loop)
-            $emailSendEvent = new EmailSendEvent(
+            $emailSendEvent = new EmailDisplayEvent(
                 null,
                 [
                     'content' => $filterContent,
@@ -112,7 +115,7 @@ class TokenSubscriber implements EventSubscriberInterface
                 true
             );
 
-            $this->dispatcher->dispatch($emailSendEvent, EmailEvents::EMAIL_ON_DISPLAY);
+            $this->dispatcher->dispatch($emailSendEvent);
 
             $untokenizedContent = $emailSendEvent->getContent(!$event->isInternalSend());
 

@@ -4,6 +4,7 @@ namespace Mautic\CoreBundle\Helper;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\RequestOptions;
 use Mautic\CoreBundle\Helper\Update\Exception\CouldNotFetchLatestVersionException;
 use Mautic\CoreBundle\Helper\Update\Exception\LatestVersionSupportedException;
@@ -18,7 +19,7 @@ use Monolog\Logger;
 /**
  * Helper class for fetching update data.
  */
-class UpdateHelper
+final class UpdateHelper
 {
     private readonly string $phpVersion;
 
@@ -42,9 +43,9 @@ class UpdateHelper
     /**
      * Fetches a download package from the remote server.
      *
-     * @param string $package
+     * @return array{error: bool, message?: string}
      */
-    public function fetchPackage($package): array
+    public function fetchPackage(string $package): array
     {
         // GET the update data
         try {
@@ -78,9 +79,9 @@ class UpdateHelper
     /**
      * Retrieves the update data from our home server.
      *
-     * @param bool $overrideCache
+     * @return array{error: bool, message?: string, version?: string, announcement?: string, package?: string, stability?: string, checkedTime?: int, metadata?: Metadata}
      */
-    public function fetchData($overrideCache = false): array
+    public function fetchData(bool $overrideCache = false): array
     {
         $cacheFile       = $this->pathsHelper->getSystemPath('cache').'/lastUpdateCheck.txt';
         $updateStability = $this->coreParametersHelper->get('update_stability');
@@ -89,7 +90,7 @@ class UpdateHelper
             if (!$overrideCache && is_readable($cacheFile)) {
                 return $this->checkCachedUpdateData($cacheFile, $updateStability);
             }
-        } catch (UpdateCacheDataNeedsToBeRefreshedException $exception) {
+        } catch (UpdateCacheDataNeedsToBeRefreshedException $updateCacheDataNeedsToBeRefreshedException) {
             // Fetch a fresh list
         }
 
@@ -109,20 +110,20 @@ class UpdateHelper
                 'error'   => true,
                 'message' => 'mautic.core.updater.error.fetching.updates',
             ];
-        } catch (RequestException $exception) {
-            if ($exception->getResponse() instanceof \Psr\Http\Message\ResponseInterface) {
+        } catch (RequestException $updateCacheDataNeedsToBeRefreshedException) {
+            if ($updateCacheDataNeedsToBeRefreshedException instanceof ResponseException) {
                 $this->logger->error(
                     sprintf(
                         'UPDATE CHECK: Could not fetch a release list: %s (%s)',
-                        $exception->getResponse()->getStatusCode(),
-                        $exception->getResponse()->getReasonPhrase()
+                        $updateCacheDataNeedsToBeRefreshedException->getResponse()->getStatusCode(),
+                        $updateCacheDataNeedsToBeRefreshedException->getResponse()->getReasonPhrase()
                     )
                 );
             } else {
                 $this->logger->error(
                     sprintf(
                         'UPDATE CHECK: Could not fetch a release list: %s',
-                        $exception->getMessage()
+                        $updateCacheDataNeedsToBeRefreshedException->getMessage()
                     )
                 );
             }
@@ -131,8 +132,8 @@ class UpdateHelper
                 'error'   => true,
                 'message' => 'mautic.core.updater.error.fetching.updates',
             ];
-        } catch (\Exception $exception) {
-            $this->logger->error(sprintf('UPDATE CHECK: %s', $exception->getMessage()));
+        } catch (\Exception $updateCacheDataNeedsToBeRefreshedException) {
+            $this->logger->error(sprintf('UPDATE CHECK: %s', $updateCacheDataNeedsToBeRefreshedException->getMessage()));
 
             return [
                 'error'   => true,
@@ -235,7 +236,7 @@ class UpdateHelper
 
             $this->client->request('POST', $statUrl, $options);
         } catch (RequestException $exception) {
-            if ($exception->getResponse() instanceof \Psr\Http\Message\ResponseInterface) {
+            if ($exception instanceof ResponseException) {
                 $this->logger->error(
                     sprintf(
                         'STAT UPDATE: Error communicating with the stat server: %s (%s)',

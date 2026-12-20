@@ -3,12 +3,10 @@
 namespace Mautic\FormBundle\Model;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\ORMException;
-use Doctrine\ORM\Tools\Pagination\Paginator;
+use Doctrine\ORM\Exception\ORMException;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CampaignBundle\Model\CampaignModel;
-use Mautic\CoreBundle\Doctrine\Paginator\SimplePaginator;
 use Mautic\CoreBundle\Exception\FileUploadException;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
@@ -28,13 +26,14 @@ use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
+use Mautic\FormBundle\Entity\SubmissionTotal;
+use Mautic\FormBundle\Entity\SubmissionTotalRepository;
 use Mautic\FormBundle\Event\Service\FieldValueTransformer;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\Event\ValidationEvent;
 use Mautic\FormBundle\Exception\FileValidationException;
 use Mautic\FormBundle\Exception\NoFileGivenException;
 use Mautic\FormBundle\Exception\ValidationException;
-use Mautic\FormBundle\FormEvents;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\FormBundle\Helper\FormUploader;
 use Mautic\FormBundle\ProgressiveProfiling\DisplayManager;
@@ -43,8 +42,10 @@ use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Deduplicate\Exception\SameContactException;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Entity\UtmTag;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Mautic\LeadBundle\Helper\CustomFieldValueHelper;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
@@ -73,6 +74,11 @@ use Twig\Environment;
  */
 final class SubmissionModel extends CommonFormModel
 {
+    public static function getName(): string
+    {
+        return 'form.submission';
+    }
+
     public function __construct(
         private readonly IpLookupHelper $ipLookupHelper,
         private readonly Environment $twig,
@@ -83,6 +89,7 @@ final class SubmissionModel extends CommonFormModel
         private readonly MembershipManager $membershipManager,
         private readonly LeadFieldModel $leadFieldModel,
         private readonly CompanyModel $companyModel,
+        private readonly IdentifyCompanyHelper $identifyCompanyHelper,
         private readonly FormFieldHelper $fieldHelper,
         private readonly UploadFieldValidator $uploadFieldValidator,
         private readonly FormUploader $formUploader,
@@ -104,6 +111,8 @@ final class SubmissionModel extends CommonFormModel
         private readonly LeadRepository $leadRepository,
         private readonly StageRepository $stageRepository,
         private readonly UserRepository $userRepository,
+        private readonly CompanyLeadRepository $companyLeadRepository,
+        private readonly SubmissionTotalRepository $submissionTotalRepository,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
@@ -114,11 +123,11 @@ final class SubmissionModel extends CommonFormModel
     }
 
     /**
-     * @param bool $returnEvent
+     * @param array<string, mixed> $server
      *
      * @throws ORMException
      */
-    public function saveSubmission(array $post, array $server, Form $form, Request $request, $returnEvent = false): array|false
+    public function saveSubmission(array $post, array $server, Form $form, Request $request, bool $returnEvent = false): array|false
     {
         $leadFields = array_merge($this->leadFieldModel->getFieldListWithProperties(false), $this->leadFieldModel->getSpecialLeadFields());
 
@@ -135,8 +144,14 @@ final class SubmissionModel extends CommonFormModel
             }
         }
 
-        $ipAddress = $this->ipLookupHelper->getIpAddress();
-        $submission->setIpAddress($ipAddress);
+        // An untracked submitter's IP address is not stored either
+        $trackSubmitter = $this->shouldTrackSubmitter($form);
+        if ($trackSubmitter) {
+            $submission->setIpAddress($this->ipLookupHelper->getIpAddress());
+        } else {
+            // Keeps the IP out of the contact, company, point trigger and campaign logs this submission writes
+            $this->ipLookupHelper->markVisitorAsUntracked();
+        }
 
         if (!empty($post['return'])) {
             $referer = $post['return'];
@@ -148,6 +163,12 @@ final class SubmissionModel extends CommonFormModel
 
         // clean the referer by removing mauticError and mauticMessage
         $referer = InputHelper::url($referer, null, null, null, ['mauticError', 'mauticMessage']);
+
+        // An untracked submitter's referer keeps only the page address and the campaign UTM tags, as the rest of the query string can carry identifiers
+        if (!$trackSubmitter) {
+            $referer = $this->stripIdentifiersFromReferer($referer);
+        }
+
         $submission->setReferer($referer);
 
         // Create an event to be dispatched through the processes
@@ -302,11 +323,12 @@ final class SubmissionModel extends CommonFormModel
             ->setResults($results)
             ->setContactFieldMatches($leadFieldMatches);
 
-        $lead = $this->contactTracker->getContact();
+        // Looking up the tracked contact would identify an untracked submitter, so it is skipped for them
+        $lead = $trackSubmitter ? $this->contactTracker->getContact() : null;
 
-        // Remove validation errors if the field is not visible
-        if ($lead && $form->usesProgressiveProfiling()) {
-            $leadSubmissions = $this->formModel->getLeadSubmissions($form, $lead->getId());
+        // Remove validation errors if the field is not visible, the same way the form was rendered, also for an untracked submitter
+        if ($form->usesProgressiveProfiling()) {
+            $leadSubmissions = $lead ? $this->formModel->getLeadSubmissions($form, $lead->getId()) : null;
 
             $displayManager = new DisplayManager($form, $this->formModel->getCustomComponents()['viewOnlyFields']);
             foreach ($fields as $field) {
@@ -330,8 +352,8 @@ final class SubmissionModel extends CommonFormModel
 
         $lead = $this->getManagedLeadForSubmission($lead);
 
-        $trackedDevice = $this->deviceTrackingService->getTrackedDevice();
-        $trackingId    = (null === $trackedDevice ? null : $trackedDevice->getTrackingId());
+        $trackedDevice = $trackSubmitter ? $this->deviceTrackingService->getTrackedDevice() : null;
+        $trackingId    = $trackedDevice?->getTrackingId();
 
         // set tracking ID for stats purposes to determine unique hits
         $submission->setTrackingId($trackingId)
@@ -362,15 +384,15 @@ final class SubmissionModel extends CommonFormModel
         // Now handle post submission actions
         try {
             $this->executeFormActions($submissionEvent);
-        } catch (ValidationException $exception) {
+        } catch (ValidationException $validationException) {
             // The action invalidated the form for whatever reason
             $this->deleteEntity($submission);
 
-            if ($validationErrors = $exception->getViolations()) {
+            if ($validationErrors = $validationException->getViolations()) {
                 return ['errors' => $validationErrors];
             }
 
-            return ['errors' => [$exception->getMessage()]];
+            return ['errors' => [$validationException->getMessage()]];
         }
 
         // update contact fields with transform values
@@ -382,18 +404,18 @@ final class SubmissionModel extends CommonFormModel
         // Find and add the lead to the associated campaigns
         $campaigns = $this->campaignModel->getCampaignsByForm($form);
         /** @var Campaign $campaign */
-        foreach ($campaigns ?? [] as $campaign) {
-            if ($campaign->isPublished()) {
+        foreach ($campaigns as $campaign) {
+            if ($lead instanceof Lead && $campaign->isPublished()) {
                 $this->membershipManager->addContact($lead, $campaign);
             }
         }
 
-        if ($this->dispatcher->hasListeners(FormEvents::FORM_ON_SUBMIT)) {
+        if ($this->dispatcher->hasListeners(SubmissionEvent::class)) {
             // Reset action config from executeFormActions()
             $submissionEvent->setAction();
 
             // Dispatch to on submit listeners
-            $this->dispatcher->dispatch($submissionEvent, FormEvents::FORM_ON_SUBMIT);
+            $this->dispatcher->dispatch($submissionEvent);
         }
 
         // get callback commands from the submit action
@@ -404,6 +426,17 @@ final class SubmissionModel extends CommonFormModel
         // made it to the end so return the submission event to give the calling method access to tokens, results, etc
         // otherwise return false that no errors were encountered (to keep BC really)
         return ($returnEvent) ? ['submission' => $submissionEvent] : false;
+    }
+
+    /**
+     * Kiosk mode never tracks the submitter, and no form does when tracking submitters is turned off.
+     * Other forms track only trackable requests (no DNT/GPC, bot or prefetch).
+     */
+    private function shouldTrackSubmitter(Form $form): bool
+    {
+        return !$form->isInKioskMode()
+            && $this->coreParametersHelper->get('form_track_submitters')
+            && $this->ipLookupHelper->isRequestTrackable();
     }
 
     /**
@@ -433,15 +466,15 @@ final class SubmissionModel extends CommonFormModel
     /**
      * @param Submission $submission
      */
-    public function deleteEntity($submission): void
+    public function deleteEntity(object $submission): void
     {
         $this->formUploader->deleteUploadedFiles($submission);
 
         // deleting form submission record in form results table
         try {
             $this->submissionRepository->deleteFormResultsTableRecord($submission);
-        } catch (\Exception $e) {
-            $this->logger->error($e);
+        } catch (\Exception $exception) {
+            $this->logger->error($exception);
         }
 
         parent::deleteEntity($submission);
@@ -452,9 +485,9 @@ final class SubmissionModel extends CommonFormModel
      *
      * @return array<int,mixed>
      */
-    public function deleteEntities($ids): array
+    public function deleteEntities(array $ids): array
     {
-        if (!empty($ids)) {
+        if ($ids !== []) {
             // deleting form submission record in form results table
             try {
                 $this->submissionRepository->batchDeleteFormResultsTableRecord($ids);
@@ -468,10 +501,8 @@ final class SubmissionModel extends CommonFormModel
 
     /**
      * @param array<string,mixed> $args
-     *
-     * @return Submission[]|array<int,Submission>|iterable<Submission>|\Doctrine\ORM\Internal\Hydration\IterableResult<Submission>|Paginator<Submission>|SimplePaginator<Submission>
      */
-    public function getEntities(array $args = [])
+    public function getEntities(array $args = []): iterable
     {
         return $this->submissionRepository->getEntities($args);
     }
@@ -491,14 +522,14 @@ final class SubmissionModel extends CommonFormModel
      *
      * @throws \Exception
      */
-    public function exportResults($format, $form, array $queryArgs): StreamedResponse|Response
+    public function exportResults(string $format, Form $form, array $queryArgs): StreamedResponse|Response
     {
         $viewOnlyFields              = $this->formModel->getCustomComponents()['viewOnlyFields'];
         $queryArgs['viewOnlyFields'] = $viewOnlyFields;
         $queryArgs['simpleResults']  = true;
         $results                     = $this->getEntities($queryArgs);
 
-        $date = (new DateTimeHelper())->toLocalString();
+        $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.$form->getAlias();
 
         switch ($format) {
@@ -515,6 +546,7 @@ final class SubmissionModel extends CommonFormModel
 
                         // build the data rows
                         foreach ($results as $k => $s) {
+                            /** @var array<string, mixed> $s */
                             $row = $this->getExportRow($s, $viewOnlyFields);
                             $this->putCsvExportRow($handle, $row);
 
@@ -562,6 +594,7 @@ final class SubmissionModel extends CommonFormModel
                             // build the data rows
                             $count = 2;
                             foreach ($results as $k => $s) {
+                                /** @var array<string, mixed> $s */
                                 $row = $this->getExportRow($s, $viewOnlyFields);
 
                                 $objPHPExcel->getActiveSheet()->fromArray($row, null, "A{$count}");
@@ -605,7 +638,7 @@ final class SubmissionModel extends CommonFormModel
         $results    = $this->getEntitiesByPage($queryArgs);
         $results    = $results['results'];
 
-        $date = (new DateTimeHelper())->toLocalString();
+        $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.$page->getAlias();
 
         switch ($format) {
@@ -790,7 +823,7 @@ final class SubmissionModel extends CommonFormModel
      *
      * @return array<string>
      */
-    private function getExportHeader(Form $form, $viewOnlyFields): array
+    private function getExportHeader(Form $form, array $viewOnlyFields): array
     {
         $fields = $form->getFields();
 
@@ -815,18 +848,16 @@ final class SubmissionModel extends CommonFormModel
     /**
      * Get line chart data of submissions.
      *
-     * @param string|null $unit          {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string|null $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
      * @param string      $dateFormat
-     * @param array       $filter
-     * @param bool        $canViewOthers
      */
     public function getSubmissionsLineChartData(
         ?string $unit,
         \DateTime $dateFrom,
         \DateTime $dateTo,
         $dateFormat = null,
-        $filter = [],
-        $canViewOthers = true,
+        array $filter = [],
+        bool $canViewOthers = true,
     ): array {
         $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
@@ -845,15 +876,34 @@ final class SubmissionModel extends CommonFormModel
     }
 
     /**
+     * How many submissions the form has recorded in all. Unlike the submission rows, this total stays when results
+     * are deleted and leaves out submissions made from the form's preview in Mautic.
+     */
+    public function getSubmissionTotal(Form $form): int
+    {
+        return $this->submissionTotalRepository->getTotal($form->getId());
+    }
+
+    /**
+     * The recorded submissions over time, from the same totals as getSubmissionTotal().
+     */
+    public function getSubmissionTotalsLineChartData(?string $unit, \DateTime $dateFrom, \DateTime $dateTo, Form $form, ?string $dateFormat = null): array
+    {
+        $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
+        $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
+        $data  = $query->fetchSumTimeData(SubmissionTotal::TABLE_NAME, 'hour', ['form_id' => $form->getId()], 'total');
+        $chart->setDataset($this->translator->trans('mautic.form.submission.count'), $data);
+
+        return $chart->render();
+    }
+
+    /**
      * Get a list of top submission referrers.
      *
-     * @param int    $limit
      * @param string $dateFrom
      * @param string $dateTo
-     * @param array  $filters
-     * @param bool   $canViewOthers
      */
-    public function getTopSubmissionReferrers($limit = 10, $dateFrom = null, $dateTo = null, $filters = [], $canViewOthers = true): array
+    public function getTopSubmissionReferrers(int $limit = 10, $dateFrom = null, $dateTo = null, array $filters = [], bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(DISTINCT t.id) AS submissions, t.referer')
@@ -878,13 +928,10 @@ final class SubmissionModel extends CommonFormModel
     /**
      * Get a list of the most submisions per lead.
      *
-     * @param int    $limit
      * @param string $dateFrom
      * @param string $dateTo
-     * @param array  $filters
-     * @param bool   $canViewOthers
      */
-    public function getTopSubmitters($limit = 10, $dateFrom = null, $dateTo = null, $filters = [], $canViewOthers = true): array
+    public function getTopSubmitters(int $limit = 10, $dateFrom = null, $dateTo = null, array $filters = [], bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(DISTINCT t.id) AS submissions, t.lead_id, l.firstname, l.lastname, l.email')
@@ -912,7 +959,7 @@ final class SubmissionModel extends CommonFormModel
      *
      * @throws ValidationException
      */
-    protected function executeFormActions(SubmissionEvent $event): void
+    private function executeFormActions(SubmissionEvent $event): void
     {
         $actions          = $event->getSubmission()->getForm()->getActions();
         $customComponents = $this->formModel->getCustomComponents();
@@ -929,16 +976,16 @@ final class SubmissionModel extends CommonFormModel
      *
      * @throws ORMException
      */
-    protected function createLeadFromSubmit(Form $form, array $leadFieldMatches, $leadFields, ?Company $companyEntity = null): Lead
+    private function createLeadFromSubmit(Form $form, array $leadFieldMatches, array $leadFields, ?Company $companyEntity = null): Lead
     {
         // set the mapped data
-        $inKioskMode   = $form->isInKioskMode();
-        $leadId        = null;
-        $lead          = new Lead();
-        $currentFields = $leadFieldMatches;
-        $companyFields = $this->leadFieldModel->getFieldListWithProperties('company');
+        $trackSubmitter = $this->shouldTrackSubmitter($form);
+        $leadId         = null;
+        $lead           = new Lead();
+        $currentFields  = $leadFieldMatches;
+        $companyFields  = $this->leadFieldModel->getFieldListWithProperties('company');
 
-        if (!$inKioskMode) {
+        if ($trackSubmitter) {
             // Default to currently tracked lead
             if ($currentLead = $this->contactTracker->getContact()) {
                 $lead          = $currentLead;
@@ -948,17 +995,18 @@ final class SubmissionModel extends CommonFormModel
 
             $this->logger->debug('FORM: Not in kiosk mode so using current contact ID #'.$leadId);
         } else {
-            // Default to a new lead in kiosk mode
+            // Default to a new lead in kiosk mode or when the request is not trackable
             $lead->setNewlyCreated(true);
 
-            $this->logger->debug('FORM: In kiosk mode so assuming a new contact');
+            $this->logger->debug('FORM: In kiosk mode or not trackable so assuming a new contact');
         }
 
         $uniqueLeadFields = $this->fieldsWithUniqueIdentifier->getFieldsWithUniqueIdentifier();
 
         // Closure to get data and unique fields
-        $getData = function (array $currentFields, $uniqueOnly = false) use ($leadFields, $uniqueLeadFields): array {
-            $uniqueFieldsWithData = $data = [];
+        $getData = function (array $currentFields, bool $uniqueOnly = false) use ($leadFields, $uniqueLeadFields): array {
+            $uniqueFieldsWithData = [];
+            $data = [];
             foreach ($leadFields as $alias => $properties) {
                 if (isset($currentFields[$alias])) {
                     $value        = $currentFields[$alias];
@@ -1039,14 +1087,14 @@ final class SubmissionModel extends CommonFormModel
             $uniqueFieldsFound         = $getData($foundLeadFields, true);
             [$hasConflict, $conflicts] = $checkForIdentifierConflict($uniqueFieldsFound, $uniqueFieldsCurrent);
 
-            if ($inKioskMode || $hasConflict || !$lead->getId()) {
-                // Use the found lead without merging because there is some sort of conflict with unique identifiers or in kiosk mode and thus should not merge
+            if (!$trackSubmitter || $hasConflict || !$lead->getId()) {
+                // Use the found lead without merging because there is some sort of conflict with unique identifiers or the submitter is not tracked and thus should not merge
                 $lead = $foundLead;
 
                 if ($hasConflict) {
                     $this->logger->debug('FORM: Conflicts found in '.implode(', ', $conflicts).' so not merging');
                 } else {
-                    $this->logger->debug('FORM: In kiosk mode so not merging');
+                    $this->logger->debug('FORM: In kiosk mode or not trackable so not merging');
                 }
             } else {
                 $this->logger->debug('FORM: Merging contacts '.$lead->getId().' and '.$foundLead->getId());
@@ -1065,7 +1113,7 @@ final class SubmissionModel extends CommonFormModel
             $uniqueFieldsCurrent = $getData($currentFields, true);
         }
 
-        if (!$inKioskMode) {
+        if ($trackSubmitter) {
             // Check for conflicts with the submitted data and the currently tracked lead
             [$hasConflict, $conflicts] = $checkForIdentifierConflict($uniqueFieldsWithData, $uniqueFieldsCurrent);
 
@@ -1086,20 +1134,15 @@ final class SubmissionModel extends CommonFormModel
                     .' between current tracked contact and submitted data so assuming a new contact'
                 );
             }
-        }
 
-        // check for existing IP address
-        $ipAddress = $this->ipLookupHelper->getIpAddress();
+            // The lookup itself saves new IP addresses, so an untracked submitter never reaches it
+            $ipAddress = $this->ipLookupHelper->getIpAddress();
 
-        // no lead was found by a mapped email field so create a new one
-        if ($lead->isNewlyCreated()) {
-            if (!$inKioskMode) {
+            // no lead was found by a mapped email field so create a new one
+            if ($lead->isNewlyCreated()) {
                 $lead->addIpAddress($ipAddress);
                 $this->logger->debug('FORM: Associating '.$ipAddress->getIpAddress().' to contact');
-            }
-        } elseif (!$inKioskMode) {
-            $leadIpAddresses = $lead->getIpAddresses();
-            if (!$leadIpAddresses->contains($ipAddress)) {
+            } elseif (!$lead->getIpAddresses()->contains($ipAddress)) {
                 $lead->addIpAddress($ipAddress);
 
                 $this->logger->debug('FORM: Associating '.$ipAddress->getIpAddress().' to contact');
@@ -1159,7 +1202,7 @@ final class SubmissionModel extends CommonFormModel
         ));
         $this->leadModel->saveEntity($lead, false);
 
-        if (!$inKioskMode) {
+        if ($trackSubmitter) {
             // Set the current lead which will generate tracking cookies
             $this->contactTracker->setTrackedContact($lead);
         } else {
@@ -1175,7 +1218,7 @@ final class SubmissionModel extends CommonFormModel
 
         $companyFieldMatches = $getCompanyData($leadFieldMatches);
         if ([] !== $companyFieldMatches) {
-            [$company, $leadAdded, $companyEntity] = IdentifyCompanyHelper::identifyLeadsCompany($companyFieldMatches, $lead, $this->companyModel);
+            [$company, $leadAdded, $companyEntity] = $this->identifyCompanyHelper->identifyLeadsCompany($companyFieldMatches, $lead);
             $companyChangeLog                      = null;
             if ($leadAdded) {
                 $companyChangeLog = $lead->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
@@ -1192,7 +1235,7 @@ final class SubmissionModel extends CommonFormModel
                 $this->leadModel->setPrimaryCompany($companyEntity->getId(), $lead->getId());
             }
             if (null !== $companyChangeLog) {
-                $this->companyModel->getCompanyLeadRepository()->detachEntity($companyChangeLog);
+                $this->companyLeadRepository->detachEntity($companyChangeLog);
             }
         }
 
@@ -1200,9 +1243,9 @@ final class SubmissionModel extends CommonFormModel
     }
 
     /**
-     * @return bool|string True if valid; otherwise string with invalid reason
+     * @return true|string|string[] True if valid; otherwise string with invalid reason
      */
-    protected function validateFieldValue(Field $field, $value)
+    private function validateFieldValue(Field $field, mixed $value): true|string|array
     {
         $standardValidation = $this->fieldHelper->validateFieldValue($field->getType(), $value, $field);
         if ([] !== $standardValidation) {
@@ -1242,5 +1285,19 @@ final class SubmissionModel extends CommonFormModel
         }
 
         return implode(', ', $value);
+    }
+
+    /**
+     * Keeps the page address and the campaign UTM tags Mautic recognises, and drops the other query parameters and the fragment.
+     */
+    private function stripIdentifiersFromReferer(string $referer): string
+    {
+        [$referer] = explode('#', $referer, 2);
+        [$address, $query] = array_pad(explode('?', $referer, 2), 2, '');
+
+        parse_str($query, $parameters);
+        $utmTags = UtmTag::filterCampaignParameters($parameters);
+
+        return [] === $utmTags ? $address : $address.'?'.http_build_query($utmTags);
     }
 }

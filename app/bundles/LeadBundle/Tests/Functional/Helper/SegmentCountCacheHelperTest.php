@@ -9,14 +9,14 @@ use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 
 final class SegmentCountCacheHelperTest extends MauticMysqlTestCase
 {
-    private const SEGMENT_ID = 1;
+    private const int SEGMENT_ID = 1;
 
     private SegmentCountCacheHelper $segmentCountCacheHelper;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->segmentCountCacheHelper = $this->getContainer()->get(SegmentCountCacheHelper::class);
+        $this->segmentCountCacheHelper = $this->getService(SegmentCountCacheHelper::class);
 
         // Delete the cache before each test starts.
         $this->segmentCountCacheHelper->setSegmentContactCount(self::SEGMENT_ID, 20);

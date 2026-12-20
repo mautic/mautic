@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use Mautic\UserBundle\Controller\Api\RoleApiController;
+use Mautic\UserBundle\Controller\Api\UserApiController;
+use Mautic\UserBundle\Controller\SecurityController;
+
 return [
     'menu' => [
         'admin' => [
@@ -27,51 +31,19 @@ return [
 
     'routes' => [
         'main' => [
-            'login' => [
-                'path'       => '/login',
-                'controller' => 'Mautic\UserBundle\Controller\SecurityController::loginAction',
-            ],
             'mautic_user_logincheck' => [
                 'path'       => '/login_check',
-                'controller' => 'Mautic\UserBundle\Controller\SecurityController::loginCheckAction',
+                'controller' => SecurityController::class.'::loginCheckAction',
             ],
             'mautic_user_logout' => [
                 'path' => '/logout',
             ],
-            'mautic_sso_login' => [
-                'path'       => '/sso_login/{integration}',
-                'controller' => 'Mautic\UserBundle\Controller\SecurityController::ssoLoginAction',
-            ],
-            'mautic_sso_login_check' => [
-                'path'       => '/sso_login_check/{integration}',
-                'controller' => 'Mautic\UserBundle\Controller\SecurityController::ssoLoginCheckAction',
-            ],
             'lightsaml_sp.login' => [
                 'path'       => '/saml/login',
-                'controller' => 'LightSaml\SpBundle\Controller\DefaultController::loginAction',
+                'controller' => \LightSaml\SpBundle\Controller\DefaultController::class . '::loginAction',
             ],
             'lightsaml_sp.login_check' => [
                 'path' => '/saml/login_check',
-            ],
-            'mautic_user_index' => [
-                'path'       => '/users/{page}',
-                'controller' => 'Mautic\UserBundle\Controller\UserController::indexAction',
-            ],
-            'mautic_user_action' => [
-                'path'       => '/users/{objectAction}/{objectId}',
-                'controller' => 'Mautic\UserBundle\Controller\UserController::executeAction',
-            ],
-            'mautic_role_index' => [
-                'path'       => '/roles/{page}',
-                'controller' => 'Mautic\UserBundle\Controller\RoleController::indexAction',
-            ],
-            'mautic_role_action' => [
-                'path'       => '/roles/{objectAction}/{objectId}',
-                'controller' => 'Mautic\UserBundle\Controller\RoleController::executeAction',
-            ],
-            'mautic_user_account' => [
-                'path'       => '/account',
-                'controller' => 'Mautic\UserBundle\Controller\ProfileController::indexAction',
             ],
         ],
 
@@ -80,52 +52,23 @@ return [
                 'standard_entity' => true,
                 'name'            => 'users',
                 'path'            => '/users',
-                'controller'      => Mautic\UserBundle\Controller\Api\UserApiController::class,
-            ],
-            'mautic_api_getself' => [
-                'path'       => '/users/self',
-                'controller' => 'Mautic\UserBundle\Controller\Api\UserApiController::getSelfAction',
-            ],
-            'mautic_api_checkpermission' => [
-                'path'       => '/users/{id}/permissioncheck',
-                'controller' => 'Mautic\UserBundle\Controller\Api\UserApiController::isGrantedAction',
-                'method'     => 'POST',
-            ],
-            'mautic_api_getuserroles' => [
-                'path'       => '/users/list/roles',
-                'controller' => 'Mautic\UserBundle\Controller\Api\UserApiController::getRolesAction',
+                'controller'      => UserApiController::class,
             ],
             'mautic_api_rolesstandard' => [
                 'standard_entity' => true,
                 'name'            => 'roles',
                 'path'            => '/roles',
-                'controller'      => Mautic\UserBundle\Controller\Api\RoleApiController::class,
+                'controller'      => RoleApiController::class,
             ],
         ],
         'public' => [
-            'mautic_user_passwordreset' => [
-                'path'       => '/passwordreset',
-                'controller' => 'Mautic\UserBundle\Controller\PublicController::passwordResetAction',
-            ],
-            'mautic_user_passwordresetconfirm' => [
-                'path'       => '/passwordresetconfirm',
-                'controller' => 'Mautic\UserBundle\Controller\PublicController::passwordResetConfirmAction',
-            ],
-            'mautic_user_invite_register' => [
-                'path'       => '/invite/{token}',
-                'controller' => 'Mautic\UserBundle\Controller\PublicController::inviteAction',
-            ],
             'lightsaml_sp.metadata' => [
                 'path'       => '/saml/metadata.xml',
-                'controller' => 'LightSaml\SpBundle\Controller\DefaultController::metadataAction',
+                'controller' => \LightSaml\SpBundle\Controller\DefaultController::class . '::metadataAction',
             ],
             'lightsaml_sp.discovery' => [
                 'path'       => '/saml/discovery',
-                'controller' => 'LightSaml\SpBundle\Controller\DefaultController::discoveryAction',
-            ],
-            'mautic_saml_login_retry' => [
-                'path'       => '/saml/login_retry',
-                'controller' => 'Mautic\UserBundle\Controller\SecurityController::samlLoginRetryAction',
+                'controller' => \LightSaml\SpBundle\Controller\DefaultController::class . '::discoveryAction',
             ],
         ],
     ],
@@ -140,5 +83,15 @@ return [
         'saml_idp_firstname_attribute' => '',
         'saml_idp_lastname_attribute'  => '',
         'saml_idp_default_role'        => '',
+
+        // OIDC Parameters
+        'open_id_is_enabled'                   => 0,
+        'open_id_is_required'                  => 0,
+        'open_id_is_user_registration_allowed' => 0,
+        'open_id_registered_user_role'         => 2,
+        'open_id_client_id'                    => '',
+        'open_id_client_secret'                => '',
+        'open_id_client_url'                   => '',
+        'open_id_mapping_field'                => 'sub',
     ],
 ];

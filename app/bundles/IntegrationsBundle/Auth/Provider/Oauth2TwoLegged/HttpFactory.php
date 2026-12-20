@@ -34,7 +34,7 @@ use Mautic\IntegrationsBundle\Exception\PluginNotConfiguredException;
  */
 final class HttpFactory implements AuthProviderInterface
 {
-    public const NAME = 'oauth2_two_legged';
+    public const string NAME = 'oauth2_two_legged';
 
     private PasswordCredentialsGrantInterface|ClientCredentialsGrantInterface|null $credentials = null;
 
@@ -94,7 +94,7 @@ final class HttpFactory implements AuthProviderInterface
         return $credentials instanceof PasswordCredentialsGrantInterface || $credentials instanceof ClientCredentialsGrantInterface;
     }
 
-    private function credentialsAreConfigured(AuthCredentialsInterface $credentials): bool
+    private function credentialsAreConfigured(PasswordCredentialsGrantInterface|ClientCredentialsGrantInterface $credentials): bool
     {
         if (empty($credentials->getAuthorizationUrl()) || empty($credentials->getClientId()) || empty($credentials->getClientSecret())) {
             return false;

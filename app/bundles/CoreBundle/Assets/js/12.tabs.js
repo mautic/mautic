@@ -82,7 +82,7 @@ Mautic.activateSortableTabs = function(tabs) {
     mQuery(tabs).sortable(
         {
             container: 'ul.nav',
-            axis: mQuery(tabs).hasClass('tabs-right') || mQuery(tabs).hasClass('tabs-left') ? 'y' : 'x',
+            axis: 'x',
             stop: function (e, ui) {
                 var action = mQuery(tabs).attr('data-sort-action');
                 mQuery.ajax({
@@ -114,7 +114,7 @@ Mautic.activateTabDeleteButtons = function(container) {
  * @param tab
  */
 Mautic.activateTabDeleteButton = function(tab) {
-    var btn = mQuery('<span class="btn btn-danger btn-xs btn-delete pull-right hide"><i class="ri-close-line"></i></span>')
+    var btn = mQuery('<span class="btn btn-danger btn-xs btn-delete float-end hide"><i class="ri-close-line"></i></span>')
         .on('click',
             function() {
                 return Mautic.deleteTab(btn)
@@ -323,6 +323,9 @@ Mautic.deleteTab = function(deleteBtn) {
      * Remember the last active tab for each tab list on the page.
      */
     Mautic.rememberActiveTabs = function() {
+        if (/\/new$/.test(globalThis.location.pathname)) {
+            return;
+        }
         mQuery('.nav-tabs').each(function(index) {
             // Using index would have nasty effects when tabs, with different tab count, are loaded asynchronously somewhere on the page.
             const $navTabs = mQuery(this);
@@ -354,15 +357,15 @@ Mautic.deleteTab = function(deleteBtn) {
                 // With the current tab key get an active tab.
                 const $tab = $navTabs.find('a[href="' + activeTab + '"]');
                 if ($tab.length) {
-                    $tab.tab('show');
+                    $tab.each((index, element) => bootstrap.Tab.getOrCreateInstance(element).show());
                 }
             } else {
                 // Or store the default, so the script will not end up with NULL value.
-                const href = $navTabs.find('.active a[data-toggle="tab"]').attr('href');
+                const href = $navTabs.find('.active a[data-bs-toggle="tab"]').attr('href');
                 tabStorage.setItem(storageKeys[index], href);
             }
 
-            $navTabs.find('a[data-toggle="tab"]').on('shown.bs.tab', function(e) {
+            $navTabs.find('a[data-bs-toggle="tab"]').on('shown.bs.tab', function(e) {
                 tabStorage.setItem(storageKeys[index], mQuery(e.target).attr('href'));
             });
         });

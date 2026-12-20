@@ -2,8 +2,10 @@
 
 namespace MauticPlugin\MauticCrmBundle\Api;
 
-use Mautic\EmailBundle\Helper\MailHelper;
+use Mautic\EmailBundle\Helper\EmailValidator;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PluginBundle\Exception\ApiErrorException;
+use MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration;
 use MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration;
 
 /**
@@ -11,11 +13,24 @@ use MauticPlugin\MauticCrmBundle\Integration\HubspotIntegration;
  */
 final class HubspotApi extends CrmApi
 {
+    /**
+     * @var array<string, string>
+     */
     private array $requestSettings = [
         'encode_parameters' => 'json',
     ];
 
-    private function request($operation, $parameters = [], $method = 'GET', $object = 'contacts')
+    public function __construct(
+        CrmAbstractIntegration $integration,
+        private readonly EmailValidator $emailValidator,
+    ) {
+        parent::__construct($integration);
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    private function request(string $operation, array $parameters = [], string $method = 'GET', string $object = 'contacts'): mixed
     {
         if ('oauth2' === $this->integration->getAuthenticationType()) {
             $url     = sprintf('%s/%s/%s/', $this->integration->getApiUrl(), $object, $operation);
@@ -52,12 +67,9 @@ final class HubspotApi extends CrmApi
         return $request;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getLeadFields($object = 'contacts')
+    public function getLeadFields(string $object = 'contacts'): mixed
     {
-        if ('company' == $object) {
+        if ('company' === $object) {
             $object = 'companies'; // hubspot company object name
         }
 
@@ -67,9 +79,11 @@ final class HubspotApi extends CrmApi
     /**
      * Creates Hubspot lead.
      *
+     * @param array<string, mixed> $data
+     *
      * @return mixed
      */
-    public function createLead(array $data, $lead, $updateLink = false)
+    public function createLead(array $data, Lead $lead, bool $updateLink = false)
     {
         /*
          * As Hubspot integration requires a valid email
@@ -78,11 +92,11 @@ final class HubspotApi extends CrmApi
         $email  = $data['email'];
         $result = [];
         // Check if the is a valid email
-        MailHelper::validateEmail($email);
+        $this->emailValidator->validate($email);
         // Format data for request
         $formattedLeadData = $this->integration->formatLeadDataForCreateOrUpdate($data, $lead, $updateLink);
         if ($formattedLeadData) {
-            $result = $this->request('v1/contact/createOrUpdate/email/'.$email, $formattedLeadData, 'POST');
+            return $this->request('v1/contact/createOrUpdate/email/'.$email, $formattedLeadData, 'POST');
         }
 
         return $result;
@@ -90,20 +104,16 @@ final class HubspotApi extends CrmApi
 
     /**
      * gets Hubspot contact.
-     *
-     * @return mixed
      */
-    public function getContacts($params = [])
+    public function getContacts(array $params = []): mixed
     {
         return $this->request('v1/lists/recently_updated/contacts/recent?', $params, 'GET', 'contacts');
     }
 
     /**
      * gets Hubspot company.
-     *
-     * @return mixed
      */
-    public function getCompanies($params, $id)
+    public function getCompanies(array $params, int|string|false $id): mixed
     {
         if ($id) {
             return $this->request('v2/companies/'.$id, $params, 'GET', 'companies');
@@ -113,11 +123,9 @@ final class HubspotApi extends CrmApi
     }
 
     /**
-     * @param string $object
-     *
      * @return mixed|string
      */
-    public function createProperty($propertyName, $object = 'properties')
+    public function createProperty(string $propertyName, string $object = 'properties'): mixed
     {
         return $this->request('v1/contacts/properties', ['name' => $propertyName,  'groupName' => 'contactinformation', 'type' => 'string'], 'POST', $object);
     }

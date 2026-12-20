@@ -1,8 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\DependencyInjection\Builder\Metadata;
 
-use Illuminate\Support\Collection;
 use Mautic\CoreBundle\DependencyInjection\Builder\BundleMetadata;
 
 final class ConfigMetadata
@@ -29,74 +30,20 @@ final class ConfigMetadata
             return;
         }
 
-        $config = (new Collection($config));
-        $config->transform(
-            function ($configGroup, string $configGroupName) {
-                if (!is_array($configGroup)) {
-                    return $configGroup;
-                }
+        if (is_array($config['ip_lookup_services'] ?? null)) {
+            $this->ipLookupServices = array_merge($this->ipLookupServices, $config['ip_lookup_services']);
+        }
 
-                $configGroup = new Collection($configGroup);
+        if (is_array($config['parameters'] ?? null)) {
+            $config['parameters'] = $this->encodeParameters($config['parameters']);
+        }
 
-                switch ($configGroupName) {
-                    case 'ip_lookup_services':
-                        $this->ipLookupServices = array_merge($this->ipLookupServices, $configGroup->toArray());
-                        break;
-                    case 'services':
-                        return $this->prepareServices($configGroup);
-                    case 'parameters':
-                        return $this->prepareParameters($configGroup);
-                }
-
-                return $configGroup->toArray();
-            }
-        );
-
-        $this->metadata->setConfig($config->toArray());
+        $this->metadata->setConfig($config);
     }
 
     public function getIpLookupServices(): array
     {
         return $this->ipLookupServices;
-    }
-
-    private function prepareServices(Collection $serviceGroups): array
-    {
-        $serviceGroups->transform(
-            function ($serviceGroup) {
-                if (!is_array($serviceGroup)) {
-                    return $serviceGroup;
-                }
-
-                $serviceGroup = new Collection($serviceGroup);
-                $filtered     = $serviceGroup->reject(
-                    fn ($serviceDefinition): bool =>
-                        // Remove optional services (has argument optional = true) if the service class does not exist
-                        is_array($serviceDefinition)
-                        && isset($serviceDefinition['optional'])
-                        && true === $serviceDefinition['optional']
-                        && isset($serviceDefinition['class'])
-                        && false === class_exists($serviceDefinition['class'])
-                );
-
-                $filtered->transform(
-                    fn ($serviceDefinition): mixed => $this->encodeParameters($serviceDefinition)
-                );
-
-                return $filtered->toArray();
-            }
-        );
-
-        return $serviceGroups->toArray();
-    }
-
-    private function prepareParameters(Collection $parameters): array
-    {
-        $parameters->transform(
-            fn ($parameterValue): mixed => $this->encodeParameters($parameterValue)
-        );
-
-        return $parameters->toArray();
     }
 
     /**

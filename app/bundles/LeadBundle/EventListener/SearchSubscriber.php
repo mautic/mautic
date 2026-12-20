@@ -3,8 +3,8 @@
 namespace Mautic\LeadBundle\EventListener;
 
 use Doctrine\DBAL\Query\QueryBuilder;
+use InvalidArgumentException;
 use Mautic\ChannelBundle\Entity\MessageQueue;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\DTO\GlobalSearchFilterDTO;
 use Mautic\CoreBundle\Event\CommandListEvent;
 use Mautic\CoreBundle\Event\GlobalSearchEvent;
@@ -15,15 +15,14 @@ use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\LeadBuildSearchEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\ListModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
-final class SearchSubscriber implements EventSubscriberInterface
+final readonly class SearchSubscriber
 {
     use QueryBuilderManipulatorTrait;
 
@@ -36,23 +35,13 @@ final class SearchSubscriber implements EventSubscriberInterface
         private CorePermissions $security,
         private Environment $twig,
         private GlobalSearch $globalSearch,
-        private readonly LeadRepository $leadRepository,
+        private LeadRepository $leadRepository,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::GLOBAL_SEARCH  => [
-                ['onGlobalSearchForContacts', 0],
-                ['onGlobalSearchForCompanies', 0],
-                ['onGlobalSearchForSegments', 0],
-            ],
-            CoreEvents::BUILD_COMMAND_LIST         => ['onBuildCommandList', 0],
-            LeadEvents::LEAD_BUILD_SEARCH_COMMANDS => ['onBuildSearchCommands', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: GlobalSearchEvent::class,
+    )]
     public function onGlobalSearchForContacts(GlobalSearchEvent $event): void
     {
         $str = $event->getSearchString();
@@ -85,7 +74,8 @@ final class SearchSubscriber implements EventSubscriberInterface
                     'limit'          => GlobalSearchEvent::RESULTS_LIMIT,
                     'filter'         => $filter,
                     'withTotalCount' => true,
-                ]);
+                ]
+            );
 
             $this->addGlobalSearchResults(
                 $event,
@@ -96,19 +86,9 @@ final class SearchSubscriber implements EventSubscriberInterface
         }
     }
 
-    public function onGlobalSearchForSegments(GlobalSearchEvent $event): void
-    {
-        $results = $this->globalSearch->performSearch(
-            new GlobalSearchFilterDTO($event->getSearchString()),
-            $this->listModel,
-            '@MauticLead/SubscribedEvents/Search/global_segment.html.twig'
-        );
-
-        if ([] !== $results) {
-            $event->addResults('mautic.segment.segment', $results);
-        }
-    }
-
+    #[AsEventListener(
+        event: GlobalSearchEvent::class,
+    )]
     public function onGlobalSearchForCompanies(GlobalSearchEvent $event): void
     {
         $str = $event->getSearchString();
@@ -129,7 +109,8 @@ final class SearchSubscriber implements EventSubscriberInterface
                     'limit'          => GlobalSearchEvent::RESULTS_LIMIT,
                     'filter'         => $filter,
                     'withTotalCount' => true,
-                ]);
+                ]
+            );
 
             $this->addGlobalSearchResults(
                 $event,
@@ -140,6 +121,25 @@ final class SearchSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: GlobalSearchEvent::class,
+    )]
+    public function onGlobalSearchForSegments(GlobalSearchEvent $event): void
+    {
+        $results = $this->globalSearch->performSearch(
+            new GlobalSearchFilterDTO($event->getSearchString()),
+            $this->listModel,
+            '@MauticLead/SubscribedEvents/Search/global_segment.html.twig'
+        );
+
+        if ([] !== $results) {
+            $event->addResults('mautic.segment.segment', $results);
+        }
+    }
+
+    #[AsEventListener(
+        event: CommandListEvent::class,
+    )]
     public function onBuildCommandList(CommandListEvent $event): void
     {
         if ($this->security->isGranted(['lead:leads:viewown', 'lead:leads:viewother'], 'MATCH_ONE')) {
@@ -151,8 +151,11 @@ final class SearchSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @throws \InvalidArgumentException
+     * @throws InvalidArgumentException
      */
+    #[AsEventListener(
+        event: LeadBuildSearchEvent::class,
+    )]
     public function onBuildSearchCommands(LeadBuildSearchEvent $event): void
     {
         switch ($event->getCommand()) {
@@ -366,12 +369,14 @@ final class SearchSubscriber implements EventSubscriberInterface
         $q     = $event->getQueryBuilder();
         $expr  = $q->expr()->and(sprintf('%s = :%s', $config['column'], $alias));
 
-        $expr = $expr->with(sprintf('%s = %s',
+        $expr = $expr->with(sprintf(
+            '%s = %s',
             'mq.channel',
             $q->createNamedParameter('email')
         ));
 
-        $expr = $expr->with(sprintf('%s IN (%s, %s)',
+        $expr = $expr->with(sprintf(
+            '%s IN (%s, %s)',
             'mq.status',
             $q->createNamedParameter(MessageQueue::STATUS_PENDING),
             $q->createNamedParameter(MessageQueue::STATUS_RESCHEDULED)
@@ -495,6 +500,10 @@ final class SearchSubscriber implements EventSubscriberInterface
         $this->buildJoinQuery($event, $tables, $config);
     }
 
+    /**
+     * @param array<int, array<string, string>>  $tables
+     * @param array<array<string, mixed>, mixed> $config
+     */
     private function buildJoinQuery(LeadBuildSearchEvent $event, array $tables, array $config): void
     {
         if (!isset($config['column']) || 0 === count($tables)) {

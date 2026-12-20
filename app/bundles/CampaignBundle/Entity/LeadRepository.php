@@ -16,16 +16,16 @@ class LeadRepository extends CommonRepository
     use ContactLimiterTrait;
     use ReplicaConnectionTrait;
 
-    public const DELETE_BATCH_SIZE = 5000;
+    public const int DELETE_BATCH_SIZE = 5000;
 
     /**
      * Get the details of leads added to a campaign.
+     *
+     * @param int[]|null $leads
      */
-    public function getLeadDetails($campaignId, $leads = null): array
+    public function getLeadDetails(int $campaignId, ?array $leads = null): array
     {
-        $q = $this->getEntityManager()->createQueryBuilder()
-            ->from(Lead::class, 'lc')
-            ->select('lc')
+        $q = $this->createQueryBuilder('lc')
             ->leftJoin('lc.campaign', 'c')
             ->leftJoin('lc.lead', 'l');
         $q->where(
@@ -50,13 +50,10 @@ class LeadRepository extends CommonRepository
 
     /**
      * Get leads for a specific campaign.
-     *
-     * @return array
      */
-    public function getLeads($campaignId, $eventId = null)
+    public function getLeads(int $campaignId, ?int $eventId = null): array
     {
-        $q = $this->getEntityManager()->createQueryBuilder()
-            ->from(Lead::class, 'lc')
+        $q = $this->createQueryBuilder('lc')
             ->select('lc, l')
             ->leftJoin('lc.campaign', 'c')
             ->leftJoin('lc.lead', 'l');
@@ -89,7 +86,7 @@ class LeadRepository extends CommonRepository
     /**
      * Updates lead ID (e.g. after a lead merge).
      */
-    public function updateLead($fromLeadId, $toLeadId): void
+    public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
     {
         // First check to ensure the $toLead doesn't already exist
         $results = $this->getEntityManager()->getConnection()->createQueryBuilder()
@@ -129,14 +126,14 @@ class LeadRepository extends CommonRepository
     /**
      * Check Lead in campaign.
      *
-     * @param \Mautic\LeadBundle\Entity\Lead $lead
+     * @param array<string, mixed> $options
      */
-    public function checkLeadInCampaigns($lead, array $options = []): bool
+    public function checkLeadInCampaigns(\Mautic\LeadBundle\Entity\Lead $lead, array $options = []): bool
     {
         if (empty($options['campaigns'])) {
             return false;
         }
-        $q = $this->_em->getConnection()->createQueryBuilder();
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('l.campaign_id')
             ->from(MAUTIC_TABLE_PREFIX.'campaign_leads', 'l');
         $q->where(
@@ -165,8 +162,13 @@ class LeadRepository extends CommonRepository
      *
      * @return array<string, \DateTimeInterface>
      */
-    public function getInactiveContacts($campaignId, $decisionId, $parentDecisionId, ContactLimiter $limiter,
-        bool $ignoreParentCheck = false): array
+    public function getInactiveContacts(
+        $campaignId,
+        $decisionId,
+        $parentDecisionId,
+        ContactLimiter $limiter,
+        bool $ignoreParentCheck = false
+    ): array
     {
         // Main query
         $q = $this->getReplicaConnection($limiter)->createQueryBuilder();
@@ -175,7 +177,7 @@ class LeadRepository extends CommonRepository
             ->where(
                 $q->expr()->and(
                     $q->expr()->eq('l.campaign_id', ':campaignId'),
-                    $q->expr()->eq('l.manually_removed', 0)
+                    $q->expr()->eq('l.manually_removed', '0')
                 )
             )
             // Order by ID so we can query by greater than X contact ID when batching
@@ -254,7 +256,7 @@ class LeadRepository extends CommonRepository
     /**
      * This is approximate because the query that fetches contacts per decision is based on if the grandparent has been executed or not.
      */
-    public function getInactiveContactCount($campaignId, array $decisionIds, ContactLimiter $limiter): int
+    public function getInactiveContactCount(int $campaignId, array $decisionIds, ContactLimiter $limiter): int
     {
         // We have to loop over each decision to get a count or else any contact that has executed any single one of the decision IDs
         // will not be included potentially resulting in not having the inactive path analyzed
@@ -269,12 +271,12 @@ class LeadRepository extends CommonRepository
                 ->where(
                     $q->expr()->and(
                         $q->expr()->eq('l.campaign_id', ':campaignId'),
-                        $q->expr()->eq('l.manually_removed', 0)
+                        $q->expr()->eq('l.manually_removed', '0')
                     )
                 )
                 // Order by ID so we can query by greater than X contact ID when batching
                 ->orderBy('l.lead_id')
-                ->setParameter('campaignId', (int) $campaignId);
+                ->setParameter('campaignId', $campaignId);
 
             // Contact IDs
             $this->updateQueryFromContactLimiter('l', $q, $limiter, true);
@@ -325,7 +327,7 @@ class LeadRepository extends CommonRepository
         return $campaignMembers;
     }
 
-    public function getContactRotations(array $contactIds, $campaignId): array
+    public function getContactRotations(array $contactIds, int $campaignId): array
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->select('cl.lead_id, cl.rotation, cl.manually_removed')
@@ -336,7 +338,7 @@ class LeadRepository extends CommonRepository
                     $qb->expr()->in('cl.lead_id', ':contactIds')
                 )
             )
-            ->setParameter('campaignId', (int) $campaignId)
+            ->setParameter('campaignId', $campaignId)
             ->setParameter('contactIds', $contactIds, ArrayParameterType::INTEGER);
 
         $results = $qb->executeQuery()->fetchAllAssociative();
@@ -350,10 +352,9 @@ class LeadRepository extends CommonRepository
     }
 
     /**
-     * @param int  $campaignId
-     * @param bool $campaignCanBeRestarted
+     * @param int $campaignId
      */
-    public function getCountsForCampaignContactsBySegment($campaignId, ContactLimiter $limiter, $campaignCanBeRestarted = false): CountResult
+    public function getCountsForCampaignContactsBySegment($campaignId, ContactLimiter $limiter, bool $campaignCanBeRestarted = false): CountResult
     {
         if (!$segments = $this->getCampaignSegments($campaignId)) {
             return new CountResult(0, 0, 0);
@@ -364,14 +365,14 @@ class LeadRepository extends CommonRepository
             ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'll')
             ->where(
                 $qb->expr()->and(
-                    $qb->expr()->eq('ll.manually_removed', 0),
+                    $qb->expr()->eq('ll.manually_removed', '0'),
                     $qb->expr()->in('ll.leadlist_id', ':segments')
                 )
             )
             ->setParameter('segments', $segments, ArrayParameterType::INTEGER);
 
         $this->updateQueryFromContactLimiter('ll', $qb, $limiter, true);
-        $this->updateQueryWithExistingMembershipExclusion((int) $campaignId, $qb, (bool) $campaignCanBeRestarted);
+        $this->updateQueryWithExistingMembershipExclusion((int) $campaignId, $qb, $campaignCanBeRestarted);
 
         if (!$campaignCanBeRestarted) {
             $this->updateQueryWithHistoryExclusion($campaignId, $qb);
@@ -388,12 +389,11 @@ class LeadRepository extends CommonRepository
      * and the campaign setting if a contact is allowed to restart
      * a campaign.
      *
-     * @param int  $campaignId
-     * @param bool $campaignCanBeRestarted
+     * @param int $campaignId
      *
      * @return array<int|string, string>
      */
-    public function getCampaignContactsBySegments($campaignId, ContactLimiter $limiter, $campaignCanBeRestarted = false): array
+    public function getCampaignContactsBySegments($campaignId, ContactLimiter $limiter, bool $campaignCanBeRestarted = false): array
     {
         if (!$segments = $this->getCampaignSegments($campaignId)) {
             return [];
@@ -404,7 +404,7 @@ class LeadRepository extends CommonRepository
             ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'll')
             ->where(
                 $qb->expr()->and(
-                    $qb->expr()->eq('ll.manually_removed', 0),
+                    $qb->expr()->eq('ll.manually_removed', '0'),
                     $qb->expr()->in('ll.leadlist_id', ':segments')
                 )
             )
@@ -412,7 +412,7 @@ class LeadRepository extends CommonRepository
             ->orderBy('ll.lead_id');
 
         $this->updateQueryFromContactLimiter('ll', $qb, $limiter);
-        $this->updateQueryWithExistingMembershipExclusion((int) $campaignId, $qb, (bool) $campaignCanBeRestarted);
+        $this->updateQueryWithExistingMembershipExclusion((int) $campaignId, $qb, $campaignCanBeRestarted);
 
         if (!$campaignCanBeRestarted) {
             $this->updateQueryWithHistoryExclusion($campaignId, $qb);
@@ -428,10 +428,7 @@ class LeadRepository extends CommonRepository
         return $contacts;
     }
 
-    /**
-     * @param int $campaignId
-     */
-    public function getCountsForOrphanedContactsBySegments($campaignId, ContactLimiter $limiter): CountResult
+    public function getCountsForOrphanedContactsBySegments(?int $campaignId, ContactLimiter $limiter): CountResult
     {
         $segments = $this->getCampaignSegments($campaignId);
 
@@ -440,9 +437,9 @@ class LeadRepository extends CommonRepository
             ->from(MAUTIC_TABLE_PREFIX.'campaign_leads', 'cl')
             ->where(
                 $qb->expr()->and(
-                    $qb->expr()->eq('cl.campaign_id', (int) $campaignId),
-                    $qb->expr()->eq('cl.manually_removed', 0),
-                    $qb->expr()->eq('cl.manually_added', 0)
+                    $qb->expr()->eq('cl.campaign_id', (string) ((int) $campaignId)),
+                    $qb->expr()->eq('cl.manually_removed', '0'),
+                    $qb->expr()->eq('cl.manually_added', '0')
                 )
             );
 
@@ -454,7 +451,7 @@ class LeadRepository extends CommonRepository
         return new CountResult($result['the_count'], $result['min_id'], $result['max_id']);
     }
 
-    public function getOrphanedContacts($campaignId, ContactLimiter $limiter): array
+    public function getOrphanedContacts(?int $campaignId, ContactLimiter $limiter): array
     {
         $segments = $this->getCampaignSegments($campaignId);
 
@@ -463,9 +460,9 @@ class LeadRepository extends CommonRepository
             ->from(MAUTIC_TABLE_PREFIX.'campaign_leads', 'cl')
             ->where(
                 $qb->expr()->and(
-                    $qb->expr()->eq('cl.campaign_id', (int) $campaignId),
-                    $qb->expr()->eq('cl.manually_removed', 0),
-                    $qb->expr()->eq('cl.manually_added', 0)
+                    $qb->expr()->eq('cl.campaign_id', (string) ((int) $campaignId)),
+                    $qb->expr()->eq('cl.manually_removed', '0'),
+                    $qb->expr()->eq('cl.manually_added', '0')
                 )
             );
 
@@ -493,7 +490,7 @@ class LeadRepository extends CommonRepository
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
-        $q->update(MAUTIC_TABLE_PREFIX.'campaign_leads', 'cl')
+        $q->update(MAUTIC_TABLE_PREFIX.'campaign_leads cl')
             ->set('cl.rotation', 'cl.rotation + 1')
             ->where(
                 $q->expr()->and(
@@ -517,7 +514,7 @@ class LeadRepository extends CommonRepository
             ->executeQuery()
             ->fetchAllAssociative();
 
-        if (empty($segmentResults)) {
+        if ($segmentResults === []) {
             // No segments so no contacts
             return [];
         }
@@ -534,13 +531,13 @@ class LeadRepository extends CommonRepository
     {
         $membershipConditions = $qb->expr()->and(
             $qb->expr()->eq('cl.lead_id', 'll.lead_id'),
-            $qb->expr()->eq('cl.campaign_id', $campaignId)
+            $qb->expr()->eq('cl.campaign_id', (string) $campaignId)
         );
 
         if ($campaignCanBeRestarted) {
-            $alreadyInCampaign           = $qb->expr()->eq('cl.manually_removed', 0);
+            $alreadyInCampaign           = $qb->expr()->eq('cl.manually_removed', '0');
             $removedFromCampaignManually = $qb->expr()->and(
-                $qb->expr()->eq('cl.manually_removed', 1),
+                $qb->expr()->eq('cl.manually_removed', '1'),
                 $qb->expr()->isNull('cl.date_last_exited'),
             );
 
@@ -575,7 +572,7 @@ class LeadRepository extends CommonRepository
             ->where(
                 $qb->expr()->and(
                     $qb->expr()->eq('ll.lead_id', 'cl.lead_id'),
-                    $qb->expr()->eq('ll.manually_removed', 0),
+                    $qb->expr()->eq('ll.manually_removed', '0'),
                     $qb->expr()->in('ll.leadlist_id', ':segments')
                 )
             );
@@ -598,7 +595,7 @@ class LeadRepository extends CommonRepository
             ->where(
                 $qb->expr()->and(
                     $qb->expr()->eq('el.lead_id', 'll.lead_id'),
-                    $qb->expr()->eq('el.campaign_id', (int) $campaignId)
+                    $qb->expr()->eq('el.campaign_id', (string) ((int) $campaignId))
                 )
             );
 

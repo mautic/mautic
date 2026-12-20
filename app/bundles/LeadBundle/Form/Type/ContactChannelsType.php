@@ -35,8 +35,8 @@ final class ContactChannelsType extends AbstractType
             [
                 'choices'           => $options['channels'],
                 'expanded'          => true,
-                'label_attr'        => ['class' => 'control-label'],
-                'attr'              => ['onClick' => 'Mautic.togglePreferredChannel(this.value);'],
+                'label_attr'        => ['class' => 'form-label'],
+                'attr'              => ['onClick' => 'window.Mautic ? Mautic.togglePreferredChannel(this.value) : togglePreferredChannel(this.value);'],
                 'multiple'          => true,
                 'label'             => false,
                 'required'          => false,
@@ -52,7 +52,7 @@ final class ContactChannelsType extends AbstractType
                     'expanded'          => false,
                     'multiple'          => false,
                     'label'             => 'mautic.lead.list.frequency.preferred.channel',
-                    'label_attr'        => ['class' => 'control-label'],
+                    'label_attr'        => ['class' => 'form-label'],
                     'placeholder'       => false,
                     'required'          => false,
                     'attr'              => [
@@ -73,7 +73,7 @@ final class ContactChannelsType extends AbstractType
                     IntegerType::class,
                     [
                         'label'      => 'mautic.lead.list.frequency.number',
-                        'label_attr' => ['class' => 'text-secondary fw-n label1'],
+                        'label_attr' => ['class' => 'text-secondary fw-normal label1'],
                         'attr'       => array_merge(
                             $attr,
                             [
@@ -94,7 +94,7 @@ final class ContactChannelsType extends AbstractType
                             'mautic.core.time.months' => FrequencyRule::TIME_MONTH,
                         ],
                         'label'      => 'mautic.lead.list.frequency.times',
-                        'label_attr' => ['class' => 'text-secondary fw-n frequency-label label2'],
+                        'label_attr' => ['class' => 'text-secondary fw-normal frequency-label label2'],
                         'multiple'   => false,
                         'required'   => false,
                         'attr'       => array_merge(
@@ -130,7 +130,7 @@ final class ContactChannelsType extends AbstractType
                         $this->configureDateTypeOptions([
                             'widget'     => 'single_text',
                             'label'      => false,
-                            'label_attr' => ['class' => 'text-secondary fw-n label3'],
+                            'label_attr' => ['class' => 'text-secondary fw-normal label3'],
                             'attr'       => $attributes,
                             'required'   => false,
                         ], $options['public_view'])
@@ -141,7 +141,7 @@ final class ContactChannelsType extends AbstractType
                         $this->configureDateTypeOptions([
                             'widget'     => 'single_text',
                             'label'      => 'mautic.lead.frequency.contact.end.date',
-                            'label_attr' => ['class' => 'frequency-label text-secondary fw-n label4'],
+                            'label_attr' => ['class' => 'frequency-label text-secondary fw-normal label4'],
                             'attr'       => $attributes,
                             'required'   => false,
                         ], $options['public_view'])
@@ -164,7 +164,7 @@ final class ContactChannelsType extends AbstractType
                     'save_text'      => 'mautic.core.form.save',
                     'cancel_onclick' => 'javascript:void(0);',
                     'cancel_attr'    => [
-                        'data-dismiss' => 'modal',
+                        'data-bs-dismiss' => 'modal',
                     ],
                 ]
             );

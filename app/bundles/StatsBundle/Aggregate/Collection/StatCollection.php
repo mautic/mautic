@@ -61,14 +61,14 @@ final class StatCollection
     /**
      * @throws \Exception
      */
-    public function addStatByDateTimeStringInUTC($dateTimeInUTC, $count): static
+    public function addStatByDateTimeStringInUTC(string $dateTimeInUTC, int|string $count): static
     {
         if (preg_match('/([0-9]{4})\\s([0-9]{2})/', $dateTimeInUTC, $matches)) {    //  Is this a week?
             $dateTimeString = CalculatorHelper::getWeekDateString($matches[1].'-'.$matches[2]);
             $dateTime       = new \DateTime($dateTimeString, new \DateTimeZone('UTC'));
         } elseif (4 === strlen($dateTimeInUTC) && is_numeric($dateTimeInUTC)) {
-            $dateTime = (new \DateTime('now', new \DateTimeZone('UTC')))
-                ->setDate($dateTimeInUTC, 1, 1)
+            $dateTime = new \DateTime('now', new \DateTimeZone('UTC'))
+                ->setDate((int) $dateTimeInUTC, 1, 1)
                 ->setTime(0, 0);
         } else {
             $dateTime = new \DateTime($dateTimeInUTC, new \DateTimeZone('UTC'));
@@ -85,9 +85,7 @@ final class StatCollection
 
     public function getCalculator(\DateTime $fromDateTime, \DateTime $toDateTime): Calculator
     {
-        if (null === $this->calculator) {
-            $this->calculator = new Calculator($this->stats, $fromDateTime, $toDateTime);
-        }
+        $this->calculator ??= new Calculator($this->stats, $fromDateTime, $toDateTime);
 
         return $this->calculator;
     }

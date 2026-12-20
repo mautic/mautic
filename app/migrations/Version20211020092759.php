@@ -10,12 +10,12 @@ use Mautic\LeadBundle\Field\Helper\IndexHelper;
 
 final class Version20211020092759 extends PreUpAssertionMigration
 {
-    private const TABLE = 'leads';
+    private const string TABLE = 'leads';
 
     protected function preUpAssertions(): void
     {
         $this->skipAssertion(
-            function (Schema $schema) {
+            function (Schema $schema): bool {
                 $table = $schema->getTable($this->getPrefixedTableName(self::TABLE));
 
                 return count($table->getIndexes()) >= IndexHelper::MAX_COUNT_ALLOWED || $table->hasIndex($this->getIndexName());

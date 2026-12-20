@@ -25,9 +25,9 @@ final class FileLogHandlerTest extends TestCase
 
     public function testPropertiesAreSetFromCoreParametersHelperWhenDebugModeEnabled(): void
     {
-        $this->coreParametersHelper->method('get')
+        $this->coreParametersHelper->expects($this->exactly(4))->method('get')
             ->willReturnCallback(
-                function ($key) {
+                function (string $key) {
                     switch ($key) {
                         case 'log_path':
                             return '/var/logs';
@@ -55,9 +55,9 @@ final class FileLogHandlerTest extends TestCase
 
     public function testPropertiesAreSetFromCoreParametersHelperWhenDebugModeDisabled(): void
     {
-        $this->coreParametersHelper->method('get')
+        $this->coreParametersHelper->expects($this->exactly(4))->method('get')
             ->willReturnCallback(
-                function ($key) {
+                function (string $key) {
                     switch ($key) {
                         case 'log_path':
                             return '/var/logs';

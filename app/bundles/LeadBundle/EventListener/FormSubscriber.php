@@ -2,6 +2,7 @@
 
 namespace Mautic\LeadBundle\EventListener;
 
+use DateTime;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\FormBundle\Crate\FieldCrate;
 use Mautic\FormBundle\Crate\ObjectCrate;
@@ -10,9 +11,11 @@ use Mautic\FormBundle\Event\FormBuilderEvent;
 use Mautic\FormBundle\Event\ObjectCollectEvent;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\FormEvents;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Entity\PointsChangeLog;
 use Mautic\LeadBundle\Entity\UtmTag;
+use Mautic\LeadBundle\Entity\UtmTagRepository;
 use Mautic\LeadBundle\Form\Type\ActionAddUtmTagsType;
 use Mautic\LeadBundle\Form\Type\ActionRemoveDoNotContact;
 use Mautic\LeadBundle\Form\Type\CompanyChangeScoreActionType;
@@ -27,44 +30,30 @@ use Mautic\LeadBundle\Model\DoNotContact;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
+use Mautic\PointBundle\Entity\Group;
 use Mautic\PointBundle\Model\PointGroupModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class FormSubscriber implements EventSubscriberInterface
+final readonly class FormSubscriber
 {
     public function __construct(
         private LeadModel $leadModel,
         private ContactTracker $contactTracker,
-        private IpLookupHelper $ipLookupHelper,
         private LeadFieldRepository $leadFieldRepository,
         private PointGroupModel $groupModel,
         private DoNotContact $doNotContact,
         private FieldModel $leadFieldModel,
+        private UtmTagRepository $utmTagRepository,
+        private IpLookupHelper $ipLookupHelper,
     ) {
-    }
-
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            FormEvents::FORM_ON_BUILD                    => ['onFormBuilder', 0],
-            FormEvents::ON_OBJECT_COLLECT                => ['onObjectCollect', 0],
-            FormEvents::ON_FIELD_COLLECT                 => ['onFieldCollect', 0],
-            LeadEvents::LEAD_ON_SEGMENTS_CHANGE          => ['onLeadSegmentsChange', 0],
-            FormEvents::ON_EXECUTE_SUBMIT_ACTION         => [
-                ['onFormSubmitActionChangePoints', 0],
-                ['onFormSubmitActionChangeList', 1],
-                ['onFormSubmitActionChangeTags', 2],
-                ['onFormSubmitActionAddUtmTags', 3],
-                ['onFormSubmitActionScoreContactsCompanies', 4],
-                ['onFormSubmitActionRemoveFromDoNotContact', 5],
-                ['onFormSubmitActionUpdateLead', 5],
-            ],
-        ];
     }
 
     /**
      * Add a lead generation action to available form submit actions.
      */
+    #[AsEventListener(
+        event: FormBuilderEvent::class,
+    )]
     public function onFormBuilder(FormBuilderEvent $event): void
     {
         $event->addSubmitAction('lead.pointschange', [
@@ -131,12 +120,18 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         ]);
     }
 
+    #[AsEventListener(
+        event: ObjectCollectEvent::class,
+    )]
     public function onObjectCollect(ObjectCollectEvent $event): void
     {
         $event->appendObject(new ObjectCrate('contact', 'mautic.lead.contact'));
         $event->appendObject(new ObjectCrate('company', 'mautic.core.company'));
     }
 
+    #[AsEventListener(
+        event: FieldCollectEvent::class,
+    )]
     public function onFieldCollect(FieldCollectEvent $event): void
     {
         $object = 'contact' === $event->getObject() ? 'lead' : $event->getObject(); // BC conversion.
@@ -161,13 +156,16 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+    )]
     public function onFormSubmitActionChangePoints(SubmissionEvent $event): void
     {
         if (false === $event->checkContext('lead.pointschange')) {
             return;
         }
 
-        if (!$contact = $this->contactTracker->getContact()) {
+        if (!$contact = $this->getSubmissionContact($event)) {
             return;
         }
 
@@ -177,8 +175,8 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         $pointsChangeLog->setType('form');
         $pointsChangeLog->setEventName($form->getId().':'.$form->getName());
         $pointsChangeLog->setActionName($event->getAction()->getName());
-        $pointsChangeLog->setIpAddress($this->ipLookupHelper->getIpAddress());
-        $pointsChangeLog->setDateAdded(new \DateTime());
+        $pointsChangeLog->setIpAddress($event->getSubmission()->getIpAddress());
+        $pointsChangeLog->setDateAdded(new DateTime());
         $pointsChangeLog->setLead($contact);
 
         $oldPoints  = $contact->getPoints();
@@ -189,7 +187,7 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         $pointGroup   = $pointGroupId ? $this->groupModel->getEntity($pointGroupId) : null;
         $points       = $properties['points'];
 
-        if ($pointGroup instanceof \Mautic\PointBundle\Entity\Group) {
+        if ($pointGroup instanceof Group) {
             $this->groupModel->adjustPoints($contact, $pointGroup, $points, $operator);
         } else {
             $contact->adjustPoints($points, $operator);
@@ -205,13 +203,17 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         $event->getSubmission()->getLead()->setPoints($contact->getPoints());
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+        priority: 1
+    )]
     public function onFormSubmitActionChangeList(SubmissionEvent $event): void
     {
         if (false === $event->checkContext('lead.changelist')) {
             return;
         }
 
-        if (!$contact = $this->contactTracker->getContact()) {
+        if (!$contact = $this->getSubmissionContact($event)) {
             return;
         }
 
@@ -228,13 +230,17 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+        priority: 2
+    )]
     public function onFormSubmitActionChangeTags(SubmissionEvent $event): void
     {
         if (false === $event->checkContext('lead.changetags')) {
             return;
         }
 
-        if (!$contact = $this->contactTracker->getContact()) {
+        if (!$contact = $this->getSubmissionContact($event)) {
             return;
         }
 
@@ -245,34 +251,53 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         $this->leadModel->modifyTags($contact, $addTags, $removeTags);
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+        priority: 3
+    )]
     public function onFormSubmitActionAddUtmTags(SubmissionEvent $event): void
     {
         if (false === $event->checkContext('lead.addutmtags')) {
             return;
         }
 
-        if (!$contact = $this->contactTracker->getContact()) {
+        if (!$contact = $this->getSubmissionContact($event)) {
             return;
         }
 
-        $queryReferer = $queryArray = [];
+        $queryReferer = [];
+        $queryArray   = [];
+        $request      = $event->getRequest();
 
-        parse_str($event->getRequest()->server->get('QUERY_STRING'), $queryArray);
-        $refererURL       = $event->getRequest()->server->get('HTTP_REFERER');
-        $refererParsedUrl = parse_url($refererURL);
+        // An untracked submitter keeps only the campaign UTM tags and the page addresses, as the rest of the request can identify them
+        $untracked = $this->ipLookupHelper->isVisitorUntracked();
 
-        if (isset($refererParsedUrl['query'])) {
-            parse_str($refererParsedUrl['query'], $queryReferer);
+        parse_str((string) $request->server->get('QUERY_STRING'), $queryArray);
+        $httpReferer      = $request->server->get('HTTP_REFERER');
+        $refererURL       = $untracked ? $event->getSubmission()->getReferer() : $httpReferer;
+        $refererParsedUrl = parse_url((string) $refererURL);
+
+        // The tags come from the page the form was submitted from, as the submission's referer can be the form's return URL instead
+        parse_str((string) parse_url((string) $httpReferer, PHP_URL_QUERY), $queryReferer);
+
+        $query = $request->query->all();
+        $url   = $request->server->get('REQUEST_URI');
+
+        if ($untracked) {
+            $queryArray   = UtmTag::filterCampaignParameters($queryArray);
+            $queryReferer = UtmTag::filterCampaignParameters($queryReferer);
+            $query        = UtmTag::filterCampaignParameters($query);
+            $url          = explode('?', (string) $url, 2)[0];
         }
 
         $utmValues = new UtmTag();
         $utmValues->setLead($contact);
-        $utmValues->setQuery($event->getRequest()->query->all());
+        $utmValues->setQuery($query);
         $utmValues->setReferer($refererURL);
-        $utmValues->setUrl($event->getRequest()->server->get('REQUEST_URI'));
-        $utmValues->setDateAdded(new \DateTime());
+        $utmValues->setUrl($url);
+        $utmValues->setDateAdded(new DateTime());
         $utmValues->setRemoteHost($refererParsedUrl['host'] ?? null);
-        $utmValues->setUserAgent($event->getRequest()->server->get('HTTP_USER_AGENT') ?? null);
+        $utmValues->setUserAgent($untracked ? null : $request->server->get('HTTP_USER_AGENT'));
         $utmValues->setUtmCampaign($queryArray['utm_campaign'] ?? $queryReferer['utm_campaign'] ?? null);
         $utmValues->setUtmContent($queryArray['utm_content'] ?? $queryReferer['utm_content'] ?? null);
         $utmValues->setUtmMedium($queryArray['utm_medium'] ?? $queryReferer['utm_medium'] ?? null);
@@ -280,18 +305,22 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         $utmValues->setUtmTerm($queryArray['utm_term'] ?? $queryReferer['utm_term'] ?? null);
 
         if ($utmValues->hasUtmTags()) {
-            $this->leadModel->getUtmTagRepository()->saveEntity($utmValues);
+            $this->utmTagRepository->saveEntity($utmValues);
             $this->leadModel->setUtmTags($utmValues->getLead(), $utmValues);
         }
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+        priority: 4
+    )]
     public function onFormSubmitActionScoreContactsCompanies(SubmissionEvent $event): void
     {
         if (false === $event->checkContext('lead.scorecontactscompanies')) {
             return;
         }
 
-        if (!$contact = $this->contactTracker->getContact()) {
+        if (!$contact = $this->getSubmissionContact($event)) {
             return;
         }
 
@@ -302,6 +331,10 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+        priority: 5
+    )]
     public function onFormSubmitActionRemoveFromDoNotContact(SubmissionEvent $event): void
     {
         if (false === $event->checkContext('lead.remove_do_not_contact')) {
@@ -313,6 +346,9 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: LeadEvents::LEAD_ON_SEGMENTS_CHANGE,
+    )]
     public function onLeadSegmentsChange(SubmissionEvent $event): void
     {
         $properties = $event->getActionConfig();
@@ -330,13 +366,17 @@ final readonly class FormSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+        priority: 5
+    )]
     public function onFormSubmitActionUpdateLead(SubmissionEvent $event): void
     {
         if (false === $event->checkContext('lead.updatelead')) {
             return;
         }
 
-        if (!$lead = $this->contactTracker->getContact()) {
+        if (!$lead = $this->getSubmissionContact($event)) {
             return;
         }
 
@@ -370,5 +410,17 @@ final readonly class FormSubscriber implements EventSubscriberInterface
 
         $this->leadModel->setFieldValues($lead, CustomFieldHelper::fieldsValuesTransformer($fields, $processedValues), false);
         $this->leadModel->saveEntity($lead);
+    }
+
+    /**
+     * A kiosk mode submission without contact fields has no contact, so the actions must not fall back to the contact the device cookie points to.
+     */
+    private function getSubmissionContact(SubmissionEvent $event): ?Lead
+    {
+        if (!$event->getSubmission()->getLead()) {
+            return null;
+        }
+
+        return $this->contactTracker->getContact();
     }
 }

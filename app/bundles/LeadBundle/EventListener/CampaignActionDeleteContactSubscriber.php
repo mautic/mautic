@@ -2,15 +2,14 @@
 
 namespace Mautic\LeadBundle\EventListener;
 
-use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
 use Mautic\CampaignBundle\Event\PendingEvent;
 use Mautic\CampaignBundle\Helper\RemovedContactTracker;
 use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\LeadModel;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class CampaignActionDeleteContactSubscriber implements EventSubscriberInterface
+final readonly class CampaignActionDeleteContactSubscriber
 {
     public function __construct(
         private LeadModel $leadModel,
@@ -18,14 +17,9 @@ final readonly class CampaignActionDeleteContactSubscriber implements EventSubsc
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CampaignEvents::CAMPAIGN_ON_BUILD             => ['configureAction', 0],
-            LeadEvents::ON_CAMPAIGN_ACTION_DELETE_CONTACT => ['deleteContacts', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: CampaignBuilderEvent::class,
+    )]
     public function configureAction(CampaignBuilderEvent $event): void
     {
         $event->addAction(
@@ -33,8 +27,6 @@ final readonly class CampaignActionDeleteContactSubscriber implements EventSubsc
             [
                 'label'                  => 'mautic.lead.lead.events.delete',
                 'description'            => 'mautic.lead.lead.events.delete_descr',
-                // Kept for BC in case plugins are listening to the shared trigger
-                'eventName'              => LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION,
                 'batchEventName'         => LeadEvents::ON_CAMPAIGN_ACTION_DELETE_CONTACT,
                 'connectionRestrictions' => [
                     'target' => [
@@ -47,6 +39,9 @@ final readonly class CampaignActionDeleteContactSubscriber implements EventSubsc
         );
     }
 
+    #[AsEventListener(
+        event: LeadEvents::ON_CAMPAIGN_ACTION_DELETE_CONTACT,
+    )]
     public function deleteContacts(PendingEvent $event): void
     {
         $contactIds = $event->getContactIds();

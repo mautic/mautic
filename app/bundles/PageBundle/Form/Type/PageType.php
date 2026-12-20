@@ -19,6 +19,7 @@ use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\PageRepository;
 use Mautic\PageBundle\Helper\PageConfigInterface;
 use Mautic\ProjectBundle\Form\Type\ProjectType;
+use Mautic\UserBundle\Entity\User;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\LocaleType;
@@ -37,7 +38,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  */
 final class PageType extends AbstractType
 {
-    private readonly ?\Mautic\UserBundle\Entity\User $user;
+    private readonly ?User $user;
 
     private readonly bool $canViewOther;
 
@@ -58,19 +59,22 @@ final class PageType extends AbstractType
         $builder->addEventSubscriber(new CleanFormSubscriber(['content' => 'html', 'customHtml' => 'html', 'redirectUrl' => 'url', 'headScript' => 'html', 'footerScript' => 'html']));
         $builder->addEventSubscriber(new FormExitSubscriber('page.page', $options));
 
+        /** @var Page $dataEntity */
+        $dataEntity = $options['data'];
+
         $builder->add(
             'title',
             TextType::class,
             [
                 'label'      => 'mautic.core.title',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
 
-        $html = $options['data']->getCustomHtml();
-        if ($this->pageConfig->isDraftEnabled() && !empty($options['data']->getId()) && $options['data']->hasDraft() && !empty($options['data']->getDraft()->getHtml())) {
-            $html = $options['data']->getDraft()->getHtml();
+        $html = $dataEntity->getCustomHtml();
+        if ($this->pageConfig->isDraftEnabled() && !empty($dataEntity->getId()) && $dataEntity->hasDraft() && !empty($dataEntity->getDraft()->getHtml())) {
+            $html = $dataEntity->getDraft()->getHtml();
         }
         $builder->add(
             'customHtml',
@@ -89,11 +93,11 @@ final class PageType extends AbstractType
             ]
         );
 
-        $template = $options['data']->getTemplate() ?? 'blank';
+        $template = $dataEntity->getTemplate() ?? 'blank';
         // If theme does not exist, set empty
         $template = $this->themeHelper->getCurrentTheme($template, 'page');
-        if ($this->pageConfig->isDraftEnabled() && !empty($options['data']->getId()) && $options['data']->hasDraft() && !empty($options['data']->getDraft()->getTemplate())) {
-            $template = $options['data']->getDraft()->getTemplate();
+        if ($this->pageConfig->isDraftEnabled() && !empty($dataEntity->getId()) && $dataEntity->hasDraft() && !empty($dataEntity->getDraft()->getTemplate())) {
+            $template = $dataEntity->getDraft()->getTemplate();
         }
         $builder->add(
             'template',
@@ -118,7 +122,7 @@ final class PageType extends AbstractType
             YesNoButtonGroupType::class,
             [
                 'label' => 'mautic.page.form.preference_center',
-                'data'  => $options['data']->isPreferenceCenter() ?: false,
+                'data'  => $dataEntity->isPreferenceCenter() ?: false,
                 'attr'  => [
                     'tooltip' => 'mautic.page.form.preference_center.tooltip',
                 ],
@@ -130,7 +134,7 @@ final class PageType extends AbstractType
             YesNoButtonGroupType::class,
             [
                 'label' => 'mautic.page.config.no_index',
-                'data'  => $options['data']->getNoIndex() ?: false,
+                'data'  => $dataEntity->getNoIndex() ?: false,
             ]
         );
 
@@ -142,7 +146,7 @@ final class PageType extends AbstractType
         $this->pageRepository->setCurrentUser($this->user);
 
         $redirectUrlDataOptions = '';
-        $pages                  = $this->pageRepository->getPageList('', 0, 0, $this->canViewOther, 'variant', [$options['data']->getId()]);
+        $pages                  = $this->pageRepository->getPageList('', 0, 0, $this->canViewOther, 'variant', [$dataEntity->getId()]);
         foreach ($pages as $page) {
             $redirectUrlDataOptions .= "|{$page['alias']}";
         }
@@ -161,7 +165,7 @@ final class PageType extends AbstractType
                 PageListType::class,
                 [
                     'label'      => 'mautic.core.form.translation_parent',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'   => 'form-control',
                         'tooltip' => 'mautic.core.form.translation_parent.help',
@@ -170,7 +174,7 @@ final class PageType extends AbstractType
                     'multiple'    => false,
                     'placeholder' => 'mautic.core.form.translation_parent.empty',
                     'top_level'   => 'translation',
-                    'ignore_ids'  => [(int) $options['data']->getId()],
+                    'ignore_ids'  => [(int) $dataEntity->getId()],
                 ]
             )->addModelTransformer($transformer)
         );
@@ -191,9 +195,11 @@ final class PageType extends AbstractType
         $builder->addEventListener(
             FormEvents::PRE_SET_DATA,
             function (FormEvent $event) use ($formModifier): void {
+                /** @var Page $page */
+                $page = $event->getData();
                 $formModifier(
                     $event->getForm(),
-                    $event->getData()->getVariantParent()
+                    $page->getVariantParent()
                 );
             }
         );
@@ -217,7 +223,7 @@ final class PageType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.page.form.metadescription',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control', 'maxlength' => 160],
                 'required'   => false,
             ]
@@ -228,7 +234,7 @@ final class PageType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.page.form.headscript',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'rows'    => '8',
@@ -243,7 +249,7 @@ final class PageType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.page.form.footerscript',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'rows'    => '8',
@@ -273,7 +279,7 @@ final class PageType extends AbstractType
                 'required'   => true,
                 'label'      => 'mautic.page.form.redirecturl',
                 'label_attr' => [
-                    'class' => 'control-label',
+                    'class' => 'form-label',
                 ],
                 'attr' => [
                     'class'        => 'form-control',
@@ -294,7 +300,7 @@ final class PageType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.alias',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.page.help.alias',
@@ -319,7 +325,7 @@ final class PageType extends AbstractType
             LocaleType::class,
             [
                 'label'      => 'mautic.core.language',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.page.form.language.help',
@@ -332,6 +338,7 @@ final class PageType extends AbstractType
             'mapped' => false,
         ]);
 
+        $extraButtons                      = [];
         $extraButtons['pre_extra_buttons'] = [
             [
                 'name'  => 'builder',
@@ -348,7 +355,8 @@ final class PageType extends AbstractType
         if ([] !== $draftActionButtons) {
             $extraButtons['post_extra_buttons'] = $draftActionButtons;
         }
-        $builder->add('buttons',
+        $builder->add(
+            'buttons',
             FormButtonsType::class,
             $extraButtons
         );

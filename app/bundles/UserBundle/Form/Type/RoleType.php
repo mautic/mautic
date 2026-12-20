@@ -24,12 +24,15 @@ final class RoleType extends AbstractType
         $builder->addEventSubscriber(new CleanFormSubscriber(['description' => 'html']));
         $builder->addEventSubscriber(new FormExitSubscriber('user.role', $options));
 
+        /** @var Role $role */
+        $role = $options['data'];
+
         $builder->add(
             'name',
             TextType::class,
             [
                 'label'      => 'mautic.core.name',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -39,7 +42,7 @@ final class RoleType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.core.description',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control editor'],
                 'required'   => false,
             ]
@@ -54,7 +57,7 @@ final class RoleType extends AbstractType
         ]);
 
         // add a normal text field, but add your transformer to it
-        $hidden = ($options['data']->isAdmin()) ? ' hide' : '';
+        $hidden = ($role->isAdmin()) ? ' hide' : '';
 
         $builder->add(
             'permissions',

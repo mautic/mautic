@@ -6,11 +6,11 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper\Update\Github;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
-use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Mautic\CoreBundle\Helper\Update\Exception\LatestVersionSupportedException;
 use Mautic\CoreBundle\Helper\Update\Github\ReleaseParser;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
 
 final class ReleaseParserTest extends TestCase
 {
@@ -22,27 +22,27 @@ final class ReleaseParserTest extends TestCase
             [
                 'handler' => new MockHandler(
                     [
-                        function (Request $request, array $options): Response {
+                        function (RequestInterface $request, array $options): Response {
                             $metadata = file_get_contents(__DIR__.'/json/metadata-2.16.0.json');
 
                             return new Response(200, [], $metadata);
                         },
-                        function (Request $request, array $options): Response {
+                        function (RequestInterface $request, array $options): Response {
                             $metadata = file_get_contents(__DIR__.'/json/metadata-3.0.1-beta.json');
 
                             return new Response(200, [], $metadata);
                         },
-                        function (Request $request, array $options): Response {
+                        function (RequestInterface $request, array $options): Response {
                             $metadata = file_get_contents(__DIR__.'/json/metadata-3.0.1-alpha.json');
 
                             return new Response(200, [], $metadata);
                         },
-                        function (Request $request, array $options): Response {
+                        function (RequestInterface $request, array $options): Response {
                             $metadata = file_get_contents(__DIR__.'/json/metadata-3.0.0.json');
 
                             return new Response(200, [], $metadata);
                         },
-                        function (Request $request, array $options): Response {
+                        function (RequestInterface $request, array $options): Response {
                             $metadata = file_get_contents(__DIR__.'/json/metadata-2.15.0.json');
 
                             return new Response(200, [], $metadata);
@@ -110,13 +110,13 @@ final class ReleaseParserTest extends TestCase
             [
                 'handler' => new MockHandler(
                     [
-                        fn (Request $request, array $options): Response => new Response(500),
+                        fn (RequestInterface $request, array $options): Response => new Response(500),
                     ]
                 ),
             ]
         );
 
-        (new ReleaseParser($client))->getLatestSupportedRelease([['html_url' => 'foo://bar']], $mauticVersion, $stability);
+        new ReleaseParser($client)->getLatestSupportedRelease([['html_url' => 'foo://bar']], $mauticVersion, $stability);
     }
 
     public function testLatestVersionSupportedExceptionThrownIfMetadataNotFound(): void
@@ -130,13 +130,13 @@ final class ReleaseParserTest extends TestCase
             [
                 'handler' => new MockHandler(
                     [
-                        fn (Request $request, array $options): Response => new Response(200, [], json_encode(['foo' => 'bar'])),
+                        fn (RequestInterface $request, array $options): Response => new Response(200, [], json_encode(['foo' => 'bar'])),
                     ]
                 ),
             ]
         );
 
-        (new ReleaseParser($client))->getLatestSupportedRelease([['html_url' => 'foo://bar']], $mauticVersion, $stability);
+        new ReleaseParser($client)->getLatestSupportedRelease([['html_url' => 'foo://bar']], $mauticVersion, $stability);
     }
 
     /**

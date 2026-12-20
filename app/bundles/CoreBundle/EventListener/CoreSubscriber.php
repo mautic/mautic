@@ -2,7 +2,7 @@
 
 namespace Mautic\CoreBundle\EventListener;
 
-use Mautic\CoreBundle\CoreEvents;
+use InvalidArgumentException;
 use Mautic\CoreBundle\Event\IconEvent;
 use Mautic\CoreBundle\Event\MenuEvent;
 use Mautic\CoreBundle\Event\RouteEvent;
@@ -13,9 +13,8 @@ use Mautic\CoreBundle\Menu\MenuHelper;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Event\LoginEvent;
-use Mautic\UserBundle\UserEvents;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
@@ -23,7 +22,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Http\Event\InteractiveLoginEvent;
 use Symfony\Component\Security\Http\SecurityEvents;
 
-final readonly class CoreSubscriber implements EventSubscriberInterface
+final readonly class CoreSubscriber
 {
     public function __construct(
         private BundleHelper $bundleHelper,
@@ -37,19 +36,12 @@ final readonly class CoreSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::BUILD_MENU            => ['onBuildMenu', 9999],
-            CoreEvents::BUILD_ROUTE           => ['onBuildRoute', 0],
-            CoreEvents::FETCH_ICONS           => ['onFetchIcons', 9999],
-            SecurityEvents::INTERACTIVE_LOGIN => ['onSecurityInteractiveLogin', 0],
-        ];
-    }
-
     /**
      * Set vars on login.
      */
+    #[AsEventListener(
+        event: SecurityEvents::INTERACTIVE_LOGIN,
+    )]
     public function onSecurityInteractiveLogin(InteractiveLoginEvent $event): void
     {
         if (defined('MAUTIC_INSTALLER')) {
@@ -85,15 +77,19 @@ final readonly class CoreSubscriber implements EventSubscriberInterface
             }
 
             // dispatch on login events
-            if ($this->dispatcher->hasListeners(UserEvents::USER_LOGIN)) {
+            if ($this->dispatcher->hasListeners(LoginEvent::class)) {
                 $loginEvent = new LoginEvent($this->userHelper->getUser());
-                $this->dispatcher->dispatch($loginEvent, UserEvents::USER_LOGIN);
+                $this->dispatcher->dispatch($loginEvent);
             }
         } else {
             $session->remove('mautic.user');
         }
     }
 
+    #[AsEventListener(
+        event: MenuEvent::class,
+        priority: 9999
+    )]
     public function onBuildMenu(MenuEvent $event): void
     {
         $name    = $event->getType();
@@ -111,6 +107,9 @@ final readonly class CoreSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: RouteEvent::class,
+    )]
     public function onBuildRoute(RouteEvent $event): void
     {
         $type       = $event->getType();
@@ -120,7 +119,7 @@ final readonly class CoreSubscriber implements EventSubscriberInterface
         foreach ($bundles as $bundle) {
             if (!empty($bundle['config']['routes'][$type])) {
                 foreach ($bundle['config']['routes'][$type] as $name => $details) {
-                    if ('api' == $type && !empty($details['standard_entity'])) {
+                    if ('api' === $type && !empty($details['standard_entity'])) {
                         $standards = [
                             'getall' => [
                                 'action' => 'getEntities',
@@ -176,7 +175,7 @@ final readonly class CoreSubscriber implements EventSubscriberInterface
 
                         foreach (['name', 'path', 'controller'] as $required) {
                             if (empty($details[$required])) {
-                                throw new \InvalidArgumentException("{$bundle}.{$name} must have {$required} defined");
+                                throw new InvalidArgumentException("{$bundle}.{$name} must have {$required} defined");
                             }
                         }
 
@@ -207,6 +206,10 @@ final readonly class CoreSubscriber implements EventSubscriberInterface
         }
     }
 
+    #[AsEventListener(
+        event: IconEvent::class,
+        priority: 9999
+    )]
     public function onFetchIcons(IconEvent $event): void
     {
         $session = $this->requestStack->getCurrentRequest()->getSession();
@@ -245,6 +248,9 @@ final readonly class CoreSubscriber implements EventSubscriberInterface
         }
     }
 
+    /**
+     * @param array<string, mixed> $details
+     */
     private function addRouteToCollection(RouteCollection $collection, string $type, string $name, array $details): void
     {
         // Set defaults and controller
@@ -268,22 +274,12 @@ final readonly class CoreSubscriber implements EventSubscriberInterface
 
         // Set some very commonly used defaults and requirements
         if (str_contains($details['path'], '{page}')) {
-            if (!isset($defaults['page'])) {
-                $defaults['page'] = 0;
-            }
-            if (!isset($requirements['page'])) {
-                $requirements['page'] = '\d+';
-            }
+            $defaults['page'] ??= 0;
+            $requirements['page'] ??= '\d+';
         }
         if (str_contains($details['path'], '{objectId}')) {
-            if (!isset($defaults['objectId'])) {
-                // Set default to 0 for the "new" actions
-                $defaults['objectId'] = 0;
-            }
-            if (!isset($requirements['objectId'])) {
-                // Only allow alphanumeric and _- for objectId
-                $requirements['objectId'] = '[a-zA-Z0-9_-]+';
-            }
+            $defaults['objectId'] ??= 0;
+            $requirements['objectId'] ??= '[a-zA-Z0-9_-]+';
         }
         if ('api' === $type) {
             if (str_contains($details['path'], '{id}')) {
@@ -295,9 +291,7 @@ final readonly class CoreSubscriber implements EventSubscriberInterface
             if (preg_match_all('/\{(.*?Id)\}/', $details['path'], $matches)) {
                 // Force digits for IDs
                 foreach ($matches[1] as $match) {
-                    if (!isset($requirements[$match])) {
-                        $requirements[$match] = '\d+';
-                    }
+                    $requirements[$match] ??= '\d+';
                 }
             }
         }

@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Entity\IpAddress;
@@ -22,6 +23,7 @@ use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
+use Mautic\FormBundle\Entity\SubmissionTotalRepository;
 use Mautic\FormBundle\Event\Service\FieldValueTransformer;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\Helper\FormFieldHelper;
@@ -30,9 +32,11 @@ use Mautic\FormBundle\Model\FormModel;
 use Mautic\FormBundle\Model\SubmissionModel;
 use Mautic\FormBundle\Validator\UploadFieldValidator;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
+use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\FieldModel as LeadFieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
@@ -43,7 +47,10 @@ use Mautic\StageBundle\Entity\StageRepository;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -52,7 +59,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Twig\Environment;
 
-final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class SubmissionModelTest extends TestCase
 {
     /**
      * @var MockObject&IpLookupHelper
@@ -161,9 +169,6 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         $schemaManager = $this->createMock(AbstractSchemaManager::class);
         $schemaManager->method('tablesExist')->willReturn(true);
         $connection->method('createSchemaManager')->willReturn($schemaManager);
-        $connection->method('beginTransaction')->willReturn(true);
-        $connection->method('commit')->willReturn(true);
-        $connection->method('rollBack')->willReturn(true);
         $connection->method('executeStatement')->willReturn(1);
         $classMetadata = $this->createMock(ClassMetadata::class);
         $classMetadata->method('getTableName')->willReturn('forms');
@@ -178,7 +183,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         $userRepository                   = $this->createMock(UserRepository::class);
 
         $entityManager->method('getRepository')
-            ->willReturnCallback(fn (string $class): ?\PHPUnit\Framework\MockObject\MockObject => match ($class) {
+            ->willReturnCallback(fn (string $class): ?MockObject => match ($class) {
                 Submission::class => $this->submissioRepository,
                 Lead::class       => $this->leadRepository,
                 User::class       => $userRepository,
@@ -197,6 +202,12 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
 
         $fieldHelper->method('getFieldFilter')->willReturn('string');
 
+        $managerRegistry = $this->createStub(ManagerRegistry::class);
+        $managerRegistry->method('getManagerForClass')->willReturn($entityManager);
+
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')->willReturnMap([['form_track_submitters', null, true]]);
+
         $this->submissionModel = new SubmissionModel(
             $this->ipLookupHelper,
             $this->createStub(Environment::class),
@@ -207,6 +218,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(MembershipManager::class),
             $this->leadFieldModel,
             $this->companyModel,
+            new IdentifyCompanyHelper($this->companyModel, $this->createStub(CompanyLeadRepository::class)),
             $fieldHelper,
             $this->uploadFieldValidatorMock,
             $this->createStub(FormUploader::class),
@@ -223,26 +235,48 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
             $this->translator,
             $this->userHelper,
             $this->createStub(Logger::class),
-            $this->createStub(CoreParametersHelper::class),
+            $coreParametersHelper,
             $this->createStub(SubmissionRepository::class), // $submissionRepository
             $this->createStub(LeadRepository::class), // $leadRepository
             $this->createStub(StageRepository::class), // $stageRepository
             $this->createStub(UserRepository::class), // $userRepository
+            $this->createStub(CompanyLeadRepository::class), // $companyLeadRepository
+            new SubmissionTotalRepository($managerRegistry), // $submissionTotalRepository, final so it is built for real
         );
 
         $this->submissionModelReflection = new \ReflectionClass($this->submissionModel);
     }
 
-    public function testSaveSubmission(): void
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function trackableRequestProvider(): iterable
     {
+        yield 'trackable request' => [true];
+        yield 'request with a privacy signal' => [false];
+    }
+
+    #[DataProvider('trackableRequestProvider')]
+    public function testSaveSubmission(bool $isRequestTrackable): void
+    {
+        $this->ipLookupHelper->method('isRequestTrackable')->willReturn($isRequestTrackable);
+
+        // Only a trackable submitter becomes the tracked contact, which writes the tracking cookies
+        $this->contactTracker->expects($isRequestTrackable ? $this->once() : $this->never())->method('setTrackedContact');
+        $this->contactTracker->expects($isRequestTrackable ? $this->never() : $this->once())->method('setSystemContact');
+
+        // An untracked submitter is never looked up, so neither a tracked contact nor an IP address is resolved for them
         $this->contactTracker
+            ->expects($isRequestTrackable ? $this->atLeastOnce() : $this->never())
             ->method('getContact')
             ->willReturn(new Lead());
+        $this->ipLookupHelper->expects($isRequestTrackable ? $this->atLeastOnce() : $this->never())->method('getIpAddress');
 
         $this->userHelper
             ->method('getUser')
             ->willReturn(new User());
 
+        $mockLeadField          = [];
         $mockLeadField['email'] = [
             'label'        => 'Email',
             'alias'        => 'email',
@@ -267,7 +301,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
 
         $this->leadRepository
             ->method('getLeadsByUniqueFields')
-            ->willReturn(null);
+            ->willReturn([]);
 
         $this->file1Mock
             ->method('getClientOriginalName')
@@ -315,6 +349,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         $this->assertEquals($formData['email'], $tokens['{formfield=email}']);
         $this->assertEquals($formData['file'], $tokens['{formfield=file}']);
         $this->assertSame(['email' => 'test@email.com'], $submissionEvent->getContactFieldMatches());
+        $this->assertSame($isRequestTrackable, null !== $submissionEvent->getSubmission()->getIpAddress());
     }
 
     public function testNormalizeValues(): void
@@ -322,6 +357,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         $reflection            = new \ReflectionClass(SubmissionModel::class);
         $method                = $reflection->getMethod('normalizeValue');
         $fieldSession          = 'mautic_'.sha1(uniqid((string) mt_rand(), true));
+        $fields                = [];
         $fields[$fieldSession] = [
             'label'        => 'Email',
             'showLabel'    => 1,
@@ -368,6 +404,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
     private function getTestFormFields(): array
     {
         $fieldSession          = 'mautic_'.sha1(uniqid((string) mt_rand(), true));
+        $fields                = [];
         $fields[$fieldSession] = [
             'label'        => 'Email',
             'showLabel'    => 1,
@@ -432,8 +469,7 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
 
         $this->translator
             ->method('trans')
-            ->with($this->anything())
-            ->willReturnCallback(fn ($text): ?string => match ($text) {
+            ->willReturnCallback(fn (string $text): ?string => match ($text) {
                 'mautic.form.report.submission.id'  => $values[0],
                 'mautic.lead.report.contact_id'     => $values[1],
                 'mautic.form.result.thead.date'     => $values[2],
@@ -471,8 +507,8 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         try {
             $getExportHeaderRef = $this->getAccessibleReflectionMethod('getExportHeader');
             $header             = $getExportHeaderRef->invokeArgs($this->submissionModel, [$form, $viewOnlyFields]);
-        } catch (\ReflectionException $e) {
-            $this->fail($e->getMessage());
+        } catch (\ReflectionException $reflectionException) {
+            $this->fail($reflectionException->getMessage());
         }
 
         $this->assertCount(6, $header);
@@ -489,8 +525,8 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
             $getExportHeaderForPageRef = $this->getAccessibleReflectionMethod('getExportHeaderForPage');
             $header1                   = $getExportHeaderForPageRef->invokeArgs($this->submissionModel, []);
             $header2                   = $getExportHeaderForPageRef->invokeArgs($this->submissionModel, ['xlsx']);
-        } catch (\ReflectionException $e) {
-            $this->fail($e->getMessage());
+        } catch (\ReflectionException $reflectionException) {
+            $this->fail($reflectionException->getMessage());
         }
 
         $this->assertCount(6, $header1);
@@ -508,8 +544,8 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         try {
             $putCsvExportRowRef = $this->getAccessibleReflectionMethod('putCsvExportRow');
             $putCsvExportRowRef->invokeArgs($this->submissionModel, [$handle, $header]);
-        } catch (\ReflectionException $e) {
-            $this->fail($e->getMessage());
+        } catch (\ReflectionException $reflectionException) {
+            $this->fail($reflectionException->getMessage());
         }
 
         fclose($handle);
@@ -550,8 +586,8 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
         try {
             $getExportRowRef = $this->getAccessibleReflectionMethod('getExportRow');
             $result          = $getExportRowRef->invokeArgs($this->submissionModel, [$fixture, $viewOnlyFields]);
-        } catch (\ReflectionException $e) {
-            $this->fail($e->getMessage());
+        } catch (\ReflectionException $reflectionException) {
+            $this->fail($reflectionException->getMessage());
         }
 
         $this->assertIsArray($result);
@@ -583,8 +619,8 @@ final class SubmissionModelTest extends \PHPUnit\Framework\TestCase
             $getExportRowForPageRef = $this->getAccessibleReflectionMethod('getExportRowForPage');
             $row1                   = $getExportRowForPageRef->invokeArgs($this->submissionModel, [$fixture]);
             $row2                   = $getExportRowForPageRef->invokeArgs($this->submissionModel, [$fixture, 'xlsx']);
-        } catch (\ReflectionException $e) {
-            $this->fail($e->getMessage());
+        } catch (\ReflectionException $reflectionException) {
+            $this->fail($reflectionException->getMessage());
         }
 
         $this->assertIsArray($row1);

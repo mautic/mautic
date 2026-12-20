@@ -9,15 +9,20 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * Filters installed themes for the themes list search.
  */
-final class ThemeSearchFilter
+final readonly class ThemeSearchFilter
 {
+    public function __construct(
+        private TranslatorInterface $translator,
+    ) {
+    }
+
     /**
      * @param array<string, array<string, mixed>> $themes
      * @param list<string>                        $scopeCommands
      *
      * @return array<string, array<string, mixed>>
      */
-    public function filter(array $themes, string $search, array $scopeCommands, TranslatorInterface $translator): array
+    public function filter(array $themes, string $search, array $scopeCommands): array
     {
         $search = trim($search);
         if ('' === $search) {
@@ -32,8 +37,8 @@ final class ThemeSearchFilter
             return $this->filterStandard($themes, $value);
         }
 
-        $featureCommand = $translator->trans('mautic.core.theme.searchcommand.feature');
-        $builderCommand = $translator->trans('mautic.core.theme.searchcommand.builder');
+        $featureCommand = $this->translator->trans('mautic.core.theme.searchcommand.feature');
+        $builderCommand = $this->translator->trans('mautic.core.theme.searchcommand.builder');
 
         if ($command === $featureCommand) {
             return $this->filterByFeature($themes, $value);
@@ -66,13 +71,7 @@ final class ThemeSearchFilter
                     mb_strtolower((string) ($theme['config']['author'] ?? '')),
                 ];
 
-                foreach ($haystacks as $haystack) {
-                    if (str_contains($haystack, $value)) {
-                        return true;
-                    }
-                }
-
-                return false;
+                return array_any($haystacks, fn (string $haystack): bool => str_contains($haystack, $value));
             },
             ARRAY_FILTER_USE_BOTH
         );
@@ -98,13 +97,7 @@ final class ThemeSearchFilter
                     return false;
                 }
 
-                foreach ($features as $feature) {
-                    if ($value === mb_strtolower((string) $feature)) {
-                        return true;
-                    }
-                }
-
-                return false;
+                return array_any($features, fn ($feature): bool => $value === mb_strtolower((string) $feature));
             }
         );
     }
@@ -129,13 +122,7 @@ final class ThemeSearchFilter
                     return false;
                 }
 
-                foreach ($builders as $builder) {
-                    if ($value === mb_strtolower((string) $builder)) {
-                        return true;
-                    }
-                }
-
-                return false;
+                return array_any($builders, fn ($builder): bool => $value === mb_strtolower((string) $builder));
             }
         );
     }

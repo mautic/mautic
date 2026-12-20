@@ -6,18 +6,26 @@ namespace Mautic\LeadBundle\Field;
 
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 
-class SchemaDefinition
+final class SchemaDefinition
 {
     /**
      * Max length of VARCHAR fields.
      * Fields: charLengthLimit.
      */
-    public const MAX_VARCHAR_LENGTH = 191;
+    public const int MAX_VARCHAR_LENGTH = 191;
+
+    /**
+     * Length DBAL applied to a VARCHAR column when none was given. DBAL 4 asks for it
+     * explicitly, so it is spelled out where the length is not driven by the field.
+     */
+    public const int DEFAULT_VARCHAR_LENGTH = 255;
 
     /**
      * Get the MySQL database type based on the field type
      * Use a static function so that it's accessible from DoctrineSubscriber
      * without causing a circular service injection error.
+     *
+     * @return array{name: string, type: string, options: array{notnull: bool, length?: int|null}}
      */
     public static function getSchemaDefinition(string $alias, string $type, bool $isUnique = false, ?int $length = null): array
     {
@@ -25,6 +33,8 @@ class SchemaDefinition
 
         // Unique is always a string in order to control index length
         if ($isUnique) {
+            $options['length'] = self::DEFAULT_VARCHAR_LENGTH;
+
             return [
                 'name'    => $alias,
                 'type'    => 'string',
@@ -79,7 +89,7 @@ class SchemaDefinition
     }
 
     /**
-     * @param mixed[] $schemaDefinition
+     * @param array<string, mixed> $schemaDefinition
      */
     public static function getFieldCharLengthLimit(array $schemaDefinition): ?int
     {

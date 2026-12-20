@@ -6,13 +6,13 @@ namespace Mautic\CoreBundle\ProcessSignal;
 
 use Mautic\CoreBundle\ProcessSignal\Exception\SignalCaughtException;
 
-class ProcessSignalService
+final class ProcessSignalService
 {
-    public const SIGTERM  = 15;
+    public const int SIGTERM  = 15;
 
-    public const SIGINT   = 2;
+    public const int SIGINT   = 2;
 
-    private const SIGNALS = [self::SIGTERM, self::SIGINT];
+    private const array SIGNALS = [self::SIGTERM, self::SIGINT];
 
     private ?int $signal  = null;
 

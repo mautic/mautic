@@ -6,43 +6,32 @@ namespace Mautic\CampaignBundle\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 
+#[ORM\Entity(repositoryClass: FailedLeadEventLogRepository::class)]
+#[ORM\Table(name: 'campaign_lead_event_failed_log')]
+#[ORM\Index(name: 'campaign_event_failed_date', columns: ['date_added'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class FailedLeadEventLog
 {
     /**
      * @var LeadEventLog
      */
+    #[ORM\Id]
+    #[ORM\OneToOne(targetEntity: LeadEventLog::class, inversedBy: 'failedLog')]
+    #[ORM\JoinColumn(name: 'log_id', nullable: false, onDelete: 'CASCADE')]
     private $log;
 
     /**
      * @var \DateTimeInterface
      */
+    #[ORM\Column(name: 'date_added', type: 'datetime')]
     private $dateAdded;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: 'text', nullable: true)]
     private $reason;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('campaign_lead_event_failed_log')
-            ->setCustomRepositoryClass(FailedLeadEventLogRepository::class)
-            ->addIndex(['date_added'], 'campaign_event_failed_date');
-
-        $builder->createOneToOne('log', 'LeadEventLog')
-            ->makePrimaryKey()
-            ->inversedBy('failedLog')
-            ->addJoinColumn('log_id', 'id', false, false, 'CASCADE')
-            ->build();
-
-        $builder->addDateAdded();
-
-        $builder->addNullableField('reason', 'text');
-    }
 
     /**
      * Prepares the metadata for API usage.
@@ -88,9 +77,7 @@ class FailedLeadEventLog
 
     public function setDateAdded(?\DateTime $dateAdded = null): static
     {
-        if (null === $dateAdded) {
-            $dateAdded = new \DateTime();
-        }
+        $dateAdded ??= new \DateTime();
 
         $this->dateAdded = $dateAdded;
 

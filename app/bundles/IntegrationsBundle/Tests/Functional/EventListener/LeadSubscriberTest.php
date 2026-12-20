@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Mautic\IntegrationsBundle\Tests\Functional\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostSave;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\IntegrationsBundle\Entity\FieldChangeRepository;
 use Mautic\IntegrationsBundle\Helper\SyncIntegrationsHelper;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Event\LeadEvent;
-use Mautic\LeadBundle\LeadEvents;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class LeadSubscriberTest extends MauticMysqlTestCase
@@ -22,8 +21,8 @@ final class LeadSubscriberTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->dispatcher            = self::getContainer()->get(EventDispatcherInterface::class);
-        $this->fieldChangeRepository = self::getContainer()->get(FieldChangeRepository::class);
+        $this->dispatcher            = $this->getService(EventDispatcherInterface::class);
+        $this->fieldChangeRepository = $this->getService(FieldChangeRepository::class);
 
         self::getContainer()->set(
             SyncIntegrationsHelper::class,
@@ -61,9 +60,9 @@ final class LeadSubscriberTest extends MauticMysqlTestCase
         $contactProxy = $this->em->getReference(Lead::class, $contactReal->getId());
         $contactProxy->__set('email', 'john@doe.email');
         $contactProxy->setPoints(100);
-        $event = new LeadEvent($contactProxy, true);
+        $event = new EntityPostSave($contactProxy, true);
 
-        $this->dispatcher->dispatch($event, LeadEvents::LEAD_POST_SAVE);
+        $this->dispatcher->dispatch($event);
 
         $fieldChanges = $this->fieldChangeRepository->findChangesForObject('unicorn', Lead::class, $contactReal->getId());
         $this->assertCount(2, $fieldChanges, print_r($fieldChanges, true));

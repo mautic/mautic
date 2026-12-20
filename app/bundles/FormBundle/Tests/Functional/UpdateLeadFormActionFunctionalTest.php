@@ -6,11 +6,14 @@ namespace Mautic\FormBundle\Tests\Functional;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
+use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+#[AllowMockObjectsWithoutExpectations]
 final class UpdateLeadFormActionFunctionalTest extends MauticMysqlTestCase
 {
     protected $useCleanupRollback = false;
@@ -60,7 +63,7 @@ final class UpdateLeadFormActionFunctionalTest extends MauticMysqlTestCase
             $leadFieldValue = $lead->getFieldValue($field);
             if ('{datetime=now}' === $value) {
                 $actualValue = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $leadFieldValue);
-                $diff        = abs($actualValue->getTimestamp() - (new \DateTime())->getTimestamp());
+                $diff        = abs($actualValue->getTimestamp() - new \DateTime()->getTimestamp());
                 $this->assertLessThan(60, $diff, "The {$field} is not within 60 seconds of now.");
             } else {
                 $this->assertEquals($value, $leadFieldValue ?? null, "Field {$field} does not match");
@@ -157,7 +160,6 @@ final class UpdateLeadFormActionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Email',
                     'type'         => 'email',
                     'alias'        => 'email',
-                    'leadField'    => 'email',
                     'mappedField'  => 'email',
                     'mappedObject' => 'contact',
                 ],
@@ -165,7 +167,6 @@ final class UpdateLeadFormActionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Your name',
                     'type'         => 'text',
                     'alias'        => 'name',
-                    'leadField'    => 'firstname',
                     'mappedField'  => 'firstname',
                     'mappedObject' => 'contact',
                 ],
@@ -173,7 +174,6 @@ final class UpdateLeadFormActionFunctionalTest extends MauticMysqlTestCase
                     'label'        => 'Country',
                     'type'         => 'text',
                     'alias'        => 'country',
-                    'leadField'    => 'country',
                     'mappedField'  => 'country',
                     'mappedObject' => 'contact',
                 ],
@@ -199,7 +199,7 @@ final class UpdateLeadFormActionFunctionalTest extends MauticMysqlTestCase
         $response = json_decode($this->client->getResponse()->getContent(), true);
         $formId   = $response['form']['id'];
 
-        return $this->em->getRepository(Form::class)->find($formId);
+        return $this->getService(FormRepository::class)->find($formId);
     }
 
     /**

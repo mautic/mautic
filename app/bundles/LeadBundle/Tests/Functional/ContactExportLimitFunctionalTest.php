@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Functional;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\LeadBundle\DataFixtures\ORM\LoadLeadData;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
-use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,19 +20,7 @@ final class ContactExportLimitFunctionalTest extends MauticMysqlTestCase
 
     public function testExportLimitExceeded(): void
     {
-        // Load test data
-        $this->loadFixtures([LoadLeadData::class]);
-
-        // Create additional contacts to exceed the limit
-        /** @var LeadModel $contactModel */
-        $contactModel = self::getContainer()->get(LeadModel::class);
-        for ($i = 0; $i < 3; ++$i) {
-            $contact = new Lead();
-            $contact->setFirstname("Test{$i}");
-            $contact->setLastname("Contact{$i}");
-            $contact->setEmail("test{$i}@test.com");
-            $contactModel->saveEntity($contact);
-        }
+        $this->createContacts();
 
         // Request the export
         $this->client->request(Request::METHOD_GET, '/s/contacts/batchExport?filetype=csv');
@@ -63,21 +49,29 @@ final class ContactExportLimitFunctionalTest extends MauticMysqlTestCase
 
     public function testExportWithinLimitCountsOnlySelectedContacts(): void
     {
-        $this->loadFixtures([LoadLeadData::class]);
-
-        $contactModel = self::getContainer()->get(LeadModel::class);
-        $this->assertInstanceOf(LeadModel::class, $contactModel);
-        $ids = [];
-        for ($i = 0; $i < 2; ++$i) {
-            $contact = new Lead();
-            $contact->setFirstname("Selected{$i}");
-            $contact->setEmail("selected{$i}@test.com");
-            $contactModel->saveEntity($contact);
-            $ids[] = $contact->getId();
-        }
+        $ids = array_slice($this->createContacts(), 0, 2);
 
         $this->client->request(Request::METHOD_GET, '/s/contacts/batchExport?filetype=csv&ids='.urlencode(json_encode($ids)));
 
         self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function createContacts(): array
+    {
+        $contactModel = self::getContainer()->get(LeadModel::class);
+        $ids          = [];
+        for ($i = 0; $i < 3; ++$i) {
+            $contact = new Lead();
+            $contact->setFirstname("Test{$i}");
+            $contact->setLastname("Contact{$i}");
+            $contact->setEmail("test{$i}@test.com");
+            $contactModel->saveEntity($contact);
+            $ids[] = $contact->getId();
+        }
+
+        return $ids;
     }
 }

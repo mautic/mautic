@@ -35,12 +35,15 @@ final class PointType extends AbstractType
         $builder->addEventSubscriber(new CleanFormSubscriber(['description' => 'html']));
         $builder->addEventSubscriber(new FormExitSubscriber('point', $options));
 
+        /** @var Point $point */
+        $point = $options['data'];
+
         $builder->add(
             'name',
             TextType::class,
             [
                 'label'      => 'mautic.core.name',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -50,7 +53,7 @@ final class PointType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.core.description',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control editor'],
                 'required'   => false,
             ]
@@ -63,7 +66,7 @@ final class PointType extends AbstractType
                 'choices'           => $options['pointActions']['choices'],
                 'placeholder'       => '',
                 'label'             => 'mautic.point.form.type',
-                'label_attr'        => ['class' => 'control-label'],
+                'label_attr'        => ['class' => 'form-label'],
                 'attr'              => [
                     'class'    => 'form-control',
                     'onchange' => 'Mautic.getPointActionPropertiesForm(this.value);',
@@ -75,21 +78,25 @@ final class PointType extends AbstractType
             'delta',
             NumberType::class,
             [
-                'label'      => 'mautic.point.action.delta',
-                'label_attr' => ['class' => 'control-label'],
-                'attr'       => [
-                    'class'   => 'form-control',
+                'label'        => 'mautic.point.action.delta',
+                'label_attr'   => ['class' => 'form-label'],
+                'block_prefix' => 'quantity_stepper',
+                'html5'        => true,
+                'attr'         => [
                     'tooltip' => 'mautic.point.action.delta.help',
+                    'digits'  => 7,
+                    'size'    => 'sm',
+                    'step'    => 1,
                 ],
                 'scale' => 0,
             ]
         );
 
-        $type = (!empty($options['actionType'])) ? $options['actionType'] : $options['data']->getType();
+        $type = (!empty($options['actionType'])) ? $options['actionType'] : $point->getType();
 
         if ($type && !empty($options['pointActions']['actions'][$type]['formType'])) {
             $formType   = $options['pointActions']['actions'][$type]['formType'];
-            $properties = ($options['data']) ? $options['data']->getProperties() : [];
+            $properties = ($options['data']) ? $point->getProperties() : [];
             $builder->add(
                 'properties',
                 $formType,
@@ -115,10 +122,10 @@ final class PointType extends AbstractType
             $readonly = !$this->security->hasEntityAccess(
                 'point:points:publishown',
                 'point:points:publishother',
-                $options['data']->getCreatedBy()
+                $point->getCreatedBy()
             );
 
-            $data = $options['data']->isPublished(false);
+            $data = $point->isPublished(false);
         } elseif (!$this->security->isGranted('point:points:publishown')) {
             $readonly = true;
             $data     = false;
@@ -143,7 +150,7 @@ final class PointType extends AbstractType
             YesNoButtonGroupType::class,
             [
                 'label'     => 'mautic.point.form.repeat',
-                'data'      => $options['data']->getRepeatable() ?: false,
+                'data'      => $point->getRepeatable() ?: false,
                 'attr'      => [
                     'tooltip' => 'mautic.point.form.repeat.help',
                 ],

@@ -3,13 +3,14 @@
 namespace Mautic\UserBundle\EventListener;
 
 use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Event\LogoutEvent;
-use Mautic\UserBundle\UserEvents;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-final readonly class LogoutListener implements \Symfony\Component\EventDispatcher\EventSubscriberInterface
+final readonly class LogoutListener
 {
-    private ?\Mautic\UserBundle\Entity\User $user;
+    private ?User $user;
 
     public function __construct(
         private EventDispatcherInterface $dispatcher,
@@ -18,13 +19,14 @@ final readonly class LogoutListener implements \Symfony\Component\EventDispatche
         $this->user       = $userHelper->getUser();
     }
 
+    #[AsEventListener(event: \Symfony\Component\Security\Http\Event\LogoutEvent::class)]
     public function onLogout(\Symfony\Component\Security\Http\Event\LogoutEvent $logoutEvent): void
     {
         $request = $logoutEvent->getRequest();
         $session = $request->getSession();
-        if ($this->dispatcher->hasListeners(UserEvents::USER_LOGOUT)) {
+        if ($this->dispatcher->hasListeners(LogoutEvent::class)) {
             $mauticEvent = new LogoutEvent($this->user, $request);
-            $this->dispatcher->dispatch($mauticEvent, UserEvents::USER_LOGOUT);
+            $this->dispatcher->dispatch($mauticEvent);
             $sessionItems = $mauticEvent->getPostSessionItems();
             foreach ($sessionItems as $key => $value) {
                 $session->set($key, $value);
@@ -35,14 +37,6 @@ final readonly class LogoutListener implements \Symfony\Component\EventDispatche
 
         // Note that a logout occurred
         $session->set('post_logout', true);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public static function getSubscribedEvents(): array
-    {
-        return [\Symfony\Component\Security\Http\Event\LogoutEvent::class => 'onLogout'];
     }
 
     public function onSymfonyComponentSecurityHttpEventLogoutEvent(\Symfony\Component\Security\Http\Event\LogoutEvent $logoutEvent): void

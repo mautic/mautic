@@ -12,9 +12,13 @@ use Mautic\ReportBundle\Scheduler\Exception\InvalidSchedulerException;
 use Mautic\ReportBundle\Scheduler\Exception\NoScheduleException;
 use Mautic\ReportBundle\Scheduler\Exception\NotSupportedScheduleTypeException;
 use Mautic\ReportBundle\Scheduler\Factory\SchedulerTemplateFactory;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Recurr\RecurrenceCollection;
 
-final class DateBuilderTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class DateBuilderTest extends TestCase
 {
     /**
      * @var MockObject&SchedulerBuilder
@@ -38,7 +42,7 @@ final class DateBuilderTest extends \PHPUnit\Framework\TestCase
         $dateBuilder              = new DateBuilder($schedulerBuilder);
         $schedulerEntity          = new SchedulerEntity(true, SchedulerEnum::UNIT_DAILY, null, null);
         $date                     = $dateBuilder->getNextEvent($schedulerEntity);
-        $expectedDate             = (new \DateTime())->setTime(0, 0)->modify('+1 day');
+        $expectedDate             = new \DateTime()->setTime(0, 0)->modify('+1 day');
 
         $this->assertEquals($expectedDate, $date);
     }
@@ -78,7 +82,7 @@ final class DateBuilderTest extends \PHPUnit\Framework\TestCase
         $this->schedulerBuilder->expects($this->once())
             ->method('getNextEvent')
             ->with($schedulerEntity)
-            ->willReturn([]);
+            ->willReturn(new RecurrenceCollection());
 
         $this->expectException(NoScheduleException::class);
 
@@ -90,7 +94,7 @@ final class DateBuilderTest extends \PHPUnit\Framework\TestCase
         $this->schedulerBuilder->expects($this->once())
             ->method('getNextEvents')
             ->with($this->isInstanceOf(SchedulerEntity::class), 1)
-            ->willReturn([]);
+            ->willReturn(new RecurrenceCollection());
 
         $this->dateBuilder->getPreviewDays(true, SchedulerEnum::UNIT_NOW, '', '');
     }
@@ -100,7 +104,7 @@ final class DateBuilderTest extends \PHPUnit\Framework\TestCase
         $this->schedulerBuilder->expects($this->once())
             ->method('getNextEvents')
             ->with($this->isInstanceOf(SchedulerEntity::class), 10)
-            ->willReturn([]);
+            ->willReturn(new RecurrenceCollection());
 
         $this->dateBuilder->getPreviewDays(true, SchedulerEnum::UNIT_MONTHLY, 'MON', '1');
     }

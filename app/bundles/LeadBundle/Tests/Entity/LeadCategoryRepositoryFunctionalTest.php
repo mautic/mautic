@@ -4,17 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Entity;
 
+use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
-#[PreserveGlobalState(false)]
-#[RunTestsInSeparateProcesses]
 final class LeadCategoryRepositoryFunctionalTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
@@ -33,7 +30,7 @@ final class LeadCategoryRepositoryFunctionalTest extends MauticMysqlTestCase
     private Lead $lead;
 
     /**
-     * @var mixed[]
+     * @var array<string, Category>
      */
     private array $categories;
 
@@ -41,7 +38,7 @@ final class LeadCategoryRepositoryFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->model = self::getContainer()->get(LeadModel::class);
+        $this->model = $this->getService(LeadModel::class);
         $this->lead  = $this->createLead('John', 'Doe', 'john@doe.com');
 
         // Add three categories to the lead.
@@ -170,7 +167,7 @@ final class LeadCategoryRepositoryFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return mixed[]
+     * @return array<string, Category>
      */
     private function createCategories(): array
     {
@@ -185,7 +182,7 @@ final class LeadCategoryRepositoryFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $categories
+     * @param array<string, mixed> $categories
      */
     private function setLeadCategories(Lead $lead, array $categories): void
     {

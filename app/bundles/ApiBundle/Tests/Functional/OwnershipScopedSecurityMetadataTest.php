@@ -30,11 +30,9 @@ final class OwnershipScopedSecurityMetadataTest extends MauticMysqlTestCase
             IpAddress::class,
         ];
 
-        /** @var ResourceNameCollectionFactoryInterface $nameFactory */
-        $nameFactory = self::getContainer()->get('api_platform.metadata.resource.name_collection_factory');
+        $nameFactory = $this->getService(ResourceNameCollectionFactoryInterface::class);
 
-        /** @var ResourceMetadataCollectionFactoryInterface $metadataFactory */
-        $metadataFactory = self::getContainer()->get('api_platform.metadata.resource.metadata_collection_factory');
+        $metadataFactory = $this->getService(ResourceMetadataCollectionFactoryInterface::class);
 
         $violations = [];
 

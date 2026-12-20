@@ -9,11 +9,13 @@ use Doctrine\Persistence\Mapping\MappingException;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PageBundle\Entity\Hit;
+use Mautic\PageBundle\Entity\HitRepository;
 use Mautic\PageBundle\Entity\Page;
-use Mautic\PageBundle\Model\PageModel;
 use Mautic\ReportBundle\Entity\Report;
+use Mautic\ReportBundle\Entity\ReportRepository;
 use Mautic\ReportBundle\Entity\SchedulerRepository;
 use Mautic\ReportBundle\Model\ReportFileWriter;
 use Mautic\ReportBundle\Model\ReportModel;
@@ -25,9 +27,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class ReportControllerFunctionalTest extends MauticMysqlTestCase
 {
-    private const TEST_EMAIL         = 'test@email.com';
+    private const string TEST_EMAIL         = 'test@email.com';
 
-    private const DEFAULT_TEST_EMAIL = 'default@email.com';
+    private const string DEFAULT_TEST_EMAIL = 'default@email.com';
 
     public function testHitRepositoryMostVisited(): void
     {
@@ -39,9 +41,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $query->from(MAUTIC_TABLE_PREFIX.'page_hits', 'ph');
         $query->leftJoin('ph', MAUTIC_TABLE_PREFIX.'pages', 'p', 'ph.page_id = p.id');
 
-        /** @var PageModel $pageModel */
-        $pageModel = self::getContainer()->get(PageModel::class);
-        $res       = $pageModel->getHitRepository()->getMostVisited($query);   // $this->em->getRepository(Hit::class);
+        $res = $this->getService(HitRepository::class)->getMostVisited($query);
 
         foreach ($res as $hit) {
             $this->assertNotNull($hit['id']);
@@ -62,7 +62,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         ]);
 
         // Check the details page
-        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
 
         self::assertResponseIsSuccessful();
     }
@@ -82,7 +82,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($report);
         $this->em->flush();
 
-        $crawler = $this->client->request('GET', '/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId());
 
         $crawlerReportTable = $crawler->filterXPath('//table[@id="reportTable"]')->first();
         $crawlerReportTable = $this->domTableToArray($crawlerReportTable);
@@ -93,7 +93,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
             ['3', 'test page 3', '30'],
         ], array_slice($crawlerReportTable, 1, 3));
 
-        $crawler            = $this->client->request('GET', '/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId().'&orderby=p.hits');
+        $crawler            = $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId().'&orderby=p.hits');
         $crawlerReportTable = $crawler->filterXPath('//table[@id="reportTable"]')->first();
         $crawlerReportTable = $this->domTableToArray($crawlerReportTable);
 
@@ -115,7 +115,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
-        $report = $this->em->getRepository(Report::class)->findOneBy(['name' => 'Report ABC']);
+        $report = $this->getService(ReportRepository::class)->findOneBy(['name' => 'Report ABC']);
         $this->assertInstanceOf(Report::class, $report);
 
         $crawler = $this->client->request(Request::METHOD_GET, "/s/reports/view/{$report->getId()}");
@@ -131,7 +131,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
-        $reportClone = $this->em->getRepository(Report::class)->findOneBy(['name' => 'Report ABC - cloned']);
+        $reportClone = $this->getService(ReportRepository::class)->findOneBy(['name' => 'Report ABC - cloned']);
         $this->assertInstanceOf(Report::class, $reportClone);
 
         $this->assertSame($report->getId() + 1, $reportClone->getId());
@@ -151,21 +151,21 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         ];
         $report->setColumns($coulmns);
 
-        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
         // Check sql injection in parameter orderby
-        $this->assertSqlInjectionNotWork('/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId().'&orderby=a_id\'');
+        $this->assertSqlInjectionNotWork('/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId()."&orderby=a_id'");
 
         // Check sql injection in parameter name
-        $this->assertSqlInjectionNotWork('/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId().'\'&orderby=a_id');
+        $this->assertSqlInjectionNotWork('/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId()."'&orderby=a_id");
 
         // Check sql injection in parameter tmpl
-        $this->assertSqlInjectionNotWork('/s/reports/view/'.$report->getId().'?tmpl=list\'&name=report.'.$report->getId().'&orderby=a_id');
+        $this->assertSqlInjectionNotWork('/s/reports/view/'.$report->getId()."?tmpl=list'&name=report.".$report->getId().'&orderby=a_id');
 
         // Check sql injection in parameter id
-        $this->assertSqlInjectionNotWork('/s/reports/view/'.$report->getId().'\'?tmpl=list&name=report.'.$report->getId().'&orderby=a_id');
+        $this->assertSqlInjectionNotWork('/s/reports/view/'.$report->getId()."'?tmpl=list&name=report.".$report->getId().'&orderby=a_id');
 
-        $this->client->request('GET', '/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId().'&orderby=a_id');
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId().'&orderby=a_id');
         self::assertResponseIsSuccessful();
     }
 
@@ -181,17 +181,16 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         ];
         $report->setColumns($coulmns);
 
-        self::getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
         // Check the details page
-        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
         self::assertResponseIsSuccessful();
     }
 
     public function testEmailReportWithAggregatedColumnsAndTotals(): void
     {
-        /** @var LeadModel $contactModel */
-        $contactModel = self::getContainer()->get(LeadModel::class);
+        $contactModel = $this->getService(LeadModel::class);
 
         // Create and save contacts
         $payload = [
@@ -273,7 +272,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
                 'function'  => 'AVG',
             ],
         ]);
-        self::getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
         // Expected report table values [ID, Company name, MIN Points, Max Points, SUM Points, COUNT Points, AVG Points]
         $expected = [
@@ -284,7 +283,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         ];
 
         // Get report view
-        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
         $response = $this->client->getResponse();
         self::assertResponseIsSuccessful();
 
@@ -296,8 +295,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testContactReportNotLikeExpression(): void
     {
-        /** @var LeadModel $contactModel */
-        $contactModel = self::getContainer()->get(LeadModel::class);
+        $contactModel = $this->getService(LeadModel::class);
 
         // Create and save contacts
         $payload = [
@@ -327,7 +325,8 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
             'l.firstname',
         ];
         $report->setColumns($coulmns);
-        $report->setFilters([
+        $report->setFilters(
+            [
             [
                 'column'    => 'l.firstname',
                 'glue'      => 'and',
@@ -336,10 +335,10 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
             ]]
         );
 
-        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
         // Check the details page
-        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
         self::assertResponseIsSuccessful();
         $response = $this->client->getResponse();
 
@@ -356,7 +355,8 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
             'utm.utm_campaign',
         ];
         $report->setColumns($coulmns);
-        $report->setFilters([
+        $report->setFilters(
+            [
             [
                 'column'    => 'utm.utm_campaign',
                 'glue'      => 'and',
@@ -365,10 +365,10 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
             ]]
         );
 
-        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
         // Check the details page
-        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
         self::assertResponseIsSuccessful();
     }
 
@@ -393,7 +393,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $report->setScheduleUnit($oldScheduleUnit);
         $report->setScheduleDay($oldScheduleDay);
         $report->setScheduleMonthFrequency($oldScheduleMonthFrequency);
-        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
         $schedule = $report->getSchedule();
 
@@ -417,9 +417,9 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         $this->assertResponseIsSuccessful();
 
-        $report   = $this->em->getRepository(Report::class)->find($report->getId());
+        $report   = $this->getService(ReportRepository::class)->find($report->getId());
         $schedule = $report->getSchedule();
-        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
         $this->em->clear();
 
@@ -451,16 +451,16 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $report->setName('HTML Test');
         $report->setDescription('<b>This is allowed HTML</b>');
         $report->setSource('email');
-        self::getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
         // Check the details page
-        $this->client->request('GET', '/s/reports/'.$report->getId());
+        $this->client->request(Request::METHOD_GET, '/s/reports/'.$report->getId());
         $clientResponse        = $this->client->getResponse();
         $clientResponseContent = $clientResponse->getContent();
         $this->assertStringContainsString('<small><b>This is allowed HTML</b></small>', (string) $clientResponseContent);
 
         // Check the list
-        $this->client->request('GET', '/s/reports');
+        $this->client->request(Request::METHOD_GET, '/s/reports');
         $clientResponse        = $this->client->getResponse();
         $clientResponseContent = $clientResponse->getContent();
         $this->assertStringContainsString('<small><b>This is allowed HTML</b></small>', (string) $clientResponseContent);
@@ -511,15 +511,15 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
             'ph.user_agent',
         ];
         $report->setColumns($coulmns);
-        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
         $xssHeader     = '<script>alert(1)</script>';
-        $this->client->request('GET', '/mtracking.gif?page_url='.$xssHeader);
+        $this->client->request(Request::METHOD_GET, '/mtracking.gif?page_url='.$xssHeader);
         $this->assertResponseStatusCodeSame(200);
-        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
         $this->assertResponseStatusCodeSame(200);
         $this->assertStringNotContainsString($xssHeader, (string) $this->client->getResponse()->getContent());
 
-        $this->client->request('GET', '/s/reports/view/'.$report->getId().'/export/html');
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId().'/export/html');
         $this->assertStringNotContainsString($xssHeader, (string) $this->client->getResponse()->getContent());
     }
 
@@ -535,7 +535,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $report->setSource('leads');
         $report->setIsScheduled(true);
 
-        self::getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
         $crawler = $this->client->request(Request::METHOD_GET, 's/reports/edit/'.$report->getId());
         self::assertResponseStatusCodeSame(Response::HTTP_OK);
@@ -546,11 +546,10 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->submit($form);
         self::assertResponseIsSuccessful();
 
-        $schedulerRepository = self::getContainer()->get(SchedulerRepository::class);
-        $this->assertInstanceOf(SchedulerRepository::class, $schedulerRepository);
+        $schedulerRepository = $this->getService(SchedulerRepository::class);
         $scheduler = $schedulerRepository->getSchedulerByReport($report);
 
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit');
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/messengerconfig');
         self::assertResponseIsSuccessful();
 
         // Find save & close button
@@ -574,8 +573,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->testSymfonyCommand('mautic:reports:scheduler');
 
-        $reportFileWriter = self::getContainer()->get(ReportFileWriter::class);
-        $this->assertInstanceOf(ReportFileWriter::class, $reportFileWriter);
+        $reportFileWriter = $this->getService(ReportFileWriter::class);
 
         $csvPath = $reportFileWriter->getFilePath($scheduler);
         $this->assertFileExists($csvPath);
@@ -601,6 +599,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
         $result = [];
         $dom    = new \DOMDocument('1.0', 'utf-8');
         $dom->loadHTML(mb_encode_numericentity($content, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8'), LIBXML_NOERROR);
+        /** @var \DOMElement $tbody */
         $tbody = $dom->getElementById('reportTable')->getElementsByTagName('tbody')[0];
         $rows  = $tbody->getElementsByTagName('tr');
 
@@ -669,7 +668,7 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
 
     private function assertSqlInjectionNotWork(string $url): void
     {
-        $this->client->request('GET', $url);
+        $this->client->request(Request::METHOD_GET, $url);
         $this->assertStringNotContainsString(
             'You have an error in your SQL syntax',
             (string) $this->client->getResponse()->getContent()
@@ -696,9 +695,9 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ]);
 
-        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
-        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
         self::assertResponseIsSuccessful();
 
         $content  = $this->client->getResponse()->getcontent();
@@ -725,28 +724,92 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
             ],
         ]);
 
-        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+        $this->getService(ReportModel::class)->saveEntity($report);
 
-        // Mock the ReportModel to add a defaultValue to the filter definition
-        $reportModel = $this->createMock(ReportModel::class);
-
-        $filterDefinitions              = new \stdClass();
-        $filterDefinitions->definitions = [
-            'l.email' => [
-                'alias'        => 'email',
-                'defaultValue' => self::DEFAULT_TEST_EMAIL,
-                'label'        => 'Email',
-                'type'         => 'text',
-            ],
-        ];
-
-        $reportModel->method('getFilterList')->willReturn($filterDefinitions);
-        self::getContainer()->set('mautic.report.model.report', $reportModel);
-
-        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
         self::assertResponseIsSuccessful();
 
         $content = $this->client->getResponse()->getContent();
         $this->assertStringContainsString(self::DEFAULT_TEST_EMAIL, (string) $content);
+    }
+
+    public function testDynamicMultiselectFilterWithSavedValueIsApplied(): void
+    {
+        [$tagA] = $this->createTaggedContacts();
+        $report = $this->createReportWithDynamicTagFilter([$tagA->getId()]);
+
+        $this->client->request('GET', '/s/reports/view/'.$report->getId());
+        self::assertResponseIsSuccessful();
+
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('a@example.com', $content);
+        $this->assertStringNotContainsString('b@example.com', $content);
+        $this->assertStringNotContainsString('c@example.com', $content);
+    }
+
+    public function testDynamicMultiselectFilterWithMultipleRequestValuesIsApplied(): void
+    {
+        [$tagA, $tagB] = $this->createTaggedContacts();
+        $report        = $this->createReportWithDynamicTagFilter([$tagA->getId()]);
+
+        $this->client->request('GET', sprintf(
+            '/s/reports/view/%d?tmpl=list&name=report.%d&filterby=tag&value[]=%d&value[]=%d',
+            $report->getId(),
+            $report->getId(),
+            $tagA->getId(),
+            $tagB->getId()
+        ));
+        self::assertResponseIsSuccessful();
+
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('a@example.com', $content);
+        $this->assertStringContainsString('b@example.com', $content);
+        $this->assertStringNotContainsString('c@example.com', $content);
+    }
+
+    /**
+     * @return Tag[]
+     */
+    private function createTaggedContacts(): array
+    {
+        $tags = [];
+        foreach (['a', 'b', 'c'] as $name) {
+            $tag = new Tag('tag-'.$name);
+            $this->em->persist($tag);
+
+            $contact = new Lead();
+            $contact->setEmail($name.'@example.com');
+            $contact->addTag($tag);
+            $this->em->persist($contact);
+
+            $tags[] = $tag;
+        }
+        $this->em->flush();
+
+        return $tags;
+    }
+
+    /**
+     * @param int[] $tagIds
+     */
+    private function createReportWithDynamicTagFilter(array $tagIds): Report
+    {
+        $report = new Report();
+        $report->setName('Report with dynamic tag filter');
+        $report->setSource('leads');
+        $report->setColumns(['l.email']);
+        $report->setFilters([
+            [
+                'column'    => 'tag',
+                'glue'      => 'and',
+                'condition' => 'in',
+                'dynamic'   => 1,
+                'value'     => $tagIds,
+            ],
+        ]);
+
+        $this->getContainer()->get(ReportModel::class)->saveEntity($report);
+
+        return $report;
     }
 }

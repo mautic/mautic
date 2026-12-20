@@ -8,7 +8,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
-use Mautic\LeadBundle\Event\LeadMergeEvent;
+use Mautic\LeadBundle\Event\LeadPostMergeEvent;
 use Mautic\LeadBundle\EventListener\LeadSubscriber;
 
 final class LeadSubscriberFunctionalTest extends MauticMysqlTestCase
@@ -16,10 +16,10 @@ final class LeadSubscriberFunctionalTest extends MauticMysqlTestCase
     public function testUpdateLead(): void
     {
         // Create Leads
-        $contactA = (new Lead())->setEmail('one@example.com');
+        $contactA = new Lead()->setEmail('one@example.com');
         $this->em->persist($contactA);
 
-        $contactB = (new Lead())->setEmail('two@example.com');
+        $contactB = new Lead()->setEmail('two@example.com');
         $this->em->persist($contactB);
 
         $this->em->flush();
@@ -38,10 +38,9 @@ final class LeadSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $this->em->clear();
 
-        $leadMergeEvent = new LeadMergeEvent($contactB, $contactA);
+        $leadMergeEvent = new LeadPostMergeEvent($contactB, $contactA);
 
-        $subscriber = self::getContainer()->get(LeadSubscriber::class);
-        $this->assertInstanceOf(LeadSubscriber::class, $subscriber);
+        $subscriber = $this->getService(LeadSubscriber::class);
 
         $subscriber->onLeadMerge($leadMergeEvent);
 

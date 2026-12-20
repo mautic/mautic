@@ -10,21 +10,21 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
-class Widget
+final readonly class Widget
 {
-    public const FORMAT_HUMAN = 'M j, Y';
+    public const string FORMAT_HUMAN = 'M j, Y';
 
     public function __construct(
-        private readonly DashboardModel $dashboardModel,
-        private readonly UserHelper $userHelper,
-        private readonly RequestStack $requestStack,
+        private DashboardModel $dashboardModel,
+        private UserHelper $userHelper,
+        private RequestStack $requestStack,
     ) {
     }
 
     /**
      * Get ready widget to populate in template.
      *
-     * @return bool|\Mautic\DashboardBundle\Entity\Widget
+     * @return \Mautic\DashboardBundle\Entity\Widget
      */
     public function get(int $widgetId)
     {

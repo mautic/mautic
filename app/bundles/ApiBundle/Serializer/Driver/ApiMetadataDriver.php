@@ -52,7 +52,7 @@ final class ApiMetadataDriver implements DriverInterface
     /**
      * Set the root (base key).
      */
-    public function setRoot($root): static
+    public function setRoot(string $root): static
     {
         $this->metadata->xmlRootName = $root;
 
@@ -82,11 +82,9 @@ final class ApiMetadataDriver implements DriverInterface
     /**
      * Create a new property.
      */
-    public function createProperty($name): static
+    public function createProperty(?string $name): static
     {
-        if (!isset($this->properties[$name])) {
-            $this->properties[$name] = new PropertyMetadata($this->metadata->name, $name);
-        }
+        $this->properties[$name] ??= new PropertyMetadata($this->metadata->name, $name);
 
         $this->currentPropertyName = $name;
 
@@ -95,10 +93,8 @@ final class ApiMetadataDriver implements DriverInterface
 
     /**
      * Add property and set default version and Details group.
-     *
-     * @param bool $useGetter
      */
-    public function addProperty($name, $serializedName = null, $useGetter = false): static
+    public function addProperty(string $name, ?string $serializedName = null, bool $useGetter = false): static
     {
         if (empty($name)) {
             return $this;
@@ -124,11 +120,8 @@ final class ApiMetadataDriver implements DriverInterface
 
     /**
      * Create properties.
-     *
-     * @param bool|false $addToListGroup
-     * @param bool|false $useGetter
      */
-    public function addProperties(array $properties, $addToListGroup = false, $useGetter = false): static
+    public function addProperties(array $properties, bool $addToListGroup = false, bool $useGetter = false): static
     {
         foreach ($properties as $prop) {
             if (!empty($prop)) {
@@ -157,33 +150,27 @@ final class ApiMetadataDriver implements DriverInterface
         return $this;
     }
 
-    public function setSinceVersion($version, $property = null): static
+    public function setSinceVersion(string $version, ?string $property = null): static
     {
-        if (null === $property) {
-            $property = $this->getCurrentPropertyName();
-        }
+        $property ??= $this->getCurrentPropertyName();
 
         $this->properties[$property]->sinceVersion = $version;
 
         return $this;
     }
 
-    public function setUntilVersion($version, $property = null): static
+    public function setUntilVersion(string $version, ?string $property = null): static
     {
-        if (null === $property) {
-            $property = $this->getCurrentPropertyName();
-        }
+        $property ??= $this->getCurrentPropertyName();
 
         $this->properties[$property]->untilVersion = $version;
 
         return $this;
     }
 
-    public function setSerializedName($name, $property = null): static
+    public function setSerializedName(string $name, ?string $property = null): static
     {
-        if (null === $property) {
-            $property = $this->getCurrentPropertyName();
-        }
+        $property ??= $this->getCurrentPropertyName();
 
         $this->properties[$property]->serializedName = $name;
 
@@ -192,16 +179,16 @@ final class ApiMetadataDriver implements DriverInterface
 
     /**
      * Set the groups a property belongs to.
+     *
+     * @param string|string[] $groups
      */
-    public function setGroups($groups, $property = null): static
+    public function setGroups(string|array $groups, ?string $property = null): static
     {
         if (!is_array($groups)) {
             $groups = [$groups];
         }
 
-        if (null === $property) {
-            $property = $this->getCurrentPropertyName();
-        }
+        $property ??= $this->getCurrentPropertyName();
 
         $this->properties[$property]->groups = $groups;
 
@@ -210,19 +197,15 @@ final class ApiMetadataDriver implements DriverInterface
 
     /**
      * Add a group the property belongs to.
-     *
-     * @param mixed $property
      */
-    public function addGroup($group, $property = null): static
+    public function addGroup(string $group, string|true|null $property = null): static
     {
         if (true === $property) {
             foreach ($this->properties as $prop => $metadata) {
                 $this->addGroup($group, $prop);
             }
         } else {
-            if (null === $property) {
-                $property = $this->getCurrentPropertyName();
-            }
+            $property ??= $this->getCurrentPropertyName();
 
             $this->properties[$property]->groups[] = $group;
         }
@@ -244,13 +227,11 @@ final class ApiMetadataDriver implements DriverInterface
     /**
      * Set max depth for the property if an association.
      */
-    public function setMaxDepth($depth, $property = null): static
+    public function setMaxDepth(int $depth, ?string $property = null): static
     {
-        if (null === $property) {
-            $property = $this->getCurrentPropertyName();
-        }
+        $property ??= $this->getCurrentPropertyName();
 
-        $this->properties[$property]->maxDepth = (int) $depth;
+        $this->properties[$property]->maxDepth = $depth;
 
         return $this;
     }

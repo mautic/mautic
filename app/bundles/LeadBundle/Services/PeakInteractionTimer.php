@@ -13,33 +13,33 @@ use Mautic\PageBundle\Entity\HitRepository;
 
 class PeakInteractionTimer
 {
-    public const DEFAULT_BEST_HOUR_START         = 9;
+    public const int DEFAULT_BEST_HOUR_START         = 9;
 
     // 9 AM
-    public const DEFAULT_BEST_HOUR_END           = 12;
+    public const int DEFAULT_BEST_HOUR_END           = 12;
 
     // 12 PM
-    public const DEFAULT_BEST_DAYS               = [2, 1, 4];
+    public const array DEFAULT_BEST_DAYS               = [2, 1, 4];
 
     // Tuesday, Monday, Thursday
-    public const DEFAULT_FETCH_INTERACTIONS_FROM = '-60 days';
+    public const string DEFAULT_FETCH_INTERACTIONS_FROM = '-60 days';
 
-    public const DEFAULT_FETCH_LIMIT             = 50;
+    public const int DEFAULT_FETCH_LIMIT             = 50;
 
-    public const DEFAULT_CACHE_TIMEOUT           = 43800;
+    public const int DEFAULT_CACHE_TIMEOUT           = 43800;
 
     // in minutes ~ 1 month
-    public const MIN_INTERACTIONS                = 5;
+    public const int MIN_INTERACTIONS                = 5;
 
-    public const DEFAULT_MAX_OPTIMAL_DAYS        = 3;
+    public const int DEFAULT_MAX_OPTIMAL_DAYS        = 3;
 
-    private const MINUTES_START_OF_HOUR   = 0;
+    private const int MINUTES_START_OF_HOUR   = 0;
 
     // Start of the hour
-    private const HOUR_FORMAT             = 'G';
+    private const string HOUR_FORMAT             = 'G';
 
     // 0 through 23
-    private const DAY_FORMAT              = 'N'; // ISO 8601 numeric representation of the day of the week
+    private const string DAY_FORMAT              = 'N'; // ISO 8601 numeric representation of the day of the week
 
     private ?\DateTimeZone $defaultTimezone = null;
 
@@ -233,6 +233,7 @@ class PeakInteractionTimer
                 'form.submit' => 'dateSubmitted',
                 default       => throw new \Exception('Unhandled interaction type: '.$type),
             };
+            /** @var \DateTime $interactionDate */
             $interactionDate = $interaction[$dateKey];
             $interactionDate->setTimezone($dateTimeZone);
 
@@ -296,7 +297,7 @@ class PeakInteractionTimer
      *
      * @param int[] $elements Hours (0-23)
      *
-     * @return int[] Hours (0-23)
+     * @return array{int, int} Hours (0-23)
      */
     private function calculateOptimalTime(array $elements): array
     {

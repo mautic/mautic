@@ -6,10 +6,11 @@ namespace Mautic\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Mautic\CoreBundle\Doctrine\AbstractMauticMigration;
+use Mautic\CoreBundle\Helper\Serializer;
 
 final class Version20260501090000 extends AbstractMauticMigration
 {
-    protected const TABLE_NAME = 'roles';
+    protected const string TABLE_NAME = 'roles';
 
     public function up(Schema $schema): void
     {
@@ -59,7 +60,7 @@ final class Version20260501090000 extends AbstractMauticMigration
             return [];
         }
 
-        $decoded = @\Mautic\CoreBundle\Helper\Serializer::decode($permissions);
+        $decoded = @Serializer::decode($permissions);
 
         return is_array($decoded) ? $decoded : [];
     }

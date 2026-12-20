@@ -7,7 +7,9 @@ namespace Mautic\CampaignBundle\Tests\Functional\EventListener;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
-use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
+use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Event\ConditionEvent;
+use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
@@ -23,7 +25,7 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->campaignSubscriber = self::getContainer()->get(CampaignSubscriber::class);
+        $this->campaignSubscriber = $this->getService(CampaignSubscriber::class);
     }
 
     public function testCampaignTriggerConditionLeadIsInCampaign(): void
@@ -59,23 +61,19 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($entityEvent);
         $this->em->flush();
 
-        $eventProperties = [
-            'lead'            => $lead,
-            'event'           => $entityEvent,
-            'eventDetails'    => [],
-            'systemTriggered' => false,
-            'eventSettings'   => [],
-        ];
+        $log = new LeadEventLog();
+        $log->setLead($lead);
+        $log->setEvent($entityEvent);
 
-        $campaignExecutionEvent = new CampaignExecutionEvent($eventProperties, false);
+        $conditionEvent = new ConditionEvent($this->createStub(AbstractEventAccessor::class), $log);
 
-        $this->campaignSubscriber->onCampaignTriggerCondition($campaignExecutionEvent);
+        $this->campaignSubscriber->onCampaignTriggerCondition($conditionEvent);
 
-        $this->assertTrue($campaignExecutionEvent->getResult());
+        $this->assertTrue($conditionEvent->wasConditionSatisfied());
     }
 
     /**
-     * @param mixed[] $fieldDetails
+     * @param array<string, string> $fieldDetails
      */
     private function makeField(array $fieldDetails): void
     {
@@ -87,13 +85,12 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $field->setGroup('core');
         $field->setAlias($fieldDetails['alias']);
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
         $fieldModel->saveEntity($field);
     }
 
     /**
-     * @param mixed[] $fieldDetails
+     * @param array<string, string> $fieldDetails
      */
     private function createTestLead(array $fieldDetails): Lead
     {

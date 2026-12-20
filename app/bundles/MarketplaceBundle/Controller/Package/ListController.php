@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Mautic\MarketplaceBundle\Controller\Package;
 
 use Mautic\CoreBundle\Controller\CommonController;
-use Mautic\CoreBundle\Helper\InputHelper;
+use Mautic\MarketplaceBundle\DTO\PackageSearch;
 use Mautic\MarketplaceBundle\Security\Permissions\MarketplacePermissions;
 use Mautic\MarketplaceBundle\Service\Config;
 use Mautic\MarketplaceBundle\Service\PluginCollector;
 use Mautic\MarketplaceBundle\Service\RouteProvider;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Service\Attribute\Required;
 
 final class ListController extends CommonController
@@ -32,6 +33,13 @@ final class ListController extends CommonController
         $this->config          = $config;
     }
 
+    #[Route(
+        path: '/s/marketplace/{page}',
+        name: 'mautic_marketplace_list',
+        requirements: ['page' => '\d+'],
+        defaults: ['page' => 1],
+        methods: ['GET', 'POST'],
+    )]
     public function listAction(int $page = 1): Response
     {
         if (!$this->config->marketplaceIsEnabled()) {
@@ -42,12 +50,16 @@ final class ListController extends CommonController
             $this->throwAccessDenied();
         }
 
-        $this->setListFilters();
+        $this->setListFilters('marketplace.package');
 
         $request = $this->getCurrentRequest();
-        $search  = InputHelper::clean($request->get('search', ''));
-
         $session = $request->getSession();
+        $rawSearch = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.marketplace.package.filter', '');
+        $search    = is_string($rawSearch) ? trim($rawSearch) : '';
+        $session->set('mautic.marketplace.package.filter', $search);
+
+        $filter = new PackageSearch($search);
+
         if (empty($page)) {
             $page = $session->get('mautic.marketplace.package.page', 1);
         }
@@ -55,17 +67,22 @@ final class ListController extends CommonController
         // set limits
         $limit   = $session->get('mautic.marketplace.package.limit', $this->coreParametersHelper->get('default_pagelimit'));
         $route   = $this->routeProvider->buildListRoute($page);
+        if ('' !== $search) {
+            $route .= '?'.http_build_query(['search' => $search]);
+        }
 
         return $this->delegateView(
             [
                 'returnUrl'      => $route,
                 'viewParameters' => [
                     'searchValue'       => $search,
-                    'items'             => $this->pluginCollector->collectPackages($page, $limit, $search),
+                    'packageType'       => $filter->type,
+                    'listRoute'         => $this->routeProvider->buildListRoute(),
+                    'items'             => $this->pluginCollector->collectPackages($page, $limit, $filter->query, $filter->type),
                     'count'             => $this->pluginCollector->getTotal(),
                     'page'              => $page,
                     'limit'             => $limit,
-                    'tmpl'              => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'tmpl'              => $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index',
                     'isComposerEnabled' => $this->config->isComposerEnabled(),
                 ],
                 'contentTemplate' => '@Marketplace/Package/list.html.twig',

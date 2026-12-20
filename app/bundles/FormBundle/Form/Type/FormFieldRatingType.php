@@ -29,13 +29,15 @@ final class FormFieldRatingType extends AbstractType
             'star_count',
             IntegerType::class,
             [
-                'label'      => 'mautic.form.field.form.rating_star_count',
-                'label_attr' => ['class' => 'control-label'],
-                'attr'       => [
-                    'class'   => 'form-control',
+                'label'        => 'mautic.form.field.form.rating_star_count',
+                'label_attr'   => ['class' => 'form-label'],
+                'block_prefix' => 'quantity_stepper',
+                'attr'         => [
                     'tooltip' => 'mautic.form.field.help.rating_star_count',
                     'min'     => 1,
                     'max'     => 10,
+                    'digits'  => 2,
+                    'size'    => 'sm',
                 ],
                 'data'     => $options['data']['star_count'] ?? 5,
                 'required' => false,
@@ -47,7 +49,7 @@ final class FormFieldRatingType extends AbstractType
             ChoiceType::class,
             [
                 'label'      => 'mautic.form.field.form.rating_symbol',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'choices'    => [
                     $this->translator->trans('mautic.form.field.form.rating_symbol.star_filled_label')     => '★',
                     $this->translator->trans('mautic.form.field.form.rating_symbol.star_filled_alt_label') => '✪',
@@ -72,7 +74,7 @@ final class FormFieldRatingType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.form.field.form.rating_star_color',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'        => 'form-control minicolors-input',
                     'tooltip'      => 'mautic.form.field.help.rating_star_color',
@@ -90,7 +92,7 @@ final class FormFieldRatingType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.form.field.form.rating_base_color',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'        => 'form-control minicolors-input',
                     'tooltip'      => 'mautic.form.field.help.rating_base_color',

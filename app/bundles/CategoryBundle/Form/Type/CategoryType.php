@@ -30,7 +30,10 @@ final class CategoryType extends AbstractType
         $builder->addEventSubscriber(new CleanFormSubscriber([]));
         $builder->addEventSubscriber(new FormExitSubscriber('category.category', $options));
 
-        if (!$options['data']->getId()) {
+        /** @var Category $category */
+        $category = $options['data'];
+
+        if (!$category->getId()) {
             // Do not allow custom bundle
             if (true == $options['show_bundle_select']) {
                 // Create new category from category bundle - let user select the bundle
@@ -40,7 +43,7 @@ final class CategoryType extends AbstractType
                     CategoryBundlesType::class,
                     [
                         'label'      => 'mautic.core.type',
-                        'label_attr' => ['class' => 'control-label'],
+                        'label_attr' => ['class' => 'form-label'],
                         'attr'       => ['class' => 'form-control'],
                         'required'   => true,
                         'data'       => $selected,
@@ -63,7 +66,7 @@ final class CategoryType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.title',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
             ]
         );
@@ -73,7 +76,7 @@ final class CategoryType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.description',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => ['class' => 'form-control'],
                 'required'   => false,
             ]
@@ -84,7 +87,7 @@ final class CategoryType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.alias',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.category.form.alias.help',
@@ -98,7 +101,7 @@ final class CategoryType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.core.color',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'       => 'form-control',
                     'data-toggle' => 'color',
@@ -119,10 +122,13 @@ final class CategoryType extends AbstractType
             ]
         );
 
-        $builder->add('buttons', FormButtonsType::class,
+        $builder->add(
+            'buttons',
+            FormButtonsType::class,
             [
                 'apply_text' => false,
-            ]);
+            ]
+        );
 
         if (!empty($options['action'])) {
             $builder->setAction($options['action']);
@@ -136,8 +142,10 @@ final class CategoryType extends AbstractType
                 'data_class'         => Category::class,
                 'show_bundle_select' => false,
                 'bundle'             => function (Options $options) {
-                    if (!$bundle = $options['data']->getBundle()) {
-                        $bundle = 'category';
+                    /** @var Category $category */
+                    $category = $options['data'];
+                    if (!$bundle = $category->getBundle()) {
+                        return 'category';
                     }
 
                     return $bundle;

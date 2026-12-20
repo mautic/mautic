@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Doctrine\Provider;
 
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Doctrine\GeneratedColumn\GeneratedColumns;
 use Mautic\CoreBundle\Event\GeneratedColumnsEvent;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -12,18 +11,14 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 final class GeneratedColumnsProvider implements GeneratedColumnsProviderInterface
 {
     /**
-     * @var string
-     *
      * @see https://dev.mysql.com/doc/refman/5.7/en/innodb-foreign-key-constraints.html#innodb-foreign-key-generated-columns
      */
-    public const MYSQL_MINIMUM_VERSION = '5.7.14';
+    public const string MYSQL_MINIMUM_VERSION = '5.7.14';
 
     /**
-     * @var string
-     *
      * @see https://mariadb.com/kb/en/library/generated-columns
      */
-    public const MARIADB_MINIMUM_VERSION = '10.2.6';
+    public const string MARIADB_MINIMUM_VERSION = '10.2.6';
 
     private GeneratedColumns $generatedColumns;
 
@@ -38,9 +33,9 @@ final class GeneratedColumnsProvider implements GeneratedColumnsProviderInterfac
     {
         if ($this->generatedColumnsAreSupported()
             && 0 === $this->generatedColumns->count()
-            && $this->dispatcher->hasListeners(CoreEvents::ON_GENERATED_COLUMNS_BUILD)
+            && $this->dispatcher->hasListeners(GeneratedColumnsEvent::class)
         ) {
-            $event                  = $this->dispatcher->dispatch(new GeneratedColumnsEvent(), CoreEvents::ON_GENERATED_COLUMNS_BUILD);
+            $event                  = $this->dispatcher->dispatch(new GeneratedColumnsEvent());
             $this->generatedColumns = $event->getGeneratedColumns();
         }
 

@@ -10,7 +10,7 @@ use Mautic\CoreBundle\Helper\InputHelper;
 
 final class ArchiveBuilder
 {
-    public const MAX_TOTAL_ASSET_SIZE_BYTES = 500 * 1024 * 1024;
+    public const int MAX_TOTAL_ASSET_SIZE_BYTES = 500 * 1024 * 1024;
 
     /**
      * @param array<int, Asset> $assets
@@ -23,9 +23,9 @@ final class ArchiveBuilder
         try {
             $this->addAssetsToArchive($zipArchive, $assets);
             $this->closeZipArchive($zipArchive, $zipPath);
-        } catch (\Throwable $e) {
+        } catch (\Throwable $throwable) {
             $this->cleanupZipArchive($zipArchive, $zipPath);
-            throw $e;
+            throw $throwable;
         }
 
         return $zipPath;

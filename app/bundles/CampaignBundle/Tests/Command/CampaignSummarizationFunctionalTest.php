@@ -8,7 +8,7 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
-use Mautic\CampaignBundle\Entity\Summary;
+use Mautic\CampaignBundle\Entity\SummaryRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\LeadBundle\Entity\Lead;
@@ -24,14 +24,14 @@ final class CampaignSummarizationFunctionalTest extends MauticMysqlTestCase
     public function testExecuteCampaignEventWithoutSummarization(): void
     {
         $this->createDataAndExecuteCommand();
-        $campaignSummary = $this->em->getRepository(Summary::class)->findAll();
+        $campaignSummary = $this->getService(SummaryRepository::class)->findAll();
         $this->assertCount(0, $campaignSummary);
     }
 
     public function testExecuteCampaignEventWithSummarization(): void
     {
         $this->createDataAndExecuteCommand();
-        $campaignSummary = $this->em->getRepository(Summary::class)->findAll();
+        $campaignSummary = $this->getService(SummaryRepository::class)->findAll();
         $this->assertCount(1, $campaignSummary);
     }
 
@@ -111,7 +111,7 @@ final class CampaignSummarizationFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $properties
+     * @param array<string, int|int[]|string[]|null[]|string|float|null> $properties
      */
     private function createEvent(string $name, Campaign $campaign, array $properties = []): Event
     {

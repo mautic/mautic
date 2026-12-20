@@ -5,23 +5,18 @@ namespace Mautic\LeadBundle\EventListener;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use Mautic\LeadBundle\Helper\CustomFieldValueHelper;
 use Mautic\ReportBundle\Event\ReportDataEvent;
-use Mautic\ReportBundle\ReportEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class ReportNormalizeSubscriber implements EventSubscriberInterface
+final readonly class ReportNormalizeSubscriber
 {
     public function __construct(
         private LeadFieldRepository $leadFieldRepository,
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            ReportEvents::REPORT_ON_DISPLAY => ['onReportDisplay', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: ReportDataEvent::class,
+    )]
     public function onReportDisplay(ReportDataEvent $event): void
     {
         if (!$this->useContactOrCompanyColumn($event->getReport()->getColumns())) {
@@ -49,12 +44,6 @@ final readonly class ReportNormalizeSubscriber implements EventSubscriberInterfa
      */
     private function useContactOrCompanyColumn(array $columns): bool
     {
-        foreach ($columns as $column) {
-            if (str_starts_with($column, 'l.') || str_starts_with($column, 'comp.')) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($columns, fn (string $column): bool => str_starts_with($column, 'l.') || str_starts_with($column, 'comp.'));
     }
 }

@@ -12,10 +12,11 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\Routing\Attribute\Route;
 
 final class CampaignMapStatsController extends AbstractController
 {
-    public const MAP_OPTIONS = [
+    public const array MAP_OPTIONS = [
         'contacts' => [
             'label' => 'mautic.lead.leads',
             'unit'  => 'Contact',
@@ -30,7 +31,7 @@ final class CampaignMapStatsController extends AbstractController
         ],
     ];
 
-    public const LEGEND_TEXT = 'Total: %total (%withCountry with country)';
+    public const string LEGEND_TEXT = 'Total: %total (%withCountry with country)';
 
     public function __construct(
         private readonly CampaignModel $model,
@@ -42,12 +43,12 @@ final class CampaignMapStatsController extends AbstractController
      *
      * @throws Exception
      */
-    public function getData(Campaign $entity, \DateTimeImmutable $dateFromObject, \DateTimeImmutable $dateToObject): array
+    private function getData(Campaign $entity, \DateTimeImmutable $dateFromObject, \DateTimeImmutable $dateToObject): array
     {
         return $this->model->getCountryStats($entity, $dateFromObject, $dateToObject);
     }
 
-    public function hasAccess(CorePermissions $security, Campaign $entity): bool
+    private function hasAccess(CorePermissions $security, Campaign $entity): bool
     {
         return $security->hasEntityAccess(
             'email:emails:viewown',
@@ -59,7 +60,7 @@ final class CampaignMapStatsController extends AbstractController
     /**
      * @return array<string,array<string, string>>
      */
-    public function getMapOptions(Campaign $entity): array
+    private function getMapOptions(Campaign $entity): array
     {
         if ($entity->isEmailCampaign()) {
             return self::MAP_OPTIONS;
@@ -70,7 +71,7 @@ final class CampaignMapStatsController extends AbstractController
         return [$key => self::MAP_OPTIONS[$key]];
     }
 
-    public function getMapOptionsTitle(): string
+    private function getMapOptionsTitle(): string
     {
         return '';
     }
@@ -78,6 +79,12 @@ final class CampaignMapStatsController extends AbstractController
     /**
      * @throws \Exception
      */
+    #[Route(
+        path: '/s/campaign-map-stats/{objectId}/{dateFrom}/{dateTo}',
+        name: 'mautic_campaign_map_stats',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
     public function viewAction(
         CorePermissions $security,
         int $objectId,

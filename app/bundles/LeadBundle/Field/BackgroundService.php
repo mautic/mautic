@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Field;
 
+use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Schema\SchemaException;
 use Mautic\LeadBundle\Exception\NoListenerException;
@@ -16,15 +17,15 @@ use Mautic\LeadBundle\Field\Exception\LeadFieldWasNotFoundException;
 use Mautic\LeadBundle\Field\Notification\CustomFieldNotification;
 use Mautic\LeadBundle\Model\FieldModel;
 
-class BackgroundService
+final readonly class BackgroundService
 {
     public function __construct(
-        private readonly FieldModel $fieldModel,
-        private readonly CustomFieldColumn $customFieldColumn,
-        private readonly LeadFieldSaver $leadFieldSaver,
-        private readonly LeadFieldDeleter $leadFieldDeleter,
-        private readonly FieldColumnBackgroundJobDispatcher $fieldColumnBackgroundJobDispatcher,
-        private readonly CustomFieldNotification $customFieldNotification,
+        private FieldModel $fieldModel,
+        private CustomFieldColumn $customFieldColumn,
+        private LeadFieldSaver $leadFieldSaver,
+        private LeadFieldDeleter $leadFieldDeleter,
+        private FieldColumnBackgroundJobDispatcher $fieldColumnBackgroundJobDispatcher,
+        private CustomFieldNotification $customFieldNotification,
     ) {
     }
 
@@ -33,7 +34,7 @@ class BackgroundService
      * @throws ColumnAlreadyCreatedException
      * @throws CustomFieldLimitException
      * @throws LeadFieldWasNotFoundException
-     * @throws \Doctrine\DBAL\Exception
+     * @throws Exception
      * @throws DriverException
      * @throws SchemaException
      * @throws \Mautic\CoreBundle\Exception\SchemaException
@@ -52,17 +53,17 @@ class BackgroundService
 
         try {
             $this->fieldColumnBackgroundJobDispatcher->dispatchPreAddColumnEvent($leadField);
-        } catch (NoListenerException $e) {
+        } catch (NoListenerException $noListenerException) {
         }
 
         try {
             $this->customFieldColumn->processCreateLeadColumn($leadField, false);
-        } catch (DriverException|SchemaException|\Mautic\CoreBundle\Exception\SchemaException $e) {
+        } catch (DriverException|SchemaException|\Mautic\CoreBundle\Exception\SchemaException $noListenerException) {
             $this->customFieldNotification->customFieldCannotBeCreated($leadField, $userId);
-            throw $e;
-        } catch (CustomFieldLimitException $e) {
+            throw $noListenerException;
+        } catch (CustomFieldLimitException $noListenerException) {
             $this->customFieldNotification->customFieldLimitWasHit($leadField, $userId);
-            throw $e;
+            throw $noListenerException;
         }
 
         $leadField->setColumnWasCreated();

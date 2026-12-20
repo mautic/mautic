@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Form\Type;
 
 use Mautic\LeadBundle\Form\Type\SegmentConfigType;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\FormBuilderInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class SegmentConfigTypeTest extends TestCase
 {
     private SegmentConfigType $segmentConfigType;
@@ -38,7 +40,7 @@ final class SegmentConfigTypeTest extends TestCase
         $rebuildParameters = [
             'label'      => 'mautic.lead.list.form.config.segment_rebuild_time_warning',
             'label_attr' => [
-                'class' => 'control-label',
+                'class' => 'form-label',
             ],
             'attr' => [
                 'class'   => 'form-control',
@@ -50,7 +52,7 @@ final class SegmentConfigTypeTest extends TestCase
         $buildParameters = [
             'label'      => 'mautic.lead.list.form.config.segment_build_time_warning',
             'label_attr' => [
-                'class' => 'control-label',
+                'class' => 'form-label',
             ],
             'attr' => [
                 'class'   => 'form-control',

@@ -52,15 +52,21 @@ final class ApplyUpdatesCommand extends Command
             ->setDefinition(
                 [
                     new InputOption(
-                        'force', null, InputOption::VALUE_NONE,
+                        'force',
+                        null,
+                        InputOption::VALUE_NONE,
                         'Bypasses the verification check.'
                     ),
                     new InputOption(
                         'update-package',
-                        'p', InputOption::VALUE_OPTIONAL, 'Optional full path to the update package to apply.'
+                        'p',
+                        InputOption::VALUE_OPTIONAL,
+                        'Optional full path to the update package to apply.'
                     ),
                     new InputOption(
-                        'finish', null, InputOption::VALUE_NONE,
+                        'finish',
+                        null,
+                        InputOption::VALUE_NONE,
                         'Finalize the upgrade.'
                     ),
                 ]
@@ -100,9 +106,9 @@ final class ApplyUpdatesCommand extends Command
             }
 
             return $this->finishUpgrade($input, $output, $progressBar);
-        } catch (UpdateFailedException $exception) {
+        } catch (UpdateFailedException $updateFailedException) {
             $output->writeln(
-                "\n\n<error>".$exception->getMessage().'</error>'
+                "\n\n<error>".$updateFailedException->getMessage().'</error>'
             );
         }
 

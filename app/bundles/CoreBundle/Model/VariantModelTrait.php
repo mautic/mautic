@@ -2,83 +2,21 @@
 
 namespace Mautic\CoreBundle\Model;
 
+use Mautic\CoreBundle\Entity\CommonEntity;
+use Mautic\CoreBundle\Entity\ResettableVariantsInterface;
 use Mautic\CoreBundle\Entity\TranslationEntityInterface;
 use Mautic\CoreBundle\Entity\VariantEntityInterface;
 
 trait VariantModelTrait
 {
-    /**
-     * @var bool
-     */
-    protected $inConversion = false;
-
-    /**
-     * Converts a variant to the main item and the original main item a variant.
-     *
-     * @deprecated use VariantConverterService instead
-     */
-    public function convertVariant(VariantEntityInterface $entity): void
-    {
-        // let saveEntities() know it does not need to set variant start dates
-        $this->inConversion = true;
-
-        [$parent, $children] = $entity->getVariants();
-
-        $save = [];
-
-        // set this email as the parent for the original parent and children
-        if ($parent) {
-            if ($parent->getId() != $entity->getId()) {
-                if (method_exists($parent, 'setIsPublished')) {
-                    $parent->setIsPublished(false);
-                }
-
-                $entity->addVariantChild($parent);
-                $parent->setVariantParent($entity);
-            }
-
-            $parent->setVariantStartDate(null);
-            $parent->setVariantSentCount(0);
-
-            foreach ($children as $child) {
-                // capture child before it's removed from collection
-                $save[] = $child;
-
-                $parent->removeVariantChild($child);
-            }
-        }
-
-        if (count($save)) {
-            foreach ($save as $child) {
-                if ($child->getId() != $entity->getId()) {
-                    if (method_exists($child, 'setIsPublished')) {
-                        $child->setIsPublished(false);
-                    }
-
-                    $entity->addVariantChild($child);
-                    $child->setVariantParent($entity);
-                } else {
-                    $child->removeVariantParent();
-                }
-
-                $child->setVariantSentCount(0);
-                $child->setVariantStartDate(null);
-            }
-        }
-
-        $save[] = $parent;
-        $save[] = $entity;
-
-        // save the entities
-        $this->saveEntities($save, false);
-    }
+    protected bool $inConversion = false;
 
     /**
      * Prepare a variant for saving.
      *
-     * @param array $resetVariantCounterMethods ['setVariantHits', 'setVariantSends', ...]
+     * @param string[] $resetVariantCounterMethods ['setVariantHits', 'setVariantSends', ...]
      */
-    protected function preVariantSaveEntity(VariantEntityInterface $entity, array $resetVariantCounterMethods = [], ?\DateTime $variantStartDate = null): bool
+    protected function preVariantSaveEntity(VariantEntityInterface&CommonEntity $entity, array $resetVariantCounterMethods = [], ?\DateTime $variantStartDate = null): bool
     {
         $isVariant = $entity->isVariant();
 
@@ -100,7 +38,7 @@ trait VariantModelTrait
             }
 
             // Reset the variant
-            if (!empty($changes) && empty($this->inConversion)) {
+            if ($changes !== [] && empty($this->inConversion)) {
                 $entity->setVariantStartDate($variantStartDate);
 
                 // Reset counters
@@ -119,11 +57,8 @@ trait VariantModelTrait
 
     /**
      * Run post saving a variant aware entity.
-     *
-     * @param bool  $resetVariants
-     * @param array $relatedIds
      */
-    protected function postVariantSaveEntity(VariantEntityInterface $entity, $resetVariants = false, $relatedIds = [], ?\DateTime $variantStartDate = null): void
+    protected function postVariantSaveEntity(VariantEntityInterface $entity, bool $resetVariants = false, array $relatedIds = [], ?\DateTime $variantStartDate = null): void
     {
         // If parent, add this entity as a child of the parent so that it populates the list in the tab (due to Doctrine hanging on to entities in memory)
         if ($parent = $entity->getVariantParent()) {
@@ -136,11 +71,11 @@ trait VariantModelTrait
         }
     }
 
-    protected function resetVariants($entity, $relatedIds = null, ?\DateTime $variantStartDate = null): void
+    protected function resetVariants(object $entity, ?array $relatedIds = null, ?\DateTime $variantStartDate = null): void
     {
         $repo = $this->getRepository();
 
-        if (method_exists($repo, 'resetVariants')) {
+        if ($repo instanceof ResettableVariantsInterface) {
             if (null == $relatedIds) {
                 $relatedIds = $entity->getRelatedEntityIds();
             }
@@ -149,9 +84,7 @@ trait VariantModelTrait
                 $relatedIds[] = $entity->getId();
             }
 
-            if (null === $variantStartDate) {
-                $variantStartDate = new \DateTime();
-            }
+            $variantStartDate ??= new \DateTime();
 
             // Ensure UTC since we're saving directly to the DB
             $variantStartDate->setTimezone(new \DateTimeZone('UTC'));

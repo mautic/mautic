@@ -7,6 +7,7 @@ namespace Mautic\CoreBundle\Tests\Unit\Update\Step;
 use Doctrine\Migrations\Tools\Console\Command\DoctrineCommand as MigrateCommand;
 use Mautic\CoreBundle\Exception\UpdateFailedException;
 use Mautic\CoreBundle\Update\Step\UpdateSchemaStep;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
 use Symfony\Component\Console\Event\ConsoleEvent;
@@ -18,6 +19,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class UpdateSchemaStepTest extends AbstractStepTestCase
 {
     /**
@@ -82,11 +84,12 @@ final class UpdateSchemaStepTest extends AbstractStepTestCase
             ]);
         $container->method('hasParameter')
             ->willReturnMap([
+                ['console.command.bundles', false],
                 ['console.command.ids', true],
                 ['console.lazy_command.ids', false],
             ]);
 
-        $container->method('getParameter')
+        $container->expects($this->once())->method('getParameter')
             ->with('console.command.ids')
             ->willReturn(
                 ['doctrine:migrations:migrate']
@@ -102,10 +105,10 @@ final class UpdateSchemaStepTest extends AbstractStepTestCase
     {
         $this->expectException(UpdateFailedException::class);
 
-        $this->migrateCommand->method('run')
+        $this->migrateCommand->expects($this->once())->method('run')
             ->willReturn(1);
 
-        $this->eventDispatcher->method('dispatch')
+        $this->eventDispatcher->expects($this->exactly(2))->method('dispatch')
             ->willReturnCallback(
                 function (ConsoleEvent $event, string $eventName): ConsoleEvent {
                     if ($event instanceof ConsoleCommandEvent) {
@@ -116,7 +119,7 @@ final class UpdateSchemaStepTest extends AbstractStepTestCase
                 }
             );
 
-        $this->translator
+        $this->translator->expects($this->exactly(2))
             ->method('trans')
             ->willReturn('');
 
@@ -125,10 +128,10 @@ final class UpdateSchemaStepTest extends AbstractStepTestCase
 
     public function testExceptionNotThrownIfMigrationsWereSuccessful(): void
     {
-        $this->migrateCommand->method('run')
+        $this->migrateCommand->expects($this->once())->method('run')
             ->willReturn(0);
 
-        $this->eventDispatcher->method('dispatch')
+        $this->eventDispatcher->expects($this->exactly(2))->method('dispatch')
             ->willReturnCallback(
                 function (ConsoleEvent $event, string $eventName): ConsoleEvent {
                     if ($event instanceof ConsoleCommandEvent) {

@@ -4,101 +4,73 @@ namespace Mautic\CoreBundle\Entity;
 
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\UserBundle\Entity\User;
 
+#[ORM\Entity(repositoryClass: NotificationRepository::class)]
+#[ORM\Table(name: 'notifications')]
+#[ORM\Index(name: 'notification_read_status', columns: ['is_read'])]
+#[ORM\Index(name: 'notification_type', columns: ['type'])]
+#[ORM\Index(name: 'notification_user_read_status', columns: ['is_read', 'user_id'])]
+#[ORM\Index(name: 'deduplicate_date_added', columns: ['deduplicate', 'date_added'])]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class Notification
 {
     /**
      * @var int|null
      */
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     protected $id;
 
     /**
      * @var User|null
      */
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'user_id', nullable: false, onDelete: 'CASCADE')]
     protected $user;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: Types::STRING, length: 25, nullable: true)]
     protected $type;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: Types::STRING, length: 512, nullable: true)]
     protected $header;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: Types::TEXT)]
     protected $message;
 
     /**
      * @var \DateTimeInterface|null
      */
+    #[ORM\Column(name: 'date_added', type: 'datetime')]
     protected $dateAdded;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'icon_class', type: Types::STRING, length: 191, nullable: true)]
     protected $iconClass;
 
     /**
      * @var bool
      */
+    #[ORM\Column(name: 'is_read', type: Types::BOOLEAN)]
     protected $isRead = false;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: 'string', length: 32, nullable: true)]
     protected $deduplicate;
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('notifications')
-            ->setCustomRepositoryClass(NotificationRepository::class)
-            ->addIndex(['is_read'], 'notification_read_status')
-            ->addIndex(['type'], 'notification_type')
-            ->addIndex(['is_read', 'user_id'], 'notification_user_read_status')
-            ->addIndex(['deduplicate', 'date_added'], 'deduplicate_date_added');
-
-        $builder->addId();
-
-        $builder->createManyToOne('user', User::class)
-            ->addJoinColumn('user_id', 'id', false, false, 'CASCADE')
-            ->build();
-
-        $builder->createField('type', Types::STRING)
-            ->nullable()
-            ->length(25)
-            ->build();
-
-        $builder->createField('header', Types::STRING)
-            ->nullable()
-            ->length(512)
-            ->build();
-
-        $builder->addField('message', Types::TEXT);
-
-        $builder->addDateAdded();
-
-        $builder->createField('iconClass', Types::STRING)
-            ->columnName('icon_class')
-            ->nullable()
-            ->build();
-
-        $builder->createField('isRead', Types::BOOLEAN)
-            ->columnName('is_read')
-            ->build();
-
-        $builder->createField('deduplicate', 'string')
-            ->nullable()
-            ->length(32)
-            ->build();
-    }
 
     /**
      * @return int|null
@@ -129,10 +101,7 @@ class Notification
         return $this->type;
     }
 
-    /**
-     * @param string|null $type
-     */
-    public function setType($type): void
+    public function setType(?string $type): void
     {
         $this->type = $type;
     }
@@ -145,10 +114,7 @@ class Notification
         return $this->message;
     }
 
-    /**
-     * @param string|null $message
-     */
-    public function setMessage($message): void
+    public function setMessage(?string $message): void
     {
         $this->message = $message;
     }
@@ -193,10 +159,7 @@ class Notification
         return $this->isRead;
     }
 
-    /**
-     * @param bool|null $isRead
-     */
-    public function setIsRead($isRead): void
+    public function setIsRead(?bool $isRead): void
     {
         $this->isRead = (bool) $isRead;
     }

@@ -5,9 +5,9 @@ namespace Mautic\EmailBundle\OptionsAccessor;
 use Mautic\CoreBundle\Form\DataTransformer\ArrayStringTransformer;
 use Mautic\UserBundle\Entity\User;
 
-final class EmailToUserAccessor
+final readonly class EmailToUserAccessor
 {
-    private readonly ArrayStringTransformer $transformer;
+    private ArrayStringTransformer $transformer;
 
     public function __construct(
         private array $config,
@@ -51,30 +51,21 @@ final class EmailToUserAccessor
         return $users;
     }
 
-    /**
-     * @return array
-     */
-    public function getToFormatted()
+    public function getToFormatted(): array
     {
         $property = 'to';
 
         return empty($this->config[$property]) ? [] : $this->transformer->reverseTransform($this->config[$property]);
     }
 
-    /**
-     * @return array
-     */
-    public function getCcFormatted()
+    public function getCcFormatted(): array
     {
         $property = 'cc';
 
         return empty($this->config[$property]) ? [] : $this->transformer->reverseTransform($this->config[$property]);
     }
 
-    /**
-     * @return array
-     */
-    public function getBccFormatted()
+    public function getBccFormatted(): array
     {
         $property = 'bcc';
 

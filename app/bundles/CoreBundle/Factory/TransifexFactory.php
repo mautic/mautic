@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Factory;
 
-use Http\Factory\Guzzle\RequestFactory;
-use Http\Factory\Guzzle\StreamFactory;
-use Http\Factory\Guzzle\UriFactory;
+use GuzzleHttp\Psr7\HttpFactory;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\Transifex\Config;
 use Mautic\Transifex\Exception\InvalidConfigurationException;
@@ -39,13 +37,15 @@ final class TransifexFactory
     /**
      * @throws InvalidConfigurationException
      */
-    private function create(string $apiToken): TransifexInterface
+    private function create(string $apiToken): Transifex
     {
         $config = new Config();
         $config->setApiToken($apiToken);
         $config->setOrganization('mautic');
         $config->setProject('mautic');
 
-        return new Transifex($this->client, new RequestFactory(), new StreamFactory(), new UriFactory(), $config);
+        $httpFactory = new HttpFactory();
+
+        return new Transifex($this->client, $httpFactory, $httpFactory, $httpFactory, $config);
     }
 }

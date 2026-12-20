@@ -6,13 +6,16 @@ namespace Mautic\IntegrationsBundle\Sync\Notification\Helper;
 
 use Doctrine\DBAL\Connection;
 
-class UserHelper
+final readonly class UserHelper
 {
     public function __construct(
-        private readonly Connection $connection,
+        private Connection $connection,
     ) {
     }
 
+    /**
+     * @return int[]
+     */
     public function getAdminUsers(): array
     {
         $qb      = $this->connection->createQueryBuilder();
@@ -21,9 +24,9 @@ class UserHelper
             ->join('u', MAUTIC_TABLE_PREFIX.'roles', 'r', 'r.id = u.role_id')
             ->where(
                 $qb->expr()->and(
-                    $qb->expr()->eq('r.is_published', 1),
-                    $qb->expr()->eq('r.is_admin', 1),
-                    $qb->expr()->eq('u.is_published', 1)
+                    $qb->expr()->eq('r.is_published', '1'),
+                    $qb->expr()->eq('r.is_admin', '1'),
+                    $qb->expr()->eq('u.is_published', '1')
                 )
             )
             ->executeQuery()

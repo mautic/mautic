@@ -2,13 +2,13 @@
 
 namespace Mautic\ConfigBundle\Controller;
 
-use Mautic\ConfigBundle\ConfigEvents;
 use Mautic\ConfigBundle\Event\ConfigBuilderEvent;
-use Mautic\ConfigBundle\Event\ConfigEvent;
+use Mautic\ConfigBundle\Event\ConfigPostSaveEvent;
+use Mautic\ConfigBundle\Event\ConfigPreSaveEvent;
 use Mautic\ConfigBundle\Form\Type\ConfigType;
 use Mautic\ConfigBundle\Mapper\ConfigMapper;
 use Mautic\CoreBundle\Configurator\Configurator;
-use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Helper\BundleHelper;
 use Mautic\CoreBundle\Helper\CacheHelper;
 use Mautic\CoreBundle\Helper\EncryptionHelper;
@@ -16,12 +16,14 @@ use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\UserBundle\Entity\User;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 
-final class ConfigController extends FormController
+final class ConfigController extends AbstractFormController
 {
     private TokenStorageInterface $tokenStorage;
 
@@ -32,10 +34,28 @@ final class ConfigController extends FormController
         $this->tokenStorage = $tokenStorage;
     }
 
+    #[Route(
+        path: '/s/config/{objectAction}/{objectId}',
+        name: 'mautic_config_action',
+        requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
+        defaults: ['objectId' => 0],
+    )]
+    public function executeAction(Request $request, $objectAction, $objectId = 0, $objectSubId = 0, $objectModel = ''): Response
+    {
+        return parent::executeAction($request, $objectAction, $objectId, $objectSubId, $objectModel);
+    }
+
     /**
      * Controller action for editing the application configuration.
      */
-    public function editAction(Request $request, BundleHelper $bundleHelper, Configurator $configurator, CacheHelper $cacheHelper, PathsHelper $pathsHelper, ConfigMapper $configMapper): JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
+    #[Route(
+        path: '/s/config/edit/{activeTabId}',
+        name: 'mautic_config_edit',
+        defaults: ['activeTabId' => null],
+        // Must win over mautic_config_action so configuration pages are not matched as a generic action
+        priority: 1,
+    )]
+    public function editAction(Request $request, BundleHelper $bundleHelper, Configurator $configurator, CacheHelper $cacheHelper, PathsHelper $pathsHelper, ConfigMapper $configMapper, ?string $activeTabId = null): JsonResponse|RedirectResponse|Response
     {
         // admin only allowed
         if (!$this->user->isAdmin()) {
@@ -43,7 +63,7 @@ final class ConfigController extends FormController
         }
 
         $event      = new ConfigBuilderEvent($bundleHelper);
-        $this->dispatcher->dispatch($event, ConfigEvents::CONFIG_ON_GENERATE);
+        $this->dispatcher->dispatch($event);
         $fileFields = $event->getFileFields();
         $formThemes = $event->getFormThemes();
 
@@ -51,8 +71,27 @@ final class ConfigController extends FormController
 
         $this->mergeParamsWithLocal($formConfigs, $pathsHelper);
 
+        // Each configuration tab is rendered as its own page so only one tab's fields are loaded at a time
+        $tabs = array_keys(array_filter($formConfigs, fn (array $config): bool => !empty($config['parameters'])));
+
+        if (null === $activeTabId) {
+            // Keep the legacy ?tab= links working, otherwise open the general settings
+            $legacyTab  = $request->query->get('tab');
+            $defaultTab = in_array('coreconfig', $tabs, true) ? 'coreconfig' : ($tabs[0] ?? 'coreconfig');
+
+            return $this->delegateRedirect($this->generateUrl('mautic_config_edit', [
+                'activeTabId' => in_array($legacyTab, $tabs, true) ? $legacyTab : $defaultTab,
+            ]));
+        }
+
+        if (!in_array($activeTabId, $tabs, true)) {
+            return $this->notFound();
+        }
+
+        $formConfigs = [$activeTabId => $formConfigs[$activeTabId]];
+
         // Create the form
-        $action = $this->generateUrl('mautic_config_action', ['objectAction' => 'edit']);
+        $action = $this->generateUrl('mautic_config_edit', ['activeTabId' => $activeTabId]);
         $form   = $this->formFactory->create(
             ConfigType::class,
             $formConfigs,
@@ -65,7 +104,6 @@ final class ConfigController extends FormController
         $originalNormData = $form->getNormData();
 
         $isWritable = $configurator->isFileWritable();
-        $openTab    = null;
 
         // Check for a submitted form and process it
         if ('POST' === $request->getMethod()) {
@@ -79,11 +117,11 @@ final class ConfigController extends FormController
                     $formData = $form->getData();
 
                     // Dispatch pre-save event. Bundles may need to modify some field values like passwords before save
-                    $configEvent = new ConfigEvent($formData, $post);
+                    $configEvent = new ConfigPreSaveEvent($formData, $post);
                     $configEvent
                         ->setOriginalNormData($originalNormData)
                         ->setNormData($form->getNormData());
-                    $this->dispatcher->dispatch($configEvent, ConfigEvents::CONFIG_PRE_SAVE);
+                    $this->dispatcher->dispatch($configEvent);
                     $formValues = $configEvent->getConfig();
 
                     $errors      = $configEvent->getErrors();
@@ -129,15 +167,16 @@ final class ConfigController extends FormController
                             }
 
                             $configurator->write();
-                            $this->dispatcher->dispatch($configEvent, ConfigEvents::CONFIG_POST_SAVE);
+
+                            $postSaveEvent = new ConfigPostSaveEvent($configEvent->getConfig(), $post);
+                            $postSaveEvent
+                                ->setOriginalNormData($originalNormData)
+                                ->setNormData($form->getNormData());
+                            $this->dispatcher->dispatch($postSaveEvent);
 
                             $this->addFlashMessage('mautic.config.config.notice.updated');
 
                             $cacheHelper->refreshConfig();
-
-                            if (!empty($formData['coreconfig']['last_shown_tab'])) {
-                                $openTab = $formData['coreconfig']['last_shown_tab'];
-                            }
                         } catch (\RuntimeException $exception) {
                             $this->addFlashMessage('mautic.config.config.error.not.updated', ['%exception%' => $exception->getMessage()], 'error');
                         }
@@ -156,19 +195,14 @@ final class ConfigController extends FormController
             // If the form is saved or cancelled, redirect back to the dashboard
             if ($cancelled || $isValid) {
                 if (!$cancelled && $this->isFormApplied($form)) {
-                    $redirectParameters = ['objectAction' => 'edit'];
-                    if ($openTab) {
-                        $redirectParameters['tab'] = $openTab;
-                    }
-
-                    return $this->delegateRedirect($this->generateUrl('mautic_config_action', $redirectParameters));
+                    return $this->delegateRedirect($this->generateUrl('mautic_config_edit', ['activeTabId' => $activeTabId]));
                 }
 
                 return $this->delegateRedirect($this->generateUrl('mautic_dashboard_index'));
             }
         }
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl = $request->isXmlHttpRequest() ? $request->attributes->all()['tmpl'] ?? $request->query->all()['tmpl'] ?? $request->request->all()['tmpl'] ?? 'index' : 'index';
 
         return $this->delegateView(
             [
@@ -179,12 +213,14 @@ final class ConfigController extends FormController
                     'formThemes'  => $formThemes,
                     'formConfigs' => $formConfigs,
                     'isWritable'  => $isWritable,
+                    'tabs'        => $tabs,
+                    'activeTab'   => $activeTabId,
                 ],
                 'contentTemplate' => '@MauticConfig/Config/form.html.twig',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_config_index',
                     'mauticContent' => 'config',
-                    'route'         => $this->generateUrl('mautic_config_action', ['objectAction' => 'edit']),
+                    'route'         => $action,
                 ],
             ]
         );
@@ -198,7 +234,7 @@ final class ConfigController extends FormController
         }
 
         $event      = new ConfigBuilderEvent($bundleHelper);
-        $this->dispatcher->dispatch($event, ConfigEvents::CONFIG_ON_GENERATE);
+        $this->dispatcher->dispatch($event);
 
         // Extract and base64 encode file contents
         $fileFields = $event->getFileFields();
@@ -208,7 +244,7 @@ final class ConfigController extends FormController
         }
 
         $content  = $this->coreParametersHelper->get($objectId);
-        $filename = $request->get('filename', $objectId);
+        $filename = $request->attributes->all()['filename'] ?? $request->query->all()['filename'] ?? $request->request->all()['filename'] ?? $objectId;
 
         if ($decoded = base64_decode($content)) {
             $response = new Response($decoded);
@@ -234,7 +270,7 @@ final class ConfigController extends FormController
 
         $success    = 0;
         $event      = new ConfigBuilderEvent($bundleHelper);
-        $this->dispatcher->dispatch($event, ConfigEvents::CONFIG_ON_GENERATE);
+        $this->dispatcher->dispatch($event);
 
         // Extract and base64 encode file contents
         $fileFields = $event->getFileFields();

@@ -1,32 +1,24 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CampaignBundle\Event;
 
+use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\AbstractEventAccessor;
+use Mautic\LeadBundle\Entity\Lead;
 
-final class ConditionEvent extends CampaignExecutionEvent
+final class ConditionEvent extends \Symfony\Contracts\EventDispatcher\Event
 {
     use ContextTrait;
 
     private bool $passed = false;
 
     public function __construct(
-        private AbstractEventAccessor $eventConfig,
-        private LeadEventLog $eventLog,
+        private readonly AbstractEventAccessor $eventConfig,
+        private readonly LeadEventLog $eventLog,
     ) {
-        // @deprecated support for pre 2.13.0; to be removed in 3.0
-        parent::__construct(
-            [
-                'eventSettings'   => $eventConfig->getConfig(),
-                'eventDetails'    => null,
-                'event'           => $eventLog->getEvent(),
-                'lead'            => $eventLog->getLead(),
-                'systemTriggered' => $eventLog->getSystemTriggered(),
-            ],
-            null,
-            $eventLog
-        );
     }
 
     public function getEventConfig(): AbstractEventAccessor
@@ -37,6 +29,19 @@ final class ConditionEvent extends CampaignExecutionEvent
     public function getLog(): LeadEventLog
     {
         return $this->eventLog;
+    }
+
+    public function getEvent(): Event
+    {
+        /** @var Event $event */
+        $event = $this->eventLog->getEvent();
+
+        return $event;
+    }
+
+    public function getLead(): ?Lead
+    {
+        return $this->eventLog->getLead();
     }
 
     /**
@@ -58,33 +63,5 @@ final class ConditionEvent extends CampaignExecutionEvent
     public function wasConditionSatisfied(): bool
     {
         return $this->passed;
-    }
-
-    /**
-     * @param string   $channel
-     * @param int|null $channelId
-     */
-    public function setChannel($channel, $channelId = null): void
-    {
-        $this->log->setChannel($this->channel);
-        $this->log->setChannelId($this->channelId);
-    }
-
-    /**
-     * @deprecated 2.13.0 to be removed in 3.0; BC support
-     */
-    public function getResult(): bool
-    {
-        return $this->passed;
-    }
-
-    /**
-     * @deprecated 2.13.0 to be removed in 3.0; BC support
-     */
-    public function setResult($result): static
-    {
-        $this->passed = (bool) $result;
-
-        return $this;
     }
 }

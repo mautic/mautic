@@ -34,6 +34,7 @@ final class AssetMapperWebRootPassTest extends TestCase
             \RecursiveIteratorIterator::CHILD_FIRST
         );
 
+        /** @var \SplFileInfo $file */
         foreach ($files as $file) {
             $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
         }
@@ -48,7 +49,7 @@ final class AssetMapperWebRootPassTest extends TestCase
         $applicationDir = $this->createRecommendedProject();
         $container      = $this->createContainer($applicationDir, '/assets/build/');
 
-        (new AssetMapperWebRootPass())->process($container);
+        new AssetMapperWebRootPass()->process($container);
 
         $this->assertAssetMapperDirectories($container, $applicationDir, $applicationDir.'/assets/build');
     }
@@ -57,6 +58,9 @@ final class AssetMapperWebRootPassTest extends TestCase
     #[RunInSeparateProcess]
     public function testLocalConfigurationOverridesPathsAndUsesCustomPublicPrefix(): void
     {
+        // the fixture writes its own config/local.php, so ignore the paratest per-worker override
+        putenv('MAUTIC_LOCAL_CONFIG_FILE');
+
         $applicationDir = $this->createRecommendedProject();
         $pathsRoot      = $this->projectDir.'/paths-root';
         $localRoot      = $this->projectDir.'/local-root';
@@ -74,7 +78,7 @@ final class AssetMapperWebRootPassTest extends TestCase
 
         $container = $this->createContainer($applicationDir, '/custom/build/');
 
-        (new AssetMapperWebRootPass())->process($container);
+        new AssetMapperWebRootPass()->process($container);
 
         $this->assertAssetMapperDirectories($container, $localRoot, $localRoot.'/custom/build');
     }
@@ -84,7 +88,7 @@ final class AssetMapperWebRootPassTest extends TestCase
         $container = new ContainerBuilder();
         $container->setParameter('kernel.environment', 'prod');
 
-        (new MauticCoreBundle())->build($container);
+        new MauticCoreBundle()->build($container);
 
         $passClasses = static fn (array $passes): array => array_map(
             static fn (CompilerPassInterface $pass): string => $pass::class,

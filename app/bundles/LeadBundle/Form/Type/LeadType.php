@@ -8,8 +8,8 @@ use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
 use Mautic\CoreBundle\Form\EventListener\FormExitSubscriber;
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\StageBundle\Entity\Stage;
 use Mautic\StageBundle\Form\Type\StageListType;
 use Mautic\UserBundle\Entity\User;
@@ -30,10 +30,10 @@ final class LeadType extends AbstractType
     use EntityFieldsBuildFormTrait;
 
     public function __construct(
-        private TranslatorInterface $translator,
-        private CompanyModel $companyModel,
-        private EntityManagerInterface $entityManager,
-        private CoreParametersHelper $coreParametersHelper,
+        private readonly TranslatorInterface $translator,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly CompanyLeadRepository $companyLeadRepository,
     ) {
     }
 
@@ -41,13 +41,16 @@ final class LeadType extends AbstractType
     {
         $builder->addEventSubscriber(new FormExitSubscriber('lead.lead', $options));
 
+        /** @var Lead $lead */
+        $lead = $options['data'];
+
         if (!$options['isShortForm']) {
             $imageChoices = [
                 'Gravatar'                             => 'gravatar',
                 'mautic.lead.lead.field.custom_avatar' => 'custom',
             ];
 
-            $cache = $options['data']->getSocialCache() ?? [];
+            $cache = $lead->getSocialCache() ?? [];
             if (count($cache)) {
                 foreach ($cache as $key => $data) {
                     $imageChoices[$key] = $key;
@@ -60,7 +63,7 @@ final class LeadType extends AbstractType
                 [
                     'choices'           => $imageChoices,
                     'label'             => 'mautic.lead.lead.field.preferred_profile',
-                    'label_attr'        => ['class' => 'control-label'],
+                    'label_attr'        => ['class' => 'form-label'],
                     'attr'              => ['class' => 'form-control'],
                     'required'          => true,
                     'multiple'          => false,
@@ -72,7 +75,7 @@ final class LeadType extends AbstractType
                 FileType::class,
                 [
                     'label'      => false,
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'required'   => false,
                     'attr'       => [
                         'class' => 'form-control',
@@ -115,14 +118,14 @@ final class LeadType extends AbstractType
         );
 
         $allowMultipleCompanies = $this->coreParametersHelper->get('contact_allow_multiple_companies');
-        $companyIds             = $this->companyModel->getCompanyLeadRepository()->getCompanyIdsByLeadId((string) $options['data']->getId());
+        $companyIds             = $this->companyLeadRepository->getCompanyIdsByLeadId((string) $lead->getId());
 
         $builder->add(
             'companies',
             CompanyListType::class,
             [
                 'label'      => 'mautic.company.selectcompany',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'multiple'   => $allowMultipleCompanies,
                 'required'   => false,
                 'mapped'     => false,
@@ -138,7 +141,7 @@ final class LeadType extends AbstractType
                 UserListType::class,
                 [
                     'label'      => 'mautic.lead.lead.field.owner',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class' => 'form-control',
                     ],
@@ -157,7 +160,7 @@ final class LeadType extends AbstractType
                 StageListType::class,
                 [
                     'label'      => 'mautic.lead.lead.field.stage',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class' => 'form-control',
                     ],

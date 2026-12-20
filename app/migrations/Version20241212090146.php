@@ -9,14 +9,14 @@ use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
 
 final class Version20241212090146 extends PreUpAssertionMigration
 {
-    protected const TABLE_NAME = 'sync_object_mapping';
+    protected const string TABLE_NAME = 'sync_object_mapping';
 
     private string $indexName = MAUTIC_TABLE_PREFIX.'internal_object_id_idx';
 
     protected function preUpAssertions(): void
     {
         $this->skipAssertion(
-            fn (Schema $schema) => !$schema->hasTable($this->getPrefixedTableName(self::TABLE_NAME))
+            fn (Schema $schema): bool => !$schema->hasTable($this->getPrefixedTableName(self::TABLE_NAME))
                 || $schema->getTable($this->getPrefixedTableName(self::TABLE_NAME))->hasIndex($this->indexName),
             "Table {$this->getPrefixedTableName(self::TABLE_NAME)} does not exist or the index {$this->indexName} already exists."
         );

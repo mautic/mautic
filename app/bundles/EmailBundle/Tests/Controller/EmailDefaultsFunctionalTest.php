@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller;
 
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -18,15 +20,7 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class EmailDefaultsFunctionalTest extends MauticMysqlTestCase
 {
-    public const SAVE_AND_CLOSE = 'Save & Close';
-
-    /**
-     * Disabled because testNewEmailFormPreselectsConfiguredPreferenceCenterAndUtmDefaults
-     * calls setUpSymfony() mid-test to reboot the kernel with the actual page ID in config.
-     * MauticMysqlTestCase forbids re-creating the client while transaction rollback cleanup
-     * is active, so we fall back to resetDatabase() for cleanup instead.
-     */
-    protected $useCleanupRollback = false;
+    public const string SAVE_AND_CLOSE = 'Save & Close';
 
     protected function setUp(): void
     {
@@ -38,6 +32,7 @@ final class EmailDefaultsFunctionalTest extends MauticMysqlTestCase
         parent::setUp();
     }
 
+    #[ResetDatabase]
     public function testNewEmailFormLeavesPreferenceCenterBlankAndAppliesUtmDefaults(): void
     {
         $preferenceCenter = $this->createPreferenceCenterPage('Default Preference Center');
@@ -48,7 +43,7 @@ final class EmailDefaultsFunctionalTest extends MauticMysqlTestCase
         // Reboot the kernel so CoreParametersHelper picks up the actual page ID.
         $this->setUpSymfony(array_merge($this->configParams, ['email_default_preference_center_id' => $pageId]));
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
         $this->assertInstanceOf(User::class, $user);
         $this->loginUser($user);
 

@@ -1,7 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\Security\Core\Authorization\Voter\AuthenticatedVoter;
 
+/** @var ContainerBuilder $container */
+/** @var PhpFileLoader $loader */
+
+/** @var array<string, array<string, mixed>> $firewalls */
 $firewalls = [
     'install' => [
         'pattern'  => '^/installer',
@@ -19,9 +27,20 @@ $firewalls = [
         'lazy'    => true,
         'context' => 'mautic',
     ],
+    'open_id' => [
+        'pattern'               => '^/s/open_id',
+        'lazy'                  => true,
+        'provider'              => 'open_id_provider',
+        'context'               => 'mautic',
+        'custom_authenticators' => [
+            Mautic\UserBundle\Security\OIDC\OidcAuthenticator::class,
+        ],
+        'entry_point'           => Mautic\UserBundle\Security\OIDC\OidcAuthenticator::class,
+    ],
     'sso_login' => [
         'pattern'            => '^/s/sso_login',
         'lazy'               => true,
+        'provider'           => 'user_provider',
         'mautic_plugin_auth' => true,
         'context'            => 'mautic',
     ],
@@ -59,6 +78,7 @@ $firewalls = [
     ],
     'api' => [
         'pattern'            => '^/api/',
+        'provider'           => 'user_provider',
         'fos_oauth'          => true,
         'mautic_plugin_auth' => true,
         'stateless'          => true,
@@ -67,12 +87,13 @@ $firewalls = [
     ],
     'main' => [
         'pattern'       => '^/(s/|elfinder|efconnect)',
-        'light_saml_sp' => [
+        'provider'      => 'user_provider',
+        'saml'          => [
             'provider'        => 'user_provider',
-            'success_handler' => 'mautic.security.authentication_handler',
-            'failure_handler' => 'mautic.security.authentication_handler',
+            'success_handler' => Mautic\UserBundle\Security\Authentication\AuthenticationHandler::class,
+            'failure_handler' => Mautic\UserBundle\Security\Authentication\AuthenticationHandler::class,
             'user_creator'    => 'mautic.security.saml.user_creator',
-            'username_mapper' => 'mautic.security.saml.username_mapper',
+            'username_mapper' => Mautic\UserBundle\Security\SAML\User\UserMapper::class,
 
             // If saml is disabled, these still must contain a proper saml login URLs.
             // Otherwise, this prevents handling of the
@@ -82,8 +103,8 @@ $firewalls = [
         ],
         'form_login' => [
             'enable_csrf'     => true,
-            'success_handler' => 'mautic.security.authentication_handler',
-            'failure_handler' => 'mautic.security.authentication_handler',
+            'success_handler' => Mautic\UserBundle\Security\Authentication\AuthenticationHandler::class,
+            'failure_handler' => Mautic\UserBundle\Security\Authentication\AuthenticationHandler::class,
             'login_path'      => '/s/login',
             'check_path'      => '/s/login_check',
         ],
@@ -123,7 +144,10 @@ $container->loadFromExtension(
     [
         'providers' => [
             'user_provider' => [
-                'id' => 'mautic.user.provider',
+                'id' => Mautic\UserBundle\Security\Provider\UserProvider::class,
+            ],
+            'open_id_provider' => [
+                'id' => Mautic\UserBundle\Security\OIDC\UserProvider::class,
             ],
         ],
         'password_hashers' => [
@@ -149,8 +173,10 @@ $container->loadFromExtension(
             ['path' => '^/s/saml/login$', 'roles' => AuthenticatedVoter::PUBLIC_ACCESS],
             ['path' => '^/saml/discovery$', 'roles' => AuthenticatedVoter::PUBLIC_ACCESS],
             ['path' => '^/oauth/v2/authorize', 'roles' => AuthenticatedVoter::PUBLIC_ACCESS],
+            // OIDC endpoints must be public for authentication to work
+            ['path' => '^/s/open_id/', 'roles' => AuthenticatedVoter::PUBLIC_ACCESS],
             // Second should be URIs that are defined as non-public.
-            ['path' => '^/api', 'roles' => AuthenticatedVoter::IS_AUTHENTICATED_FULLY],
+            ['path' => '^/api(?:/|$)', 'roles' => AuthenticatedVoter::IS_AUTHENTICATED_FULLY],
             ['path' => '^/(s/|elfinder|efconnect)', 'roles' => AuthenticatedVoter::IS_AUTHENTICATED],
             // Last the URIs that are none of the above.
             ['path' => '^/', 'roles' => AuthenticatedVoter::PUBLIC_ACCESS],
@@ -165,7 +191,7 @@ $container->loadFromExtension(
     [
         'own' => [
             'entity_descriptor_provider' => [
-                'id' => 'mautic.security.saml.entity_descriptor_provider',
+                'id' => LightSaml\Builder\EntityDescriptor\SimpleEntityDescriptorBuilder::class,
             ],
             'entity_id' => '%mautic.saml_idp_entity_id%',
         ],

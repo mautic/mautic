@@ -18,8 +18,8 @@ final class IntegrationToken implements TokenInterface
     public function __construct(
         ?string $accessToken,
         ?string $refreshToken,
-        $expiresAt = null,
-        private array $extraData = [],
+        int|string|null $expiresAt = null,
+        private readonly array $extraData = [],
     ) {
         $this->accessToken  = (string) $accessToken;
         $this->refreshToken = (string) $refreshToken;

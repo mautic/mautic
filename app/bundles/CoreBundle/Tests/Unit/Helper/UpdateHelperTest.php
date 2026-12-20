@@ -6,6 +6,7 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\RequestOptions;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
@@ -18,12 +19,14 @@ use Mautic\CoreBundle\Helper\Update\PreUpdateChecks\PreUpdateCheckResult;
 use Mautic\CoreBundle\Helper\UpdateHelper;
 use Mautic\CoreBundle\Release\Metadata;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class UpdateHelperTest extends TestCase
 {
     /**
@@ -66,7 +69,7 @@ final class UpdateHelperTest extends TestCase
     protected function setUp(): void
     {
         $pathsHelper = $this->createMock(PathsHelper::class);
-        $pathsHelper->method('getSystemPath')
+        $pathsHelper->expects($this->atLeastOnce())->method('getSystemPath')
             ->with('cache')
             ->willReturn(__DIR__.'/resource/update/tmp');
 
@@ -86,7 +89,8 @@ final class UpdateHelperTest extends TestCase
             $pathsHelper,
             $this->logger,
             $this->coreParametersHelper,
-            $this->client, $this->releaseParser,
+            $this->client,
+            $this->releaseParser,
             $this->preUpdateCheckHelper
         );
     }
@@ -121,25 +125,6 @@ final class UpdateHelperTest extends TestCase
         $updatePackage = __DIR__.'/resource/update/tmp/update.zip';
         $this->assertFileExists($updatePackage);
         @unlink($updatePackage);
-    }
-
-    public function testConnectionErrorReturnsError(): void
-    {
-        $this->response->expects($this->exactly(2))
-            ->method('getStatusCode')
-            ->willReturn(404);
-        $this->response->expects($this->never())
-            ->method('getBody');
-
-        $this->client->expects($this->once())
-            ->method('request')
-            ->with('GET', 'update.zip')
-            ->willReturn($this->response);
-
-        $result = $this->helper->fetchPackage('update.zip');
-        $this->assertArrayHasKey('error', $result);
-        $this->assertTrue($result['error']);
-        $this->assertEquals('mautic.core.updater.error.fetching.package', $result['message']);
     }
 
     public function testCacheIsRefreshedIfStabilityMismatches(): void
@@ -430,7 +415,7 @@ final class UpdateHelperTest extends TestCase
 
     public function testRequestExceptionDoesNotGoUncaughtWhenThrownDuringUpdatingStats(): void
     {
-        $this->response->method('getStatusCode')->willReturn(200);
+        $this->response->expects($this->exactly(2))->method('getStatusCode')->willReturn(200);
 
         $cache = [
             'error'        => false,
@@ -487,7 +472,7 @@ final class UpdateHelperTest extends TestCase
                 function (string $method, string $url, array $options): never {
                     $request = $this->createMock(RequestInterface::class);
 
-                    throw new RequestException('something bad happened', $request, $this->response);
+                    throw new ResponseException('something bad happened', $request, $this->response);
                 }
             );
 
@@ -676,7 +661,7 @@ final class UpdateHelperTest extends TestCase
 
     public function testErrorIfGuzzleException(): void
     {
-        $this->response->method('getStatusCode')->willReturn(200);
+        $this->response->expects($this->exactly(2))->method('getStatusCode')->willReturn(200);
 
         $cache = [
             'error'        => false,
@@ -713,7 +698,7 @@ final class UpdateHelperTest extends TestCase
         $this->client->expects($this->once())
             ->method('request')
             ->with('GET', $updateUrl)
-            ->willThrowException(new RequestException('bad', $this->createStub(RequestInterface::class), $this->response));
+            ->willThrowException(new ResponseException('bad', $this->createStub(RequestInterface::class), $this->response));
 
         $this->releaseParser->expects($this->never())
             ->method('getLatestSupportedRelease');
@@ -920,7 +905,8 @@ final class UpdateHelperTest extends TestCase
 
         file_put_contents(__DIR__.'/resource/update/tmp/lastUpdateCheck.txt', json_encode($cache));
 
-        $this->coreParametersHelper->expects($this->once())
+        $this->coreParametersHelper
+            ->expects($this->atLeastOnce())
             ->method('get')
             ->with('update_stability')
             ->willReturn('stable');

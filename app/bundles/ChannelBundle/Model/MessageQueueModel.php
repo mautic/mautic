@@ -2,11 +2,9 @@
 
 namespace Mautic\ChannelBundle\Model;
 
-use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Entity\MessageQueue;
 use Mautic\ChannelBundle\Entity\MessageQueueRepository;
 use Mautic\ChannelBundle\Event\MessageQueueBatchProcessEvent;
-use Mautic\ChannelBundle\Event\MessageQueueEvent;
 use Mautic\ChannelBundle\Event\MessageQueueProcessEvent;
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\LeadBundle\Entity\FrequencyRuleRepository;
@@ -14,22 +12,22 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<MessageQueue>
  */
-class MessageQueueModel extends FormModel
+final class MessageQueueModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'channel.queue';
+    }
+
     /**
      * @var string A default message reschedule interval
      */
-    public const DEFAULT_RESCHEDULE_INTERVAL = 'PT15M';
-
-    protected LeadModel $leadModel;
-
-    protected CompanyModel $companyModel;
+    public const string DEFAULT_RESCHEDULE_INTERVAL = 'PT15M';
 
     private MessageQueueRepository $messageQueueRepository;
 
@@ -45,8 +43,6 @@ class MessageQueueModel extends FormModel
         FrequencyRuleRepository $frequencyRuleRepository,
         LeadRepository $leadRepository,
     ): void {
-        $this->leadModel               = $leadModel;
-        $this->companyModel            = $companyModel;
         $this->messageQueueRepository  = $messageQueueRepository;
         $this->frequencyRuleRepository = $frequencyRuleRepository;
         $this->leadRepository = $leadRepository;
@@ -57,25 +53,17 @@ class MessageQueueModel extends FormModel
         return $this->messageQueueRepository;
     }
 
-    /**
-     * @param int    $attempts
-     * @param int    $priority
-     * @param mixed  $messageQueue
-     * @param string $statTableName
-     * @param string $statContactColumn
-     * @param string $statSentColumn
-     */
     public function processFrequencyRules(
         array &$leads,
-        $channel,
-        $channelId,
-        $campaignEventId = null,
-        $attempts = 3,
-        $priority = MessageQueue::PRIORITY_NORMAL,
-        $messageQueue = null,
-        $statTableName = 'email_stats',
-        $statContactColumn = 'lead_id',
-        $statSentColumn = 'date_sent',
+        string $channel,
+        int|string $channelId,
+        int|string|null $campaignEventId = null,
+        int $attempts = 3,
+        int $priority = MessageQueue::PRIORITY_NORMAL,
+        ?array $messageQueue = null,
+        string $statTableName = 'email_stats',
+        string $statContactColumn = 'lead_id',
+        string $statSentColumn = 'date_sent',
     ): array {
         $leadIds = array_keys($leads);
         $leadIds = array_combine($leadIds, $leadIds);
@@ -121,31 +109,28 @@ class MessageQueueModel extends FormModel
     /**
      * Adds messages to the queue.
      *
-     * @param array    $leads
      * @param string   $channel
      * @param int      $channelId
-     * @param int      $maxAttempts
-     * @param int      $priority
      * @param int|null $campaignEventId
-     * @param array    $options
      */
     public function queue(
-        $leads,
+        array $leads,
         $channel,
         $channelId,
         \DateInterval $scheduledInterval,
-        $maxAttempts = 1,
-        $priority = 1,
+        int $maxAttempts = 1,
+        int $priority = 1,
         $campaignEventId = null,
-        $options = [],
+        array $options = [],
     ): bool {
         $messageQueues = [];
 
-        $scheduledDate = (new \DateTime())->add($scheduledInterval);
+        $scheduledDate = new \DateTime()->add($scheduledInterval);
 
+        /** @var Lead|array<string, mixed> $lead */
         foreach ($leads as $lead) {
             $leadId = (is_array($lead)) ? $lead['id'] : $lead->getId();
-            if (!empty($this->messageQueueRepository->findMessage($channel, $channelId, $leadId))) {
+            if ($this->messageQueueRepository->findMessage($channel, $channelId, $leadId) instanceof MessageQueue) {
                 continue;
             }
 
@@ -175,7 +160,7 @@ class MessageQueueModel extends FormModel
         return true;
     }
 
-    public function sendMessages($channel = null, $channelId = null, int $limit = 50): int
+    public function sendMessages(?string $channel = null, int|string|null $channelId = null, int $limit = 50): int
     {
         // Note when the process started for batch purposes
         $processStarted = new \DateTime();
@@ -194,13 +179,12 @@ class MessageQueueModel extends FormModel
         return $counter;
     }
 
-    public function processMessageQueue($queue): int
+    /**
+     * @param array<int, MessageQueue>|MessageQueue $queue
+     */
+    public function processMessageQueue(array|MessageQueue $queue): int
     {
         if (!is_array($queue)) {
-            if (!$queue instanceof MessageQueue) {
-                throw new \InvalidArgumentException('$queue must be an instance of '.MessageQueue::class);
-            }
-
             $queue = [$queue->getId() => $queue];
         }
 
@@ -236,12 +220,8 @@ class MessageQueueModel extends FormModel
                 $messageChannelId = 0;
             }
 
-            if (!isset($byChannel[$messageChannel])) {
-                $byChannel[$messageChannel] = [];
-            }
-            if (!isset($byChannel[$messageChannel][$messageChannelId])) {
-                $byChannel[$messageChannel][$messageChannelId] = [];
-            }
+            $byChannel[$messageChannel] ??= [];
+            $byChannel[$messageChannel][$messageChannelId] ??= [];
 
             $byChannel[$messageChannel][$messageChannelId][] = $message;
         }
@@ -249,9 +229,7 @@ class MessageQueueModel extends FormModel
         // First try to batch process each channel
         foreach ($byChannel as $messageChannel => $channelMessages) {
             foreach ($channelMessages as $messageChannelId => $messages) {
-                $event  = new MessageQueueBatchProcessEvent($messages, $messageChannel, $messageChannelId);
-                $ignore = null;
-                $this->dispatchEvent('process_batch_message_queue', $ignore, false, $event);
+                $this->dispatcher->dispatch(new MessageQueueBatchProcessEvent($messages, $messageChannel, $messageChannelId));
             }
         }
         unset($byChannel);
@@ -260,8 +238,7 @@ class MessageQueueModel extends FormModel
         // send it through a single process event listener
         foreach ($queue as $message) {
             if (!$message->isProcessed()) {
-                $event = new MessageQueueProcessEvent($message);
-                $this->dispatchEvent('process_message_queue', $message, false, $event);
+                $this->dispatcher->dispatch(new MessageQueueProcessEvent($message));
             }
 
             if ($message->isSuccess()) {
@@ -282,10 +259,7 @@ class MessageQueueModel extends FormModel
         return $counter;
     }
 
-    /**
-     * @param bool $persist
-     */
-    public function reschedule($message, \DateInterval $rescheduleInterval, $leadId = null, $channel = null, $channelId = null, $persist = false): void
+    public function reschedule(?MessageQueue $message, \DateInterval $rescheduleInterval, int|string|null $leadId = null, ?string $channel = null, int|string|null $channelId = null, bool $persist = false): void
     {
         if (!$message instanceof MessageQueue && $leadId && $channel && $channelId) {
             $message = $this->messageQueueRepository->findMessage($channel, $channelId, $leadId);
@@ -296,6 +270,7 @@ class MessageQueueModel extends FormModel
             return;
         }
 
+        /** @var MessageQueue $message */
         $message->setAttempts($message->getAttempts() + 1);
         $message->setLastAttempt(new \DateTime());
         $rescheduleTo = clone $message->getScheduledDate();
@@ -312,42 +287,8 @@ class MessageQueueModel extends FormModel
         $message->setProcessed();
     }
 
-    public function getQueuedChannelCount($channel, ?array $channelIds = []): int
+    public function getQueuedChannelCount(string $channel, ?array $channelIds = []): int
     {
         return $this->messageQueueRepository->getQueuedChannelCount($channel, $channelIds);
-    }
-
-    /**
-     * @param ?object $entity
-     *
-     * @throws \Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        switch ($action) {
-            case 'process_message_queue':
-                $name = ChannelEvents::PROCESS_MESSAGE_QUEUE;
-                break;
-            case 'process_batch_message_queue':
-                $name = ChannelEvents::PROCESS_MESSAGE_QUEUE_BATCH;
-                break;
-            case 'post_save':
-                $name = ChannelEvents::MESSAGE_QUEUED;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new MessageQueueEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
     }
 }

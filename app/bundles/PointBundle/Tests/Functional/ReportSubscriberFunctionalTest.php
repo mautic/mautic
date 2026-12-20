@@ -16,13 +16,6 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class ReportSubscriberFunctionalTest extends MauticMysqlTestCase
 {
-    protected function setUp(): void
-    {
-        $this->useCleanupRollback = false;
-
-        parent::setUp();
-    }
-
     public function testContactPointLogReportWithGroup(): void
     {
         $this->createTestContactWithGroupPoints();
@@ -164,8 +157,7 @@ final class ReportSubscriberFunctionalTest extends MauticMysqlTestCase
 
     private function createTestContactWithGroupPoints(): void
     {
-        /** @var LeadModel $contactModel */
-        $contactModel = self::getContainer()->get(LeadModel::class);
+        $contactModel = $this->getService(LeadModel::class);
 
         $groupA = $this->createGroup('Group A');
         $groupB = $this->createGroup('Group B');

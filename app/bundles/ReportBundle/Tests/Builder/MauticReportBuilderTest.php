@@ -7,21 +7,23 @@ namespace Mautic\ReportBundle\Tests\Builder;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\Expression\ExpressionBuilder;
-use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Test\Doctrine\MockedConnectionTrait;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\ReportBundle\Builder\MauticReportBuilder;
 use Mautic\ReportBundle\Entity\Report;
+use Mautic\ReportBundle\Event\ReportFilterConditionEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Helper\RelativeDateHelper;
-use Mautic\ReportBundle\ReportEvents;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class MauticReportBuilderTest extends TestCase
 {
     use MockedConnectionTrait;
@@ -44,8 +46,8 @@ final class MauticReportBuilderTest extends TestCase
             new QueryBuilder($this->connection),
             new QueryBuilder($this->connection),
         );
-        $this->connection->method('getExpressionBuilder')->willReturn(new ExpressionBuilder($this->connection));
-        $this->connection->method('quote')->willReturnMap([['', null, "''"]]);
+        $this->connection->method('createExpressionBuilder')->willReturn(new ExpressionBuilder($this->connection));
+        $this->connection->method('quote')->willReturnMap([['', "''"]]);
     }
 
     public function testColumnSanitization(): void
@@ -408,7 +410,7 @@ final class MauticReportBuilderTest extends TestCase
         // a second copy of the same column.
         $dispatcher = new EventDispatcher();
         $dispatcher->addListener(
-            ReportEvents::REPORT_ON_GENERATE,
+            ReportGeneratorEvent::class,
             function (ReportGeneratorEvent $event): void {
                 $event->getQueryBuilder()->addGroupBy('ph.url');
             }
@@ -521,7 +523,7 @@ final class MauticReportBuilderTest extends TestCase
         // GROUP BY: its identifiers are aggregated or already covered by the
         // outer grouping key.
         $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
-            SELECT `e`.`id`, $formula GROUP BY e.id
+            SELECT `e`.`id`, {$formula} GROUP BY e.id
         ")), $query->getSql());
     }
 
@@ -548,7 +550,7 @@ final class MauticReportBuilderTest extends TestCase
         // a column: only the CASE's real column reference may be completed into
         // the outer GROUP BY.
         $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
-            SELECT `e`.`id`, $formula GROUP BY e.id, fs.type
+            SELECT `e`.`id`, {$formula} GROUP BY e.id, fs.type
         ")), $query->getSql());
     }
 
@@ -587,7 +589,7 @@ final class MauticReportBuilderTest extends TestCase
         // The CASE's base column is completed; nothing from the subquery scope is.
         $this->assertSame(
             trim(preg_replace('/\s{2,}/', ' ', "
-            SELECT `e`.`id`, $formula GROUP BY e.id, fs.type
+            SELECT `e`.`id`, {$formula} GROUP BY e.id, fs.type
         ")),
             trim(preg_replace('/\s{2,}/', ' ', $sql))
         );
@@ -724,6 +726,103 @@ final class MauticReportBuilderTest extends TestCase
         $this->assertSame('l.id IN (SELECT DISTINCT lead_id FROM '.MAUTIC_TABLE_PREFIX.'lead_tags_xref ltx WHERE ltx.tag_id IN (1, 0, 2))', $condition);
     }
 
+    public function testFilterConditionFromListenerReplacesDefaultConditionAndKeepsGlue(): void
+    {
+        $report = $this->buildReportWithFilters([
+            $this->buildFilter('a.isPublished', 'eq', '1'),
+            $this->buildFilter('x.custom', 'in', '3', 'or'),
+            $this->buildFilter('a.name', 'contains', 'John'),
+        ]);
+        $customDefinition = $this->buildFilterDefinition('Custom', 'select', 'custom');
+
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(
+            ReportFilterConditionEvent::class,
+            function (ReportFilterConditionEvent $event) use ($report, $customDefinition): void {
+                if ('x.custom' !== $event->getFilter()['column']) {
+                    return;
+                }
+
+                $this->assertSame($report, $event->getReport());
+                $this->assertSame($customDefinition, $event->getFilterDefinition());
+                $event->setCondition('a.id IN (SELECT custom_id FROM custom_xref)');
+            }
+        );
+
+        $query = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper)->getQuery([
+            'columns' => ['a.someField' => []],
+            'filters' => $this->buildPublishedAndNameFilterDefinitions() + ['x.custom' => $customDefinition],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', '
+            SELECT `a`.`someField` WHERE (a.isPublished = :i0caisPublished) OR ((a.id IN (SELECT custom_id FROM custom_xref)) AND (a.name LIKE :i2caname))
+        ')), $query->getSql());
+    }
+
+    public function testFilterConditionEventWithoutConditionKeepsDefaultCondition(): void
+    {
+        $report = $this->buildReportWithFilters([
+            $this->buildFilter('a.name', 'contains', 'John'),
+        ]);
+
+        $dispatched = 0;
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(
+            ReportFilterConditionEvent::class,
+            function () use (&$dispatched): void {
+                ++$dispatched;
+            }
+        );
+
+        $query = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper)->getQuery([
+            'columns' => ['a.someField' => []],
+            'filters' => $this->buildPublishedAndNameFilterDefinitions(),
+        ]);
+
+        $this->assertSame(1, $dispatched);
+        $this->assertSame('SELECT `a`.`someField` WHERE a.name LIKE :i0caname', $query->getSql());
+    }
+
+    /**
+     * @param string[] $value
+     */
+    #[DataProvider('builtInFilterColumnProvider')]
+    public function testFilterConditionFromListenerOverridesBuiltInFilter(string $column, array $value): void
+    {
+        $report = $this->buildReportWithFilters([
+            [
+                'column'    => $column,
+                'glue'      => 'and',
+                'value'     => $value,
+                'condition' => 'in',
+            ],
+        ]);
+
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(
+            ReportFilterConditionEvent::class,
+            function (ReportFilterConditionEvent $event): void {
+                $event->setCondition('l.id IN (SELECT custom_id FROM custom_xref)');
+            }
+        );
+
+        $query = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper)->getQuery([
+            'columns' => ['a.someField' => []],
+            'filters' => [$column => $this->buildFilterDefinition('Built-in', 'multiselect', $column)],
+        ]);
+
+        $this->assertSame('SELECT `a`.`someField` WHERE l.id IN (SELECT custom_id FROM custom_xref)', $query->getSql());
+    }
+
+    /**
+     * @return iterable<string, array{string, string[]}>
+     */
+    public static function builtInFilterColumnProvider(): iterable
+    {
+        yield 'tag' => ['tag', ['1']];
+        yield 'dnc_preferences' => ['dnc_preferences', ['email:1']];
+    }
+
     private function buildBuilder(Report $report): MauticReportBuilder
     {
         return new MauticReportBuilder(
@@ -735,7 +834,7 @@ final class MauticReportBuilderTest extends TestCase
     }
 
     /**
-     * @param mixed[] $filters
+     * @param array<int, array<string, string|string[]>> $filters
      */
     private function buildReportWithFilters(array $filters): Report
     {
@@ -747,7 +846,7 @@ final class MauticReportBuilderTest extends TestCase
     }
 
     /**
-     * @param mixed[] $filterDefinitions
+     * @param array<string, array<string, string>> $filterDefinitions
      */
     private function buildQueryWithFilters(Report $report, array $filterDefinitions): QueryBuilder
     {
@@ -771,7 +870,7 @@ final class MauticReportBuilderTest extends TestCase
     }
 
     /**
-     * @return array<string, string>
+     * @return array{label: string, type: string, alias: string}
      */
     private function buildFilterDefinition(string $label, string $type, string $alias): array
     {
@@ -783,7 +882,7 @@ final class MauticReportBuilderTest extends TestCase
     }
 
     /**
-     * @return array<string, array<string, string>>
+     * @return array{'a.isPublished': array{label: string, type: string, alias: string}, 'a.name': array{label: string, type: string, alias: string}}
      */
     private function buildPublishedAndNameFilterDefinitions(): array
     {

@@ -46,10 +46,9 @@ final class TwilioIntegration extends AbstractIntegration
 
     /**
      * @param Form|FormBuilder $builder
-     * @param array            $data
      * @param string           $formArea
      */
-    public function appendToForm(&$builder, $data, $formArea): void
+    public function appendToForm($builder, array $data, $formArea): void
     {
         if ('features' == $formArea) {
             $builder->add(
@@ -57,7 +56,7 @@ final class TwilioIntegration extends AbstractIntegration
                 TextType::class,
                 [
                     'label'      => 'mautic.sms.config.form.sms.messaging_service_sid',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'required'   => false,
                     'attr'       => [
                         'class'   => 'form-control',
@@ -65,17 +64,22 @@ final class TwilioIntegration extends AbstractIntegration
                     ],
                 ]
             );
-            $builder->add('frequency_number', NumberType::class,
+            $builder->add(
+                'frequency_number',
+                NumberType::class,
                 [
                     'scale'      => 0,
                     'label'      => 'mautic.sms.list.frequency.number',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'required'   => false,
                     'attr'       => [
                         'class' => 'form-control frequency',
                     ],
-                ]);
-            $builder->add('frequency_time', ChoiceType::class,
+                ]
+            );
+            $builder->add(
+                'frequency_time',
+                ChoiceType::class,
                 [
                     'choices' => [
                         'day'   => 'DAY',
@@ -83,13 +87,14 @@ final class TwilioIntegration extends AbstractIntegration
                         'month' => 'MONTH',
                     ],
                     'label'             => 'mautic.lead.list.frequency.times',
-                    'label_attr'        => ['class' => 'control-label'],
+                    'label_attr'        => ['class' => 'form-label'],
                     'required'          => false,
                     'multiple'          => false,
                     'attr'              => [
                         'class' => 'form-control frequency',
                     ],
-                ]);
+                ]
+            );
         }
     }
 }

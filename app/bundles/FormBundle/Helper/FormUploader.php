@@ -10,11 +10,11 @@ use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 
-class FormUploader
+final readonly class FormUploader
 {
     public function __construct(
-        private readonly FileUploader $fileUploader,
-        private readonly CoreParametersHelper $coreParametersHelper,
+        private FileUploader $fileUploader,
+        private CoreParametersHelper $coreParametersHelper,
     ) {
     }
 
@@ -47,10 +47,7 @@ class FormUploader
         }
     }
 
-    /**
-     * @param string $fileName
-     */
-    public function getCompleteFilePath(Field $field, $fileName): string
+    public function getCompleteFilePath(Field $field, string $fileName): string
     {
         $uploadDir = $this->getUploadDir($field);
 

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Mautic\PluginBundle\Event;
 
-use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 
-class PluginIntegrationKeyEvent extends AbstractPluginIntegrationEvent
+final class PluginIntegrationKeyEvent extends AbstractPluginIntegrationEvent
 {
     public function __construct(
-        UnifiedIntegrationInterface $integration,
+        AbstractIntegration $integration,
         private ?array $keys = null,
     ) {
         $this->integration = $integration;
@@ -18,7 +18,7 @@ class PluginIntegrationKeyEvent extends AbstractPluginIntegrationEvent
     /**
      * Get the keys array.
      *
-     * @return mixed[]|null
+     * @return array<string, mixed>|null
      */
     public function getKeys(): ?array
     {
@@ -26,7 +26,7 @@ class PluginIntegrationKeyEvent extends AbstractPluginIntegrationEvent
     }
 
     /**
-     * Set new keys array.
+     * @param array<string, mixed> $keys
      */
     public function setKeys(array $keys): void
     {

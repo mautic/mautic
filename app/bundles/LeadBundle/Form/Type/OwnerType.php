@@ -14,7 +14,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
  */
 final class OwnerType extends AbstractType
 {
-    public const NO_OWNER_VALUE = '__none__';
+    public const string NO_OWNER_VALUE = '__none__';
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
@@ -31,7 +31,7 @@ final class OwnerType extends AbstractType
                 'multiple'          => false,
                 'choices'           => $choices,
                 'required'          => false,
-                'label_attr'        => ['class' => 'control-label'],
+                'label_attr'        => ['class' => 'form-label'],
                 'attr'              => ['class' => 'form-control'],
             ]
         );
@@ -46,7 +46,7 @@ final class OwnerType extends AbstractType
                 'save_text'      => 'mautic.core.form.save',
                 'cancel_onclick' => 'javascript:void(0);',
                 'cancel_attr'    => [
-                    'data-dismiss' => 'modal',
+                    'data-bs-dismiss' => 'modal',
                 ],
             ]
         );

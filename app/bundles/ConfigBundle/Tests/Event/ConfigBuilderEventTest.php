@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Mautic\ConfigBundle\Tests\Event;
 
 use Mautic\ConfigBundle\Event\ConfigBuilderEvent;
-use Mautic\CoreBundle\Tests\CommonMocks;
+use Mautic\CoreBundle\Helper\BundleHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\TestCase;
 
-final class ConfigBuilderEventTest extends CommonMocks
+#[AllowMockObjectsWithoutExpectations]
+final class ConfigBuilderEventTest extends TestCase
 {
     public function testAddForm(): void
     {
@@ -34,8 +37,32 @@ final class ConfigBuilderEventTest extends CommonMocks
         $this->assertTrue($result);
     }
 
+    public function testGetParametersFromConfigHandlesIncompleteBundleMetadata(): void
+    {
+        $bundleHelper = $this->createMock(BundleHelper::class);
+        $bundleHelper->expects($this->once())
+            ->method('getMauticBundles')
+            ->with(true)
+            ->willReturn([
+                'BundleWithoutConfig' => [],
+                'BundleWithoutParameters' => ['config' => []],
+                'BundleWithParameters' => [
+                    'config' => [
+                        'parameters' => ['example' => 'value'],
+                    ],
+                ],
+            ]);
+
+        $event = new ConfigBuilderEvent($bundleHelper);
+
+        $this->assertSame([], $event->getParametersFromConfig('MissingBundle'));
+        $this->assertSame([], $event->getParametersFromConfig('BundleWithoutConfig'));
+        $this->assertSame([], $event->getParametersFromConfig('BundleWithoutParameters'));
+        $this->assertSame(['example' => 'value'], $event->getParametersFromConfig('BundleWithParameters'));
+    }
+
     protected function initEvent(): ConfigBuilderEvent
     {
-        return new ConfigBuilderEvent($this->getBundleHelperMock());
+        return new ConfigBuilderEvent($this->createStub(BundleHelper::class));
     }
 }

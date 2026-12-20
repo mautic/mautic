@@ -6,94 +6,69 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
 use Mautic\CategoryBundle\Entity\Category;
-use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
+use Mautic\CoreBundle\Entity\IdentifierInterface;
 use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Mapping\ClassMetadata;
 
-class PointInsight extends FormEntity
+#[ORM\Entity(repositoryClass: PointInsightRepository::class)]
+#[ORM\Table(name: 'point_insights')]
+#[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
+class PointInsight extends FormEntity implements IdentifierInterface
 {
-    public const INSIGHT_TYPE_COMPARE_POINT_GROUPS = 'compare_point_groups';
+    public const string INSIGHT_TYPE_COMPARE_POINT_GROUPS = 'compare_point_groups';
 
-    public const INSIGHT_ACTION_SET_CUSTOM_FIELD = 'set_custom_field';
+    public const string INSIGHT_ACTION_SET_CUSTOM_FIELD = 'set_custom_field';
 
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    #[ORM\GeneratedValue]
     private ?int $id = null;
 
+    #[Assert\NotBlank(message: 'mautic.core.name.required')]
+    #[ORM\Column(type: 'string', length: 191)]
     private string $name = '';
 
     /**
      * @var string|null
      */
+    #[ORM\Column(type: 'text', nullable: true)]
     private $description;
 
     /**
      * @var string
      */
+    #[Assert\NotBlank(message: 'mautic.point.insight.type.required')]
+    #[ORM\Column(name: 'insight_type', type: Types::STRING, length: 191)]
     private $insightType = self::INSIGHT_TYPE_COMPARE_POINT_GROUPS;
 
     /**
      * @var string
      */
+    #[Assert\NotBlank(message: 'mautic.point.insight.action.required')]
+    #[ORM\Column(name: 'insight_action', type: Types::STRING, length: 191)]
     private $insightAction = self::INSIGHT_ACTION_SET_CUSTOM_FIELD;
 
     /**
      * @var string|null
      */
+    #[ORM\Column(name: 'custom_field', type: Types::STRING, length: 191, nullable: true)]
     private $customField;
 
     /**
      * @var array<int>
      */
+    #[ORM\Column(name: 'point_groups', type: Types::JSON)]
     private $pointGroups = [];
 
-    /**
-     * @var Category|null
-     */
-    private $category;
+    #[ORM\ManyToOne(targetEntity: Category::class, cascade: ['detach'])]
+    #[ORM\JoinColumn(name: 'category_id', onDelete: 'SET NULL')]
+    private ?Category $category = null;
 
     public function __clone()
     {
         $this->id = null;
 
         parent::__clone();
-    }
-
-    public static function loadMetadata(ORM\ClassMetadata $metadata): void
-    {
-        $builder = new ClassMetadataBuilder($metadata);
-
-        $builder->setTable('point_insights')
-            ->setCustomRepositoryClass(PointInsightRepository::class);
-
-        $builder->addIdColumns();
-
-        $builder->createField('insightType', Types::STRING)
-            ->columnName('insight_type')
-            ->build();
-
-        $builder->createField('insightAction', Types::STRING)
-            ->columnName('insight_action')
-            ->build();
-
-        $builder->createField('customField', Types::STRING)
-            ->columnName('custom_field')
-            ->nullable()
-            ->build();
-
-        $builder->createField('pointGroups', Types::JSON)
-            ->columnName('point_groups')
-            ->build();
-
-        $builder->addCategory();
-    }
-
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        $metadata->addPropertyConstraint('name', new Assert\NotBlank(message: 'mautic.core.name.required'));
-
-        $metadata->addPropertyConstraint('insightType', new Assert\NotBlank(message: 'mautic.point.insight.type.required'));
-
-        $metadata->addPropertyConstraint('insightAction', new Assert\NotBlank(message: 'mautic.point.insight.action.required'));
     }
 
     /**
@@ -147,10 +122,7 @@ class PointInsight extends FormEntity
         return $this->description;
     }
 
-    /**
-     * @param string|null $description
-     */
-    public function setDescription($description): static
+    public function setDescription(?string $description): static
     {
         $this->isChanged('description', $description);
         $this->description = $description;
@@ -166,10 +138,7 @@ class PointInsight extends FormEntity
         return $this->insightType;
     }
 
-    /**
-     * @param string|null $insightType
-     */
-    public function setInsightType($insightType): static
+    public function setInsightType(?string $insightType): static
     {
         $this->isChanged('insightType', $insightType);
         $this->insightType = $insightType;
@@ -185,10 +154,7 @@ class PointInsight extends FormEntity
         return $this->insightAction;
     }
 
-    /**
-     * @param string|null $insightAction
-     */
-    public function setInsightAction($insightAction): static
+    public function setInsightAction(?string $insightAction): static
     {
         $this->isChanged('insightAction', $insightAction);
         $this->insightAction = $insightAction;
@@ -204,10 +170,7 @@ class PointInsight extends FormEntity
         return $this->customField;
     }
 
-    /**
-     * @param string|null $customField
-     */
-    public function setCustomField($customField): static
+    public function setCustomField(?string $customField): static
     {
         $this->isChanged('customField', $customField);
         $this->customField = $customField;
@@ -218,7 +181,7 @@ class PointInsight extends FormEntity
     /**
      * @return array<int>
      */
-    public function getPointGroups()
+    public function getPointGroups(): array
     {
         return $this->pointGroups;
     }
@@ -226,7 +189,7 @@ class PointInsight extends FormEntity
     /**
      * @param array<int> $pointGroups
      */
-    public function setPointGroups($pointGroups): static
+    public function setPointGroups(array $pointGroups): static
     {
         $this->isChanged('pointGroups', $pointGroups);
         $this->pointGroups = $pointGroups;
@@ -234,18 +197,12 @@ class PointInsight extends FormEntity
         return $this;
     }
 
-    /**
-     * @return Category|null
-     */
-    public function getCategory()
+    public function getCategory(): ?Category
     {
         return $this->category;
     }
 
-    /**
-     * @param Category|null $category
-     */
-    public function setCategory($category): static
+    public function setCategory(?Category $category): static
     {
         $this->isChanged('category', $category);
         $this->category = $category;
@@ -253,30 +210,20 @@ class PointInsight extends FormEntity
         return $this;
     }
 
-    /**
-     * @return bool
-     */
-    public function isActive()
+    public function isActive(): bool
     {
         return $this->isPublished();
     }
 
     /**
      * Alias of isActive().
-     *
-     * @return bool
      */
-    public function getActive()
+    public function getActive(): bool
     {
         return $this->isActive();
     }
 
-    /**
-     * @param bool $active
-     *
-     * @return PointInsight
-     */
-    public function setActive($active): FormEntity
+    public function setActive(bool $active): self
     {
         return $this->setIsPublished($active);
     }

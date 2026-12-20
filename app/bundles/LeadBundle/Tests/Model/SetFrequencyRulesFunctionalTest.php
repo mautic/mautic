@@ -44,23 +44,22 @@ final class SetFrequencyRulesFunctionalTest extends MauticMysqlTestCase
             'lead_lists'        => [],
         ];
 
-        /** @var LeadModel $model */
-        $model = self::getContainer()->get(LeadModel::class);
-        $model->setFrequencyRules($lead, $data, [], []);
+        $model = $this->getService(LeadModel::class);
+        $model->setFrequencyRules($lead, $data, [], false);
 
         $subscribedCategories   = $model->getLeadCategories($lead);
         $this->assertEmpty(array_diff($subscribedCategories, array_keys($categoriesToSubscribe)));
 
         // Unsubscribe categories.
         $data['global_categories'] = array_keys($categoriesToUnsubscribe);
-        $model->setFrequencyRules($lead, $data, [], []);
+        $model->setFrequencyRules($lead, $data, [], false);
 
         $unsubscribedCategories = $model->getUnsubscribedLeadCategoriesIds($lead);
         $this->assertEmpty(array_diff($unsubscribedCategories, array_keys($categoriesToSubscribe)));
     }
 
     /**
-     * @param mixed[] $cats
+     * @param array<string, bool> $cats
      *
      * @return Category[]
      */

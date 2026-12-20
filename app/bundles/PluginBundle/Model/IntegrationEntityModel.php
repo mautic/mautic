@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PluginBundle\Model;
 
 use Mautic\CoreBundle\Model\FormModel;
@@ -11,8 +13,13 @@ use Symfony\Contracts\Service\Attribute\Required;
 /**
  * @extends FormModel<IntegrationEntity>
  */
-class IntegrationEntityModel extends FormModel
+final class IntegrationEntityModel extends FormModel
 {
+    public static function getName(): string
+    {
+        return 'plugin.integration_entity';
+    }
+
     private IntegrationEntityRepository $integrationEntityRepository;
 
     #[Required]
@@ -22,16 +29,7 @@ class IntegrationEntityModel extends FormModel
         $this->integrationEntityRepository = $integrationEntityRepository;
     }
 
-    public function getIntegrationEntityRepository(): IntegrationEntityRepository
-    {
-        return $this->integrationEntityRepository;
-    }
-
-    public function logDataSync(IntegrationObject $integrationObject): void
-    {
-    }
-
-    public function getSyncedRecords(IntegrationObject $integrationObject, $integrationName, $recordList, $internalEntityId = null): array
+    public function getSyncedRecords(IntegrationObject $integrationObject, string $integrationName, array|string $recordList, ?int $internalEntityId = null): array
     {
         if (!$formattedRecords = $this->formatListOfContacts($recordList)) {
             return [];
@@ -51,23 +49,7 @@ class IntegrationEntityModel extends FormModel
         );
     }
 
-    /**
-     * @return array<mixed, array<'id', mixed>>
-     */
-    public function getRecordList($integrationObject): array
-    {
-        $recordList = [];
-
-        foreach ($integrationObject->getRecords() as $record) {
-            $recordList[$record['Id']] = [
-                'id' => $record['Id'],
-            ];
-        }
-
-        return $recordList;
-    }
-
-    public function formatListOfContacts($recordList): ?string
+    public function formatListOfContacts(array|string $recordList): ?string
     {
         if (empty($recordList)) {
             return null;
@@ -78,7 +60,7 @@ class IntegrationEntityModel extends FormModel
         return '"'.$csList.'"';
     }
 
-    public function getMauticContactsById($mauticContactIds, $integrationName, $internalObject): array
+    public function getMauticContactsById(array|string $mauticContactIds, string $integrationName, string $internalObject): array
     {
         if (!$formattedRecords = $this->formatListOfContacts($mauticContactIds)) {
             return [];
@@ -99,11 +81,9 @@ class IntegrationEntityModel extends FormModel
     }
 
     /**
-     * @param int $id
-     *
      * @return IntegrationEntity|null
      */
-    public function getEntityByIdAndSetSyncDate($id, \DateTime $dateTime)
+    public function getEntityByIdAndSetSyncDate(int $id, \DateTime $dateTime): ?object
     {
         $entity = $this->integrationEntityRepository->find($id);
         if ($entity) {

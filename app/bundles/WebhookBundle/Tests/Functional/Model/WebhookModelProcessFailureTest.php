@@ -7,9 +7,10 @@ namespace Mautic\WebhookBundle\Tests\Functional\Model;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\WebhookBundle\Entity\Event;
 use Mautic\WebhookBundle\Entity\Log;
+use Mautic\WebhookBundle\Entity\LogRepository;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Model\WebhookModel;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,7 +27,7 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $this->configParams['disable_auto_unpublish'] = 'testDisableAutoUnpublishIsEnabled' === $this->name();
         parent::setUp();
 
-        $this->webhookModel                = self::$kernel->getContainer()->get(WebhookModel::class);
+        $this->webhookModel                = $this->getService(WebhookModel::class);
         $this->clientMockHandler           = new MockHandler();
     }
 
@@ -115,7 +116,7 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
 
     private function createWebhook(): Webhook
     {
-        $user = $this->em->getRepository(User::class)->findOneBy([]);
+        $user = $this->getService(UserRepository::class)->findOneBy([]);
 
         $webhook = new Webhook();
         $webhook->setCreatedBy($user);
@@ -157,6 +158,6 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
 
     private function assertNumberOfLogs(int $expectedNumberOfLogs): void
     {
-        $this->assertSame($expectedNumberOfLogs, $this->em->getRepository(Log::class)->count([]));
+        $this->assertSame($expectedNumberOfLogs, $this->getService(LogRepository::class)->count([]));
     }
 }

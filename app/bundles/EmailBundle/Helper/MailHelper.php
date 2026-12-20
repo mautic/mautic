@@ -11,13 +11,12 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
-use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Copy;
 use Mautic\EmailBundle\Entity\CopyRepository;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Event\EmailPreSendEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
-use Mautic\EmailBundle\Exception\InvalidEmailException;
 use Mautic\EmailBundle\Form\Type\ConfigType;
 use Mautic\EmailBundle\Helper\DTO\AddressDTO;
 use Mautic\EmailBundle\Helper\Exception\OwnerNotFoundException;
@@ -28,6 +27,7 @@ use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\TrackableModel;
 use Psr\Log\LoggerInterface;
@@ -40,28 +40,29 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
 use Symfony\Component\Mime\Header\HeaderInterface;
 use Symfony\Component\Mime\Header\MailboxListHeader;
 use Symfony\Component\Mime\Header\UnstructuredHeader;
+use Symfony\Component\Mime\MimeTypes;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Twig\Environment;
 
-class MailHelper
+final class MailHelper
 {
-    public const QUEUE_RESET_TO           = 'RESET_TO';
+    public const string QUEUE_RESET_TO           = 'RESET_TO';
 
-    public const QUEUE_FULL_RESET         = 'FULL_RESET';
+    public const string QUEUE_FULL_RESET         = 'FULL_RESET';
 
-    public const QUEUE_DO_NOTHING         = 'DO_NOTHING';
+    public const string QUEUE_DO_NOTHING         = 'DO_NOTHING';
 
-    public const QUEUE_NOTHING_IF_FAILED  = 'IF_FAILED';
+    public const string QUEUE_NOTHING_IF_FAILED  = 'IF_FAILED';
 
-    public const QUEUE_RETURN_ERRORS      = 'RETURN_ERRORS';
+    public const string QUEUE_RETURN_ERRORS      = 'RETURN_ERRORS';
 
-    public const EMAIL_TYPE_TRANSACTIONAL = 'transactional';
+    public const string EMAIL_TYPE_TRANSACTIONAL = 'transactional';
 
-    public const EMAIL_TYPE_MARKETING     = 'marketing';
+    public const string EMAIL_TYPE_MARKETING     = 'marketing';
 
-    private const DEFAULT_BODY            = [
+    private const array DEFAULT_BODY            = [
         'content'     => '',
         'contentType' => 'text/html',
         'charset'     => null,
@@ -70,159 +71,93 @@ class MailHelper
     /**
      * @var TransportInterface
      */
-    protected $transport;
+    private $transport;
 
     /**
      * @var bool|MauticMessage
      */
     public $message;
 
-    protected ?AddressDTO $from = null;
+    private AddressDTO $from;
 
-    protected ?AddressDTO $systemFrom = null;
+    private AddressDTO $systemFrom;
 
-    protected ?string $replyTo = null;
+    private ?string $replyTo;
 
-    protected ?string $systemReplyTo = null;
+    private ?string $systemReplyTo;
 
-    protected int $addressLengthLimit;
+    private readonly int $addressLengthLimit;
 
     /**
      * @var string
      */
-    protected $returnPath;
+    private $returnPath;
 
-    /**
-     * @var array
-     */
-    protected $errors = [];
+    private array $errors = [];
 
     /**
      * @var array<string, mixed>|null
      */
-    protected $lead;
+    private ?array $lead = null;
 
-    /**
-     * @var bool
-     */
-    protected $internalSend = false;
+    private bool $internalSend = false;
 
-    protected ?string $idHash = null;
+    private ?string $idHash = null;
 
-    /**
-     * @var bool
-     */
-    protected $idHashState = true;
+    private bool $idHashState = true;
 
-    /**
-     * @var bool
-     */
-    protected $appendTrackingPixel = false;
+    private bool $appendTrackingPixel = false;
 
-    /**
-     * @var array
-     */
-    protected $source = [];
+    private array $source = [];
 
-    /**
-     * @var Email|null
-     */
-    protected $email;
+    private ?Email $email = null;
 
-    /**
-     * @var array
-     */
-    protected $globalTokens = [];
+    private array $globalTokens = [];
 
-    /**
-     * @var array
-     */
-    protected $eventTokens = [];
+    private array $eventTokens = [];
 
     /**
      * Tells the helper that the transport supports tokenized emails (likely HTTP API).
      */
-    protected bool $tokenizationEnabled;
+    private readonly bool $tokenizationEnabled;
 
     /**
      * Use queue mode when sending email through this mailer; this requires a transport that supports tokenization and the use of queue/flushQueue.
-     *
-     * @var bool
      */
-    protected $queueEnabled = false;
+    private bool $queueEnabled = false;
 
-    /**
-     * @var array
-     */
-    protected $queuedRecipients = [];
+    private array $queuedRecipients = [];
 
-    /**
-     * @var array
-     */
-    public $metadata = [];
+    public array $metadata = [];
 
-    /**
-     * @var string
-     */
-    protected $subject              = '';
+    private ?string $subject              = '';
 
     private ?string $subjectInitial = null;
 
-    /**
-     * @var string
-     */
-    protected $plainText              = '';
+    private ?string $plainText              = '';
 
     private ?string $plainTextInitial = null;
 
-    /**
-     * @var bool
-     */
-    protected $plainTextSet = false;
+    private bool $plainTextSet = false;
 
-    /**
-     * @var array
-     */
-    protected $assets = [];
+    private array $assets = [];
 
-    /**
-     * @var array
-     */
-    protected $attachedAssets = [];
+    private array $attachedAssets = [];
 
-    /**
-     * @var array
-     */
-    protected $assetStats = [];
+    private array $assetStats = [];
 
-    /**
-     * @var array
-     */
-    protected $headers = [];
+    private array $headers = [];
 
-    /**
-     * @var array
-     */
-    protected $body = self::DEFAULT_BODY;
+    private array $body = self::DEFAULT_BODY;
 
     /**
      * @var array<?string>
      */
     private ?array $bodyInitial = null;
 
-    /**
-     * Cache for lead owners.
-     *
-     * @var array
-     */
-    protected static $leadOwners = [];
+    private bool $fatal = false;
 
-    /**
-     * @var bool
-     */
-    protected $fatal = false;
-
-    protected bool $skip = false;
+    private bool $skip = false;
 
     /**
      * Simply a md5 of the content so that event listeners can easily determine if the content has been changed.
@@ -283,10 +218,7 @@ class MailHelper
         return $this->transport instanceof TokenTransportInterface;
     }
 
-    /**
-     * @param bool $cleanSlate
-     */
-    public function getMailer($cleanSlate = true): static
+    public function getMailer(bool $cleanSlate = true): static
     {
         $this->reset($cleanSlate);
 
@@ -296,19 +228,18 @@ class MailHelper
     /**
      * Send the message.
      *
-     * @param bool $dispatchSendEvent
-     * @param bool $isQueueFlush      (a tokenized/batch send via API such as Mandrill)
+     * @param bool $isQueueFlush (a tokenized/batch send via API such as Mandrill)
      *
      * @return bool
      */
-    public function send($dispatchSendEvent = false, $isQueueFlush = false)
+    public function send(bool $dispatchSendEvent = false, bool $isQueueFlush = false)
     {
-        if ($this->tokenizationEnabled && !empty($this->queuedRecipients) && !$isQueueFlush) {
+        if ($this->tokenizationEnabled && $this->queuedRecipients !== [] && !$isQueueFlush) {
             // This transport uses tokenization and queue()/flushQueue() was not used therefore use them in order
             // properly populate metadata for this transport
 
             if ($result = $this->queue($dispatchSendEvent)) {
-                $result = $this->flushQueue(['To', 'Cc', 'Bcc']);
+                return $this->flushQueue(['To', 'Cc', 'Bcc']);
             }
 
             return $result;
@@ -388,9 +319,16 @@ class MailHelper
             /** @var Asset $asset */
             foreach ($this->assets as $asset) {
                 if (!in_array($asset->getId(), $this->attachedAssets)) {
+                    $filePath = $asset->getFilePath();
+
+                    // Null when a local asset resolves outside the upload dir.
+                    if (null === $filePath) {
+                        continue;
+                    }
+
                     $this->attachedAssets[] = $asset->getId();
                     $this->attachFile(
-                        $asset->getFilePath(),
+                        $filePath,
                         $asset->getOriginalFileName(),
                         $asset->getMime()
                     );
@@ -426,7 +364,7 @@ class MailHelper
             }
         }
 
-        $error = empty($this->errors);
+        $error = $this->errors === [];
 
         if (!$isQueueFlush) {
             $this->createAssetDownloadEntries();
@@ -439,18 +377,17 @@ class MailHelper
      * If batching is supported and enabled, the message will be queued and will on be sent upon flushQueue().
      * Otherwise, the message will be sent to the transport immediately.
      *
-     * @param bool   $dispatchSendEvent
-     * @param string $returnMode        What should happen post send/queue to $this->message after the email send is attempted.
-     *                                  Options are:
-     *                                  RESET_TO           resets the to recipients and resets errors
-     *                                  FULL_RESET         creates a new MauticMessage instance and resets errors
-     *                                  DO_NOTHING         leaves the current errors array and MauticMessage instance intact
-     *                                  NOTHING_IF_FAILED  leaves the current errors array MauticMessage instance intact if it fails, otherwise reset_to
-     *                                  RETURN_ERROR       return an array of [success, $errors]; only one applicable if message is queued
+     * @param string $returnMode What should happen post send/queue to $this->message after the email send is attempted.
+     *                           Options are:
+     *                           RESET_TO           resets the to recipients and resets errors
+     *                           FULL_RESET         creates a new MauticMessage instance and resets errors
+     *                           DO_NOTHING         leaves the current errors array and MauticMessage instance intact
+     *                           NOTHING_IF_FAILED  leaves the current errors array MauticMessage instance intact if it fails, otherwise reset_to
+     *                           RETURN_ERROR       return an array of [success, $errors]; only one applicable if message is queued
      *
      * @return bool|array
      */
-    public function queue($dispatchSendEvent = false, $returnMode = self::QUEUE_RESET_TO)
+    public function queue(bool $dispatchSendEvent = false, string $returnMode = self::QUEUE_RESET_TO)
     {
         if ($this->tokenizationEnabled) {
             // Dispatch event to get custom tokens from listeners
@@ -460,7 +397,7 @@ class MailHelper
 
             // Metadata has to be set for each recipient
             foreach ($this->queuedRecipients as $email => $name) {
-                $from        = $this->fromEmailHelper->getFromAddressConsideringOwner($this->getFrom(), $this->lead, $this->email);
+                $from        = $this->fromEmailHelper->getFromAddressConsideringOwner($this->from, $this->lead, $this->email);
                 $fromAddress = $from->getEmail();
                 // Use composite key (email + name) to ensure contacts with same email but different from names are grouped separately
                 $metadataKey = $fromAddress.'|'.($from->getName() ?? '');
@@ -472,12 +409,10 @@ class MailHelper
                     $tokens['{signature}'] = $this->fromEmailHelper->getSignature();
                 }
 
-                if (!isset($this->metadata[$metadataKey])) {
-                    $this->metadata[$metadataKey] = [
-                        'from'     => $from,
-                        'contacts' => [],
-                    ];
-                }
+                $this->metadata[$metadataKey] ??= [
+                    'from'     => $from,
+                    'contacts' => [],
+                ];
 
                 $this->metadata[$metadataKey]['contacts'][$email] = $this->buildMetadata($name, $tokens);
             }
@@ -507,8 +442,9 @@ class MailHelper
 
                 break;
             case self::QUEUE_FULL_RESET:
-                $this->message        = $this->getMessageInstance();
-                $this->attachedAssets = [];
+                $this->message             = $this->getMessageInstance();
+                $this->attachedAssets      = [];
+                $this->embedImagesReplaces = [];
                 $this->clearErrors();
                 break;
             case self::QUEUE_RETURN_ERRORS:
@@ -534,7 +470,7 @@ class MailHelper
      *
      * @return bool
      */
-    public function flushQueue($resetEmailTypes = ['To', 'Cc', 'Bcc'])
+    public function flushQueue(array $resetEmailTypes = ['To', 'Cc', 'Bcc'])
     {
         // Assume true unless there was a fatal error configuring the mailer because if tokenizationEnabled is false, the send happened in queue()
         $flushed = empty($this->fatal);
@@ -551,15 +487,18 @@ class MailHelper
 
                 $email = $this->email;
 
+                /** @var AddressDTO $from */
+                $from = $metadatum['from'];
+
                 if (!empty($metadatum['from'])) {
-                    $this->setFrom($metadatum['from']->getEmail(), $metadatum['from']->getName());
-                    $this->setMessageFrom(new AddressDTO($metadatum['from']->getEmail(), $metadatum['from']->getName()));
+                    $this->setFrom($from->getEmail(), $from->getName());
+                    $this->setMessageFrom(new AddressDTO($from->getEmail(), $from->getName()));
                 } else {
                     $this->setMessageFrom($this->fromEmailHelper->getFrom($email));
                 }
                 $this->setReplyToForQueueMessage(
                     $email,
-                    ($email && $email->getUseOwnerAsMailer()) ? $metadatum['from']->getEmail() : null
+                    ($email && $email->getUseOwnerAsMailer()) ? $from->getEmail() : null
                 );
 
                 foreach ($metadatum['contacts'] as $email => $contact) {
@@ -580,7 +519,7 @@ class MailHelper
                     unset($this->errors['failures']);
                 }
 
-                if (!empty($this->errors)) {
+                if ($this->errors !== []) {
                     $errors = array_merge($errors, $this->errors);
                 }
 
@@ -604,10 +543,8 @@ class MailHelper
 
     /**
      * Resets the mailer.
-     *
-     * @param bool $cleanSlate
      */
-    public function reset($cleanSlate = true): void
+    public function reset(bool $cleanSlate = true): void
     {
         $this->eventTokens      = [];
         $this->queuedRecipients = [];
@@ -632,6 +569,7 @@ class MailHelper
             $this->email               = null;
             $this->copies              = [];
             $this->message             = $this->getMessageInstance();
+            $this->embedImagesReplaces = [];
             $this->subject             = '';
             $this->subjectInitial      = null;
             $this->plainText           = '';
@@ -643,13 +581,9 @@ class MailHelper
     }
 
     /**
-     * Search and replace tokens
      * Adapted from \Swift_Plugins_DecoratorPlugin.
-     *
-     * @param array $search
-     * @param array $replace
      */
-    public static function searchReplaceTokens($search, $replace, MauticMessage &$message): void
+    public static function searchReplaceTokens(array $search, array $replace, MauticMessage $message): void
     {
         // Body
         $body         = $message->getHtmlBody();
@@ -699,12 +633,10 @@ class MailHelper
      *
      * @param string $filePath
      * @param string $fileName
-     * @param string $contentType
-     * @param bool   $inline
      */
-    public function attachFile($filePath, $fileName = null, $contentType = null, $inline = false): void
+    public function attachFile($filePath, $fileName = null, ?string $contentType = null, bool $inline = false): void
     {
-        if (true === $inline) {
+        if ($inline) {
             $this->message->embedFromPath($filePath, $fileName, $contentType);
 
             return;
@@ -735,9 +667,8 @@ class MailHelper
      * Use a template as the body.
      *
      * @param string $template
-     * @param bool   $returnContent
      */
-    public function setTemplate($template, array $vars = [], $returnContent = false, $charset = null): ?string
+    public function setTemplate($template, array $vars = [], bool $returnContent = false, ?string $charset = null): ?string
     {
         $content = $this->twig->render($template, $vars);
 
@@ -753,15 +684,12 @@ class MailHelper
         return null;
     }
 
-    public function setSubject($subject): void
+    public function setSubject(?string $subject): void
     {
         $this->subject = $subject;
     }
 
-    /**
-     * @return string
-     */
-    public function getSubject()
+    public function getSubject(): ?string
     {
         return $this->subject;
     }
@@ -769,7 +697,7 @@ class MailHelper
     /**
      * Set a plain text part.
      */
-    public function setPlainText($content): void
+    public function setPlainText(?string $content): void
     {
         $this->plainText = $content;
 
@@ -777,10 +705,7 @@ class MailHelper
         $this->contentHash = md5($this->body['content'].$this->plainText);
     }
 
-    /**
-     * @return string
-     */
-    public function getPlainText()
+    public function getPlainText(): ?string
     {
         return $this->plainText;
     }
@@ -788,7 +713,7 @@ class MailHelper
     /**
      * Set plain text for $this->message, replacing if necessary.
      */
-    protected function setMessagePlainText(): void
+    private function setMessagePlainText(): void
     {
         if ($this->tokenizationEnabled && $this->plainTextSet) {
             // No need to find and replace since tokenization happens at the transport level
@@ -799,11 +724,7 @@ class MailHelper
         $this->plainTextSet = true;
     }
 
-    /**
-     * @param string $contentType
-     * @param bool   $ignoreTrackingPixel
-     */
-    public function setBody($content, $contentType = 'text/html', $charset = null, $ignoreTrackingPixel = false): void
+    public function setBody(?string $content, string $contentType = 'text/html', ?string $charset = null, bool $ignoreTrackingPixel = false): void
     {
         if (!$ignoreTrackingPixel && $this->coreParametersHelper->get('mailer_append_tracking_pixel')) {
             // Append tracking pixel
@@ -845,15 +766,31 @@ class MailHelper
 
                 $path = $match;
                 // if the path contains the site url, make it an absolute path, so it can be fetched.
-                if (str_starts_with($match, $this->coreParametersHelper->get('site_url'))) {
-                    $path = str_replace($this->coreParametersHelper->get('site_url'), '', $match);
-                    $path = $this->pathsHelper->getRootPath().$path;
+                $siteUrl = (string) $this->coreParametersHelper->get('site_url');
+                if (str_starts_with($match, $siteUrl)) {
+                    // Drop the query string and fragment (e.g. asset cache busters) and decode %20 etc. to get the file name.
+                    $path = preg_replace('/[?#].*$/s', '', substr($match, strlen($siteUrl)));
+                    $path = $this->pathsHelper->getRootPath().rawurldecode($path);
+                }
+
+                // A null byte (e.g. from %00) makes file_get_contents() throw instead of returning false.
+                if (str_contains($path, "\0")) {
+                    continue;
                 }
 
                 // Ingore the get_contents errors and use the path in the image src instead if it cannot be fetched.
                 if ($imageContent = @file_get_contents($path)) {
-                    $this->message->embed($imageContent, md5($match));
-                    $this->embedImagesReplaces[$match] = 'cid:'.md5($match);
+                    // Keep the URL if it isn't an image, embedding it would only add an unexpected attachment.
+                    $contentType = (string) new \finfo(FILEINFO_MIME_TYPE)->buffer($imageContent);
+                    if (!str_starts_with($contentType, 'image/')) {
+                        continue;
+                    }
+
+                    $extension = MimeTypes::getDefault()->getExtensions($contentType)[0] ?? null;
+                    $name      = md5($match).($extension ? '.'.$extension : '');
+
+                    $this->message->embed($imageContent, $name, $contentType);
+                    $this->embedImagesReplaces[$match] = 'cid:'.$name;
                 }
             }
             $content = strtr($content, $this->embedImagesReplaces);
@@ -882,8 +819,10 @@ class MailHelper
 
     /**
      * Set to address(es).
+     *
+     * @param string|array<string|int, string|null> $addresses
      */
-    public function setTo($addresses, $name = null): bool
+    public function setTo(string|array $addresses, ?string $name = null): bool
     {
         $name = $this->cleanName($name);
 
@@ -891,7 +830,7 @@ class MailHelper
             $addresses = [$addresses => $name];
         } elseif (0 === array_keys($addresses)[0]) {
             // We need an array of $email => $name pairs
-            $addresses = array_reduce($addresses, function (array $address, $item) use ($name): array {
+            $addresses = array_reduce($addresses, function (array $address, ?string $item) use ($name): array {
                 $address[$item] = $name;
 
                 return $address;
@@ -908,8 +847,8 @@ class MailHelper
             $this->queuedRecipients = array_merge($this->queuedRecipients, $addresses);
 
             return true;
-        } catch (\Exception $e) {
-            $this->logError($e, 'to');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'to');
 
             return false;
         }
@@ -926,12 +865,12 @@ class MailHelper
         $this->checkBatchMaxRecipients();
 
         try {
-            $fullAddress          = (new AddressDTO($address, $name))->toMailerAddress();
-            $encodedAddressLength = strlen((new MailboxListHeader('To', [$fullAddress]))->getBodyAsString());
+            $fullAddress          = new AddressDTO($address, $name)->toMailerAddress();
+            $encodedAddressLength = strlen(new MailboxListHeader('To', [$fullAddress])->getBodyAsString());
 
             if ($encodedAddressLength > $this->addressLengthLimit) {
                 // When encoded address with name length doesn't meet the limit, use only the email
-                $shortAddress = (new AddressDTO($address))->toMailerAddress();
+                $shortAddress = new AddressDTO($address)->toMailerAddress();
                 $this->message->addTo($shortAddress);
             } else {
                 $this->message->addTo($fullAddress);
@@ -939,8 +878,8 @@ class MailHelper
             $this->queuedRecipients[$address] = $name;
 
             return true;
-        } catch (\Exception $e) {
-            $this->logError($e, 'to');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'to');
 
             return false;
         }
@@ -953,7 +892,7 @@ class MailHelper
      * @param array<string|int,?string> $addresses Array of emails as values or keys
      * @param ?string                   $name      Default name for addresses without specified names
      */
-    private function setRecipients(string $type, $addresses, $name = null): bool
+    private function setRecipients(string $type, array $addresses, ?string $name = null): bool
     {
         $this->checkBatchMaxRecipients(count($addresses), $type);
 
@@ -971,7 +910,7 @@ class MailHelper
                     $addressName = $value ?: $name; // Use provided name or default
                 }
 
-                $recipientAddresses[] = (new AddressDTO($address, $addressName))->toMailerAddress();
+                $recipientAddresses[] = new AddressDTO($address, $addressName)->toMailerAddress();
             }
 
             if ('cc' === $type) {
@@ -981,8 +920,8 @@ class MailHelper
             }
 
             return true;
-        } catch (\Exception $e) {
-            $this->logError($e, $type);
+        } catch (\Exception $exception) {
+            $this->logError($exception, $type);
 
             return false;
         }
@@ -994,7 +933,7 @@ class MailHelper
      * @param array<string|int,?string> $addresses Array of emails as values or keys
      * @param ?string                   $name      Default name for addresses without specified names
      */
-    public function setCc($addresses, $name = null): bool
+    public function setCc(array $addresses, ?string $name = null): bool
     {
         return $this->setRecipients('cc', $addresses, $name);
     }
@@ -1010,11 +949,11 @@ class MailHelper
         $this->checkBatchMaxRecipients(1, 'cc');
 
         try {
-            $this->message->addCc((new AddressDTO($address, $name ?? ''))->toMailerAddress());
+            $this->message->addCc(new AddressDTO($address, $name ?? '')->toMailerAddress());
 
             return true;
-        } catch (\Exception $e) {
-            $this->logError($e, 'cc');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'cc');
 
             return false;
         }
@@ -1026,7 +965,7 @@ class MailHelper
      * @param array<string|int,?string> $addresses Array of emails as values or keys
      * @param ?string                   $name      Default name for addresses without specified names
      */
-    public function setBcc($addresses, $name = null): bool
+    public function setBcc(array $addresses, ?string $name = null): bool
     {
         return $this->setRecipients('bcc', $addresses, $name);
     }
@@ -1042,23 +981,20 @@ class MailHelper
         $this->checkBatchMaxRecipients(1, 'bcc');
 
         try {
-            $this->message->addBcc((new AddressDTO($address, $name))->toMailerAddress());
+            $this->message->addBcc(new AddressDTO($address, $name)->toMailerAddress());
 
             return true;
-        } catch (\Exception $e) {
-            $this->logError($e, 'bcc');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'bcc');
 
             return false;
         }
     }
 
     /**
-     * @param int    $toBeAdded
-     * @param string $type
-     *
      * @throws BatchQueueMaxException
      */
-    protected function checkBatchMaxRecipients($toBeAdded = 1, $type = 'to'): void
+    private function checkBatchMaxRecipients(int $toBeAdded = 1, string $type = 'to'): void
     {
         if ($this->queueEnabled && $this->transport instanceof TokenTransportInterface) {
             // Check if max batching has been hit
@@ -1075,10 +1011,8 @@ class MailHelper
 
     /**
      * Set reply to address(es) for this mailer instance.
-     *
-     * @param string $name
      */
-    public function setReplyTo(?string $addresses, $name = null): void
+    public function setReplyTo(?string $addresses): void
     {
         $this->replyTo = $addresses;
     }
@@ -1094,10 +1028,10 @@ class MailHelper
 
         try {
             foreach ((array) $addresses as $address) {
-                $this->message->replyTo((new AddressDTO($address, $name))->toMailerAddress());
+                $this->message->replyTo(new AddressDTO($address, $name)->toMailerAddress());
             }
-        } catch (\Exception $e) {
-            $this->logError($e, 'reply to');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'reply to');
         }
     }
 
@@ -1110,8 +1044,8 @@ class MailHelper
     {
         try {
             $this->message->returnPath($address);
-        } catch (\Exception $e) {
-            $this->logError($e, 'return path');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'return path');
         }
     }
 
@@ -1138,8 +1072,8 @@ class MailHelper
         try {
             $this->message->from($from->toMailerAddress());
             $this->message->sender($from->toMailerAddress());
-        } catch (\Exception $e) {
-            $this->logError($e, 'from');
+        } catch (\Exception $exception) {
+            $this->logError($exception, 'from');
         }
     }
 
@@ -1149,14 +1083,11 @@ class MailHelper
     }
 
     /**
-     * @param string|null $idHash
-     * @param bool        $statToBeGenerated Pass false if a stat entry is not to be created
+     * @param bool $statToBeGenerated Pass false if a stat entry is not to be created
      */
-    public function setIdHash($idHash = null, $statToBeGenerated = true): void
+    public function setIdHash(?string $idHash = null, bool $statToBeGenerated = true): void
     {
-        if (null === $idHash) {
-            $idHash = str_replace('.', '', uniqid('', true));
-        }
+        $idHash ??= str_replace('.', '', uniqid('', true));
 
         $this->idHash      = $idHash;
         $this->idHashState = $statToBeGenerated;
@@ -1171,7 +1102,7 @@ class MailHelper
     /**
      * @return array<string, mixed>|null
      */
-    public function getLead()
+    public function getLead(): ?array
     {
         return $this->lead;
     }
@@ -1179,7 +1110,7 @@ class MailHelper
     /**
      * @param array<string, mixed> $lead
      */
-    public function setLead($lead, $interalSend = false): void
+    public function setLead(array $lead, bool $interalSend = false): void
     {
         $this->lead         = $lead;
         $this->internalSend = $interalSend;
@@ -1187,34 +1118,23 @@ class MailHelper
 
     /**
      * Check if this is not being send directly to the lead.
-     *
-     * @return bool
      */
-    public function isInternalSend()
+    public function isInternalSend(): bool
     {
         return $this->internalSend;
     }
 
-    /**
-     * @return array
-     */
-    public function getSource()
+    public function getSource(): array
     {
         return $this->source;
     }
 
-    /**
-     * @param array $source
-     */
-    public function setSource($source): void
+    public function setSource(array $source): void
     {
         $this->source = $source;
     }
 
-    /**
-     * @return Email|null
-     */
-    public function getEmail()
+    public function getEmail(): ?Email
     {
         return $this->email;
     }
@@ -1226,7 +1146,7 @@ class MailHelper
      *
      * @return bool Returns false if there were errors with the email configuration
      */
-    public function setEmail(Email $email, $allowBcc = true, $assetAttachments = [], $ignoreTrackingPixel = false): bool
+    public function setEmail(Email $email, bool $allowBcc = true, array $assetAttachments = [], bool $ignoreTrackingPixel = false): bool
     {
         if ($this->coreParametersHelper->get(ConfigType::MINIFY_EMAIL_HTML)) {
             $email->setCustomHtml(InputHelper::minifyHTML($email->getCustomHtml()));
@@ -1270,11 +1190,9 @@ class MailHelper
 
         // Reset attachments
         $this->assets = $this->attachedAssets = [];
-        if (empty($assetAttachments)) {
-            if ($assets = $email->getAssetAttachments()) {
-                foreach ($assets as $asset) {
-                    $this->attachAsset($asset);
-                }
+        if ($assetAttachments === []) {
+            foreach ($email->getAssetAttachments() as $asset) {
+                $this->attachAsset($asset);
             }
         } else {
             foreach ($assetAttachments as $asset) {
@@ -1292,13 +1210,10 @@ class MailHelper
             }
         }
 
-        return empty($this->errors);
+        return $this->errors === [];
     }
 
-    /**
-     * @param bool $merge
-     */
-    public function setCustomHeaders(array $headers, $merge = true): void
+    public function setCustomHeaders(array $headers, bool $merge = true): void
     {
         if ($merge) {
             $this->headers = array_merge($this->headers, $headers);
@@ -1309,7 +1224,7 @@ class MailHelper
         $this->headers = $headers;
     }
 
-    public function addCustomHeader($name, $value): void
+    public function addCustomHeader(string $name, string $value): void
     {
         $this->headers[$name] = $value;
     }
@@ -1323,10 +1238,9 @@ class MailHelper
             - if 'Disable unsubscribe link in header' setting is true in email configuration
         */
 
-        $email               = $this->email;
         $unsubscribeBodyText = $this->coreParametersHelper->get('unsubscribe_text') ?? '';
-        if (!$email
-            || $email->getSendToDnc()
+        if (!$this->email
+            || $this->email->getSendToDnc()
             || $this->coreParametersHelper->get('disable_unsubscribe_link_header')
             || !self::isUnsubscribeHeadersRequired($this->getBody(), $unsubscribeBodyText)) {
             return $headers;
@@ -1368,18 +1282,18 @@ class MailHelper
             $toEmail = null;
             if (is_array($lead) && array_key_exists('email', $lead) && is_string($lead['email'])) {
                 $toEmail = $lead['email'];
-            } elseif ($lead instanceof Lead && is_string($lead->getEmail())) {
-                $toEmail = $lead->getEmail();
             }
 
             if ($toEmail) {
                 $unsubscribeHash = $this->mailHashHelper->getEmailHash($toEmail);
-                $url             = $this->router->generate('mautic_email_unsubscribe',
+                $url             = $this->router->generate(
+                    'mautic_email_unsubscribe',
                     ['idHash' => $this->idHash, 'urlEmail' => $toEmail, 'secretHash' => $unsubscribeHash],
                     UrlGeneratorInterface::ABSOLUTE_URL
                 );
             } else {
-                $url             = $this->router->generate('mautic_email_unsubscribe',
+                $url             = $this->router->generate(
+                    'mautic_email_unsubscribe',
                     ['idHash' => $this->idHash],
                     UrlGeneratorInterface::ABSOLUTE_URL
                 );
@@ -1388,7 +1302,7 @@ class MailHelper
             return "<{$url}>";
         }
 
-        if (!empty($this->queuedRecipients) || !empty($this->lead)) {
+        if ($this->queuedRecipients !== [] || !empty($this->lead)) {
             return '<{unsubscribe_url}>';
         }
 
@@ -1431,10 +1345,7 @@ class MailHelper
         return $tokens;
     }
 
-    /**
-     * @return array
-     */
-    public function getGlobalTokens()
+    public function getGlobalTokens(): array
     {
         return $this->globalTokens;
     }
@@ -1461,10 +1372,8 @@ class MailHelper
 
     /**
      * Enables queue mode if the transport supports tokenization.
-     *
-     * @param bool $enabled
      */
-    public function enableQueue($enabled = true): void
+    public function enableQueue(bool $enabled = true): void
     {
         if ($this->tokenizationEnabled) {
             $this->queueEnabled = $enabled;
@@ -1476,17 +1385,11 @@ class MailHelper
      */
     public function dispatchSendEvent(): void
     {
-        if (null === $this->bodyInitial) {
-            $this->bodyInitial = $this->body;
-        }
+        $this->bodyInitial ??= $this->body;
 
-        if (null === $this->plainTextInitial) {
-            $this->plainTextInitial = $this->plainText;
-        }
+        $this->plainTextInitial ??= $this->plainText;
 
-        if (null === $this->subjectInitial) {
-            $this->subjectInitial = $this->subject;
-        }
+        $this->subjectInitial ??= $this->subject;
 
         // Reset body, text, subject and tokens, so the latter listeners use the same data as the former ones.
         $this->setBody($this->bodyInitial['content'], $this->bodyInitial['contentType'], $this->bodyInitial['charset'], true);
@@ -1495,14 +1398,14 @@ class MailHelper
         $this->eventTokens = [];
 
         $event = new EmailSendEvent($this);
-        $this->dispatcher->dispatch($event, EmailEvents::EMAIL_ON_SEND);
+        $this->dispatcher->dispatch($event);
         $this->eventTokens = $event->getTokens(false);
     }
 
     /**
      * Log exception.
      */
-    protected function logError($error, $context = null): void
+    private function logError(string|\Exception $error, ?string $context = null): void
     {
         if ($error instanceof \Exception) {
             $exceptionContext = ['exception' => $error];
@@ -1535,10 +1438,8 @@ class MailHelper
      * Get list of errors.
      *
      * @param bool $reset Resets the error array in preparation for the next mail send or else it'll fail
-     *
-     * @return array
      */
-    public function getErrors($reset = true)
+    public function getErrors(bool $reset = true): array
     {
         $errors = $this->errors;
 
@@ -1578,7 +1479,7 @@ class MailHelper
     /**
      * Creates a download stat for the asset.
      */
-    protected function createAssetDownloadEntries(): void
+    private function createAssetDownloadEntries(): void
     {
         // Nothing was sent out so bail
         if ($this->fatal || [] === $this->assetStats) {
@@ -1615,7 +1516,7 @@ class MailHelper
     /**
      * Queues the details to note if a lead received an asset if no errors are generated.
      */
-    protected function queueAssetDownloadEntry($contactEmail = null, ?array $metadata = null): void
+    private function queueAssetDownloadEntry(?string $contactEmail = null, ?array $metadata = null): void
     {
         if ($this->internalSend || [] === $this->assets) {
             return;
@@ -1653,9 +1554,9 @@ class MailHelper
     }
 
     /**
-     * @return \Mautic\PageBundle\Entity\Redirect|object|null
+     * @return Redirect|object|null
      */
-    public function getTrackableLink($url)
+    public function getTrackableLink(string $url)
     {
         // Ensure a valid URL and that it has not already been found
         if (!str_starts_with($url, 'http') && !str_starts_with($url, 'ftp')) {
@@ -1673,10 +1574,9 @@ class MailHelper
     }
 
     /**
-     * @param bool|true   $persist
      * @param string|null $emailAddress
      */
-    public function createEmailStat($persist = true, $emailAddress = null, $listId = null): Stat
+    public function createEmailStat(bool $persist = true, $emailAddress = null, ?int $listId = null): Stat
     {
         $stat = new Stat();
         $stat->setDateSent(new \DateTime());
@@ -1717,7 +1617,7 @@ class MailHelper
         }
 
         $stat->setTrackingHash($this->idHash);
-        if (!empty($this->source)) {
+        if ($this->source !== []) {
             $stat->setSource($this->source[0]);
             $stat->setSourceId($this->source[1]);
         }
@@ -1763,10 +1663,8 @@ class MailHelper
 
     /**
      * Check to see if a monitored email box is enabled and configured.
-     *
-     * @return bool|array
      */
-    public function isMontoringEnabled($bundleKey, $folderKey)
+    public function isMontoringEnabled(string $bundleKey, string $folderKey): false|array
     {
         if ($this->mailbox->isConfigured($bundleKey, $folderKey)) {
             return $this->mailbox->getMailboxSettings();
@@ -1778,7 +1676,7 @@ class MailHelper
     /**
      * Generate bounce email for the lead.
      */
-    public function generateBounceEmail($idHash = null): string|false
+    public function generateBounceEmail(?string $idHash = null): string|false
     {
         $monitoredEmail = false;
 
@@ -1802,7 +1700,7 @@ class MailHelper
     /**
      * Generate an unsubscribe email for the lead.
      */
-    public function generateUnsubscribeEmail($idHash = null): string|false
+    public function generateUnsubscribeEmail(?string $idHash = null): string|false
     {
         $monitoredEmail = false;
 
@@ -1826,7 +1724,7 @@ class MailHelper
     /**
      * Clean the name - if empty, set as null to ensure pretty headers.
      */
-    protected function cleanName(?string $name): ?string
+    private function cleanName(?string $name): ?string
     {
         if (null === $name) {
             return null;
@@ -1836,7 +1734,7 @@ class MailHelper
 
         // If empty, replace with null so that email clients do not show empty name because of To: '' <email@domain.com>
         if (empty($name)) {
-            $name = null;
+            return null;
         }
 
         return $name;
@@ -1887,8 +1785,10 @@ class MailHelper
                 try {
                     if (in_array(strtolower($headerKey), ['from', 'to', 'cc', 'bcc', 'reply-to'])) {
                         // Handling headers that require MailboxListHeader
-                        $headerValue = array_map(fn ($address): Address => new Address($address),
-                            explode(',', $headerValue));
+                        $headerValue = array_map(
+                            fn (string $address): Address => new Address($address),
+                            explode(',', $headerValue)
+                        );
                     }
                     if ($messageHeaders->has($headerKey)) {
                         $header = $messageHeaders->get($headerKey);
@@ -1909,38 +1809,23 @@ class MailHelper
         }
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function buildMetadata(?string $name, array $tokens): array
     {
         return [
             'name'        => $name,
             'leadId'      => $this->lead['id'] ?? null,
-            'emailId'     => (!empty($this->email)) ? $this->email->getId() : null,
-            'emailName'   => (!empty($this->email)) ? $this->email->getName() : null,
+            'emailId'     => ($this->email instanceof Email) ? $this->email->getId() : null,
+            'emailName'   => ($this->email instanceof Email) ? $this->email->getName() : null,
             'hashId'      => $this->idHash,
             'hashIdState' => $this->idHashState,
             'source'      => $this->source,
             'tokens'      => $tokens,
-            'utmTags'     => (!empty($this->email)) ? $this->email->getUtmTags() : [],
-            'includeDnc'  => !empty($this->email) && $this->email->getSendToDnc(),
+            'utmTags'     => ($this->email instanceof Email) ? $this->email->getUtmTags() : [],
+            'includeDnc'  => $this->email instanceof Email && $this->email->getSendToDnc(),
         ];
-    }
-
-    /**
-     * Validates a given address to ensure RFC 2822, 3.6.2 specs.
-     *
-     * @deprecated 2.11.0 to be removed in 3.0; use Mautic\EmailBundle\Helper\EmailValidator
-     *
-     * @throws InvalidEmailException
-     */
-    public static function validateEmail($address): void
-    {
-        $invalidChar = strpbrk($address, '\'^&*%');
-        if (false !== $invalidChar) {
-            throw new InvalidEmailException('Email address ['.$address.'] contains this invalid character: '.substr($invalidChar, 0, 1));
-        }
-        if (!filter_var($address, FILTER_VALIDATE_EMAIL)) {
-            throw new InvalidEmailException('Email address ['.$address.'] is invalid');
-        }
     }
 
     private function setDefaultFrom(AddressDTO $systemFrom): void
@@ -1962,34 +1847,30 @@ class MailHelper
 
     private function setFromForSingleMessage(): void
     {
-        $email = $this->email;
+        if ($this->lead && $this->email && $this->email->getUseOwnerAsMailer()) {
+            $this->lead['owner_id'] ??= 0;
 
-        if ($this->lead && $email && $email->getUseOwnerAsMailer()) {
-            if (!isset($this->lead['owner_id'])) {
-                $this->lead['owner_id'] = 0;
-            }
-
-            $from = $this->fromEmailHelper->getFromAddressConsideringOwner($this->getFrom(), $this->lead, $email);
+            $from = $this->fromEmailHelper->getFromAddressConsideringOwner($this->from, $this->lead, $this->email);
             $this->setMessageFrom($from);
 
             return;
         }
 
-        if ($email) {
-            $fromEmail = $email->getFromAddress();
-            $fromName  = $email->getFromName();
+        if ($this->email) {
+            $fromEmail = $this->email->getFromAddress();
+            $fromName  = $this->email->getFromName();
             if (!empty($fromEmail) || !empty($fromName)) {
                 if (empty($fromName)) {
-                    $fromName = $this->getFrom()->getName();
+                    $fromName = $this->from->getName();
                 } elseif (empty($fromEmail)) {
-                    $fromEmail = $this->getFrom()->getEmail();
+                    $fromEmail = $this->from->getEmail();
                 }
 
                 $this->from = new AddressDTO($fromEmail, $fromName);
             }
         }
 
-        $from = $this->fromEmailHelper->getFromAddressDto($this->getFrom(), $this->lead, $email);
+        $from = $this->fromEmailHelper->getFromAddressDto($this->from, $this->lead, $this->email);
 
         $this->setMessageFrom($from);
     }
@@ -2066,21 +1947,15 @@ class MailHelper
     private function getSystemReplyTo(): string
     {
         if (!$this->systemReplyTo) {
-            $fromEmailAddress    = $this->from ? $this->from->getEmail() : null;
-            $this->systemReplyTo = $this->coreParametersHelper->get('mailer_reply_to_email') ?? $fromEmailAddress ?? $this->getSystemFrom()->getEmail();
+            $this->systemReplyTo = $this->coreParametersHelper->get('mailer_reply_to_email') ?? $this->from->getEmail();
         }
 
         return $this->systemReplyTo;
     }
 
-    private function getFrom(): AddressDTO
-    {
-        return $this->from ?? $this->getSystemFrom();
-    }
-
     private function getSystemFrom(): AddressDTO
     {
-        if (!$this->systemFrom || $this->systemFrom->isEmpty()) {
+        if ($this->systemFrom->isEmpty()) {
             $this->systemFrom = new AddressDTO($this->coreParametersHelper->get('mailer_from_email'), $this->coreParametersHelper->get('mailer_from_name'));
             $this->fromEmailHelper->setDefaultFrom($this->systemFrom);
         }
@@ -2090,8 +1965,8 @@ class MailHelper
 
     public function dispatchPreSendEvent(): void
     {
-        $event = new EmailSendEvent($this);
-        $this->dispatcher->dispatch($event, EmailEvents::EMAIL_PRE_SEND);
+        $event = new EmailPreSendEvent($this);
+        $this->dispatcher->dispatch($event);
 
         $this->skip               = $event->isSkip();
         $this->fatal              = $event->isFatal();

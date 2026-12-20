@@ -2,21 +2,23 @@
 
 namespace Mautic\LeadBundle\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPostDelete;
+use Mautic\CoreBundle\Event\EntityPostSave;
+use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\ChannelSubscriptionChange;
-use Mautic\LeadBundle\Event\CompanyEvent;
 use Mautic\LeadBundle\Event\LeadChangeCompanyEvent;
-use Mautic\LeadBundle\Event\LeadEvent;
+use Mautic\LeadBundle\Event\ListBatchChangeEvent;
 use Mautic\LeadBundle\Event\ListChangeEvent;
 use Mautic\LeadBundle\Event\PointsChangeEvent;
 use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\WebhookBundle\Event\WebhookBuilderEvent;
 use Mautic\WebhookBundle\Model\WebhookModel;
-use Mautic\WebhookBundle\WebhookEvents;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final readonly class WebhookSubscriber implements EventSubscriberInterface
+final readonly class WebhookSubscriber
 {
     public function __construct(
         private WebhookModel $webhookModel,
@@ -25,25 +27,12 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            WebhookEvents::WEBHOOK_ON_BUILD          => ['onWebhookBuild', 0],
-            LeadEvents::LEAD_POST_SAVE               => ['onLeadNewUpdate', 0],
-            LeadEvents::LEAD_POINTS_CHANGE           => ['onLeadPointChange', 0],
-            LeadEvents::LEAD_POST_DELETE             => ['onLeadDelete', 0],
-            LeadEvents::CHANNEL_SUBSCRIPTION_CHANGED => ['onChannelSubscriptionChange', 0],
-            LeadEvents::LEAD_COMPANY_CHANGE          => ['onLeadCompanyChange', 0],
-            LeadEvents::COMPANY_POST_SAVE            => ['onCompanySave', 0],
-            LeadEvents::COMPANY_POST_DELETE          => ['onCompanyDelete', 0],
-            LeadEvents::LEAD_LIST_CHANGE             => ['onSegmentChange', 0],
-            LeadEvents::LEAD_LIST_BATCH_CHANGE       => ['onSegmentBatchChange', 0],
-        ];
-    }
-
     /**
      * Add event triggers and actions.
      */
+    #[AsEventListener(
+        event: WebhookBuilderEvent::class,
+    )]
     public function onWebhookBuild(WebhookBuilderEvent $event): void
     {
         // add checkbox to the webhook form for new leads
@@ -128,9 +117,14 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
         );
     }
 
-    public function onLeadNewUpdate(LeadEvent $event): void
+    #[AsEventListener]
+    public function onLeadNewUpdate(EntityPostSave $event): void
     {
-        $lead = $event->getLead();
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
         if ($lead->isAnonymous()) {
             // Ignore this contact
             return;
@@ -138,7 +132,7 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
 
         $changes = $lead->getChanges(true);
 
-        if (empty($changes)) {
+        if ($changes === []) {
             return;
         }
 
@@ -146,7 +140,7 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
             // Consider this a new contact if it was just identified, otherwise consider it updated
             !empty($changes['dateIdentified']) ? LeadEvents::LEAD_POST_SAVE.'_new' : LeadEvents::LEAD_POST_SAVE.'_update',
             [
-                'contact' => $event->getLead(),
+                'contact' => $lead,
             ],
             [
                 'leadDetails',
@@ -159,6 +153,9 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
         );
     }
 
+    #[AsEventListener(
+        event: PointsChangeEvent::class,
+    )]
     public function onLeadPointChange(PointsChangeEvent $event): void
     {
         $this->webhookModel->queueWebhooksByType(
@@ -181,9 +178,14 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
         );
     }
 
-    public function onLeadDelete(LeadEvent $event): void
+    #[AsEventListener]
+    public function onLeadDelete(EntityPostDelete $event): void
     {
-        $lead = $event->getLead();
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
         $this->webhookModel->queueWebhooksByType(
             LeadEvents::LEAD_POST_DELETE,
             [
@@ -200,6 +202,9 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
         );
     }
 
+    #[AsEventListener(
+        event: ChannelSubscriptionChange::class,
+    )]
     public function onChannelSubscriptionChange(ChannelSubscriptionChange $event): void
     {
         $this->webhookModel->queueWebhooksByType(
@@ -221,6 +226,9 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
         );
     }
 
+    #[AsEventListener(
+        event: LeadChangeCompanyEvent::class,
+    )]
     public function onLeadCompanyChange(LeadChangeCompanyEvent $event): void
     {
         $leads = $event->getLeads();
@@ -241,33 +249,50 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
         }
     }
 
-    public function onCompanySave(CompanyEvent $event): void
+    #[AsEventListener]
+    public function onCompanySave(EntityPostSave $event): void
     {
+        $company = $event->getEntity();
+        if (!$company instanceof Company) {
+            return;
+        }
+
         $this->webhookModel->queueWebhooksByType(
             LeadEvents::COMPANY_POST_SAVE,
             [
-                'company'    => $event->getCompany(),
+                'company'    => $company,
             ]
         );
     }
 
-    public function onCompanyDelete(CompanyEvent $event): void
+    #[AsEventListener]
+    public function onCompanyDelete(EntityPostDelete $event): void
     {
-        $company = $event->getCompany();
+        $company = $event->getEntity();
+        if (!$company instanceof Company) {
+            return;
+        }
+
         $this->webhookModel->queueWebhooksByType(
             LeadEvents::COMPANY_POST_DELETE,
             [
                 'id'      => $company->deletedId,
-                'company' => $event->getCompany(),
+                'company' => $company,
             ]
         );
     }
 
+    #[AsEventListener(
+        event: ListChangeEvent::class,
+    )]
     public function onSegmentChange(ListChangeEvent $changeEvent): void
     {
         $this->doSegmentChange($changeEvent);
     }
 
+    #[AsEventListener(
+        event: ListBatchChangeEvent::class,
+    )]
     public function onSegmentBatchChange(ListChangeEvent $changeEvent): void
     {
         $this->doSegmentChange($changeEvent);

@@ -24,7 +24,7 @@ final class ContentType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.focus.form.headline',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'        => 'form-control',
                     'onblur'       => 'Mautic.focusUpdatePreview()',
@@ -39,7 +39,7 @@ final class ContentType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.focus.form.tagline',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'        => 'form-control',
                     'placeholder'  => 'mautic.core.optional',
@@ -55,7 +55,7 @@ final class ContentType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.focus.form.link_text',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'        => 'form-control',
                     'onblur'       => 'Mautic.focusUpdatePreview()',
@@ -69,7 +69,7 @@ final class ContentType extends AbstractType
             TextType::class,
             [
                 'label'      => 'mautic.focus.form.link_url',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'        => 'form-control',
                     'onblur'       => 'Mautic.focusUpdatePreview()',
@@ -97,23 +97,23 @@ final class ContentType extends AbstractType
             [
                 'choices'           => [
                     'Arial'                    => 'Arial, Helvetica, sans-serif',
-                    'Arial Black'              => '\'Arial Black\', Gadget, sans-serif',
-                    'Arial Narrow'             => '\'Arial Narrow\', sans-serif',
+                    'Arial Black'              => "'Arial Black', Gadget, sans-serif",
+                    'Arial Narrow'             => "'Arial Narrow', sans-serif",
                     'Century Gothic'           => 'Century Gothic, sans-serif',
                     'Copperplate Gothic Light' => 'Copperplate / Copperplate Gothic Light, sans-serif',
-                    'Courier New'              => '\'Courier New\', Courier, monospace',
+                    'Courier New'              => "'Courier New', Courier, monospace",
                     'Georgia'                  => 'Georgia, Serif',
                     'Impact'                   => 'Impact, Charcoal, sans-serif',
-                    'Lucida Console'           => '\'Lucida Console\', Monaco, monospace',
-                    'Lucida Sans Unicode'      => '\'Lucida Sans Unicode\', \'Lucida Grande\', sans-serif',
-                    'Palatino'                 => '\'Palatino Linotype\', \'Book Antiqua\', Palatino, serif',
+                    'Lucida Console'           => "'Lucida Console', Monaco, monospace",
+                    'Lucida Sans Unicode'      => "'Lucida Sans Unicode', 'Lucida Grande', sans-serif",
+                    'Palatino'                 => "'Palatino Linotype', 'Book Antiqua', Palatino, serif",
                     'Tahoma'                   => 'Tahoma, Geneva, sans-serif',
-                    'Times New Roman'          => '\'Times New Roman\', Times, serif',
-                    'Trebuchet MS'             => '\'Trebuchet MS\', Helvetica, sans-serif',
+                    'Times New Roman'          => "'Times New Roman', Times, serif",
+                    'Trebuchet MS'             => "'Trebuchet MS', Helvetica, sans-serif",
                     'Verdana'                  => 'Verdana, Geneva, sans-serif',
                 ],
                 'label'            => 'mautic.focus.form.font',
-                'label_attr'       => ['class' => 'control-label'],
+                'label_attr'       => ['class' => 'form-label'],
                 'attr'             => [
                     'class'        => 'form-control',
                     'onchange'     => 'Mautic.focusUpdatePreview()',
@@ -129,7 +129,7 @@ final class ContentType extends AbstractType
             TextareaType::class,
             [
                 'label'      => 'mautic.focus.form.custom.css',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'        => 'form-control',
                     'rows'         => 6,

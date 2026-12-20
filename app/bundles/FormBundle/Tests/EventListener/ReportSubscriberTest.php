@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\EventListener;
 
-use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
+use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\AbstractMauticTestCase;
@@ -22,10 +22,12 @@ use Mautic\ReportBundle\Event\ReportBuilderEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Event\ReportGraphEvent;
 use Mautic\ReportBundle\Helper\ReportHelper;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ReportSubscriberTest extends AbstractMauticTestCase
 {
     /**
@@ -120,9 +122,7 @@ final class ReportSubscriberTest extends AbstractMauticTestCase
 
         $mockEvent->expects($this->exactly(2))
             ->method('addTable')
-            ->willReturnCallback(function () use ($mockEvent, &$setTables): ReportBuilderEvent {
-                $args = func_get_args();
-
+            ->willReturnCallback(function (...$args) use ($mockEvent, &$setTables): ReportBuilderEvent {
                 $setTables[] = $args;
 
                 return $mockEvent;
@@ -130,9 +130,7 @@ final class ReportSubscriberTest extends AbstractMauticTestCase
 
         $mockEvent->expects($this->exactly(3))
             ->method('addGraph')
-            ->willReturnCallback(function () use ($mockEvent, &$setGraphs): ReportBuilderEvent {
-                $args = func_get_args();
-
+            ->willReturnCallback(function (...$args) use ($mockEvent, &$setGraphs): ReportBuilderEvent {
                 $setGraphs[] = $args;
 
                 return $mockEvent;

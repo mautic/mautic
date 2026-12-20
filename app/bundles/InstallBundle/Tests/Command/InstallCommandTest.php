@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Configurator\Step\StepInterface;
 use Mautic\CoreBundle\Doctrine\Connection\ConnectionWrapper;
 use Mautic\InstallBundle\Command\InstallCommand;
 use Mautic\InstallBundle\Install\InstallService;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
@@ -18,6 +19,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputDefinition;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+#[AllowMockObjectsWithoutExpectations]
 final class InstallCommandTest extends TestCase
 {
     /**
@@ -39,14 +41,13 @@ final class InstallCommandTest extends TestCase
         $this->doctrineRegistry = $this->createMock(Registry::class);
         $application            = $this->createMock(Application::class);
         $inputDefinition        = $this->createMock(InputDefinition::class);
-        $command                = $this->createMock(Command::class);
 
         $inputDefinition->method('getOptions')->willReturn([]);
         $inputDefinition->method('getArguments')->willReturn([]);
 
         $application->method('getHelperSet')->willReturn($this->createStub(HelperSet::class));
         $application->method('getDefinition')->willReturn($inputDefinition);
-        $application->method('find')->willReturn($command);
+        $application->method('find')->willReturn($this->createStub(Command::class));
 
         $this->command = new InstallCommand($this->installer, $this->doctrineRegistry);
         $this->command->setApplication($application);

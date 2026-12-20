@@ -6,8 +6,9 @@ namespace Mautic\LeadBundle\Tests\Entity;
 
 use Mautic\LeadBundle\Entity\UtmTag;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
 
-final class UtmTagTest extends \PHPUnit\Framework\TestCase
+final class UtmTagTest extends TestCase
 {
     #[DataProvider('setUtmTag')]
     public function testSetUtmContent(string $utmContent, int $expected): void
@@ -25,6 +26,14 @@ final class UtmTagTest extends \PHPUnit\Framework\TestCase
     {
         yield ['custom', 6];
         yield ['UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 ', 191];
+    }
+
+    public function testSetUtmContentAcceptsNull(): void
+    {
+        $utmTag = new UtmTag();
+        $utmTag->setUtmContent(null);
+
+        $this->assertNull($utmTag->getUtmContent());
     }
 
     #[DataProvider('utmTagsDataProvider')]

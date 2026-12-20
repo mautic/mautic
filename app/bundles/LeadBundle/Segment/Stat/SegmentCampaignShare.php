@@ -3,13 +3,13 @@
 namespace Mautic\LeadBundle\Segment\Stat;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Mautic\CacheBundle\Cache\CacheProviderInterface;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
-use Mautic\CoreBundle\Helper\CacheStorageHelper;
 
 final readonly class SegmentCampaignShare
 {
     public function __construct(
-        private CacheStorageHelper $cacheStorageHelper,
+        private CacheProviderInterface $cacheProvider,
         private EntityManagerInterface $entityManager,
         private CampaignRepository $campaignRepository,
     ) {
@@ -24,18 +24,13 @@ final readonly class SegmentCampaignShare
     {
         $campaigns = $this->campaignRepository->getCampaignsSegmentShare($segmentId, $campaignIds);
         foreach ($campaigns as $campaign) {
-            $this->cacheStorageHelper->set($this->getCachedKey($segmentId, $campaign['id']), $campaign['segmentCampaignShare']);
+            $this->cacheProvider->getSimpleCache()->set($this->getCachedKey($segmentId, $campaign['id']), $campaign['segmentCampaignShare']);
         }
 
         return $campaigns;
     }
 
-    /**
-     * @param int $segmentId
-     *
-     * @return array
-     */
-    public function getCampaignList($segmentId)
+    public function getCampaignList(int $segmentId): array
     {
         $q = $this->entityManager->getConnection()->createQueryBuilder();
         $q->select('c.id, c.name, null as share')
@@ -47,7 +42,7 @@ final readonly class SegmentCampaignShare
 
         foreach ($campaigns as &$campaign) {
             // just load from cache If exists
-            if ($share  = $this->cacheStorageHelper->get($this->getCachedKey($segmentId, $campaign['id']))) {
+            if ($share  = $this->cacheProvider->getSimpleCache()->get($this->getCachedKey($segmentId, $campaign['id']))) {
                 $campaign['share'] = $share;
             }
         }
@@ -56,10 +51,9 @@ final readonly class SegmentCampaignShare
     }
 
     /**
-     * @param int $segmentId
      * @param int $campaignId
      */
-    private function getCachedKey($segmentId, $campaignId): string
+    private function getCachedKey(?int $segmentId, $campaignId): string
     {
         return sprintf('%s|%s|%s|%s|%s', 'campaign', $campaignId, 'segment', $segmentId, 'share');
     }

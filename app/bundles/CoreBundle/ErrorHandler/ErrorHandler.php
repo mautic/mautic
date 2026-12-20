@@ -13,6 +13,9 @@ namespace Mautic\CoreBundle\ErrorHandler {
 
     final class ErrorHandler
     {
+        /**
+         * @var self
+         */
         public static $handler;
 
         /**
@@ -20,24 +23,18 @@ namespace Mautic\CoreBundle\ErrorHandler {
          */
         private static $environment;
 
-        /**
-         * @var LoggerInterface
-         */
-        private $debugLogger;
+        private ?LoggerInterface $debugLogger = null;
 
-        /**
-         * @var LoggerInterface
-         */
-        private $displayErrors;
+        private ?bool $displayErrors = null;
 
         /**
          * @var LoggerInterface
          */
         private $logger;
 
-        private $mainLogger;
+        private ?LoggerInterface $mainLogger = null;
 
-        private static string|false $root;
+        private static string $root;
 
         public function __construct()
         {
@@ -45,11 +42,9 @@ namespace Mautic\CoreBundle\ErrorHandler {
         }
 
         /**
-         * @param mixed               $log
          * @param string|array<mixed> $context
-         * @param bool                $backtrace
          */
-        public static function logDebugEntry($log, $context = 'null', $backtrace = false): void
+        public static function logDebugEntry(mixed $log, $context = 'null', bool $backtrace = false): void
         {
             if ($debugLogger = self::$handler->getDebugLogger()) {
                 if (!is_array($context)) {
@@ -68,7 +63,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
                 }
 
                 $debug = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
-                if (true === $backtrace) {
+                if ($backtrace) {
                     $context['trace'] = array_slice($debug, 1, 5);
                 }
 
@@ -86,15 +81,12 @@ namespace Mautic\CoreBundle\ErrorHandler {
             }
         }
 
-        /**
-         * @return mixed
-         */
-        public function getDebugLogger()
+        public function getDebugLogger(): ?LoggerInterface
         {
             return $this->debugLogger;
         }
 
-        public function setDebugLogger($logger): void
+        public function setDebugLogger(?LoggerInterface $logger): void
         {
             $this->debugLogger = $logger;
         }
@@ -113,17 +105,13 @@ namespace Mautic\CoreBundle\ErrorHandler {
         }
 
         /**
-         * @param string $file
-         * @param int    $line
-         *
          * @throws \ErrorException
          */
-        public function handleError($level, $message, $file = 'unknown', $line = 0, array $context = []): bool
+        public function handleError(int $level, string $message, string $file = 'unknown', int $line = 0, array $context = []): bool
         {
             $errorReporting = ('dev' === self::$environment) ? -1 : error_reporting();
             if ($level & $errorReporting) {
                 switch (true) {
-                    case $level & E_STRICT:
                     case $level & E_NOTICE:
                     case $level & E_USER_NOTICE:
                         $logLevel = LogLevel::NOTICE;
@@ -153,7 +141,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
             return false;
         }
 
-        public function handleException($exception, bool $returnContent = false, bool $inTemplate = false): false|string
+        public function handleException(\Throwable $exception, bool $returnContent = false, bool $inTemplate = false): false|string
         {
             if (!$error = self::prepareExceptionForOutput($exception)) {
                 return false;
@@ -227,7 +215,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
         /**
          * @return false|mixed[]
          */
-        public static function prepareExceptionForOutput($exception): false|array
+        public static function prepareExceptionForOutput(\Throwable|FlattenException $exception): false|array
         {
             $inline             = null;
             $logMessage         = null;
@@ -298,10 +286,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
             ];
         }
 
-        /**
-         * @param string $environment
-         */
-        public static function register($environment = 'prod'): self
+        public static function register(string $environment = 'prod'): self
         {
             if ('dev' === $environment) {
                 Debug::enable();
@@ -316,24 +301,21 @@ namespace Mautic\CoreBundle\ErrorHandler {
              */
             if (!defined('IS_PHPUNIT')) {
                 // Log PHP fatal errors
-                register_shutdown_function([self::$handler, 'handleFatal']);
+                register_shutdown_function(self::$handler->handleFatal(...));
 
                 // Log general PHP errors
                 set_exception_handler(self::$handler->handleException(...));
                 set_error_handler(self::$handler->handleError(...));
 
                 // Hide errors by default so we can format them
-                self::$handler->setDisplayErrors(('dev' === $environment) ? 1 : 0); // ini_get('display_errors'));
+                self::$handler->setDisplayErrors('dev' === $environment); // ini_get('display_errors'));
                 ini_set('display_errors', '0');
             }
 
             return self::$handler;
         }
 
-        /**
-         * @param mixed $displayErrors
-         */
-        public function setDisplayErrors($displayErrors): static
+        public function setDisplayErrors(bool $displayErrors): static
         {
             $this->displayErrors = $displayErrors;
 
@@ -360,10 +342,8 @@ namespace Mautic\CoreBundle\ErrorHandler {
             return $this;
         }
 
-        /**
-         * @param mixed $mainLogger
-         */
-        public function setMainLogger($mainLogger): static
+        // @phpstan-ignore mautic.noServiceInMethodParameter (static singleton created before the container, no constructor injection)
+        public function setMainLogger(LoggerInterface $mainLogger): static
         {
             $this->mainLogger = $mainLogger;
 
@@ -371,9 +351,9 @@ namespace Mautic\CoreBundle\ErrorHandler {
         }
 
         /**
-         * @param mixed[] $context
+         * @param array<string, mixed> $context
          */
-        private function log(string $logLevel, string $message, array $context = [], $debugTrace = null): void
+        private function log(string $logLevel, string $message, array $context = [], ?array $debugTrace = null): void
         {
             $message = strip_tags($message);
             if ($this->logger) {
@@ -396,7 +376,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
         }
 
         /**
-         * @param mixed[] $error
+         * @param array<string, mixed> $error
          */
         private function generateResponse(array $error, bool $inTemplate = false): string|false
         {
@@ -462,6 +442,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
             } else {
                 if (empty($error['showExceptionMessage']) && empty($error['showExceptionDetails'])) {
                     unset($error);
+                    $error               = [];
                     $error['message']    = 'The site is currently offline due to encountering an error. If the problem persists, please contact the system administrator.';
                     $error['submessage'] = 'System administrators, check server logs for errors.';
                 }
@@ -473,7 +454,9 @@ namespace Mautic\CoreBundle\ErrorHandler {
                 }
             }
 
-            defined('MAUTIC_OFFLINE') || define('MAUTIC_OFFLINE', 1);
+            if (!defined('MAUTIC_OFFLINE')) {
+                define('MAUTIC_OFFLINE', 1);
+            }
 
             try {
                 // Get the URLs base path
@@ -505,7 +488,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
                 ]);
                 $twig               = new \Twig\Environment($loader);
                 // This is the same filter Located at Mautic\CoreBundle\Twig\Extension\ExceptionExtension;
-                $twig->addFunction(new \Twig\TwigFunction('getRootPath', fn (): string|false => realpath(__DIR__.'/../../../../')));
+                $twig->addFunction(new \Twig\TwigFunction('getRootPath', fn (): string => realpath(__DIR__.'/../../../../')));
 
                 if ($loader->exists('custom_offline.html.twig')) {
                     $content = $twig->render('custom_offline.html.twig', ['error' => $error]);
@@ -541,7 +524,7 @@ namespace {
     use Mautic\CoreBundle\ErrorHandler\ErrorHandler;
 
     if (!function_exists('debugIt')) {
-        function debug_it($log, ...$context): void
+        function debug_it(mixed $log, mixed ...$context): void
         {
             if ('dev' === MAUTIC_ENV) {
                 // Only allowing dev mode just in case uses accidentally left in code
@@ -554,7 +537,7 @@ namespace {
         }
 
         // Call this at each point of interest, passing a descriptive string
-        function prof_flag($str): void
+        function prof_flag(string $str): void
         {
             global $prof_timing, $prof_names;
             $prof_timing[] = microtime(true);

@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Mautic\Middleware\Tests\Dev;
 
 use Mautic\Middleware\Dev\IpRestrictMiddleware;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
-final class IpRestrictMiddlewareTest extends \PHPUnit\Framework\TestCase
+final class IpRestrictMiddlewareTest extends TestCase
 {
     private mixed $originalDdevTldValue;
 
@@ -42,7 +43,7 @@ final class IpRestrictMiddlewareTest extends \PHPUnit\Framework\TestCase
         $middleware = new IpRestrictMiddleware($httpKernel);
         $response   = $middleware->handle($inputRequest);
 
-        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
     }
 
     public function testWorkflowWithDisallowedIp(): void
@@ -63,7 +64,7 @@ final class IpRestrictMiddlewareTest extends \PHPUnit\Framework\TestCase
         $middleware = new IpRestrictMiddleware($httpKernel);
         $response   = $middleware->handle($inputRequest);
 
-        $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode(), (string) $response->getContent());
         $this->assertFalse($httpKernel->handleWasCalled);
     }
 
@@ -86,7 +87,7 @@ final class IpRestrictMiddlewareTest extends \PHPUnit\Framework\TestCase
         $middleware = new IpRestrictMiddleware($httpKernel);
         $response   = $middleware->handle($inputRequest);
 
-        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
 
         // Set the original value back.
         $_SERVER['MAUTIC_CUSTOM_DEV_HOSTS'] = $originalDevHostsValue;

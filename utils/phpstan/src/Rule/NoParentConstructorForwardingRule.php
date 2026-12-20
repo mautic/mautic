@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Utils\PHPStan\Rule;
 
+use Mautic\ApiBundle\Controller\CommonApiController;
 use PhpParser\Node;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
@@ -44,28 +45,25 @@ use PHPStan\Rules\RuleErrorBuilder;
  *     }
  *
  * @implements Rule<ClassMethod>
+ *
+ * @see \Utils\PHPStan\Tests\Rule\NoParentConstructorForwardingRuleTest
  */
 final class NoParentConstructorForwardingRule implements Rule
 {
-    /**
-     * @var string
-     */
-    private const CONSTRUCTOR_NAME = '__construct';
+    private const string CONSTRUCTOR_NAME = '__construct';
 
     /**
      * A parameter or two handed over is no bother, a long list repeated in every child is.
-     *
-     * @var int
      */
-    private const MINIMAL_PASSED_THROUGH_PARAM_COUNT = 6;
+    private const int MINIMAL_PASSED_THROUGH_PARAM_COUNT = 6;
 
     /**
      * Classes 3rd-party code extends, so their constructor contract must stay as it is.
      *
      * @var string[]
      */
-    private const SKIPPED_CLASSES = [
-        'Mautic\ApiBundle\Controller\CommonApiController',
+    private const array SKIPPED_CLASSES = [
+        CommonApiController::class,
     ];
 
     public function getNodeType(): string

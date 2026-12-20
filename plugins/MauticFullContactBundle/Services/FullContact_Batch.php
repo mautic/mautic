@@ -6,6 +6,7 @@ namespace MauticPlugin\MauticFullContactBundle\Services;
 
 use MauticPlugin\MauticFullContactBundle\Exception\NoCreditException;
 use MauticPlugin\MauticFullContactBundle\Exception\NotImplementedException;
+use stdClass;
 
 /**
  * This class handles everything related to the Company lookup API.
@@ -15,15 +16,13 @@ use MauticPlugin\MauticFullContactBundle\Exception\NotImplementedException;
  */
 final class FullContact_Batch extends FullContact_Base
 {
-    protected $_resourceUri = '/batch.json';
+    protected string $_resourceUri = '/batch.json';
 
     /**
-     * @param array $requests
-     *
      * @throws NoCreditException
      * @throws NotImplementedException
      */
-    public function sendRequests($requests)
+    public function sendRequests(array $requests): ?stdClass
     {
         $this->_execute([], ['requests' => $requests]);
 

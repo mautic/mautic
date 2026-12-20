@@ -2,6 +2,7 @@
 
 namespace MauticPlugin\MauticCrmBundle\Api;
 
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PluginBundle\Exception\ApiErrorException;
 use MauticPlugin\MauticCrmBundle\Integration\SugarcrmIntegration;
 
@@ -13,13 +14,13 @@ final class SugarcrmApi extends CrmApi
     private string $object = 'Leads';
 
     /**
-     * @param string $method
+     * @param array<string, mixed> $data
      *
      * @return mixed|string
      *
      * @throws ApiErrorException
      */
-    public function request($sMethod, array $data = [], $method = 'GET', $object = null)
+    public function request(string $sMethod, array $data = [], string $method = 'GET', ?string $object = null)
     {
         if (!$object) {
             $object = $this->object;
@@ -74,16 +75,16 @@ final class SugarcrmApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function getLeadFields($object = null)
+    public function getLeadFields(?string $object = null)
     {
         if (!$object) {
             $object = $this->object;
         }
-        if ('company' == $object) {
+        if ('company' === $object) {
             $object = 'Accounts'; // sugarCRM object name
-        } elseif ('lead' == $object || 'Lead' == $object) {
+        } elseif ('lead' === $object || 'Lead' === $object) {
             $object = 'Leads';
-        } elseif ('contact' == $object || 'Contact' == $object) {
+        } elseif ('contact' === $object || 'Contact' === $object) {
             $object = 'Contacts';
         }
 
@@ -103,18 +104,16 @@ final class SugarcrmApi extends CrmApi
     }
 
     /**
-     * @return array
+     * @param array<string, mixed> $fields
      *
      * @throws ApiErrorException
      */
-    public function createLead(array $fields, $lead)
+    public function createLead(array $fields, Lead $lead): array
     {
         $tokenData       = $this->integration->getKeys();
         $createdLeadData = [];
         // search for Sugar id in mautic records first to avoid making an API call
-        if (is_object($lead)) {
-            $sugarLeadRecords = $this->integration->getSugarLeadId($lead);
-        }
+        $sugarLeadRecords = $this->integration->getSugarLeadId($lead);
         if ('6' == $tokenData['version']) {
             // if not found then go ahead and make an API call to find all the records with that email
             if (isset($fields['email1']) && empty($sugarLeadRecords)) {
@@ -297,7 +296,7 @@ final class SugarcrmApi extends CrmApi
     /**
      *                TODO 7.x.
      */
-    public function createLeadActivity(array $activity, $object): ?array
+    public function createLeadActivity(array $activity, string $object): ?array
     {
         $tokenData = $this->integration->getKeys();
 
@@ -317,13 +316,15 @@ final class SugarcrmApi extends CrmApi
         if ([] !== $activity) {
             foreach ($activity as $sugarId => $records) {
                 foreach ($records['records'] as $record) {
-                    $rec   = [];
-                    $rec[] = ['name' => 'name', 'value' => $record['name']];
-                    $rec[] = ['name' => 'description', 'value' => $record['description']];
-                    $rec[] = ['name' => 'url', 'value' => $records['leadUrl']];
-                    $rec[] = ['name' => 'date_entered', 'value' => $record['dateAdded']->format('c')];
+                    /** @var \DateTimeInterface $recordDateAdded */
+                    $recordDateAdded = $record['dateAdded'];
+                    $rec             = [];
+                    $rec[]           = ['name' => 'name', 'value' => $record['name']];
+                    $rec[]           = ['name' => 'description', 'value' => $record['description']];
+                    $rec[]           = ['name' => 'url', 'value' => $records['leadUrl']];
+                    $rec[]           = ['name' => 'date_entered', 'value' => $recordDateAdded->format('c')];
                     $rec[] = ['name' => 'reference_id', 'value' => $record['id'].'-'.$sugarId];
-                    if ('Contacts' == $object) {
+                    if ('Contacts' === $object) {
                         $rec[] = ['name' => 'contact_id_c', 'value' => $sugarId];
                     } else {
                         $rec[] = ['name' => 'lead_id_c', 'value' => $sugarId];
@@ -369,7 +370,7 @@ final class SugarcrmApi extends CrmApi
 
                         $module_names[] = $object;
                         $module_ids[]   = $sugarId;
-                        if ('Contacts' == $object) {
+                        if ('Contacts' === $object) {
                             $link_field_names[] = 'mtc_webactivities_contacts';
                         } else {
                             $link_field_names[] = 'mtc_webactivities_leads';
@@ -399,7 +400,7 @@ final class SugarcrmApi extends CrmApi
                 if (!empty($resp)) {
                     $nbAct = 0;
                     foreach ($activity as $sugarId => $records) {
-                        if ('Contacts' == $object) {
+                        if ('Contacts' === $object) {
                             $link_field_name = 'mtc_webactivities_contacts';
                         } else {
                             $link_field_name = 'mtc_webactivities_leads';
@@ -425,7 +426,7 @@ final class SugarcrmApi extends CrmApi
     /**
      * @return mixed[]
      */
-    public function getEmailBySugarUserId($query = null): array
+    public function getEmailBySugarUserId(?array $query = null): array
     {
         $tokenData = $this->integration->getKeys();
         if ('6' == $tokenData['version']) {
@@ -480,6 +481,7 @@ final class SugarcrmApi extends CrmApi
         }
         // TODO
 
+        $filter = [];
         if (isset($query['emails'])) {
             $filter[] = ['email_addresses.email_address' => ['$in' => $query['emails']]];
             $filter[] = ['deleted' => '0'];
@@ -534,7 +536,7 @@ final class SugarcrmApi extends CrmApi
     /**
      * @return mixed[]
      */
-    public function getIdBySugarEmail($query = null): array
+    public function getIdBySugarEmail(?array $query = null): array
     {
         if (null == $query) {
             $query = ['type' => 'BYEMAIL'];
@@ -548,11 +550,11 @@ final class SugarcrmApi extends CrmApi
     /**
      * Get SugarCRM leads.
      *
-     * @param string $object
+     * @param array<string, mixed> $query
      *
      * @return mixed
      */
-    public function getLeads(array $query, $object)
+    public function getLeads(array $query, string $object)
     {
         $tokenData       = $this->integration->getKeys();
         $availableFields = $this->integration->getIntegrationSettings()->getFeatureSettings();
@@ -566,7 +568,7 @@ final class SugarcrmApi extends CrmApi
             default:
                 $mixedFields = array_filter($availableFields['leadFields']);
                 $fields      = [];
-                $object      = ('Contacts' == $object) ? 'Contacts' : 'Leads';
+                $object      = ('Contacts' === $object) ? 'Contacts' : 'Leads';
                 foreach ($mixedFields as $sugarField => $mField) {
                     if (str_contains($sugarField, '__'.$object)) {
                         $fields[] = str_replace('__'.$object, '', $sugarField);
@@ -581,7 +583,6 @@ final class SugarcrmApi extends CrmApi
             $result = [];
 
             if ([] !== $fields) {
-                $q   = '';
                 $qry = [];
                 if (isset($query['start'])) {
                     $qry[] = ' '.strtolower($object).".date_modified >= '".$query['start']."' ";
@@ -690,5 +691,6 @@ final class SugarcrmApi extends CrmApi
                 return $this->request("{$object}/filter", $parameters, 'GET', $object);
             }
         }
+        return null;
     }
 }

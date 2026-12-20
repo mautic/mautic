@@ -7,7 +7,6 @@ namespace Mautic\PluginBundle\Tests\Form\Constraint;
 use Mautic\PluginBundle\Event\PluginIsPublishedEvent;
 use Mautic\PluginBundle\Form\Constraint\CanPublish;
 use Mautic\PluginBundle\Form\Constraint\CanPublishValidator;
-use Mautic\PluginBundle\PluginEvents;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -53,9 +52,7 @@ final class CanPublishValidatorTest extends TestCase
             ->method('dispatch')
             ->willReturn($this->event);
 
-        $this->canPublishValidator->initialize($this->createStub(ExecutionContext::class));
-
-        $this->canPublishValidator->validate(1, new CanPublish(integrationName: 'testIntegration'));
+        $this->canPublishValidator->validateInContext(1, new CanPublish(integrationName: 'testIntegration'), $this->createStub(ExecutionContext::class));
     }
 
     public function testEventNotDispatchedIfUnpublished(): void
@@ -70,12 +67,10 @@ final class CanPublishValidatorTest extends TestCase
 
         $this->dispatcher->expects($this->never())
             ->method('dispatch')
-            ->with(PluginEvents::PLUGIN_IS_PUBLISHED_STATE_CHANGING)
+            ->with($this->isInstanceOf(PluginIsPublishedEvent::class))
             ->willReturn($this->event);
 
-        $this->canPublishValidator->initialize($this->createStub(ExecutionContext::class));
-
-        $this->canPublishValidator->validate(0, new CanPublish(integrationName: 'testIntegration'));
+        $this->canPublishValidator->validateInContext(0, new CanPublish(integrationName: 'testIntegration'), $this->createStub(ExecutionContext::class));
     }
 
     public function testExceptionIsThrown(): void
@@ -90,13 +85,11 @@ final class CanPublishValidatorTest extends TestCase
 
         $this->dispatcher->expects($this->never())
             ->method('dispatch')
-            ->with(PluginEvents::PLUGIN_IS_PUBLISHED_STATE_CHANGING)
+            ->with($this->isInstanceOf(PluginIsPublishedEvent::class))
             ->willReturn($this->event);
-
-        $this->canPublishValidator->initialize($this->createStub(ExecutionContext::class));
 
         $this->expectException(UnexpectedTypeException::class);
 
-        $this->canPublishValidator->validate(1, new class() extends Constraint {});
+        $this->canPublishValidator->validateInContext(1, new class() extends Constraint {}, $this->createStub(ExecutionContext::class));
     }
 }

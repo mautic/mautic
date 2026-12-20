@@ -10,32 +10,35 @@ use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
 
 final class Version20211020114811 extends PreUpAssertionMigration
 {
-    private const COMPANIES_TABLE           = 'companies';
-    private const SYNC_OBJECT_MAPPING_TABLE = 'sync_object_mapping';
+    private const string COMPANIES_TABLE           = 'companies';
 
-    private const INDEX_COMPANY_MATCH         = MAUTIC_TABLE_PREFIX.'company_match';
-    private const INDEX_INTEGRATION_OBJECT    = MAUTIC_TABLE_PREFIX.'integration_object';
-    private const INDEX_INTEGRATION_REFERENCE = MAUTIC_TABLE_PREFIX.'integration_reference';
+    private const string SYNC_OBJECT_MAPPING_TABLE = 'sync_object_mapping';
+
+    private const string INDEX_COMPANY_MATCH         = MAUTIC_TABLE_PREFIX.'company_match';
+
+    private const string INDEX_INTEGRATION_OBJECT    = MAUTIC_TABLE_PREFIX.'integration_object';
+
+    private const string INDEX_INTEGRATION_REFERENCE = MAUTIC_TABLE_PREFIX.'integration_reference';
 
     protected function preUpAssertions(): void
     {
         $this->skipAssertion(
-            fn (Schema $schema) => !$schema->getTable($this->getPrefixedTableName(self::COMPANIES_TABLE))->hasIndex(self::INDEX_COMPANY_MATCH),
+            fn (Schema $schema): bool => !$schema->getTable($this->getPrefixedTableName(self::COMPANIES_TABLE))->hasIndex(self::INDEX_COMPANY_MATCH),
             sprintf('The index %s does not exist in the %s table.', self::INDEX_COMPANY_MATCH, $this->getPrefixedTableName(self::COMPANIES_TABLE))
         );
 
         $this->skipAssertion(
-            fn (Schema $schema) => !$schema->getTable($this->getPrefixedTableName(self::SYNC_OBJECT_MAPPING_TABLE))->hasIndex(self::INDEX_INTEGRATION_OBJECT),
+            fn (Schema $schema): bool => !$schema->getTable($this->getPrefixedTableName(self::SYNC_OBJECT_MAPPING_TABLE))->hasIndex(self::INDEX_INTEGRATION_OBJECT),
             sprintf('The index %s does not exist in the %s table.', self::INDEX_INTEGRATION_OBJECT, $this->getPrefixedTableName(self::SYNC_OBJECT_MAPPING_TABLE))
         );
 
         $this->skipAssertion(
-            fn (Schema $schema) => !$schema->getTable($this->getPrefixedTableName(self::SYNC_OBJECT_MAPPING_TABLE))->hasIndex(self::INDEX_INTEGRATION_REFERENCE),
+            fn (Schema $schema): bool => !$schema->getTable($this->getPrefixedTableName(self::SYNC_OBJECT_MAPPING_TABLE))->hasIndex(self::INDEX_INTEGRATION_REFERENCE),
             sprintf('The index %s does not exist in the %s table.', self::INDEX_INTEGRATION_REFERENCE, $this->getPrefixedTableName(self::SYNC_OBJECT_MAPPING_TABLE))
         );
 
         $this->skipAssertion(
-            fn () => empty($this->getTables()),
+            fn (): bool => empty($this->getTables()),
             'No tables require character set conversion.'
         );
     }
@@ -106,7 +109,8 @@ final class Version20211020114811 extends PreUpAssertionMigration
             $this->addSql(
                 sprintf(
                     'ALTER TABLE %s CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;',
-                    $tableName)
+                    $tableName
+                )
             );
         }
         $this->addSql('SET FOREIGN_KEY_CHECKS=1;');

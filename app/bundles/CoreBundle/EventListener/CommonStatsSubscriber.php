@@ -3,29 +3,25 @@
 namespace Mautic\CoreBundle\EventListener;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Event\StatsEvent;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
-abstract class CommonStatsSubscriber implements EventSubscriberInterface
+abstract class CommonStatsSubscriber
 {
     /**
      * @var mixed[]
      */
-    protected $repositories = [];
+    protected array $repositories = [];
 
     /**
      * @var array<string, mixed>
      */
     protected array $selects = [];
 
-    /**
-     * @var array
-     */
-    protected $permissions = [];
+    protected array $permissions = [];
 
     public function __construct(
         protected CorePermissions $security,
@@ -33,13 +29,9 @@ abstract class CommonStatsSubscriber implements EventSubscriberInterface
     ) {
     }
 
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            CoreEvents::LIST_STATS => ['onStatsFetch', 0],
-        ];
-    }
-
+    #[AsEventListener(
+        event: StatsEvent::class,
+    )]
     public function onStatsFetch(StatsEvent $event): void
     {
         /** @var CommonRepository<object> $repository */
@@ -52,6 +44,10 @@ abstract class CommonStatsSubscriber implements EventSubscriberInterface
 
             $permissions  = $this->permissions[$table] ?? [];
             $allowedJoins = [];
+
+            if ([] === $permissions && !$this->security->isAdmin()) {
+                throw new AccessDeniedException(sprintf('You do not have permission to load data from the %s table', $table));
+            }
 
             foreach ($permissions as $tableAlias => $permBase) {
                 // It's an admin, don't check any further
@@ -100,19 +96,23 @@ abstract class CommonStatsSubscriber implements EventSubscriberInterface
     /**
      * Restrict stats based on contact permissions.
      *
-     * @return $this
+     * @param class-string[] $repoNames
      */
-    protected function addContactRestrictedRepositories(array $repoNames)
+    protected function addContactRestrictedRepositories(array $repoNames): static
     {
         return $this->addRestrictedRepostories($repoNames, ['lead' => 'lead:leads']);
     }
 
-    protected function addRestrictedRepostories(array $repoNames, array $permissions)
+    /**
+     * @param class-string[] $repoNames
+     * @param array<string, string> $permissions
+     */
+    protected function addRestrictedRepostories(array $repoNames, array $permissions): static
     {
         foreach ($repoNames as $repoName) {
-            $repo                      = $this->entityManager->getRepository($repoName);
-            $this->repositories[]      = $repo;
-            $table                     = $repo->getTableName();
+            $repository                      = $this->entityManager->getRepository($repoName);
+            $this->repositories[]      = $repository;
+            $table                     = $repository->getTableName();
             $this->permissions[$table] = $permissions;
         }
 

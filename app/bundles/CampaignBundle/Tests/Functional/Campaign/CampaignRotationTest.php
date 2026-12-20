@@ -14,11 +14,13 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\PageBundle\Entity\Page;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\Flash\FlashBagInterface;
 use Symfony\Component\HttpFoundation\Session\Session;
 
+#[AllowMockObjectsWithoutExpectations]
 final class CampaignRotationTest extends MauticMysqlTestCase
 {
     private Campaign $campaignWithoutJump;
@@ -44,13 +46,11 @@ final class CampaignRotationTest extends MauticMysqlTestCase
 
         $this->em->flush();
 
-        /** @var ContactTracker $contactTracker */
-        $contactTracker               = self::getContainer()->get(ContactTracker::class);
-        $this->campaignLeadRepository = self::getContainer()->get(LeadRepository::class);
-        $this->leadEventLogRepository = self::getContainer()->get(LeadEventLogRepository::class);
+        $contactTracker               = $this->getService(ContactTracker::class);
+        $this->campaignLeadRepository = $this->getService(LeadRepository::class);
+        $this->leadEventLogRepository = $this->getService(LeadEventLogRepository::class);
 
-        /** @var RequestStack $requestStack */
-        $requestStack = self::getContainer()->get(RequestStack::class);
+        $requestStack = $this->getService(RequestStack::class);
         $request      = new Request();
 
         $request->setSession($sessionMock = $this->createMock(Session::class));
@@ -76,7 +76,7 @@ final class CampaignRotationTest extends MauticMysqlTestCase
             $this->campaignWithJump->getId()
         );
 
-        $this->client->request('GET', sprintf('/%s', $this->page->getAlias()));
+        $this->client->request(Request::METHOD_GET, sprintf('/%s', $this->page->getAlias()));
 
         self::assertResponseIsSuccessful();
 
@@ -95,7 +95,7 @@ final class CampaignRotationTest extends MauticMysqlTestCase
             $this->campaignWithJump->getId()
         );
 
-        $this->client->request('GET', sprintf('/%s', $this->page->getAlias()));
+        $this->client->request(Request::METHOD_GET, sprintf('/%s', $this->page->getAlias()));
 
         self::assertResponseIsSuccessful();
 
@@ -307,7 +307,7 @@ final class CampaignRotationTest extends MauticMysqlTestCase
     private function clearEm(): void
     {
         foreach ([Campaign::class, Event::class, LeadEventLog::class] as $entity) {
-            $this->em->clear($entity);
+            $this->em->clear();
         }
     }
 }

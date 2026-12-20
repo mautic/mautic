@@ -9,11 +9,13 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\MessengerBundle\Message\EmailHitNotification;
 use Mautic\MessengerBundle\MessageHandler\EmailHitNotificationHandler;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
 
+#[AllowMockObjectsWithoutExpectations]
 final class EmailHitNotificationHandlerTest extends TestCase
 {
     public function testInvoke(): void
@@ -86,7 +88,7 @@ final class EmailHitNotificationHandlerTest extends TestCase
         $message  = new EmailHitNotification($hitId, $request);
         $handler  = new EmailHitNotificationHandler($emailModelMock, $parametersHelper);
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('got my argument?');
+        $this->expectExceptionMessageIsOrContains('got my argument?');
         $handler->__invoke($message);
     }
 }

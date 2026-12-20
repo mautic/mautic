@@ -4,6 +4,7 @@ namespace Mautic\LeadBundle\Model;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\ORMException;
+use Mautic\CoreBundle\Exception\OrmException as MauticOrmException;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -22,25 +23,25 @@ use Mautic\LeadBundle\Entity\Import;
 use Mautic\LeadBundle\Entity\ImportRepository;
 use Mautic\LeadBundle\Entity\LeadEventLog;
 use Mautic\LeadBundle\Entity\LeadEventLogRepository;
-use Mautic\LeadBundle\Event\ImportEvent;
+use Mautic\LeadBundle\Event\ImportBatchProcessedEvent;
 use Mautic\LeadBundle\Event\ImportProcessEvent;
 use Mautic\LeadBundle\Exception\ImportDelayedException;
 use Mautic\LeadBundle\Exception\ImportFailedException;
 use Mautic\LeadBundle\Helper\Progress;
-use Mautic\LeadBundle\LeadEvents;
 use Mautic\UserBundle\Entity\User;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 
 /**
  * @extends FormModel<Import>
  */
 class ImportModel extends FormModel
 {
-    protected LeadEventLogRepository $leadEventLogRepo;
+    public static function getName(): string
+    {
+        return 'lead.import';
+    }
 
     public function __construct(
         protected PathsHelper $pathsHelper,
@@ -59,8 +60,6 @@ class ImportModel extends FormModel
         private readonly ImportRepository $importRepository,
         private readonly LeadEventLogRepository $leadEventLogRepository,
     ) {
-        $this->leadEventLogRepo  = $leadModel->getEventLogRepository();
-
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $config);
     }
 
@@ -92,11 +91,9 @@ class ImportModel extends FormModel
     /**
      * Returns parallel import limit from the configuration.
      *
-     * @param int $default
-     *
      * @return int
      */
-    public function getParallelImportLimit($default = 1)
+    public function getParallelImportLimit(int $default = 1)
     {
         return $this->config->get('parallel_import_limit', $default);
     }
@@ -123,7 +120,7 @@ class ImportModel extends FormModel
         $ghostDelay = 2;
         $imports    = $this->importRepository->getGhostImports($ghostDelay, 5);
 
-        if (empty($imports)) {
+        if ($imports === []) {
             return;
         }
 
@@ -161,11 +158,9 @@ class ImportModel extends FormModel
      * @throws ImportFailedException
      * @throws ImportDelayedException
      */
-    public function beginImport(Import $import, Progress $progress, $limit = 0, ?float $start = null): void
+    public function beginImport(Import $import, Progress $progress, int $limit = 0, ?float $start = null): void
     {
-        if (null === $start) {
-            $start = microtime(true);
-        }
+        $start ??= microtime(true);
 
         $this->setGhostImportsAsFailed();
 
@@ -210,16 +205,16 @@ class ImportModel extends FormModel
             if (!$this->process($import, $progress, $limit)) {
                 throw new ImportFailedException($import->getStatusInfo());
             }
-        } catch (ORMException $e) {
+        } catch (ORMException $ormException) {
             // The EntityManager is probably closed. The entity cannot be saved.
             $info = $this->translator->trans(
                 'mautic.lead.import.database.exception',
-                ['%message%' => $e->getMessage()]
+                ['%message%' => $ormException->getMessage()]
             );
 
             $import->setStatus($import::DELAYED)->setStatusInfo($info);
 
-            throw new ImportFailedException('Database had been overloaded', $e->getCode(), $e);
+            throw new ImportFailedException('Database had been overloaded', $ormException->getCode(), $ormException);
         }
 
         $import->end();
@@ -255,12 +250,12 @@ class ImportModel extends FormModel
      *
      * @param int $limit Number of records to import before delaying the import
      */
-    public function process(Import $import, Progress $progress, $limit = 0): bool
+    public function process(Import $import, Progress $progress, int $limit = 0): bool
     {
         try {
             $file = new \SplFileObject($import->getFilePath());
-        } catch (\Exception $e) {
-            $import->setStatusInfo('SplFileObject cannot read the file. '.$e->getMessage());
+        } catch (\Exception $exception) {
+            $import->setStatusInfo('SplFileObject cannot read the file. '.$exception->getMessage());
             $import->setStatus(Import::FAILED);
             $this->logDebug('import cannot be processed because '.$import->getStatusInfo(), $import);
 
@@ -322,7 +317,7 @@ class ImportModel extends FormModel
                 $data  = array_combine($headers, $data);
                 $event = new ImportProcessEvent($import, $eventLog, $data);
                 try {
-                    $this->dispatcher->dispatch($event, LeadEvents::IMPORT_ON_PROCESS);
+                    $this->dispatcher->dispatch($event);
 
                     if ($event->wasMerged()) {
                         $this->logDebug('Entity on line '.$lineNumber.' has been updated', $import);
@@ -331,9 +326,9 @@ class ImportModel extends FormModel
                         $this->logDebug('Entity on line '.$lineNumber.' has been created', $import);
                         $import->increaseInsertedCount();
                     }
-                } catch (\Exception $e) {
+                } catch (\Exception $exception) {
                     // Email validation likely failed
-                    $errorMessage = $e->getMessage();
+                    $errorMessage = $exception->getMessage();
                 }
             }
 
@@ -344,7 +339,7 @@ class ImportModel extends FormModel
                 if (!$this->em->isOpen()) {
                     // Something bad must have happened if the entity manager is closed.
                     // We will not be able to save any entities.
-                    throw new ORMException($errorMessage);
+                    throw new MauticOrmException($errorMessage);
                 }
                 // This should be called only if the entity manager is open
                 $this->logImportRowError($eventLog, $errorMessage);
@@ -354,7 +349,7 @@ class ImportModel extends FormModel
                     $eventLog->addProperty('error', implode('\n', $event->getWarnings()))
                         ->setAction('failed');
                 }
-                $this->leadEventLogRepo->saveEntity($eventLog);
+                $this->leadEventLogRepository->saveEntity($eventLog);
             }
 
             // Release entities in Doctrine's memory to prevent memory leak
@@ -383,7 +378,7 @@ class ImportModel extends FormModel
                 }
 
                 $this->saveEntity($import);
-                $this->dispatchEvent('batch_processed', $import);
+                $this->dispatcher->dispatch(new ImportBatchProcessedEvent($import, false));
 
                 // Stop the import loop if the import got unpublished
                 if (!$isPublished) {
@@ -453,11 +448,11 @@ class ImportModel extends FormModel
     /**
      * Decide whether the CSV row is empty.
      *
-     * @param mixed $row
+     * @param mixed[] $row
      */
-    public function isEmptyCsvRow($row): bool
+    public function isEmptyCsvRow(array $row): bool
     {
-        if (!is_array($row) || [] === $row) {
+        if ([] === $row) {
             return true;
         }
 
@@ -476,7 +471,7 @@ class ImportModel extends FormModel
         $eventLog->addProperty('error', $this->translator->trans($errorMessage))
             ->setAction('failed');
 
-        $this->leadEventLogRepo->saveEntity($eventLog);
+        $this->leadEventLogRepository->saveEntity($eventLog);
     }
 
     /**
@@ -505,10 +500,11 @@ class ImportModel extends FormModel
     /**
      * Get line chart data of imported rows.
      *
-     * @param string $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
-     * @param string $dateFormat
+     * @param string               $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string               $dateFormat
+     * @param array<string, mixed> $filter
      */
-    public function getImportedRowsLineChartData($unit, \DateTimeInterface $dateFrom, \DateTimeInterface $dateTo, $dateFormat = null, array $filter = []): array
+    public function getImportedRowsLineChartData(string $unit, \DateTimeInterface $dateFrom, \DateTimeInterface $dateTo, $dateFormat = null, array $filter = []): array
     {
         $filter['object'] = 'import';
         $filter['bundle'] = 'lead';
@@ -532,13 +528,8 @@ class ImportModel extends FormModel
 
     /**
      * Returns a list of failed rows for the import.
-     *
-     * @param int    $importId
-     * @param string $object
-     *
-     * @return array|null
      */
-    public function getFailedRows($importId = null, $object = 'lead')
+    public function getFailedRows(?int $importId = null, string $object = 'lead'): ?array
     {
         if (!$importId) {
             return null;
@@ -552,11 +543,6 @@ class ImportModel extends FormModel
         return $this->importRepository;
     }
 
-    public function getEventLogRepository(): LeadEventLogRepository
-    {
-        return $this->leadEventLogRepository;
-    }
-
     public function getPermissionBase(): string
     {
         return 'lead:imports';
@@ -567,7 +553,7 @@ class ImportModel extends FormModel
      */
     public function getUniqueFileName(): string
     {
-        return (new DateTimeHelper())->toUtcString('YmdHis').'.csv';
+        return new DateTimeHelper()->toUtcString('YmdHis').'.csv';
     }
 
     /**
@@ -591,54 +577,9 @@ class ImportModel extends FormModel
     }
 
     /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Import) {
-            throw new MethodNotAllowedHttpException(['Import']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = LeadEvents::IMPORT_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = LeadEvents::IMPORT_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = LeadEvents::IMPORT_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = LeadEvents::IMPORT_POST_DELETE;
-                break;
-            case 'batch_processed':
-                $name = LeadEvents::IMPORT_BATCH_PROCESSED;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new ImportEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
-    }
-
-    /**
      * Logs a debug message if in dev environment.
-     *
-     * @param string $msg
      */
-    protected function logDebug($msg, ?Import $import = null): void
+    private function logDebug(string $msg, ?Import $import = null): void
     {
         if (MAUTIC_ENV === 'dev') {
             $importId = $import ? '('.$import->getId().')' : '';

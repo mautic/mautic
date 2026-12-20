@@ -15,11 +15,12 @@ use Mautic\LeadBundle\Entity\LeadRepository;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 
 #[CoversClass(ContactFinder::class)]
 #[CoversClass(Result::class)]
 #[CoversClass(Address::class)]
-final class ContactFinderTest extends \PHPUnit\Framework\TestCase
+final class ContactFinderTest extends TestCase
 {
     #[TestDox('Contact should be found via contact email address')]
     public function testContactFoundByDelegationForAddress(): void
@@ -41,7 +42,7 @@ final class ContactFinderTest extends \PHPUnit\Framework\TestCase
         $finder = new ContactFinder($statRepository, $leadRepository, $logger);
         $result = $finder->find($lead->getEmail(), 'contact@test.com');
 
-        $this->assertEquals($result->getContacts(), [$lead]);
+        $this->assertEquals([$lead], $result->getContacts());
     }
 
     #[TestDox('Contact should be found via a hash in to email address')]
@@ -78,6 +79,22 @@ final class ContactFinderTest extends \PHPUnit\Framework\TestCase
         $result = $finder->find($lead->getEmail(), 'test+unsubscribe_123abc@test.com');
 
         $this->assertEquals($result->getStat(), $stat);
-        $this->assertEquals($result->getContacts(), [$lead]);
+        $this->assertEquals([$lead], $result->getContacts());
+    }
+
+    #[TestDox('Missing email address should give an empty result')]
+    public function testNoContactFoundForNullAddress(): void
+    {
+        $leadRepository = $this->createMock(LeadRepository::class);
+        $leadRepository->expects($this->never())
+            ->method('getContactsByEmail');
+
+        $finder = new ContactFinder(
+            $this->createStub(StatRepository::class),
+            $leadRepository,
+            $this->createStub(Logger::class)
+        );
+
+        $this->assertSame([], $finder->findByAddress(null)->getContacts());
     }
 }

@@ -11,7 +11,8 @@
 }
 
 // Fit the right menu to the screen no matter the viewport size
-.dropdown-menu-right {
+.dropdown-menu-right,
+.dropdown-menu-end {
   max-height: 85vh;
   overflow-y: auto;
 }
@@ -54,42 +55,13 @@ form[name="lead"] {
   }
 }
 
-// vertical tabs
-.bg-auto {
-  .tabs-left>li.active>a,
-  .tabs-left>li.active>a:hover,
-  .tabs-left>li.active>a:focus {
-    border-left-width: 0;
-  }
-
-  .tabs-left, .tabs-right {
-    -webkit-box-shadow: inset 0 -3px 0 -3px rgba(0, 0, 0, 0.05);
-    box-shadow: inset 0 -3px 0 -3px rgba(0, 0, 0, 0.05);
-
-    li:last-child {
-      margin-bottom: -2px;
-    }
-  }
-
-  .tabs-right>li.active>a,
-  .tabs-right>li.active>a:hover,
-  .tabs-right>li.active>a:focus {
-    border-right-width: 0;
-  }
-}
-
 .tab-button {
   border-bottom: 1px solid #ebedf0 !important;
 }
 
-.modal-body.np {
+.modal-body.p-0 {
   .tabs-horizontal {
     margin-top: -1px;
-  }
-  .tabs-left, .tabs-right {
-    li>a {
-      border-radius: 0;
-    }
   }
 }
 
@@ -203,7 +175,8 @@ body.noscroll {
 }
 
 #app-content.content-only {
-  .toolbar-form-buttons.pull-right {
+  .toolbar-form-buttons.pull-right,
+  .toolbar-form-buttons.float-end {
     padding-right:20px;
   }
 }
@@ -385,7 +358,8 @@ code:hover > .copy-icon {
   width: 100%;
   overflow: hidden;
 
-  &.pull-left {
+  &.pull-left,
+  &.float-start {
     width: 75%;
   }
 
@@ -656,123 +630,32 @@ code:hover > .copy-icon {
   100% { opacity: 1; transform: scale(1); }
 }
 
-.code-snippet {
-  position: relative;
-
-  button {
-    position: absolute;
-    right: 0;
-    top: 0;
-  }
-
-  &--single {
-    code {
-      min-height: 24px;
-      display: flex;
-      text-wrap: nowrap;
-      align-items: center;
-    }
-    &:has(button) {
-      code {
-        padding-inline-end: 30px;
-
-        &:before {
-          content: '';
-          position: absolute;
-          inset: 0;
-          background: linear-gradient(to right, transparent 80%, var(--layer) 95%);
-          border-top-right-radius: clamp(4px, var(--border-radius-sm), 6px);
-          border-bottom-right-radius: clamp(4px, var(--border-radius-sm), 6px);
-          pointer-events: none;
-        }
-      }
-    }
-    button {
-      border-top-right-radius: clamp(4px, var(--border-radius-sm), 6px);
-      border-bottom-right-radius: clamp(4px, var(--border-radius-sm), 6px);
-    }
-  }
-  &--multi {
-    pre:before {
-      content: '';
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      width: 100%;
-      height: 70px;
-      background: linear-gradient(to top, var(--layer) 5%, transparent);
-      pointer-events: none;
-      max-height: 100%;
-    }
-  }
-  &--inline {
-    display: inline-flex;
-    code {
-      cursor: pointer;
-    }
-  }
+.focus-implementation {
+  overflow: hidden;
+  outline: 1px solid var(--border-tile);
 }
 
-.asset-preview {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  z-index: 1;
-
-  &:hover {
-    .asset-preview__label {
-      opacity: 0.5;
-    }
-  }
-  
-  .asset-preview__label:has(a:focus) {
-    opacity: 0.5;
-  }
-}
-
-.asset-preview--image {
-  border-radius: var(--border-radius-sm);
-  transition: var(--transition-all-expressive); 
-  transform: scale(1);
-
-  .img-thumbnail {
-    background-color: var(--background);
-    border-color: transparent;
-    transition: var(--transition-all-expressive);
-  }
-
-  &:hover {
-    transform: scale(1.05);
-    
-    .img-thumbnail {
-      border-radius: 12px;
-      box-shadow: rgba(0, 0, 0, 0.05) 0px 6px 24px 0px, rgba(0, 0, 0, 0.08) 0px 0px 0px 1px;
-      border-color: var(--interactive);
-    }
-  }
-
-  &:active {
-    transform: scale(1.35);
-
-    .img-thumbnail {
-      border-radius: 24px;
-      box-shadow: rgba(0, 0, 0, 0.16) 0px 10px 36px 0px, rgba(0, 0, 0, 0.06) 0px 0px 0px 1px;
-      border-color: var(--interactive);
-    }
-
-    .asset-preview__label {
-      opacity: 0;
-    }
-  }
-}
-
-.asset-preview__label {
-  opacity: 0;
+.focus-implementation__pictogram {
   position: absolute;
-  top: 10px;
-  z-index: 1;
-  right: 10px;
-  transition: var(--transition-all-expressive);
+  inset-block-start: var(--layout-density-padding-inline-local);
+  inset-inline-end: var(--layout-density-padding-inline-local);
+  opacity: 0.08;
+  pointer-events: none;
+  transform: translate(15%, -15%);
+
+  svg {
+    stroke: var(--icon-interactive);
+    stroke-width: 2;
+  }
+}
+
+.focus-implementation__content {
+  position: relative;
+}
+
+.focus-implementation .code-snippet--single,
+.focus-implementation .code-snippet--single code {
+  inline-size: 100%;
 }
 
 .chart-no-data {

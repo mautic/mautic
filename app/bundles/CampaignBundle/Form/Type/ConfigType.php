@@ -1,12 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CampaignBundle\Form\Type;
 
+use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\GreaterThanOrEqual;
 use Symfony\Component\Validator\Constraints\Range;
@@ -35,7 +39,7 @@ final class ConfigType extends AbstractType
             ChoiceType::class,
             [
                 'label'      => 'mautic.campaignconfig.campaign_time_wait_on_event_false',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'help'       => 'mautic.campaignconfig.campaign_time_wait_on_event_false_help',
                 'data'       => $options['data']['campaign_time_wait_on_event_false'],
                 'choices'    => [
@@ -91,7 +95,7 @@ final class ConfigType extends AbstractType
             YesNoButtonGroupType::class,
             [
                 'label'      => 'mautic.campaignconfig.campaign_email_stats_enabled',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'data'       => $options['data']['campaign_email_stats_enabled'] ?? true,
                 'required'   => false,
                 'attr'       => [
@@ -106,7 +110,7 @@ final class ConfigType extends AbstractType
             NumberType::class,
             [
                 'label'      => 'mautic.config.peak_interaction_timer.best_default_hour_start',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.config.peak_interaction_timer.best_default_hour_start.tooltip',
@@ -123,7 +127,7 @@ final class ConfigType extends AbstractType
             NumberType::class,
             [
                 'label'      => 'mautic.config.peak_interaction_timer.best_default_hour_end',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.config.peak_interaction_timer.best_default_hour_end.tooltip',
@@ -133,7 +137,9 @@ final class ConfigType extends AbstractType
                     new Range(min: 0, max: 23),
                     new Callback(
                         function ($hourEnd, ExecutionContextInterface $context): void {
-                            $data      = $context->getRoot()->getData();
+                            /** @var FormInterface $root */
+                            $root = $context->getRoot();
+                            $data      = $root->getData();
                             $hourStart = $data['campaignconfig']['peak_interaction_timer_best_default_hour_start'] ?? null;
                             if (null !== $hourStart && null !== $hourEnd && $hourStart >= $hourEnd) {
                                 $context->buildViolation('mautic.config.peak_interaction_timer.best_default_hour.validation.range')->addViolation();
@@ -149,7 +155,7 @@ final class ConfigType extends AbstractType
             ChoiceType::class,
             [
                 'label'      => 'mautic.config.peak_interaction_timer.best_default_days',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.config.peak_interaction_timer.best_default_days.tooltip',
@@ -171,12 +177,11 @@ final class ConfigType extends AbstractType
 
         $builder->add(
             'peak_interaction_timer_cache_timeout',
-            ChoiceType::class,
+            SegmentedControlType::class,
             [
                 'label'      => 'mautic.config.peak_interaction_timer.cache_timeout',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
-                    'class'   => 'form-control',
                     'tooltip' => 'mautic.config.peak_interaction_timer.cache_timeout.tooltip',
                 ],
                 'choices' => [
@@ -194,12 +199,11 @@ final class ConfigType extends AbstractType
 
         $builder->add(
             'peak_interaction_timer_fetch_interactions_from',
-            ChoiceType::class,
+            SegmentedControlType::class,
             [
                 'label'      => 'mautic.config.peak_interaction_timer.fetch_interactions_from',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
-                    'class'   => 'form-control',
                     'tooltip' => 'mautic.config.peak_interaction_timer.fetch_interactions_from.tooltip',
                 ],
                 'choices' => [
@@ -216,7 +220,7 @@ final class ConfigType extends AbstractType
             NumberType::class,
             [
                 'label'      => 'mautic.config.peak_interaction_timer.fetch_limit',
-                'label_attr' => ['class' => 'control-label'],
+                'label_attr' => ['class' => 'form-label'],
                 'attr'       => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.config.peak_interaction_timer.fetch_limit.tooltip',

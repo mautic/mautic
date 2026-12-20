@@ -13,7 +13,7 @@ use Mautic\LeadBundle\Model\ContactExportSchedulerModel;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\StageBundle\Entity\Stage;
-use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Component\HttpFoundation\Request;
 
 final class ContactExportRowsFunctionalTest extends MauticMysqlTestCase
@@ -39,7 +39,8 @@ final class ContactExportRowsFunctionalTest extends MauticMysqlTestCase
         $leadModel = $this->getLeadModel();
         $expected  = [];
         foreach ($leadModel->getEntities($args)['results'] as $id => $lead) {
-            $expected[$id] = ['id' => (int) $lead->getId()] + $lead->getProfileFields() + ['stage' => $lead->getStage()?->getName()];
+            $this->assertInstanceOf(Lead::class, $lead);
+            $expected[$id] = ['id' => $lead->getId()] + $lead->getProfileFields() + ['stage' => $lead->getStage()?->getName()];
         }
         $this->em->clear();
 
@@ -151,7 +152,7 @@ final class ContactExportRowsFunctionalTest extends MauticMysqlTestCase
      */
     private function readScheduledExport(array $data): array
     {
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $this->getContainer()->get(UserRepository::class)->findOneBy(['username' => 'admin']);
 
         $scheduler = new ContactExportScheduler();
         $scheduler->setUser($user)
@@ -159,7 +160,6 @@ final class ContactExportRowsFunctionalTest extends MauticMysqlTestCase
             ->setData($data);
 
         $model   = self::getContainer()->get(ContactExportSchedulerModel::class);
-        $this->assertInstanceOf(ContactExportSchedulerModel::class, $model);
         $zipPath = $model->processAndGetExportFilePath($scheduler);
 
         $zip = new \ZipArchive();
@@ -243,15 +243,11 @@ final class ContactExportRowsFunctionalTest extends MauticMysqlTestCase
         $field->setProperties(['list' => [['label' => 'Red', 'value' => 'r'], ['label' => 'Blue', 'value' => 'b']]]);
 
         $fieldModel = self::getContainer()->get(FieldModel::class);
-        $this->assertInstanceOf(FieldModel::class, $fieldModel);
         $fieldModel->saveEntity($field);
     }
 
     private function getLeadModel(): LeadModel
     {
-        $leadModel = self::getContainer()->get(LeadModel::class);
-        $this->assertInstanceOf(LeadModel::class, $leadModel);
-
-        return $leadModel;
+        return self::getContainer()->get(LeadModel::class);
     }
 }

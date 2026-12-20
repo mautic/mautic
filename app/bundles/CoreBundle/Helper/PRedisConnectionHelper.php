@@ -22,9 +22,9 @@ final class PRedisConnectionHelper
      * Transform the redis url config key into an array if needed
      * If possible also resolve the configured redis hostname to multiple IP addresses.
      *
-     * @param mixed $configuredUrls a string or an array of redis endpoints to connect to
+     * @param iterable<mixed>|string $configuredUrls a string or an array of redis endpoints to connect to
      */
-    public static function getRedisEndpoints($configuredUrls): iterable
+    public static function getRedisEndpoints(iterable|string $configuredUrls): iterable
     {
         if (is_iterable($configuredUrls)) {
             // assume arrays are already in the correct format
@@ -53,7 +53,7 @@ final class PRedisConnectionHelper
     /**
      * Transform the redis mautic config to an options array consumable by PRedis.
      *
-     * @param array $redisConfiguration mautic's redis configuration
+     * @param array<string, mixed> $redisConfiguration mautic's redis configuration
      */
     public static function makeRedisOptions(array $redisConfiguration, string $prefix = ''): array
     {
@@ -82,8 +82,8 @@ final class PRedisConnectionHelper
     }
 
     /**
-     * @param mixed[] $endpoints
-     * @param mixed[] $inputOptions
+     * @param mixed[]              $endpoints
+     * @param array<string, mixed> $inputOptions
      */
     public static function createClient(array $endpoints, array $inputOptions): Client
     {

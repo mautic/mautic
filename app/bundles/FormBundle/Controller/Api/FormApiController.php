@@ -5,14 +5,12 @@ namespace Mautic\FormBundle\Controller\Api;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\ApiBundle\Controller\CommonApiController;
 use Mautic\ApiBundle\Helper\EntityResultHelper;
-use Mautic\CoreBundle\Entity\CommonEntity;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\AppVersion;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\FormBundle\Entity\Action;
-use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Model\ActionModel;
@@ -24,6 +22,7 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
@@ -70,7 +69,14 @@ final class FormApiController extends CommonApiController
     /**
      * Delete fields from a form.
      */
-    public function deleteFieldsAction(Request $request, $formId): Response
+    #[Route(
+        path: '/api/forms/{formId}/fields/delete',
+        name: 'mautic_api_formdeletefields',
+        requirements: ['formId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['DELETE']
+    )]
+    public function deleteFieldsAction(Request $request, int $formId): Response
     {
         if (!$this->security->isGranted(['form:forms:editown', 'form:forms:editother'], 'MATCH_ONE')) {
             return $this->accessDenied();
@@ -98,7 +104,14 @@ final class FormApiController extends CommonApiController
     /**
      * Delete fields from a form.
      */
-    public function deleteActionsAction(Request $request, $formId): Response
+    #[Route(
+        path: '/api/forms/{formId}/actions/delete',
+        name: 'mautic_api_formdeleteactions',
+        requirements: ['formId' => '\d+'],
+        defaults: ['_format' => 'json'],
+        methods: ['DELETE']
+    )]
+    public function deleteActionsAction(Request $request, int $formId): Response
     {
         if (!$this->security->isGranted(['form:forms:editown', 'form:forms:editother'], 'MATCH_ONE')) {
             return $this->accessDenied();
@@ -127,9 +140,8 @@ final class FormApiController extends CommonApiController
      * @param Form                 $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
-     * @param string               $action
      */
-    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
+    protected function preSaveEntity(object &$entity, FormInterface $form, array $parameters, string $action = 'edit'): Response|array|null
     {
         $method = $this->getCurrentRequest()->getMethod();
         $isNew  = false;
@@ -143,6 +155,22 @@ final class FormApiController extends CommonApiController
 
         // Set timestamps
         $this->model->setTimestamps($entity, true, false);
+
+        $customFields = [];
+        if (!empty($parameters['fields']) && is_array($parameters['fields'])) {
+            $customFields = $this->formModel->getCustomComponents()['fields'];
+
+            // Validate explicit field types before a new form is saved to obtain its ID.
+            foreach ($parameters['fields'] as $fieldParams) {
+                if (!empty($fieldParams['id']) || !array_key_exists('type', $fieldParams)) {
+                    continue;
+                }
+
+                if ($error = $this->getUnregisteredFieldTypeError($fieldParams['type'], $customFields)) {
+                    return $error;
+                }
+            }
+        }
 
         if (!$entity->getId()) {
             $isNew = true;
@@ -210,7 +238,29 @@ final class FormApiController extends CommonApiController
                 }
                 $requestUsedAliases[] = $fieldEntityArray['alias'];
 
-                $fieldForm = $this->createFieldEntityForm($fieldEntityArray);
+                // Resolve custom field metadata on the server instead of trusting API input.
+                unset($fieldParams['isCustom'], $fieldParams['customParameters']);
+
+                $fieldType        = $fieldParams['type'] ?? $fieldEntityArray['type'] ?? null;
+                $customParameters = is_string($fieldType) ? ($customFields[$fieldType] ?? false) : false;
+
+                if ($error = $this->getUnregisteredFieldTypeError($fieldType, $customFields)) {
+                    return $error;
+                }
+
+                if (false !== $customParameters) {
+                    $fieldParams['isCustom']              = true;
+                    $fieldParams['customParameters']      = $customParameters;
+                    $fieldEntityArray['isCustom']         = true;
+                    $fieldEntityArray['customParameters'] = $customParameters;
+                } else {
+                    $fieldParams['isCustom']              = false;
+                    $fieldParams['customParameters']      = [];
+                    $fieldEntityArray['isCustom']         = false;
+                    $fieldEntityArray['customParameters'] = [];
+                }
+
+                $fieldForm = $this->createFieldEntityForm($fieldEntityArray, $customParameters);
                 $fieldForm->submit($fieldParams, 'PATCH' !== $method);
 
                 if (!$fieldForm->isValid()) {
@@ -285,10 +335,14 @@ final class FormApiController extends CommonApiController
                 $this->model->deleteActions($entity, $actionsToDelete);
             }
         }
+
+        return null;
     }
 
     /**
      * Creates the form instance.
+     *
+     * @param array<string, mixed> $action
      *
      * @return FormInterface<mixed>
      */
@@ -299,7 +353,6 @@ final class FormApiController extends CommonApiController
 
         return $this->actionModel->createForm(
             $entity,
-            $this->formFactory,
             null,
             [
                 'csrf_protection'    => false,
@@ -314,30 +367,51 @@ final class FormApiController extends CommonApiController
      *
      * @return FormInterface<mixed>
      */
-    protected function createFieldEntityForm($entity): FormInterface
+    private function createFieldEntityForm(array $entityArray, array|false $customParameters = false): FormInterface
     {
         return $this->fieldModel->createForm(
-            $entity,
-            $this->formFactory,
+            $entityArray,
             null,
             [
                 'csrf_protection'    => false,
                 'allow_extra_fields' => true,
+                'customParameters'   => $customParameters,
             ]
         );
     }
 
     /**
-     * @param CommonEntity $entity
+     * @param array<string, array<string, mixed>> $customFields
+     *
+     * @return array<string, array<mixed>|int|string|null>|Response|null
+     */
+    private function getUnregisteredFieldTypeError(mixed $fieldType, array $customFields): array|Response|null
+    {
+        if (is_string($fieldType)
+            && (isset($customFields[$fieldType]) || $this->formModel->isFieldTypeRegistered($fieldType))
+        ) {
+            return null;
+        }
+
+        $type = is_string($fieldType) ? $fieldType : get_debug_type($fieldType);
+        $msg  = $this->translator->trans(
+            'mautic.form.field.type.not_registered',
+            ['%type%' => $type],
+            'validators',
+        );
+
+        return $this->returnError($msg, Response::HTTP_BAD_REQUEST);
+    }
+
+    /**
+     * @param Form $entity
      * @param array<mixed> $parameters
      *
      * @return mixed
      */
-    protected function processForm(Request $request, $entity, $parameters = null, $method = 'PUT')
+    protected function processForm(Request $request, object $entity, ?array $parameters = null, string $method = 'PUT')
     {
-        if (!isset($parameters['postAction'])) {
-            $parameters['postAction'] = 'return';
-        }
+        $parameters['postAction'] ??= 'return';
 
         return parent::processForm($request, $entity, $parameters, $method);
     }

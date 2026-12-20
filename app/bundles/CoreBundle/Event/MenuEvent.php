@@ -7,17 +7,11 @@ use Symfony\Contracts\EventDispatcher\Event;
 
 final class MenuEvent extends Event
 {
-    /**
-     * @var array
-     */
-    private $menuItems = ['children' => []];
+    private array $menuItems = ['children' => []];
 
-    /**
-     * @param string $type
-     */
     public function __construct(
         private readonly MenuHelper $helper,
-        private $type = 'main',
+        private readonly string $type = 'main',
     ) {
     }
 
@@ -28,14 +22,16 @@ final class MenuEvent extends Event
 
     /**
      * Add items to the menu.
+     *
+     * @param array<string, mixed> $menuItems
      */
     public function addMenuItems(array $menuItems): void
     {
         $defaultPriority = $menuItems['priority'] ?? 9999;
         $items           = $menuItems['items'] ?? $menuItems;
 
-        $isRoot = isset($items['name']) && ('root' == $items['name'] || $items['name'] == $items['name']);
-        if (!$isRoot) {
+        $isNamedMenu = isset($items['name']);
+        if (!$isNamedMenu) {
             $this->helper->createMenuStructure($items, 0, $defaultPriority, $this->type);
 
             $this->menuItems['children'] = array_merge_recursive($this->menuItems['children'], $items);
@@ -54,10 +50,8 @@ final class MenuEvent extends Event
 
     /**
      * Return the menu items.
-     *
-     * @return array
      */
-    public function getMenuItems()
+    public function getMenuItems(): array
     {
         $this->helper->placeOrphans($this->menuItems['children'], true, 1, $this->type);
         $this->helper->sortByPriority($this->menuItems['children']);
@@ -66,10 +60,7 @@ final class MenuEvent extends Event
         return $this->menuItems;
     }
 
-    /**
-     * @return string
-     */
-    public function getType()
+    public function getType(): string
     {
         return $this->type;
     }

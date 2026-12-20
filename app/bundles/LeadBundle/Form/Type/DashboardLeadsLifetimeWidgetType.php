@@ -30,11 +30,14 @@ final class DashboardLeadsLifetimeWidgetType extends AbstractType
             $segments[$list['name']] = $list['id'];
         }
 
-        $builder->add('flag', ChoiceType::class, [
+        $builder->add(
+            'flag',
+            ChoiceType::class,
+            [
             'label'             => 'mautic.lead.list.filter',
             'multiple'          => true,
             'choices'           => $segments,
-            'label_attr'        => ['class' => 'control-label'],
+            'label_attr'        => ['class' => 'form-label'],
             'attr'              => ['class' => 'form-control'],
             'required'          => false,
         ]

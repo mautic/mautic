@@ -22,7 +22,7 @@ final class ValidateEmailType extends AbstractType
             EmailType::class,
             [
                 'label'       => 'mautic.email.address.to.validate',
-                'label_attr'  => ['class' => 'control-label'],
+                'label_attr'  => ['class' => 'form-label'],
                 'attr'        => [
                     'class'         => 'form-control',
                     'autocomplete'  => 'email',
@@ -35,10 +35,8 @@ final class ValidateEmailType extends AbstractType
                     new NotBlank(),
                     new EmailAddress(),
                     new EmailAddressMatchesLink(
-                        [
-                            'secretHash'       => $options['secret_hash'],
-                            'statEmailAddress' => $options['stat_email_address'],
-                        ]
+                        secretHash: $options['secret_hash'],
+                        statEmailAddress: $options['stat_email_address'],
                     ),
                 ],
             ]

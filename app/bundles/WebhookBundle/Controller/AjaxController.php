@@ -82,7 +82,7 @@ final class AjaxController extends CommonAjaxController
         int $status = Response::HTTP_OK,
     ): JsonResponse {
         $html = sprintf(
-            '<div class="%s"><span class="help-block">%s</span></div>',
+            '<div class="%s"><span class="form-text">%s</span></div>',
             $cssClass,
             $this->translator->trans($message)
         );
@@ -100,7 +100,7 @@ final class AjaxController extends CommonAjaxController
      *
      * @return non-falsy-string[]
      */
-    public function getPayloadPaths($types, PathsHelper $pathsHelper): array
+    private function getPayloadPaths(array $types, PathsHelper $pathsHelper): array
     {
         $payloadPaths = [];
 
@@ -146,7 +146,7 @@ final class AjaxController extends CommonAjaxController
      *
      * @return mixed[]
      */
-    public function loadPayloads($paths): array
+    private function loadPayloads(array $paths): array
     {
         $payloads = [];
 

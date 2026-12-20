@@ -6,12 +6,11 @@ namespace Mautic\UserBundle\Security\Authenticator;
 
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\UserBundle\Entity\User;
-use Mautic\UserBundle\Event\AuthenticationEvent;
+use Mautic\UserBundle\Event\PreAuthenticationEvent;
 use Mautic\UserBundle\Security\Authentication\AuthenticationHandler;
 use Mautic\UserBundle\Security\Authentication\Token\Permissions\TokenPermissions;
 use Mautic\UserBundle\Security\Authentication\Token\PluginToken;
 use Mautic\UserBundle\Security\Authenticator\Passport\Badge\PluginBadge;
-use Mautic\UserBundle\UserEvents;
 use OAuth2\OAuth2;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -28,7 +27,6 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
 use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
 use Symfony\Component\Security\Http\Event\InteractiveLoginEvent;
-use Symfony\Component\Security\Http\SecurityEvents;
 use Symfony\Component\Security\Http\SecurityRequestAttributes;
 
 final class PluginAuthenticator extends AbstractAuthenticator
@@ -53,7 +51,7 @@ final class PluginAuthenticator extends AbstractAuthenticator
 
     public function authenticate(Request $request): SelfValidatingPassport
     {
-        $authenticatingService = $request->get('integration');
+        $authenticatingService = $request->attributes->all()['integration'] ?? $request->query->all()['integration'] ?? $request->request->all()['integration'] ?? null;
         \assert(null === $authenticatingService || is_string($authenticatingService));
         $token = new PluginToken($this->firewallName, $authenticatingService);
 
@@ -63,11 +61,11 @@ final class PluginAuthenticator extends AbstractAuthenticator
         $authenticatedToken = null;
 
         // Try authenticating with a plugin
-        if ($this->dispatcher->hasListeners(UserEvents::USER_PRE_AUTHENTICATION)) {
+        if ($this->dispatcher->hasListeners(PreAuthenticationEvent::class)) {
             $integrations = $this->integrationHelper->getIntegrationObjects($authenticatingService, ['sso_service'], false, null, true);
 
             $loginCheck = 'mautic_sso_login_check' === $request->attributes->get('_route');
-            $authEvent  = new AuthenticationEvent(
+            $authEvent  = new PreAuthenticationEvent(
                 null,
                 $token,
                 $this->userProvider,
@@ -76,7 +74,7 @@ final class PluginAuthenticator extends AbstractAuthenticator
                 $authenticatingService,
                 $integrations
             );
-            $authEvent = $this->dispatcher->dispatch($authEvent, UserEvents::USER_PRE_AUTHENTICATION);
+            $authEvent = $this->dispatcher->dispatch($authEvent);
 
             if ($authenticated = $authEvent->isAuthenticated()) {
                 $eventToken            = $authEvent->getToken();
@@ -175,15 +173,14 @@ final class PluginAuthenticator extends AbstractAuthenticator
         $session = $request->getSession();
         $session->remove(SecurityRequestAttributes::AUTHENTICATION_ERROR);
 
-        $loginEvent = new InteractiveLoginEvent($request, $token);
-        $this->dispatcher->dispatch($loginEvent, SecurityEvents::INTERACTIVE_LOGIN);
+        $interactiveLoginEvent = new InteractiveLoginEvent($request, $token);
+        $this->dispatcher->dispatch($interactiveLoginEvent);
 
-        $response = null;
         if (null === $token->getResponse()) {
-            $response = $this->authenticationHandler->onAuthenticationSuccess($request, $token);
+            return $this->authenticationHandler->onAuthenticationSuccess($request, $token);
         }
 
-        return $response;
+        return null;
     }
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response

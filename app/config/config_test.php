@@ -3,8 +3,11 @@
 use Doctrine\Bundle\FixturesBundle\DependencyInjection\CompilerPass\FixturesCompilerPass;
 use Mautic\CoreBundle\Loader\ParameterLoader;
 use Mautic\CoreBundle\Test\EnvLoader;
+use Symfony\Component\DependencyInjection\Argument\IteratorArgument;
+use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
 
+/** @var PhpFileLoader $loader */
 /** @var Symfony\Component\DependencyInjection\ContainerBuilder $container */
 
 // Include path settings
@@ -18,6 +21,16 @@ EnvLoader::load();
 // Define some constants from .env
 defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', getenv('MAUTIC_DB_PREFIX') ?: '');
 defined('MAUTIC_ENV') || define('MAUTIC_ENV', getenv('MAUTIC_ENV') ?: 'test');
+
+// Isolate the application cache per parallel-test worker. The CacheProvider filesystem
+// adapter namespaces entries by this prefix; without a per-worker value every paratest
+// worker shares one cache namespace, so entries keyed by reused low IDs (e.g. segment
+// counts "segment.1.lead") collide across workers and cause non-deterministic failures.
+if (false !== ($testToken = getenv('TEST_TOKEN')) && '' !== $testToken) {
+    $container->setParameter('mautic.cache_prefix', 'worker_'.$testToken);
+    // Uploaded import CSVs are named by second only, so workers would overwrite each other's files.
+    $container->setParameter('mautic.import_leads_dir', '%kernel.project_dir%/var/import_'.$testToken);
+}
 
 // Twig Configuration
 $container->loadFromExtension('twig', [
@@ -60,11 +73,11 @@ $container->loadFromExtension('web_profiler', [
 ]);
 
 $connectionSettings = [
-    'host'     => '%env(DB_HOST)%' ?: '%mautic.db_host%',
-    'port'     => '%env(DB_PORT)%' ?: '%mautic.db_port%',
-    'dbname'   => '%env(DB_NAME)%' ?: '%mautic.db_name%',
-    'user'     => '%env(DB_USER)%' ?: '%mautic.db_user%',
-    'password' => '%env(DB_PASSWD)%' ?: '%mautic.db_password%',
+    'host'     => '%env(DB_HOST)%',
+    'port'     => '%env(DB_PORT)%',
+    'dbname'   => '%env(DB_NAME)%',
+    'user'     => '%env(DB_USER)%',
+    'password' => '%env(DB_PASSWD)%',
     'options'  => [PDO::ATTR_STRINGIFY_FETCHES => true], // @see https://www.php.net/manual/en/migration81.incompatible.php#migration81.incompatible.pdo.mysql
 ];
 $container->loadFromExtension('doctrine', [
@@ -153,7 +166,23 @@ $container->register(GuzzleHttp\Handler\MockHandler::class)->setPublic(true);
 $container->register('http_client', Symfony\Component\HttpClient\MockHttpClient::class)
     ->setPublic(true);
 
+// All arguments are positional, as in FrameworkBundle's own definition: TestServiceContainerRealRefPass and
+// TestStatePass fill them in by index, so a gap would shift the later ones into the wrong parameter
 $container->register('test.service_container', Mautic\CoreBundle\Test\Container\TestContainer::class)
-    ->setArgument('$kernel', new Reference('kernel'))
-    ->setArgument('$privateServicesLocatorId', 'test.private_services_locator')
+    ->setArguments([new Reference('kernel'), 'test.private_services_locator', [], [], new IteratorArgument([]), [], []])
+    ->setPublic(true);
+
+// Make SessionFactoryInterface public for tests
+$container->setAlias(Symfony\Component\HttpFoundation\Session\SessionFactoryInterface::class, 'session.factory')
+    ->setPublic(true);
+
+// stub oidc client factory - register with class name and alias to interface
+$container->register(Mautic\UserBundle\Tests\Security\OIDC\Double\Factory\ClientFactory::class)
+    ->setPublic(true);
+// Override the alias created by #[AsAlias] on the real ClientFactory
+$container->setAlias(Mautic\UserBundle\Security\OIDC\Factory\ClientFactoryInterface::class, Mautic\UserBundle\Tests\Security\OIDC\Double\Factory\ClientFactory::class)
+    ->setPublic(true);
+$container->register(Mautic\UserBundle\Security\OIDC\Client\ClientInterface::class)
+    ->setFactory([new Reference(Mautic\UserBundle\Security\OIDC\Factory\ClientFactoryInterface::class), 'create'])
+    ->setArguments([new Reference(Mautic\UserBundle\Security\OIDC\ClientCredentials::class)])
     ->setPublic(true);

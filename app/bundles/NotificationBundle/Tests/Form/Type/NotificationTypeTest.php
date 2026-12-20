@@ -9,6 +9,7 @@ use Mautic\CategoryBundle\Form\Type\CategoryListType;
 use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\NotificationBundle\Entity\Notification;
 use Mautic\NotificationBundle\Form\Type\NotificationType;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\Form\Extension\Validator\ValidatorExtension;
 use Symfony\Component\Form\FormErrorIterator;
 use Symfony\Component\Form\FormExtensionInterface;
@@ -18,6 +19,7 @@ use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class NotificationTypeTest extends TypeTestCase
 {
     /**
@@ -87,6 +89,13 @@ final class NotificationTypeTest extends TypeTestCase
 
         $this->assertCount($errorCount, $invalidFields);
         $this->assertCount(0, $view->vars['errors']);
+    }
+
+    public function testUrlFieldUsesHttpAsDefaultProtocol(): void
+    {
+        $form = $this->factory->create(NotificationType::class);
+
+        $this->assertSame('http', $form->get('url')->getConfig()->getOption('default_protocol'));
     }
 
     public function testSubmitValidData(): void

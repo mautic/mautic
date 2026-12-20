@@ -25,12 +25,16 @@ final class VariantType extends AbstractType
     {
         $builder->add(
             'weight',
-            IntegerType::class, [
-                'label'      => 'mautic.core.ab_test.form.traffic_weight',
-                'label_attr' => ['class' => 'control-label'],
-                'attr'       => [
-                    'class'   => 'form-control',
-                    'tooltip' => 'mautic.core.ab_test.form.traffic_weight.help',
+            IntegerType::class,
+            [
+                'label'        => 'mautic.core.ab_test.form.traffic_weight',
+                'label_attr'   => ['class' => 'form-label'],
+                'block_prefix' => 'field_slider',
+                'attr'         => [
+                    'tooltip'        => 'mautic.core.ab_test.form.traffic_weight.help',
+                    'postaddon_text' => '%',
+                    'min'            => 0,
+                    'max'            => 100,
                 ],
                 'constraints' => [
                     new NotBlank(
@@ -42,18 +46,19 @@ final class VariantType extends AbstractType
 
         $abTestWinnerCriteria = $this->pageModel->getBuilderComponents(null, 'abTestWinnerCriteria');
 
-        if (!empty($abTestWinnerCriteria)) {
+        if ($abTestWinnerCriteria !== []) {
             $criteria = $abTestWinnerCriteria['criteria'];
             $choices  = $abTestWinnerCriteria['choices'];
 
             $builder->add(
                 'winnerCriteria',
-                ChoiceType::class, [
+                ChoiceType::class,
+                [
                     'label'      => 'mautic.core.ab_test.form.winner',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'    => 'form-control',
-                        'onchange' => 'Mautic.getAbTestWinnerForm(\'page\', \'page\', this);',
+                        'onchange' => "Mautic.getAbTestWinnerForm('page', 'page', this);",
                     ],
                     'expanded'    => false,
                     'multiple'    => false,

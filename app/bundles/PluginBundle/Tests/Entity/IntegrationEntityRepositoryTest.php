@@ -14,11 +14,11 @@ use Mautic\PluginBundle\Entity\IntegrationEntityRepository;
  */
 final class IntegrationEntityRepositoryTest extends MauticMysqlTestCase
 {
-    public const INTEGRATION        = 'someIntegration';
+    public const string INTEGRATION        = 'someIntegration';
 
-    public const INTEGRATION_ENTITY = 'someIntegrationEntity';
+    public const string INTEGRATION_ENTITY = 'someIntegrationEntity';
 
-    public const INTERNAL_ENTITY    = 'lead';
+    public const string INTERNAL_ENTITY    = 'lead';
 
     private string $prefix;
 
@@ -28,7 +28,7 @@ final class IntegrationEntityRepositoryTest extends MauticMysqlTestCase
     {
         parent::setUp();
         $this->prefix                      = self::getContainer()->getParameter('mautic.db_table_prefix');
-        $this->integrationEntityRepository = self::getContainer()->get(IntegrationEntityRepository::class);
+        $this->integrationEntityRepository = $this->getService(IntegrationEntityRepository::class);
     }
 
     public function testThatGetIntegrationsEntityIdReturnsCorrectValues(): void
@@ -161,11 +161,7 @@ final class IntegrationEntityRepositoryTest extends MauticMysqlTestCase
         return $lead;
     }
 
-    /**
-     * @param mixed $integrationEntityId
-     * @param mixed $internalEntityId
-     */
-    protected function createIntegrationEntity($integrationEntityId, $internalEntityId): void
+    protected function createIntegrationEntity(int $integrationEntityId, int $internalEntityId): void
     {
         $date = new \DateTime();
 

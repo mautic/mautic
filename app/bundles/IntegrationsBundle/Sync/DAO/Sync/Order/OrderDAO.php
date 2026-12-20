@@ -9,7 +9,7 @@ use Mautic\IntegrationsBundle\Exception\UnexpectedValueException;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\RemappedObjectDAO;
 use Mautic\IntegrationsBundle\Sync\DAO\Mapping\UpdatedObjectMappingDAO;
 
-class OrderDAO
+final class OrderDAO
 {
     /**
      * @var ObjectChangeDAO[][]
@@ -57,14 +57,10 @@ class OrderDAO
      */
     private array $notifications = [];
 
-    /**
-     * @param bool   $isFirstTimeSync
-     * @param string $integration
-     */
     public function __construct(
         private readonly \DateTimeInterface $syncDateTime,
-        private $isFirstTimeSync,
-        private $integration,
+        private readonly bool $isFirstTimeSync,
+        private readonly string $integration,
         private readonly array $options = [],
     ) {
     }
@@ -132,9 +128,7 @@ class OrderDAO
         $integrationObjectId,
         ?\DateTimeInterface $objectModifiedDate = null,
     ): void {
-        if (null === $objectModifiedDate) {
-            $objectModifiedDate = new \DateTime();
-        }
+        $objectModifiedDate ??= new \DateTime();
 
         $objectMapping = new ObjectMapping();
         $objectMapping->setIntegration($this->integration)
@@ -150,16 +144,12 @@ class OrderDAO
     /**
      * Update an existing mapping in the case of conversions (i.e. Lead converted to Contact).
      *
-     * @param mixed  $oldObjectId
      * @param string $oldObjectName
      * @param string $newObjectName
-     * @param mixed  $newObjectId
      */
-    public function remapObject($oldObjectName, $oldObjectId, $newObjectName, $newObjectId = null): void
+    public function remapObject($oldObjectName, int|string $oldObjectId, $newObjectName, int|string|null $newObjectId = null): void
     {
-        if (null === $newObjectId) {
-            $newObjectId = $oldObjectId;
-        }
+        $newObjectId ??= $oldObjectId;
 
         $this->remappedObjects[$oldObjectId] = new RemappedObjectDAO($this->integration, $oldObjectName, $oldObjectId, $newObjectName, $newObjectId);
     }
@@ -169,9 +159,7 @@ class OrderDAO
      */
     public function updateLastSyncDate(ObjectChangeDAO $objectChangeDAO, ?\DateTimeInterface $objectModifiedDate = null): void
     {
-        if (null === $objectModifiedDate) {
-            $objectModifiedDate = new \DateTime();
-        }
+        $objectModifiedDate ??= new \DateTime();
 
         $this->updatedObjectMappings[] = new UpdatedObjectMappingDAO(
             $this->integration,
@@ -195,9 +183,7 @@ class OrderDAO
      */
     public function retrySyncLater(ObjectChangeDAO $objectChangeDAO): void
     {
-        if (!isset($this->retryTheseLater[$objectChangeDAO->getMappedObject()])) {
-            $this->retryTheseLater[$objectChangeDAO->getMappedObject()] = [];
-        }
+        $this->retryTheseLater[$objectChangeDAO->getMappedObject()] ??= [];
 
         $this->retryTheseLater[$objectChangeDAO->getMappedObject()][$objectChangeDAO->getMappedObjectId()] = $objectChangeDAO;
     }

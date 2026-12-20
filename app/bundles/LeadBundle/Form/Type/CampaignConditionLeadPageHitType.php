@@ -23,7 +23,7 @@ final class CampaignConditionLeadPageHitType extends AbstractType
     {
         $builder->add('page_url', TextType::class, [
             'label'      => 'mautic.page.point.action.form.page.url',
-            'label_attr' => ['class' => 'control-label'],
+            'label_attr' => ['class' => 'form-label'],
             'attr'       => [
                 'class'       => 'form-control',
                 'tooltip'     => 'mautic.page.point.action.form.page.url.descr',
@@ -34,7 +34,7 @@ final class CampaignConditionLeadPageHitType extends AbstractType
 
         $builder->add('page', PageListType::class, [
             'label'      => 'mautic.page.campaign.condition.form.page',
-            'label_attr' => ['class' => 'control-label'],
+            'label_attr' => ['class' => 'form-label'],
             'attr'       => [
                 'class'   => 'form-control',
                 'tooltip' => 'mautic.page.campaign.condition.form.page.descr',
@@ -83,7 +83,7 @@ final class CampaignConditionLeadPageHitType extends AbstractType
                 $builder->create('accumulative_time', TextType::class, [
                     'label'      => 'mautic.page.campaign.condition.form.timespent',
                     'required'   => false,
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'   => 'form-control',
                     ],
@@ -100,14 +100,16 @@ final class CampaignConditionLeadPageHitType extends AbstractType
             ]);
         };
 
-        $builder->addEventListener(FormEvents::PRE_SET_DATA,
+        $builder->addEventListener(
+            FormEvents::PRE_SET_DATA,
             function (FormEvent $event) use ($formModifier): void {
                 $data = $event->getData();
                 $formModifier($event->getForm(), $data);
             }
         );
 
-        $builder->addEventListener(FormEvents::PRE_SUBMIT,
+        $builder->addEventListener(
+            FormEvents::PRE_SUBMIT,
             function (FormEvent $event) use ($formModifier): void {
                 $data = $event->getData();
                 $formModifier($event->getForm(), $data);

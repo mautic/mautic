@@ -33,9 +33,8 @@ class FetchOptions
 
     /**
      * @param string $key
-     * @param mixed  $value
      */
-    public function setOption($key, $value): static
+    public function setOption($key, mixed $value): static
     {
         $this->options[$key] = $value;
 
@@ -47,7 +46,7 @@ class FetchOptions
      *
      * @return mixed
      */
-    public function getOption($key, $default = null)
+    public function getOption($key, mixed $default = null)
     {
         return $this->options[$key] ?? $default;
     }

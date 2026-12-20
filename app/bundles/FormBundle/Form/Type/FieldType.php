@@ -30,11 +30,11 @@ final class FieldType extends AbstractType
     use FormFieldTrait;
 
     public function __construct(
-        private TranslatorInterface $translator,
-        private ObjectCollectorInterface $objectCollector,
-        private FieldCollectorInterface $fieldCollector,
-        private AlreadyMappedFieldCollectorInterface $mappedFieldCollector,
-        private CoreParametersHelper $coreParametersHelper,
+        private readonly TranslatorInterface $translator,
+        private readonly ObjectCollectorInterface $objectCollector,
+        private readonly FieldCollectorInterface $fieldCollector,
+        private readonly AlreadyMappedFieldCollectorInterface $mappedFieldCollector,
+        private readonly CoreParametersHelper $coreParametersHelper,
     ) {
     }
 
@@ -49,17 +49,17 @@ final class FieldType extends AbstractType
             'helpMessage'         => 'strict_html',
         ];
 
-        $addHelpMessage         =
-        $addShowLabel           =
-        $allowCustomAlias       =
-        $addDefaultValue        =
-        $addLabelAttributes     =
-        $addInputAttributes     =
-        $addContainerAttributes =
-        $addMappedFieldList     =
-        $addSaveResult          =
-        $addBehaviorFields      =
-        $addIsRequired          =
+        $addHelpMessage         = true;
+        $addShowLabel           = true;
+        $allowCustomAlias       = true;
+        $addDefaultValue        = true;
+        $addLabelAttributes     = true;
+        $addInputAttributes     = true;
+        $addContainerAttributes = true;
+        $addMappedFieldList     = true;
+        $addSaveResult          = true;
+        $addBehaviorFields      = true;
+        $addIsRequired          = true;
         $addFieldWidth          = true;
 
         if (!empty($options['customParameters'])) {
@@ -104,7 +104,12 @@ final class FieldType extends AbstractType
             $type = $options['data']['type'];
             switch ($type) {
                 case 'freetext':
-                    $addHelpMessage      = $addDefaultValue      = $addIsRequired      = $addMappedFieldList      = $addSaveResult      = $addBehaviorFields      = false;
+                    $addHelpMessage      = false;
+                    $addDefaultValue      = false;
+                    $addIsRequired      = false;
+                    $addMappedFieldList      = false;
+                    $addSaveResult      = false;
+                    $addBehaviorFields      = false;
                     $labelText           = 'mautic.form.field.form.header';
                     $showLabelText       = 'mautic.form.field.form.showheader';
                     $inputAttributesText = 'mautic.form.field.form.freetext_attributes';
@@ -114,7 +119,12 @@ final class FieldType extends AbstractType
                     $cleanMasks['properties'] = 'html';
                     break;
                 case 'freehtml':
-                    $addHelpMessage      = $addDefaultValue      = $addIsRequired      = $addMappedFieldList      = $addSaveResult      = $addBehaviorFields      = false;
+                    $addHelpMessage      = false;
+                    $addDefaultValue      = false;
+                    $addIsRequired      = false;
+                    $addMappedFieldList      = false;
+                    $addSaveResult      = false;
+                    $addBehaviorFields      = false;
                     $labelText           = 'mautic.form.field.form.header';
                     $showLabelText       = 'mautic.form.field.form.showheader';
                     $inputAttributesText = 'mautic.form.field.form.freehtml_attributes';
@@ -123,16 +133,40 @@ final class FieldType extends AbstractType
                     $cleanMasks['properties'] = 'html';
                     break;
                 case 'button':
-                    $addHelpMessage = $addShowLabel = $addDefaultValue = $addLabelAttributes = $addIsRequired = $addMappedFieldList = $addSaveResult = $addBehaviorFields = false;
+                    $addHelpMessage = false;
+                    $addShowLabel = false;
+                    $addDefaultValue = false;
+                    $addLabelAttributes = false;
+                    $addIsRequired = false;
+                    $addMappedFieldList = false;
+                    $addSaveResult = false;
+                    $addBehaviorFields = false;
                     break;
                 case 'hidden':
-                    $addHelpMessage = $addShowLabel = $addLabelAttributes = $addIsRequired = $addFieldWidth = false;
+                    $addHelpMessage = false;
+                    $addShowLabel = false;
+                    $addLabelAttributes = false;
+                    $addIsRequired = false;
+                    $addFieldWidth = false;
                     break;
                 case 'captcha':
-                    $addShowLabel = $addIsRequired = $addDefaultValue = $addMappedFieldList = $addSaveResult = $addBehaviorFields = false;
+                    $addShowLabel = false;
+                    $addIsRequired = false;
+                    $addDefaultValue = false;
+                    $addMappedFieldList = false;
+                    $addSaveResult = false;
+                    $addBehaviorFields = false;
                     break;
                 case 'pagebreak':
-                    $addShowLabel = $allowCustomAlias = $addHelpMessage = $addIsRequired = $addDefaultValue = $addMappedFieldList = $addSaveResult = $addBehaviorFields = $addFieldWidth = false;
+                    $addShowLabel = false;
+                    $allowCustomAlias = false;
+                    $addHelpMessage = false;
+                    $addIsRequired = false;
+                    $addDefaultValue = false;
+                    $addMappedFieldList = false;
+                    $addSaveResult = false;
+                    $addBehaviorFields = false;
+                    $addFieldWidth = false;
                     break;
                 case 'select':
                     $cleanMasks['properties']['list']['list']['label'] = 'strict_html';
@@ -142,7 +176,9 @@ final class FieldType extends AbstractType
                     $cleanMasks['properties']['optionlist']['list']['label'] = 'strict_html';
                     break;
                 case 'file':
-                    $addShowLabel = $addDefaultValue = $addBehaviorFields = false;
+                    $addShowLabel = false;
+                    $addDefaultValue = false;
+                    $addBehaviorFields = false;
                     break;
                 case 'rating':
                     $addDefaultValue = false;
@@ -203,7 +239,7 @@ final class FieldType extends AbstractType
             TextType::class,
             [
                 'label'       => !empty($labelText) ? $labelText : 'mautic.form.field.form.label',
-                'label_attr'  => ['class' => 'control-label'],
+                'label_attr'  => ['class' => 'form-label'],
                 'attr'        => ['class' => 'form-control'],
                 'constraints' => [
                     new Assert\NotBlank(
@@ -219,7 +255,7 @@ final class FieldType extends AbstractType
                 TextType::class,
                 [
                     'label'      => 'mautic.form.field.form.alias',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'   => 'form-control',
                         'tooltip' => 'mautic.form.field.form.alias.tooltip',
@@ -248,7 +284,7 @@ final class FieldType extends AbstractType
                 ('textarea' == $type) ? TextareaType::class : TextType::class,
                 [
                     'label'      => 'mautic.core.defaultvalue',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => ['class' => 'form-control'],
                     'required'   => false,
                 ]
@@ -261,7 +297,7 @@ final class FieldType extends AbstractType
                 TextType::class,
                 [
                     'label'      => 'mautic.form.field.form.helpmessage',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'   => 'form-control',
                         'tooltip' => 'mautic.form.field.help.helpmessage',
@@ -287,7 +323,7 @@ final class FieldType extends AbstractType
                 TextType::class,
                 [
                     'label'      => 'mautic.form.field.form.validationmsg',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'        => 'form-control',
                         'tooltip'      => $this->translator->trans('mautic.core.form.default').': '.$this->translator->trans('mautic.form.field.generic.required', [], 'validators'),
@@ -304,7 +340,7 @@ final class FieldType extends AbstractType
                 TextType::class,
                 [
                     'label'      => $labelAttributesText ?? 'mautic.form.field.form.labelattr',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'     => 'form-control',
                         'tooltip'   => 'mautic.form.field.help.attr',
@@ -321,7 +357,7 @@ final class FieldType extends AbstractType
                 TextType::class,
                 [
                     'label'      => $inputAttributesText ?? 'mautic.form.field.form.inputattr',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'     => 'form-control',
                         'tooltip'   => 'mautic.form.field.help.attr',
@@ -338,7 +374,7 @@ final class FieldType extends AbstractType
                 TextType::class,
                 [
                     'label'      => 'mautic.form.field.form.container_attr',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'     => 'form-control',
                         'tooltip'   => 'mautic.form.field.help.container_attr',
@@ -355,7 +391,7 @@ final class FieldType extends AbstractType
                 ChoiceType::class,
                 [
                     'label'      => 'mautic.form.field.form.field_width',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'   => 'form-control',
                         'tooltip' => 'mautic.form.field.help.field_width',
@@ -425,7 +461,7 @@ final class FieldType extends AbstractType
                 TextType::class,
                 [
                     'label'      => 'mautic.form.field.form.show.after.x.submissions',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class'        => 'form-control',
                         'tooltip'      => 'mautic.form.field.help.show.after.x.submissions',
@@ -481,7 +517,7 @@ final class FieldType extends AbstractType
                     [
                         'choices'    => $this->objectCollector->getObjects()->toChoices(),
                         'label'      => 'mautic.form.field.form.mapped.object',
-                        'label_attr' => ['class' => 'control-label'],
+                        'label_attr' => ['class' => 'form-label'],
                         'attr'       => [
                             'class'    => 'form-control',
                             'tooltip'  => 'mautic.form.field.help.mapped.object',
@@ -516,7 +552,7 @@ final class FieldType extends AbstractType
                             return [];
                         },
                         'label'      => 'mautic.form.field.form.mapped.field',
-                        'label_attr' => ['class' => 'control-label'],
+                        'label_attr' => ['class' => 'form-label'],
                         'attr'       => [
                             'class'   => 'form-control',
                             'tooltip' => 'mautic.form.field.help.mapped.field',
@@ -691,9 +727,7 @@ final class FieldType extends AbstractType
                     );
                     break;
                 case 'file':
-                    if (!isset($propertiesData['public'])) {
-                        $propertiesData['public'] = false;
-                    }
+                    $propertiesData['public'] ??= false;
                     $builder->add(
                         'properties',
                         FormFieldFileType::class,

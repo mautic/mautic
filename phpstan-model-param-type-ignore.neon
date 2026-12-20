@@ -1,0 +1,10 @@
+# *Model methods whose single param is genuinely loose, so left untyped:
+# PageModel::generateSlug (a VariantEntityInterface is passed)
+parameters:
+    ignoreErrors:
+        # generic base contracts handle any entity, so "object $entity" is correct and cannot name a concrete class
+        -
+            identifier: mautic.entityParamConcreteType
+            paths:
+                - app/bundles/CoreBundle/Model/FormModel.php
+                - app/bundles/CoreBundle/Entity/CommonRepository.php

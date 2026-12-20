@@ -16,7 +16,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class ConfigType extends AbstractType
 {
-    public const SMS_DISABLE_TRACKABLE_URLS = 'sms_disable_trackable_urls';
+    public const string SMS_DISABLE_TRACKABLE_URLS = 'sms_disable_trackable_urls';
 
     public function __construct(
         private readonly TransportChain $transportChain,
@@ -38,7 +38,7 @@ final class ConfigType extends AbstractType
 
         $builder->add('sms_transport', ChoiceType::class, [
             'label'      => 'mautic.sms.config.select_default_transport',
-            'label_attr' => ['class' => 'control-label'],
+            'label_attr' => ['class' => 'form-label'],
             'attr'       => [
                 'class'   => 'form-control',
                 'tooltip' => 'mautic.sms.config.select_default_transport',

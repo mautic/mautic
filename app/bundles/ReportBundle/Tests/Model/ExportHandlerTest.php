@@ -9,8 +9,9 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\FilePathResolver;
 use Mautic\ReportBundle\Exception\FileIOException;
 use Mautic\ReportBundle\Model\ExportHandler;
+use PHPUnit\Framework\TestCase;
 
-final class ExportHandlerTest extends \PHPUnit\Framework\TestCase
+final class ExportHandlerTest extends TestCase
 {
     public function testHandler(): void
     {
@@ -19,6 +20,7 @@ final class ExportHandlerTest extends \PHPUnit\Framework\TestCase
         $coreParametersHelperMock = $this->createMock(CoreParametersHelper::class);
 
         $coreParametersHelperMock
+            ->expects($this->once())
             ->method('get')
             ->with('report_temp_dir')
             ->willReturn($tmpDir);
@@ -42,11 +44,12 @@ final class ExportHandlerTest extends \PHPUnit\Framework\TestCase
         $tmpDir = sys_get_temp_dir();
 
         $this->expectException(FileIOException::class);
-        $this->expectExceptionMessage('Could not create directory '.$tmpDir);
+        $this->expectExceptionMessageIsOrContains('Could not create directory '.$tmpDir);
 
         $coreParametersHelperMock = $this->createMock(CoreParametersHelper::class);
 
         $coreParametersHelperMock
+            ->expects($this->once())
             ->method('get')
             ->with('report_temp_dir')
             ->willReturn($tmpDir);
@@ -67,11 +70,12 @@ final class ExportHandlerTest extends \PHPUnit\Framework\TestCase
         $tmpDir = 'xxx';
 
         $this->expectException(FileIOException::class);
-        $this->expectExceptionMessage('Could not open file xxx/myFile.csv');
+        $this->expectExceptionMessageIsOrContains('Could not open file xxx/myFile.csv');
 
         $coreParametersHelperMock = $this->createMock(CoreParametersHelper::class);
 
         $coreParametersHelperMock
+            ->expects($this->once())
             ->method('get')
             ->with('report_temp_dir')
             ->willReturn($tmpDir);

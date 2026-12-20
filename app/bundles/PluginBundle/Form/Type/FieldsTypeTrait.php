@@ -3,6 +3,7 @@
 namespace Mautic\PluginBundle\Form\Type;
 
 use Mautic\CoreBundle\Form\Type\ButtonGroupType;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -24,8 +25,8 @@ trait FieldsTypeTrait
         array $integrationFields,
         array $mauticFields,
         $fieldObject,
-        $limit,
-        $start,
+        int|string $limit,
+        int $start,
     ): void {
         $builder->addEventListener(
             FormEvents::PRE_SET_DATA,
@@ -49,9 +50,7 @@ trait FieldsTypeTrait
                     $groupName = '0default';
                     if (is_array($details)) {
                         if (isset($details['group'])) {
-                            if (!isset($choices[$details['group']])) {
-                                $choices[$details['group']] = [];
-                            }
+                            $choices[$details['group']] ??= [];
                             $label           = $details['optionLabel'] ?? $details['label'];
                             $group[$field]   = $groupName = $details['group'];
                             $choices[$field] = $label;
@@ -117,7 +116,9 @@ trait FieldsTypeTrait
                     $fieldsName = $fieldObject.'Fields';
                 }
                 if (isset($fieldData[$fieldsName])) {
-                    $fieldData[$fieldsName] = $options['integration_object']->formatMatchedFields($fieldData[$fieldsName]);
+                    /** @var AbstractIntegration $integrationObject */
+                    $integrationObject      = $options['integration_object'];
+                    $fieldData[$fieldsName] = $integrationObject->formatMatchedFields($fieldData[$fieldsName]);
                 }
 
                 foreach ($paginatedFields as $field => $details) {
@@ -149,7 +150,9 @@ trait FieldsTypeTrait
                         }
 
                         $forceDirection = false;
-                        $disabled       = (isset($fieldData[$fieldsName][$field])) ? $options['integration_object']->isCompoundMauticField($fieldData[$fieldsName][$field]) : false;
+                        /** @var AbstractIntegration $integrationObject */
+                        $integrationObject = $options['integration_object'];
+                        $disabled          = isset($fieldData[$fieldsName][$field]) && $integrationObject->isCompoundMauticField($fieldData[$fieldsName][$field]);
                         $data           = isset($fieldData[$updateName][$field]) ? (int) $fieldData[$updateName][$field] : 1;
 
                         // Force to use just one way for certainly fields
@@ -171,7 +174,7 @@ trait FieldsTypeTrait
                                 'data'              => $data,
                                 'placeholder'       => false,
                                 'attr'              => [
-                                    'data-toggle'   => 'tooltip',
+                                    'data-bs-toggle'   => 'tooltip',
                                     'title'         => 'mautic.plugin.direction.data.update',
                                     'disabled'      => $disabled,
                                     'forceDirection'=> $forceDirection,
@@ -193,7 +196,7 @@ trait FieldsTypeTrait
                             'choices'    => $mauticFields,
                             'label'      => false,
                             'data'       => $matched && isset($fieldData[$fieldsName][$field]) ? $fieldData[$fieldsName][$field] : '',
-                            'label_attr' => ['class' => 'control-label'],
+                            'label_attr' => ['class' => 'form-label'],
                             'attr'       => [
                                 'class'            => 'field-selector',
                                 'data-placeholder' => ' ',
@@ -230,19 +233,23 @@ trait FieldsTypeTrait
         );
     }
 
-    protected function configureFieldOptions(OptionsResolver $resolver, $object): void
+    protected function configureFieldOptions(OptionsResolver $resolver, string $object): void
     {
         $resolver->setRequired(['integration_fields', 'mautic_fields', 'integration', 'integration_object', 'page']);
         $resolver->setDefined([('lead' === $object) ? 'update_mautic' : 'update_mautic_company']);
         $resolver->setDefaults(
             [
                 'special_instructions' => function (Options $options) {
-                    [$specialInstructions, $alertType] = $options['integration_object']->getFormNotes('leadfield_match');
+                    /** @var AbstractIntegration $integrationObject */
+                    $integrationObject = $options['integration_object'];
+                    [$specialInstructions, $alertType] = $integrationObject->getFormNotes('leadfield_match');
 
                     return $specialInstructions;
                 },
                 'alert_type' => function (Options $options) {
-                    [$specialInstructions, $alertType] = $options['integration_object']->getFormNotes('leadfield_match');
+                    /** @var AbstractIntegration $integrationObject */
+                    $integrationObject = $options['integration_object'];
+                    [$specialInstructions, $alertType] = $integrationObject->getFormNotes('leadfield_match');
 
                     return $alertType;
                 },
@@ -256,6 +263,9 @@ trait FieldsTypeTrait
         );
     }
 
+    /**
+     * @param array<string, mixed> $options
+     */
     protected function buildFieldView(FormView $view, array $options): void
     {
         $view->vars['specialInstructions'] = $options['special_instructions'];

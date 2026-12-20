@@ -8,36 +8,22 @@ final class Counter
 {
     private int $rescheduled = 0;
 
-    /**
-     * @param int $eventCount
-     * @param int $evaluated
-     * @param int $executed
-     * @param int $totalEvaluated
-     * @param int $totalExecuted
-     * @param int $totalScheduled
-     */
     public function __construct(
-        private $eventCount = 0,
-        private $evaluated = 0,
-        private $executed = 0,
-        private $totalEvaluated = 0,
-        private $totalExecuted = 0,
-        private $totalScheduled = 0,
+        private int $eventCount = 0,
+        private int $evaluated = 0,
+        private int $executed = 0,
+        private int $totalEvaluated = 0,
+        private int $totalExecuted = 0,
+        private int $totalScheduled = 0,
     ) {
     }
 
-    /**
-     * @return int
-     */
-    public function getEventCount()
+    public function getEventCount(): int
     {
         return $this->eventCount;
     }
 
-    /**
-     * @param int $step
-     */
-    public function advanceEventCount($step = 1): void
+    public function advanceEventCount(int $step = 1): void
     {
         $this->eventCount += $step;
     }
@@ -52,35 +38,23 @@ final class Counter
         return $this->rescheduled;
     }
 
-    /**
-     * @return int
-     */
-    public function getEvaluated()
+    public function getEvaluated(): int
     {
         return $this->evaluated;
     }
 
-    /**
-     * @param int $step
-     */
-    public function advanceEvaluated($step = 1): void
+    public function advanceEvaluated(int $step = 1): void
     {
         $this->evaluated += $step;
         $this->totalEvaluated += $step;
     }
 
-    /**
-     * @return int
-     */
-    public function getExecuted()
+    public function getExecuted(): int
     {
         return $this->executed;
     }
 
-    /**
-     * @param int $step
-     */
-    public function advanceExecuted($step = 1): void
+    public function advanceExecuted(int $step = 1): void
     {
         $this->executed += $step;
         $this->totalExecuted += $step;
@@ -88,52 +62,36 @@ final class Counter
 
     /**
      * Includes all child events (conditions, etc) evaluated.
-     *
-     * @return int
      */
-    public function getTotalEvaluated()
+    public function getTotalEvaluated(): int
     {
         return $this->totalEvaluated;
     }
 
-    /**
-     * @param int $step
-     */
-    public function advanceTotalEvaluated($step = 1): void
+    public function advanceTotalEvaluated(int $step = 1): void
     {
         $this->totalEvaluated += $step;
     }
 
     /**
      * Includes all child events (conditions, etc) executed.
-     *
-     * @return int
      */
-    public function getTotalExecuted()
+    public function getTotalExecuted(): int
     {
         return $this->totalExecuted;
     }
 
-    /**
-     * @param int $step
-     */
-    public function advanceTotalExecuted($step = 1): void
+    public function advanceTotalExecuted(int $step = 1): void
     {
         $this->totalExecuted += $step;
     }
 
-    /**
-     * @return int
-     */
-    public function getTotalScheduled()
+    public function getTotalScheduled(): int
     {
         return $this->totalScheduled;
     }
 
-    /**
-     * @param int $step
-     */
-    public function advanceTotalScheduled($step = 1): void
+    public function advanceTotalScheduled(int $step = 1): void
     {
         $this->totalScheduled += $step;
     }

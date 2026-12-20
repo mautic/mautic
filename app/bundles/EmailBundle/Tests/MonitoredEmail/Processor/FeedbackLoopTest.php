@@ -14,12 +14,15 @@ use Mautic\EmailBundle\MonitoredEmail\Search\Result;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\DoNotContact;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\TestCase;
 
 #[CoversClass(FeedbackLoop::class)]
 #[CoversClass(Result::class)]
-final class FeedbackLoopTest extends \PHPUnit\Framework\TestCase
+#[AllowMockObjectsWithoutExpectations]
+final class FeedbackLoopTest extends TestCase
 {
     #[TestDox('Test that the message is processed appropriately')]
     public function testContactIsFoundFromMessage(): void
@@ -27,7 +30,7 @@ final class FeedbackLoopTest extends \PHPUnit\Framework\TestCase
         $contactFinder = $this->createMock(ContactFinder::class);
         $contactFinder->method('find')
             ->willReturnCallback(
-                function ($email): Result {
+                function (?string $email): Result {
                     $stat = new Stat();
 
                     $lead = new Lead();

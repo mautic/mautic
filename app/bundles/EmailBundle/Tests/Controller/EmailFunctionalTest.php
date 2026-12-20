@@ -5,19 +5,18 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Tests\Controller;
 
 use Doctrine\Common\Collections\Collection;
-use Doctrine\ORM\ORMException;
-use Mautic\CoreBundle\Entity\AuditLog;
+use Doctrine\ORM\Exception\ORMException;
+use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\PageBundle\Entity\Page;
-use PHPUnit\Framework\Assert;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\HttpFoundation\Request;
 
 final class EmailFunctionalTest extends MauticMysqlTestCase
 {
-    public const SAVE_AND_CLOSE = 'Save & Close';
+    public const string SAVE_AND_CLOSE = 'Save & Close';
 
     public function testExcludedSegmentsConflicting(): void
     {
@@ -102,14 +101,12 @@ final class EmailFunctionalTest extends MauticMysqlTestCase
         ], $email->getExcludedLists());
 
         // assert audit log
-        $auditLogs = $this->em->getRepository(AuditLog::class)->findBy([
+        $auditLogs = $this->getService(AuditLogRepository::class)->findBy([
             'bundle' => 'email',
             'object' => 'email',
         ]);
         $this->assertCount(1, $auditLogs);
-        /** @var AuditLog $auditLog */
         $auditLog = reset($auditLogs);
-        $this->assertInstanceOf(AuditLog::class, $auditLog);
         $details = $auditLog->getDetails();
         $this->assertIsArray($details);
         $this->assertArrayHasKey('lists', $details);
@@ -157,15 +154,13 @@ final class EmailFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame($preferenceCenterTwo->getId(), $email->getPreferenceCenter()->getId());
 
-        $auditLogs = $this->em->getRepository(AuditLog::class)->findBy([
+        $auditLogs = $this->getService(AuditLogRepository::class)->findBy([
             'bundle' => 'email',
             'object' => 'email',
         ]);
         $this->assertCount(1, $auditLogs);
 
-        /** @var AuditLog $auditLog */
         $auditLog = reset($auditLogs);
-        $this->assertInstanceOf(AuditLog::class, $auditLog);
 
         $details = $auditLog->getDetails();
         $this->assertIsArray($details);
@@ -191,8 +186,8 @@ final class EmailFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $expected
-     * @param mixed[] $actual
+     * @param int[]|null[] $expected
+     * @param mixed[]      $actual
      */
     private function assertArrayValuesEquals(array $expected, array $actual): void
     {
@@ -203,8 +198,8 @@ final class EmailFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $expectedAvailableOptions
-     * @param mixed[] $expectedValue
+     * @param int[]|null[] $expectedAvailableOptions
+     * @param int[]|null[] $expectedValue
      */
     private function assertChoiceOptions(ChoiceFormField $field, array $expectedAvailableOptions, array $expectedValue): void
     {
@@ -213,7 +208,8 @@ final class EmailFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param mixed[] $expectedListIds
+     * @param int[]|null[] $expectedListIds
+     * @param Collection<int, LeadList> $collection
      */
     private function assertEmailLists(array $expectedListIds, Collection $collection): void
     {

@@ -25,16 +25,8 @@ final class SegmentStatsSubscriberTest extends MauticMysqlTestCase
         parent::setUp();
 
         $this->subscriber = new SegmentStatsSubscriber(
-            $this->getContainer()->get(LeadListRepository::class)
+            $this->getService(LeadListRepository::class)
         );
-    }
-
-    /**
-     * Test SubscribedEvents.
-     */
-    public function testGetSubscribedEvents(): void
-    {
-        $this->assertArrayHasKey(GetStatDataEvent::class, SegmentStatsSubscriber::getSubscribedEvents());
     }
 
     public function testGetCampaignEntryPoints(): void

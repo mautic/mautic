@@ -6,8 +6,10 @@ namespace Mautic\EmailBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\HttpFoundation\Request;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PreviewSettingsFunctionalTest extends MauticMysqlTestCase
 {
     public function testPreviewSettingsAllEnabled(): void
@@ -66,6 +68,7 @@ final class PreviewSettingsFunctionalTest extends MauticMysqlTestCase
         $emailVariant->setLanguage('en');
 
         // Add variant relationship to main page
+        $emailMain->setVariantSettings(['winnerCriteria' => 'email.openrate']);
         $emailMain->addVariantChild($emailVariant);
 
         $this->em->persist($emailMain);

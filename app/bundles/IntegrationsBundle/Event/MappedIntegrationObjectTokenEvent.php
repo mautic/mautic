@@ -26,11 +26,11 @@ final class MappedIntegrationObjectTokenEvent extends CommonEvent
      */
     public function addToken(
         $integrationName,
-        $objectName,
-        $objectLink,
-        $title = '',
-        $linkText = 'Link Text',
-        $default = 'Default Value',
+        string $objectName,
+        string $objectLink,
+        string $title = '',
+        string $linkText = 'Link Text',
+        string $default = 'Default Value',
     ): void {
         $this->tokens[$integrationName][$objectName] = [
             'base_url'    => $objectLink,
@@ -49,10 +49,8 @@ final class MappedIntegrationObjectTokenEvent extends CommonEvent
      * Get only the tokens provided by a particular integration.
      *
      * @param string $integrationName
-     *
-     * @return array
      */
-    public function getTokensByIntegration($integrationName)
+    public function getTokensByIntegration($integrationName): array
     {
         return $this->tokens[$integrationName] ?? [];
     }

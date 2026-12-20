@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Field\Command;
 
 use Mautic\CoreBundle\Doctrine\Helper\ColumnSchemaHelper;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
@@ -13,14 +14,13 @@ use Mautic\LeadBundle\Model\LeadModel;
 
 final class AnalyseCustomFieldCommandFunctionalTest extends MauticMysqlTestCase
 {
-    protected $useCleanupRollback = false;
-
     public function testAnalyseWhenNoCustomFieldPresent(): void
     {
         $commandTester = $this->testSymfonyCommand('mautic:fields:analyse');
         $this->assertStringContainsString('No custom field(s) to analyse!!!', $commandTester->getDisplay());
     }
 
+    #[ResetDatabase]
     public function testAnalyseCustomField(): void
     {
         $fields = [
@@ -101,6 +101,7 @@ final class AnalyseCustomFieldCommandFunctionalTest extends MauticMysqlTestCase
         }
     }
 
+    #[ResetDatabase]
     public function testCustomFieldWhenColumnIsNotExistsInLeadsSchema(): void
     {
         // Create a field and add it to the lead object.
@@ -108,12 +109,10 @@ final class AnalyseCustomFieldCommandFunctionalTest extends MauticMysqlTestCase
         $field->setAlias('unknown');
         $field->setLabel('Unknown');
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
         $fieldModel->saveEntity($field);
 
-        /** @var ColumnSchemaHelper $columnSchemaHelper */
-        $columnSchemaHelper = $this->getContainer()->get(ColumnSchemaHelper::class);
+        $columnSchemaHelper = $this->getService(ColumnSchemaHelper::class);
         $columnSchemaHelper->setName('leads')->dropColumn($field->getAlias())->executeChanges();
 
         $output = $this->testSymfonyCommand('mautic:fields:analyse');
@@ -139,8 +138,7 @@ final class AnalyseCustomFieldCommandFunctionalTest extends MauticMysqlTestCase
             $field->setCharLengthLimit($fieldDetails['limit']);
         }
 
-        /** @var FieldModel $fieldModel */
-        $fieldModel = $this->getContainer()->get(FieldModel::class);
+        $fieldModel = $this->getService(FieldModel::class);
         $fieldModel->saveEntity($field);
     }
 
@@ -160,8 +158,7 @@ final class AnalyseCustomFieldCommandFunctionalTest extends MauticMysqlTestCase
             $lead->addUpdatedField($alias, $fieldDetail['value']);
         }
 
-        /** @var LeadModel $leadModel */
-        $leadModel = $this->getContainer()->get(LeadModel::class);
+        $leadModel = $this->getService(LeadModel::class);
         $leadModel->saveEntity($lead);
     }
 

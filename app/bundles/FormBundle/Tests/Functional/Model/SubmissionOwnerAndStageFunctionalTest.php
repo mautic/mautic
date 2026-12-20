@@ -9,20 +9,23 @@ use Doctrine\ORM\Exception\ORMException;
 use Doctrine\Persistence\Mapping\MappingException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Submission;
+use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\StageBundle\Entity\Stage;
+use Mautic\StageBundle\Entity\StageRepository;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class SubmissionOwnerAndStageFunctionalTest extends MauticMysqlTestCase
 {
-    private const STAGE_NAME_TOKEN       = '%stage_name%';
+    private const string STAGE_NAME_TOKEN       = '%stage_name%';
 
-    private const SALES_USER_EMAIL_TOKEN = '%sales_user_email%';
+    private const string SALES_USER_EMAIL_TOKEN = '%sales_user_email%';
 
-    private const STAGE_NAME             = 'Test Stage';
+    private const string STAGE_NAME             = 'Test Stage';
 
     protected $useCleanupRollback   = false;
 
@@ -41,8 +44,8 @@ final class SubmissionOwnerAndStageFunctionalTest extends MauticMysqlTestCase
         ?string $expectedOwnerUsername = null,
         ?string $expectedStageName = null,
     ): void {
-        $salesUser = $this->em->getRepository(User::class)->findOneBy(['username' => 'sales']);
-        $adminUser = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $salesUser = $this->getService(UserRepository::class)->findOneBy(['username' => 'sales']);
+        $adminUser = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
 
         $stage = new Stage();
         $stage->setName(self::STAGE_NAME);
@@ -59,13 +62,13 @@ final class SubmissionOwnerAndStageFunctionalTest extends MauticMysqlTestCase
 
         $expectedOwnerId = null;
         if ($expectedOwnerUsername) {
-            $expectedOwner   = $this->em->getRepository(User::class)->findOneBy(['username' => $expectedOwnerUsername]);
+            $expectedOwner   = $this->getService(UserRepository::class)->findOneBy(['username' => $expectedOwnerUsername]);
             $expectedOwnerId = $expectedOwner->getId();
         }
 
         $expectedStageId = null;
         if ($expectedStageName) {
-            $expectedStage   = $this->em->getRepository(Stage::class)->findOneBy(['name' => $expectedStageName]);
+            $expectedStage   = $this->getService(StageRepository::class)->findOneBy(['name' => $expectedStageName]);
             $expectedStageId = $expectedStage->getId();
         }
 
@@ -94,7 +97,7 @@ final class SubmissionOwnerAndStageFunctionalTest extends MauticMysqlTestCase
 
         $this->client->submit($form, $formValues);
 
-        $submissions = $this->em->getRepository(Submission::class)->findBy(['form' => $formId]);
+        $submissions = $this->getService(SubmissionRepository::class)->findBy(['form' => $formId]);
         $this->assertCount(1, $submissions, "Submission was not created for test: {$testName}");
 
         /** @var Submission $submission */
@@ -125,10 +128,10 @@ final class SubmissionOwnerAndStageFunctionalTest extends MauticMysqlTestCase
     private function createFormFields(): array
     {
         return [
-            ['label' => 'Email', 'type' => 'email', 'alias' => 'email', 'leadField' => 'email'],
-            ['label' => 'Owners Email', 'type' => 'text', 'alias' => 'owner_by_email', 'leadField' => 'ownerbyemail'],
-            ['label' => 'Owners id', 'type' => 'text', 'alias' => 'owner_by_id', 'leadField' => 'ownerbyid'],
-            ['label' => 'Stage', 'type' => 'text', 'alias' => 'stage', 'leadField' => 'stagebyname'],
+            ['label' => 'Email', 'type' => 'email', 'alias' => 'email', 'mappedObject' => 'contact', 'mappedField' => 'email'],
+            ['label' => 'Owners Email', 'type' => 'text', 'alias' => 'owner_by_email', 'mappedObject' => 'contact', 'mappedField' => 'ownerbyemail'],
+            ['label' => 'Owners id', 'type' => 'text', 'alias' => 'owner_by_id', 'mappedObject' => 'contact', 'mappedField' => 'ownerbyid'],
+            ['label' => 'Stage', 'type' => 'text', 'alias' => 'stage', 'mappedObject' => 'contact', 'mappedField' => 'stagebyname'],
             ['label' => 'Submit', 'type' => 'button'],
         ];
     }

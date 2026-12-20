@@ -6,9 +6,11 @@ namespace Mautic\CoreBundle\Tests\Twig\Extension;
 
 use Mautic\CoreBundle\Twig\Extension\LanguageExtension;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 
+#[AllowMockObjectsWithoutExpectations]
 final class LanguageExtensionTest extends TestCase
 {
     public function testGetLanguageNameReturnsEnglishForEn(): void
@@ -29,8 +31,8 @@ final class LanguageExtensionTest extends TestCase
 
     public function testGetLanguageNameUsesUserLocale(): void
     {
-        $user = $this->createMock(User::class);
-        $user->method('getLocale')->willReturn('fr');
+        $user = new User();
+        $user->setLocale('fr');
         $security = $this->createMock(Security::class);
         $security->method('getUser')->willReturn($user);
         $extension = new LanguageExtension($security);

@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class HSTSMiddlewareTest extends AbstractMauticTestCase
 {
-    public const HSTS_KEY = 'strict-transport-security';
+    public const string HSTS_KEY = 'strict-transport-security';
 
     private \ReflectionProperty $addHSTS;
 
@@ -145,8 +145,8 @@ final class HSTSMiddlewareTest extends AbstractMauticTestCase
     {
         try {
             return $this->middleware->handle(Request::create('s/login', Request::METHOD_GET));
-        } catch (\Exception $e) {
-            throw new PHPUnitException($e->getMessage());
+        } catch (\Exception $exception) {
+            throw new PHPUnitException($exception->getMessage());
         }
     }
 }

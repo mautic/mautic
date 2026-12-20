@@ -16,10 +16,12 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\ListLeadRepository;
+use Mautic\LeadBundle\Event\ListPreUnpublishEvent;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Segment\ContactSegmentService;
 use Mautic\LeadBundle\Segment\Stat\SegmentChartQueryFactory;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -28,6 +30,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ListModelTest extends TestCase
 {
     private ?MockObject $fixture = null;
@@ -49,17 +52,36 @@ final class ListModelTest extends TestCase
      */
     private MockObject $contactSegmentServiceMock;
 
+    /**
+     * @var MockObject&DoNotContactRepository
+     */
+    private MockObject $doNotContactRepositoryMock;
+
+    /**
+     * @var object[]
+     */
+    private array $dispatchedEvents = [];
+
     protected function setUp(): void
     {
         $eventDispatcherInterfaceMock = $this->createMock(EventDispatcherInterface::class);
-        $eventDispatcherInterfaceMock->method('dispatch');
+        $eventDispatcherInterfaceMock->method('dispatch')
+            ->willReturnCallback(function (object $event): object {
+                $this->dispatchedEvents[] = $event;
+
+                return $event;
+            });
         $this->leadListRepositoryMock = $this->createMock(LeadListRepository::class);
 
         $entityManagerMock = $this->createMock(EntityManager::class);
         $entityManagerMock->method('getRepository')
             ->willReturn($this->leadListRepositoryMock);
+        $entityManagerMock->method('getReference')
+            ->willReturn(new LeadList());
         $this->contactSegmentServiceMock       = $this->createMock(ContactSegmentService::class);
         $this->segmentCountCacheHelper         = $this->createMock(SegmentCountCacheHelper::class);
+
+        $this->doNotContactRepositoryMock = $this->createMock(DoNotContactRepository::class);
 
         $this->model = new ListModel(
             $this->createStub(CategoryModel::class),
@@ -68,7 +90,7 @@ final class ListModelTest extends TestCase
             $this->createStub(SegmentChartQueryFactory::class),
             $this->createStub(RequestStack::class),
             $this->segmentCountCacheHelper,
-            $this->createStub(DoNotContactRepository::class),
+            $this->doNotContactRepositoryMock,
             $entityManagerMock,
             $this->createStub(CorePermissions::class),
             $eventDispatcherInterfaceMock,
@@ -77,8 +99,30 @@ final class ListModelTest extends TestCase
             $this->createStub(UserHelper::class),
             $this->createStub(LoggerInterface::class),
             $this->leadListRepositoryMock,
-            $this->createStub(ListLeadRepository::class), // $listLeadRepository
+            $this->createStub(ListLeadRepository::class),
         );
+    }
+
+    public function testPreUnpublishEventIsDispatchedOnlyWhenUnpublishing(): void
+    {
+        $segment = new LeadList();
+        $segment->setIsPublished(true);
+
+        $this->model->togglePublishStatus($segment);
+        $this->assertFalse($segment->isPublished());
+        $this->assertCount(1, $this->getDispatchedPreUnpublishEvents());
+
+        $this->model->togglePublishStatus($segment);
+        $this->assertTrue($segment->isPublished());
+        $this->assertCount(1, $this->getDispatchedPreUnpublishEvents());
+    }
+
+    /**
+     * @return ListPreUnpublishEvent[]
+     */
+    private function getDispatchedPreUnpublishEvents(): array
+    {
+        return array_filter($this->dispatchedEvents, static fn (object $event): bool => $event instanceof ListPreUnpublishEvent);
     }
 
     /**
@@ -211,6 +255,7 @@ final class ListModelTest extends TestCase
             ->method('setSegmentContactCount')
             ->with($segmentId, $leadCount);
 
+        $newLeadsCount             = [];
         $newLeadsCount[$segmentId] = [
             'maxId' => 0,
             'count' => 0,
@@ -222,6 +267,7 @@ final class ListModelTest extends TestCase
             ->with($leadList)
             ->willReturn($newLeadsCount);
 
+        $orphanLeadsCount             = [];
         $orphanLeadsCount[$segmentId] = [
             'maxId' => 0,
             'count' => 0,
@@ -361,16 +407,10 @@ final class ListModelTest extends TestCase
             ->with($segmentId)
             ->willReturn($total);
 
-        $doNotContactRepository = $this->createMock(DoNotContactRepository::class);
-        $doNotContactRepository
-            ->expects($this->once())
+        $this->doNotContactRepositoryMock->expects($this->once())
             ->method('getCount')
-            ->with(null, null, null, $segmentId)
+            ->with('email', null, null, $segmentId)
             ->willReturn($dnc);
-
-        $reflection = new \ReflectionClass($this->model);
-        $property   = $reflection->getProperty('doNotContactRepository');
-        $property->setValue($this->model, $doNotContactRepository);
 
         $active = $this->model->getActiveSegmentContactCount($segmentId);
         $this->assertSame($total - $dnc, $active);

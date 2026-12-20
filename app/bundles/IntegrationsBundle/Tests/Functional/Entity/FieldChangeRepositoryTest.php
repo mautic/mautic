@@ -11,18 +11,18 @@ use Mautic\LeadBundle\Entity\Lead;
 
 final class FieldChangeRepositoryTest extends MauticMysqlTestCase
 {
-    private const INTEGRATION = 'someIntegration';
+    private const string INTEGRATION = 'someIntegration';
 
-    private const COLUMN_NAME = 'some_column';
+    private const string COLUMN_NAME = 'some_column';
 
-    private const OBJECT_ID   = 100;
+    private const int OBJECT_ID   = 100;
 
     private FieldChangeRepository $repository;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repository = self::getContainer()->get(FieldChangeRepository::class);
+        $this->repository = $this->getService(FieldChangeRepository::class);
     }
 
     public function testThatFindChangesBeforeMethodReturnsChangesInCorrectOrder(): void
@@ -119,7 +119,7 @@ final class FieldChangeRepositoryTest extends MauticMysqlTestCase
         $qb2 = $this->em->getConnection()->createQueryBuilder();
         $qb2->delete(MAUTIC_TABLE_PREFIX.'leads')
             ->where(
-                $qb2->expr()->eq('id', $lead->getId())
+                $qb2->expr()->eq('id', (string) $lead->getId())
             );
 
         $qb2->executeStatement();

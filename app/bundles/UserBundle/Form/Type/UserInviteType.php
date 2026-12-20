@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\UserBundle\Form\Type;
 
 use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Mautic\UserBundle\Entity\Role;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
@@ -25,7 +26,7 @@ final class UserInviteType extends AbstractType
             EmailType::class,
             [
                 'label'      => 'mautic.user.invite.email.label',
-                'label_attr' => ['class' => 'sr-only'],
+                'label_attr' => ['class' => 'visually-hidden'],
                 'attr'       => [
                     'class'       => 'form-control',
                     'placeholder' => 'mautic.user.invite.email.label',
@@ -42,14 +43,14 @@ final class UserInviteType extends AbstractType
             EntityType::class,
             [
                 'label'      => 'mautic.user.invite.role.label',
-                'label_attr' => ['class' => 'sr-only'],
+                'label_attr' => ['class' => 'visually-hidden'],
                 'attr'       => [
                     'class' => 'form-control',
                 ],
                 'placeholder'   => 'mautic.user.invite.role.placeholder',
                 'class'         => Role::class,
                 'choice_label'  => 'name',
-                'query_builder' => fn (EntityRepository $er) => $er->createQueryBuilder('r')
+                'query_builder' => fn (EntityRepository $er): QueryBuilder => $er->createQueryBuilder('r')
                     ->where('r.isPublished = true')
                     ->orderBy('r.name', 'ASC'),
                 'constraints' => [

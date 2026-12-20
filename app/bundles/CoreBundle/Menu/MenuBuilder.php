@@ -3,19 +3,24 @@
 namespace Mautic\CoreBundle\Menu;
 
 use Knp\Menu\FactoryInterface;
+use Knp\Menu\ItemInterface;
 use Knp\Menu\Loader\ArrayLoader;
 use Knp\Menu\Matcher\MatcherInterface;
-use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\MenuEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-final readonly class MenuBuilder
+final class MenuBuilder
 {
+    /**
+     * @var array<string, ItemInterface>
+     */
+    private array $menus = [];
+
     public function __construct(
-        private FactoryInterface $factory,
-        private MatcherInterface $matcher,
-        private EventDispatcherInterface $dispatcher,
-        private MenuHelper $menuHelper,
+        private readonly FactoryInterface $factory,
+        private readonly MatcherInterface $matcher,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly MenuHelper $menuHelper,
     ) {
     }
 
@@ -34,16 +39,13 @@ final readonly class MenuBuilder
     /**
      * Used by breadcrumbs to determine active link.
      *
-     * @param \Knp\Menu\ItemInterface $menu
-     * @param string                  $forRouteUri
-     * @param string                  $forRouteName
-     *
-     * @return \Knp\Menu\ItemInterface|null
+     * @param string $forRouteUri
+     * @param string $forRouteName
      */
-    public function getCurrentMenuItem($menu, $forRouteUri, $forRouteName)
+    public function getCurrentMenuItem(ItemInterface $menu, $forRouteUri, $forRouteName): ?ItemInterface
     {
         try {
-            /** @var \Knp\Menu\ItemInterface $item */
+            /** @var ItemInterface $item */
             foreach ($menu as $item) {
                 if ('current' == $forRouteUri && $this->matcher->isCurrent($item)) {
                     // current match
@@ -74,14 +76,12 @@ final readonly class MenuBuilder
      */
     private function buildMenu(string $name)
     {
-        static $menus = [];
-
-        if (!isset($menus[$name])) {
+        if (!isset($this->menus[$name])) {
             $loader = new ArrayLoader($this->factory);
 
             // dispatch the MENU_BUILD event to retrieve bundle menu items
             $event = new MenuEvent($this->menuHelper, $name);
-            $this->dispatcher->dispatch($event, CoreEvents::BUILD_MENU);
+            $this->dispatcher->dispatch($event);
 
             $menuItems    = $event->getMenuItems();
 
@@ -96,9 +96,9 @@ final readonly class MenuBuilder
             if (empty($menuItems['name'])) {
                 $menuItems['name'] = $name;
             }
-            $menus[$name] = $loader->load($menuItems);
+            $this->menus[$name] = $loader->load($menuItems);
         }
 
-        return $menus[$name];
+        return $this->menus[$name];
     }
 }

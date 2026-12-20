@@ -2,32 +2,33 @@
 
 namespace Mautic\CategoryBundle\Model;
 
-use Mautic\CategoryBundle\CategoryEvents;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CategoryBundle\Entity\CategoryRepository;
-use Mautic\CategoryBundle\Event\CategoryEvent;
 use Mautic\CategoryBundle\Event\CategoryTypeEntityEvent;
 use Mautic\CategoryBundle\Form\Type\CategoryType;
 use Mautic\CoreBundle\Model\AjaxLookupModelInterface;
 use Mautic\CoreBundle\Model\FormModel;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
-use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends FormModel<Category>
  */
-class CategoryModel extends FormModel implements AjaxLookupModelInterface
+final class CategoryModel extends FormModel implements AjaxLookupModelInterface
 {
+    public static function getName(): string
+    {
+        return 'category.category';
+    }
+
     /**
      * @var array<string,mixed[]>
      */
     private array $categoriesByBundleCache = [];
 
-    protected RequestStack $requestStack;
+    private RequestStack $requestStack;
 
     private CategoryRepository $categoryRepository;
 
@@ -53,9 +54,7 @@ class CategoryModel extends FormModel implements AjaxLookupModelInterface
 
     public function getPermissionBase(?string $bundle = null): string
     {
-        if (null === $bundle) {
-            $bundle = $this->requestStack->getCurrentRequest()->get('bundle');
-        }
+        $bundle ??= $this->requestStack->getCurrentRequest()->attributes->all()['bundle'] ?? $this->requestStack->getCurrentRequest()->query->all()['bundle'] ?? $this->requestStack->getCurrentRequest()->request->all()['bundle'] ?? null;
 
         if ('global' === $bundle || empty($bundle)) {
             $bundle = 'category';
@@ -64,7 +63,10 @@ class CategoryModel extends FormModel implements AjaxLookupModelInterface
         return $bundle.':categories';
     }
 
-    public function saveEntity($entity, $unlock = true): void
+    /**
+     * @param Category $entity
+     */
+    public function saveEntity(object $entity, bool $unlock = true): void
     {
         $alias = $entity->getAlias();
         if (empty($alias)) {
@@ -92,10 +94,10 @@ class CategoryModel extends FormModel implements AjaxLookupModelInterface
     }
 
     /**
+     * @param Category|array<string, mixed>    $entity
      * @param string|null $action
-     * @param array       $options
      */
-    public function createForm($entity, FormFactoryInterface $formFactory, $action = null, $options = []): FormInterface
+    public function createForm(object|array $entity, $action = null, array $options = []): FormInterface
     {
         if (!$entity instanceof Category) {
             throw new MethodNotAllowedHttpException(['Category']);
@@ -104,7 +106,7 @@ class CategoryModel extends FormModel implements AjaxLookupModelInterface
             $options['action'] = $action;
         }
 
-        return $formFactory->create(CategoryType::class, $entity, $options);
+        return $this->formFactory->create(CategoryType::class, $entity, $options);
     }
 
     /**
@@ -117,46 +119,6 @@ class CategoryModel extends FormModel implements AjaxLookupModelInterface
         }
 
         return parent::getEntity($id);
-    }
-
-    /**
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent($action, &$entity, $isNew = false, ?Event $event = null): ?Event
-    {
-        if (!$entity instanceof Category) {
-            throw new MethodNotAllowedHttpException(['Category']);
-        }
-
-        switch ($action) {
-            case 'pre_save':
-                $name = CategoryEvents::CATEGORY_PRE_SAVE;
-                break;
-            case 'post_save':
-                $name = CategoryEvents::CATEGORY_POST_SAVE;
-                break;
-            case 'pre_delete':
-                $name = CategoryEvents::CATEGORY_PRE_DELETE;
-                break;
-            case 'post_delete':
-                $name = CategoryEvents::CATEGORY_POST_DELETE;
-                break;
-            default:
-                return null;
-        }
-
-        if ($this->dispatcher->hasListeners($name)) {
-            if (!$event instanceof Event) {
-                $event = new CategoryEvent($entity, $isNew);
-                $event->setEntityManager($this->em);
-            }
-
-            $this->dispatcher->dispatch($event, $name);
-
-            return $event;
-        }
-
-        return null;
     }
 
     /**
@@ -209,7 +171,7 @@ class CategoryModel extends FormModel implements AjaxLookupModelInterface
             $class     = $type['class'];
             $resources = $this->em->getRepository($class)->findBy(['category' => $category->getId()]);
 
-            if (!$resources) {
+            if ($resources === []) {
                 continue;
             }
 

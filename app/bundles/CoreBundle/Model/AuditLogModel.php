@@ -10,8 +10,13 @@ use Symfony\Contracts\Service\Attribute\Required;
 /**
  * @extends AbstractCommonModel<AuditLog>
  */
-class AuditLogModel extends AbstractCommonModel
+final class AuditLogModel extends AbstractCommonModel
 {
+    public static function getName(): string
+    {
+        return 'core.auditlog';
+    }
+
     private AuditLogRepository $auditLogRepository;
 
     #[Required]
@@ -29,7 +34,7 @@ class AuditLogModel extends AbstractCommonModel
     /**
      * Writes an entry to the audit log.
      *
-     * @param array $args [bundle, object, objectId, action, details, ipAddress]
+     * @param array<string, mixed> $args [bundle, object, objectId, action, details, ipAddress]
      */
     public function writeToLog(array $args): void
     {
@@ -65,16 +70,8 @@ class AuditLogModel extends AbstractCommonModel
 
     /**
      * Get the audit log for specific object.
-     *
-     * @param string|null             $object
-     * @param string|int              $id
-     * @param \DateTimeInterface|null $afterDate
-     * @param int                     $limit
-     * @param string|null             $bundle
-     *
-     * @return mixed
      */
-    public function getLogForObject($object, $id, $afterDate = null, $limit = 10, $bundle = null)
+    public function getLogForObject(?string $object, string|int|null $id, ?\DateTimeInterface $afterDate = null, int $limit = 10, ?string $bundle = null): array
     {
         return $this->auditLogRepository->getLogForObject($object, $id, $limit, $afterDate, $bundle);
     }

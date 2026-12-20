@@ -24,20 +24,20 @@ abstract class AbstractRemoteDataLookup extends AbstractLookup
     /**
      * @return mixed
      */
-    abstract protected function parseResponse($response);
+    abstract protected function parseResponse(mixed $response);
 
     /**
-     * @return array
+     * @return array<string, mixed>
      */
-    protected function getHeaders()
+    protected function getHeaders(): array
     {
         return [];
     }
 
     /**
-     * @return array
+     * @return array{}
      */
-    protected function getParameters()
+    protected function getParameters(): array
     {
         return [];
     }
@@ -45,16 +45,16 @@ abstract class AbstractRemoteDataLookup extends AbstractLookup
     /**
      * Fetch data from lookup service.
      */
-    protected function lookup()
+    protected function lookup(): void
     {
         $url = $this->getUrl();
 
         try {
             $response = ('post' == $this->method) ?
                 $this->client->post($url, [
-                    RequestOptions::BODY    => $this->getParameters(),
-                    RequestOptions::HEADERS => $this->getHeaders(),
-                    RequestOptions::TIMEOUT => 10,
+                    RequestOptions::FORM_PARAMS => $this->getParameters(),
+                    RequestOptions::HEADERS     => $this->getHeaders(),
+                    RequestOptions::TIMEOUT     => 10,
                 ]) :
                 $this->client->get($url, [
                     RequestOptions::HEADERS => $this->getHeaders(),
@@ -62,9 +62,9 @@ abstract class AbstractRemoteDataLookup extends AbstractLookup
                 ]);
 
             $this->parseResponse($response->getBody());
-        } catch (GuzzleException $exception) {
+        } catch (GuzzleException $guzzleException) {
             if ($this->logger) {
-                $this->logger->warning('IP LOOKUP: '.$exception->getMessage());
+                $this->logger->warning('IP LOOKUP: '.$guzzleException->getMessage());
             }
         }
     }

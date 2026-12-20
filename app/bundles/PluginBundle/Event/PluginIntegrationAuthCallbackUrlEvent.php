@@ -4,32 +4,23 @@ declare(strict_types=1);
 
 namespace Mautic\PluginBundle\Event;
 
-use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 
 final class PluginIntegrationAuthCallbackUrlEvent extends AbstractPluginIntegrationEvent
 {
-    /**
-     * @param string $callbackUrl
-     */
     public function __construct(
-        UnifiedIntegrationInterface $integration,
-        private $callbackUrl,
+        AbstractIntegration $integration,
+        private string $callbackUrl,
     ) {
         $this->integration = $integration;
     }
 
-    /**
-     * @return string
-     */
-    public function getCallbackUrl()
+    public function getCallbackUrl(): string
     {
         return $this->callbackUrl;
     }
 
-    /**
-     * @param string $callbackUrl
-     */
-    public function setCallbackUrl($callbackUrl): void
+    public function setCallbackUrl(string $callbackUrl): void
     {
         $this->callbackUrl = $callbackUrl;
 
