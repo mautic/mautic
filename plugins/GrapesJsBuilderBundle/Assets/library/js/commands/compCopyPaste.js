@@ -45,7 +45,11 @@ export default class CompCopyPaste {
   }
 
   clearCopy() {
-    window.localStorage.removeItem(CompCopyPaste.storage_key);
+    try {
+      window.localStorage.removeItem(CompCopyPaste.storage_key);
+    } catch {
+      // Storage may be unavailable; clearing a stale clipboard is best effort.
+    }
   }
 
   newPaste(selected) {
