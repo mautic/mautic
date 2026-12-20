@@ -228,6 +228,14 @@ final class InstallCommand extends Command
 
         $step = (float) $input->getArgument('step');
 
+        if ($step > InstallService::CHECK_STEP) {
+            // Starting at a later step must not bypass the requirements
+            $messages = $this->stepAction(['site_url' => $siteUrl], InstallService::CHECK_STEP);
+            if (!empty($messages['requirements'])) {
+                return $this->cancelOnMissingRequirements($output, $messages['requirements']);
+            }
+        }
+
         switch ($step) {
             default:
             case InstallService::CHECK_STEP:
@@ -236,11 +244,7 @@ final class InstallCommand extends Command
                 if ([] !== $messages) {
                     if (isset($messages['requirements']) && !empty($messages['requirements'])) {
                         // Stop install if requirements not met
-                        $output->writeln('Missing requirements:');
-                        $this->handleInstallerErrors($output, $messages['requirements']);
-                        $output->writeln('Install canceled');
-
-                        return (int) -$step;
+                        return $this->cancelOnMissingRequirements($output, $messages['requirements']);
                     }
                     if (isset($messages['optional']) && !empty($messages['optional'])) {
                         $output->writeln('Missing optional settings:');
@@ -347,6 +351,18 @@ final class InstallCommand extends Command
         ]);
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @param string[] $requirements
+     */
+    private function cancelOnMissingRequirements(OutputInterface $output, array $requirements): int
+    {
+        $output->writeln('Missing requirements:');
+        $this->handleInstallerErrors($output, $requirements);
+        $output->writeln('Install canceled');
+
+        return Command::FAILURE;
     }
 
     /**
