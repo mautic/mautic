@@ -82,6 +82,15 @@ final class TwilioTransport implements TransportInterface, MMSTransportInterface
             );
 
             return $twilioException->getMessage();
+        } catch (\TypeError $typeError) {
+            // The SDK does not throw its own exception on a 3xx response, it fails on the empty body instead
+            $message = 'Twilio returned an unexpected response.';
+            $this->logger->warning(
+                $message,
+                ['exception' => $typeError]
+            );
+
+            return $message;
         }
     }
 

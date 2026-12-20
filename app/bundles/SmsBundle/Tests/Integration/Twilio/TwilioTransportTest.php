@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\SmsBundle\Tests\Integration\Twilio;
 
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\SmsBundle\Integration\Twilio\Configuration;
@@ -12,6 +13,9 @@ use Monolog\Logger;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Twilio\Http\Client as HttpClient;
+use Twilio\Http\Response;
+use Twilio\Rest\Client;
 
 #[AllowMockObjectsWithoutExpectations]
 final class TwilioTransportTest extends TestCase
@@ -40,6 +44,26 @@ final class TwilioTransportTest extends TestCase
             ->with('mautic.sms.transport.twilio.not_configured');
 
         $this->twilioTransport->sendSms($lead, 'some_content');
+    }
+
+    public function testSendSmsReturnsErrorOnRedirectResponse(): void
+    {
+        $configuration = new Configuration($this->createStub(IntegrationHelper::class));
+        ReflectionHelper::setValue($configuration, 'messagingServiceSid', 'MS1234');
+        ReflectionHelper::setValue($configuration, 'accountSid', 'AC1234');
+
+        $httpClient = $this->createStub(HttpClient::class);
+        $httpClient->method('request')->willReturn(new Response(302, ''));
+
+        $twilioTransport = new TwilioTransport($configuration, $this->logger);
+        ReflectionHelper::setValue($twilioTransport, 'client', new Client('AC1234', 'token', httpClient: $httpClient));
+
+        $lead = new Lead();
+        $lead->setMobile('+12025550123');
+
+        $this->logger->expects($this->once())->method('warning');
+
+        $this->assertSame('Twilio returned an unexpected response.', $twilioTransport->sendSms($lead, 'some_content'));
     }
 
     public function testCreatePayload(): void
