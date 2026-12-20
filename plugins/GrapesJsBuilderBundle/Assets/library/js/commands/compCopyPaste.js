@@ -4,6 +4,12 @@ import ContentService from '../preset-mautic/content.service';
 
 const TYPE_SELECTOR = /^\[data-gjs-type=(?:"([^"]+)"|'([^']+)'|([^\]\s]+))\]$/;
 
+// grapesjs-mjml's mj-column draggable selector omits mj-group even though
+// mj-group accepts mj-column and MJML allows columns inside groups.
+const MJML_ADDITIONAL_PARENTS = {
+  'mj-column': ['mj-group'],
+};
+
 function selectorMatchesType(selector, type) {
   if (Array.isArray(selector)) {
     return selector.some((item) => selectorMatchesType(item, type));
@@ -108,7 +114,9 @@ export default class CompCopyPaste {
       const typeDef = this.editor.Components.getType(componentType);
       const defaults = typeDef?.model?.prototype?.defaults || {};
       const draggable = defaults.draggable !== undefined ? defaults.draggable : component.draggable;
-      return this.isAllowedByConstraint(draggable, parentType);
+      if (this.isAllowedByConstraint(draggable, parentType)) return true;
+      const additionalParents = MJML_ADDITIONAL_PARENTS[componentType] || [];
+      return additionalParents.includes(parentType);
     });
   }
 
