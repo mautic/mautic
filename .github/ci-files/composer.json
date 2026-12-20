@@ -167,7 +167,6 @@
     "secure-http": false,
     "allow-plugins": {
       "composer/installers": true,
-      "composer/package-versions-deprecated": true,
       "symfony/flex": true,
       "mautic/core-composer-scaffold": true,
       "mautic/core-project-message": true,
