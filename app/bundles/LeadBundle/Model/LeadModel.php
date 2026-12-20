@@ -1730,13 +1730,15 @@ class LeadModel extends FormModel
     /**
      * Modify companies for lead.
      *
-     * @param int[] $companies
+     * @param array<int|string> $companies
      */
     public function modifyCompanies(Lead $lead, array $companies): void
     {
         // See which companies belong to the lead already
         $leadCompanies = $this->companyLeadRepository->getCompaniesByLeadId($lead->getId());
 
+        // Forms and API pass IDs as submitted, e.g. "01", while array_diff() compares them as strings
+        $companies         = array_map(intval(...), $companies);
         $currentCompanyIds = array_column($leadCompanies, 'company_id');
 
         // Add companies the lead is not in yet
