@@ -10,6 +10,8 @@ final class SmsRecipientDTO implements \JsonSerializable
 {
     private bool $result = false;
 
+    private ?string $error = null;
+
     /**
      * @param array<mixed> $substitutionData
      */
@@ -30,14 +32,23 @@ final class SmsRecipientDTO implements \JsonSerializable
         return $this->lead;
     }
 
-    public function setResult(bool $result): void
+    /**
+     * @param bool|string $result true when sent, otherwise false or the error message from the transport
+     */
+    public function setResult(bool|string $result): void
     {
-        $this->result = $result;
+        $this->result = true === $result;
+        $this->error  = is_string($result) ? $result : null;
     }
 
     public function getResult(): bool
     {
         return $this->result;
+    }
+
+    public function getError(): ?string
+    {
+        return $this->error;
     }
 
     /**

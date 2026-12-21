@@ -276,8 +276,8 @@ final class SmsModel extends FormModel implements AjaxLookupModelInterface, Glob
             [, $translatedSms] = $this->getTranslatedEntity($sms, $contact);
             \assert($translatedSms instanceof Sms);
 
-            $stat    = $this->createStatEntry($translatedSms, $contact, $channel, false, $listId);
-            $stats[] = $stat;
+            $stat                     = $this->createStatEntry($translatedSms, $contact, $channel, false, $listId);
+            $stats[$contact->getId()] = $stat;
 
             $smsEvent = new SmsSendEvent($translatedSms->getMessage(), $contact);
             $smsEvent->setSmsId($translatedSms->getId());
@@ -335,7 +335,7 @@ final class SmsModel extends FormModel implements AjaxLookupModelInterface, Glob
                 $defaultSendResult['content'] = $recipient->getFinalMessage();
                 if (!$recipient->getResult()) {
                     $defaultSendResult['sent']   = false;
-                    $defaultSendResult['status'] = $recipient->getResult();
+                    $defaultSendResult['status'] = $recipient->getError() ?? 'mautic.sms.timeline.status.failed';
                     unset($stats[$recipient->getKey()]);
                 } else {
                     $defaultSendResult['sent']          = true;
