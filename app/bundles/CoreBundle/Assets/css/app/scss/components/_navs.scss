@@ -422,12 +422,6 @@
 
   }
 
-  @media (min-width: $screen-lg-min) {
-    .nav-tabs {
-      flex-wrap: nowrap;
-    }
-  }
-
   @media (min-width: $screen-md-min) {
     .nav-tabs.nav-tabs--vertical {
       flex-direction: column;
