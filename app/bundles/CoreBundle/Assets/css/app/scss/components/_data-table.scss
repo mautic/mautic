@@ -472,3 +472,14 @@ th[aria-sort="descending"] .data-table__sort-icon-unsorted {
         background-position: -200% 0;
     }
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .data-table tbody td,
+    .data-table__row,
+    .data-table__expand-button,
+    .data-table__expand-button i,
+    .data-table__sort,
+    .data-table__sort-icon-unsorted {
+        transition: none;
+    }
+}

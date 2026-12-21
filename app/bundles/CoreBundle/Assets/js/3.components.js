@@ -713,6 +713,16 @@ Mautic.updateDataTableExpandAll = function (table) {
     button.setAttribute('aria-label', table.dataset[allExpanded ? 'labelCollapseAll' : 'labelExpandAll']);
 };
 
+Mautic.setDataTableInputsChecked = function (table, inputs, checked) {
+    table.dataset.bulkSelecting = 'true';
+    inputs.forEach((input) => {
+        input.checked = checked;
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    delete table.dataset.bulkSelecting;
+    Mautic.updateDataTableSelection(table);
+};
+
 Mautic.updateDataTableSelection = function (table) {
     const checkboxes = Array.from(table.querySelectorAll('tbody [data-data-table-select]'));
 
@@ -821,11 +831,7 @@ document.addEventListener('click', (event) => {
     } else if (target.matches('[data-data-table-sort]')) {
         Mautic.sortDataTable(table, target);
     } else {
-        table.querySelectorAll('tbody [data-data-table-select]:checked').forEach((input) => {
-            input.checked = false;
-            input.dispatchEvent(new Event('change', {bubbles: true}));
-        });
-        Mautic.updateDataTableSelection(table);
+        Mautic.setDataTableInputsChecked(table, Array.from(table.querySelectorAll('tbody [data-data-table-select]:checked')), false);
     }
 });
 
@@ -836,18 +842,14 @@ document.addEventListener('change', (event) => {
         return;
     }
 
-    const checked = event.target.checked;
-    table.querySelectorAll('tbody tr:not([hidden]) [data-data-table-select]:not(:disabled)').forEach((input) => {
-        input.checked = checked;
-        input.dispatchEvent(new Event('change', {bubbles: true}));
-    });
-    Mautic.updateDataTableSelection(table);
+    const inputs = Array.from(table.querySelectorAll('tbody tr:not([hidden]) [data-data-table-select]:not(:disabled)'));
+    Mautic.setDataTableInputsChecked(table, inputs, event.target.checked);
 });
 
 mQuery(document).off('change.dataTable').on('change.dataTable', '[data-data-table-select]', function () {
     const table = this.closest('[data-data-table]');
 
-    if (table) {
+    if (table && table.dataset.bulkSelecting !== 'true') {
         Mautic.updateDataTableSelection(table);
     }
 });
