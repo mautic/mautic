@@ -603,8 +603,7 @@ Mautic.initRemoveEvents = function (elements, jQueryVariant) {
 
             parentElement.remove();
             tabLink.remove();
-            const index = $this.hasClass('remove-filter') || tabContainer.attr('id') === 'dynamicContentTabs' ? 1 : 0;
-            const nextTab = tabContainer.find('[data-bs-toggle="tab"]').eq(index);
+            const nextTab = tabContainer.find('[data-bs-toggle="tab"]').first();
             if (nextTab.length) {
                 bootstrap.Tab.getOrCreateInstance(nextTab[0]).show();
             }

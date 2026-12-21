@@ -681,6 +681,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
     Tab sorting and the overflow plugin now handle horizontal lists only. `Mautic.activateSortableTabs` sorts along the x axis only, so drag sorting on vertical tabs was removed with no replacement. Do not call `Mautic.activateOverflowTabs` (`$.fn.overflowNavs`) on vertical lists; use Bootstrap's vertical navigation without the plugin or provide a vertical overflow container. The Dynamic Content tabs in the email editor no longer use `.tabs-left`.
 
+    Tab triggers rendered by `@MauticCore/Components/tabs.html.twig` are `<button>` elements with `data-bs-toggle="tab"` and `data-bs-target="#pane-id"`, not links with `href="#pane-id"`. Plugins that select the old `a[href="#..."]` markup stop matching; select `[data-bs-target]` or `[data-bs-toggle="tab"]` instead. The vertical variant places the tab list beside the content from 992px up, instead of 1200px.
+
 - The category templates were replaced as follows:
 
     | Removed template | Replacement |

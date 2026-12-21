@@ -401,7 +401,7 @@
     }
   }
 
-  @media (min-width: $screen-lg-min) {
+  @media (min-width: $screen-md-min) {
     &.tabs-container--vertical {
       display: flex;
       flex-direction: row;
@@ -420,10 +420,15 @@
       }
     }
 
+  }
+
+  @media (min-width: $screen-lg-min) {
     .nav-tabs {
       flex-wrap: nowrap;
     }
+  }
 
+  @media (min-width: $screen-md-min) {
     .nav-tabs.nav-tabs--vertical {
       flex-direction: column;
       flex: 0 0 auto;
