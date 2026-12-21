@@ -43,6 +43,7 @@ parameters:
 
     paths:
         - app/bundles
+        - app/tests
         - app/config
         - app/migrations
         - plugins
@@ -147,7 +148,7 @@ parameters:
                 - app/bundles/CoreBundle/Entity/CommonRepository.php
                 - app/bundles/CoreBundle/Helper/PRedisConnectionHelper.php
                 - app/bundles/CoreBundle/Helper/SearchStringHelper.php
-                - app/bundles/CoreBundle/Tests/Unit/Helper/SearchStringHelperTest.php
+                - app/tests/CoreBundle/Tests/Unit/Helper/SearchStringHelperTest.php
                 - app/bundles/PluginBundle/Integration/AbstractIntegration.php
 
         # stdClass search-filter tree built by SearchStringHelper
@@ -161,18 +162,18 @@ parameters:
         -
             identifier: mautic.noContainerGet
             paths:
-                - app/bundles/CoreBundle/Tests/Functional/DependencyInjection/AbstractContainerSmokeTestCase.php
-                - app/bundles/CoreBundle/Tests/Functional/RouteMapTest.php
-                - app/bundles/CoreBundle/Tests/Functional/Service/LocalFileAdapterServiceTest.php
+                - app/tests/CoreBundle/Tests/Functional/DependencyInjection/AbstractContainerSmokeTestCase.php
+                - app/tests/CoreBundle/Tests/Functional/RouteMapTest.php
+                - app/tests/CoreBundle/Tests/Functional/Service/LocalFileAdapterServiceTest.php
 
         # shared pre/post events, Campaign same-string collisions and TOKEN_REPLACEMENT reuse block single-argument dispatch here
         -
             identifier: mautic.singleArgumentDispatch
             paths:
                 - app/bundles/CampaignBundle/Executioner/Dispatcher/DecisionDispatcher.php
-                - app/bundles/ChannelBundle/Tests/EventListener/CampaignSubscriberTest.php
-                - app/bundles/FormBundle/Tests/EventListener/CampaignSubscriberFunctionalTest.php
-                - app/bundles/LeadBundle/Tests/EventListener/CampaignSubscriberFunctionalTest.php
+                - app/tests/ChannelBundle/Tests/EventListener/CampaignSubscriberTest.php
+                - app/tests/FormBundle/Tests/EventListener/CampaignSubscriberFunctionalTest.php
+                - app/tests/LeadBundle/Tests/EventListener/CampaignSubscriberFunctionalTest.php
                 - app/bundles/NotificationBundle/EventListener/CampaignSubscriber.php
                 - app/bundles/SmsBundle/Model/SmsModel.php
 
@@ -202,27 +203,27 @@ parameters:
         -
             message: '#Parameter \#1 \$credentials of method Mautic\\IntegrationsBundle\\Auth\\Provider\\(.*?)::getClient\(\) expect#'
             paths:
-                 - app/bundles/IntegrationsBundle/Tests/Unit/Auth/Provider/ApiKey/HttpFactoryTest.php
-                 - app/bundles/IntegrationsBundle/Tests/Unit/Auth/Provider/Oauth2TwoLegged/HttpFactoryTest.php
+                 - app/tests/IntegrationsBundle/Tests/Unit/Auth/Provider/ApiKey/HttpFactoryTest.php
+                 - app/tests/IntegrationsBundle/Tests/Unit/Auth/Provider/Oauth2TwoLegged/HttpFactoryTest.php
 
         # deprecation
         -
             identifier: return.deprecatedClass
-            path: app/bundles/IntegrationsBundle/Tests/Unit/AbstractIntegrationTest.php
+            path: app/tests/IntegrationsBundle/Tests/Unit/AbstractIntegrationTest.php
 
         -
             identifier: class.extendsDeprecatedClass
-            path: app/bundles/IntegrationsBundle/Tests/Unit/AbstractIntegrationTest.php
+            path: app/tests/IntegrationsBundle/Tests/Unit/AbstractIntegrationTest.php
         # false positive, reflection reference method call
         -
             identifier: method.impossibleType
             paths:
-                - app/bundles/LeadBundle/Tests/Entity/LeadRepositoryTest.php
-                - app/bundles/NotificationBundle/Tests/Unit/Api/OneSignalApiTest.php
+                - app/tests/LeadBundle/Tests/Entity/LeadRepositoryTest.php
+                - app/tests/NotificationBundle/Tests/Unit/Api/OneSignalApiTest.php
         -
             identifier: method.alreadyNarrowedType
             paths:
-                - app/bundles/LeadBundle/Tests/Entity/LeadRepositoryTest.php
+                - app/tests/LeadBundle/Tests/Entity/LeadRepositoryTest.php
         # exception handler as both handler and standalone method
         -
             identifier: argument.type
@@ -314,8 +315,8 @@ parameters:
         -
             identifier: symfony.singleArgEventDispatch
             paths:
-                - app/bundles/ChannelBundle/Tests/EventListener/CampaignSubscriberTest.php
-                - app/bundles/LeadBundle/Tests/EventListener/CampaignSubscriberFunctionalTest.php
+                - app/tests/ChannelBundle/Tests/EventListener/CampaignSubscriberTest.php
+                - app/tests/LeadBundle/Tests/EventListener/CampaignSubscriberFunctionalTest.php
                 - app/bundles/SmsBundle/Model/SmsModel.php
 
         # base common model fetches its repository directly by design
