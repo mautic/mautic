@@ -295,12 +295,6 @@ parameters:
 			path: app/bundles/FormBundle/Model/SubmissionModel.php
 
 		-
-			message: '#^Parameter \#1 \$isAdmin of method Mautic\\UserBundle\\Entity\\Role\:\:setIsAdmin\(\) expects bool, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/InstallBundle/InstallFixtures/ORM/RoleData.php
-
-		-
 			message: '#^Method Mautic\\IntegrationsBundle\\Sync\\DAO\\Sync\\Order\\OrderDAO\:\:getSyncDateTime\(\) should return DateTime but returns DateTimeInterface\.$#'
 			identifier: return.type
 			count: 1
@@ -491,12 +485,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/StatsBundle/Aggregate/Collection/StatCollection.php
-
-		-
-			message: '#^Parameter \#1 \$isAdmin of method Mautic\\UserBundle\\Entity\\Role\:\:setIsAdmin\(\) expects bool, int given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/UserBundle/DataFixtures/ORM/LoadRoleData.php
 
 		-
 			message: '#^Return type \(bool\) of method Mautic\\UserBundle\\Entity\\UserTokenRepository\:\:isSecretUnique\(\) should be compatible with return type \(Mautic\\UserBundle\\Entity\\UserToken\) of method Mautic\\UserBundle\\Entity\\UserTokenRepositoryInterface\:\:isSecretUnique\(\)$#'
