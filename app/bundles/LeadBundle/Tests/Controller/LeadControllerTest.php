@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Controller;
 
 use Doctrine\ORM\Exception\ORMException;
-use Illuminate\Support\Collection;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CoreBundle\Entity\AuditLog;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
@@ -502,9 +501,8 @@ final class LeadControllerTest extends MauticMysqlTestCase
         $companyField->setValue([]);
         $this->client->submit($form);
         $companies  = $this->getCompanyLeads(1);
-        $collection = new Collection($companies);
         // Should have no companies associated
-        $this->assertCount(0, $collection);
+        $this->assertCount(0, $companies);
         // Primary company name should match
         $primaryCompanyName = $this->getLeadPrimaryCompany(1);
         $this->assertEmpty($primaryCompanyName);
@@ -947,18 +945,15 @@ EMAIL;
         $companyField->setValue($expectedCompanies);
         $crawler    = $this->client->submit($form);
         $companies  = $this->getCompanyLeads($leadId);
-        $collection = new Collection($companies)->keyBy('company_id');
         // Should have only one company associated
-        $this->assertCount(count($expectedCompanies), $collection);
-        $this->assertEquals($expectedCompanies, $collection->keys()->toArray());
+        $this->assertCount(count($expectedCompanies), $companies);
+        $this->assertEquals($expectedCompanies, array_column($companies, 'company_id'));
         // Only one should be primary
-        $primary = $collection->reject(
-            fn (array $company): bool => empty($company['is_primary'])
-        );
+        $primary = array_values(array_filter($companies, static fn (array $company): bool => !empty($company['is_primary'])));
         $this->assertCount(1, $primary);
         // Primary company name should match
         $primaryCompanyName = $this->getLeadPrimaryCompany($leadId);
-        $this->assertEquals($primary->first()['companyname'], $primaryCompanyName);
+        $this->assertEquals($primary[0]['companyname'], $primaryCompanyName);
         // Primary company should be in the UI of the details dropdown tray
         $details = $crawler->filter('#lead-details')->html();
         $this->assertStringContainsString($primaryCompanyName, $details);
@@ -1034,9 +1029,8 @@ EMAIL;
         $contact = $this->getService(LeadRepository::class)->findOneBy(['email' => 'john_23657@doe.com']);
 
         $companies  = $this->getCompanyLeads($contact->getId());
-        $collection = new Collection($companies);
         // Should have no companies associated
-        $this->assertCount(1, $collection);
+        $this->assertCount(1, $companies);
 
         $this->em->flush();
 
@@ -1044,9 +1038,8 @@ EMAIL;
         $contactModel->saveEntity($contact);
 
         $companies  = $this->getCompanyLeads($contact->getId());
-        $collection = new Collection($companies);
         // Should have no companies associated
-        $this->assertCount(0, $collection);
+        $this->assertCount(0, $companies);
     }
 
     private function getContactAuditLogForSpecificAction(Lead $contact, string $action): AuditLog

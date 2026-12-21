@@ -512,12 +512,9 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param array|null $query
-     * @param int|null   $executed
-     *
      * @param-out int $executed
      */
-    public function getLeads(array $params = [], $query = null, &$executed = null, ?array $result = [], string $object = 'Leads'): int
+    public function getLeads(array $params = [], array|string|null $query = null, array|int|null &$executed = null, ?array $result = [], string $object = 'Leads'): int
     {
         $params['max_results'] = 100;
 
@@ -650,11 +647,8 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
 
     /**
      * Amend mapped lead data before creating to Mautic.
-     *
-     * @param array  $data
-     * @param string $object
      */
-    public function amendLeadDataBeforeMauticPopulate($data, $object): int
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object): int
     {
         $settings['feature_settings']['objects'][] = $object;
 
@@ -1420,7 +1414,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * @param array<string, mixed> $lead
      */
-    private function getOwnerEmail(array $lead)
+    private function getOwnerEmail(array $lead): ?string
     {
         if (isset($lead['owner_id']) && !empty($lead['owner_id'])) {
             /** @var User $user */
@@ -1625,10 +1619,9 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param string|null $object
-     * @param string      $priorityObject
+     * @param string $priorityObject
      */
-    protected function getPriorityFieldsForMautic(array $config, $object = null, $priorityObject = 'mautic'): array
+    protected function getPriorityFieldsForMautic(array $config, ?string $object = null, $priorityObject = 'mautic'): array
     {
         $fields = parent::getPriorityFieldsForMautic($config, $object, $priorityObject);
 
@@ -1638,7 +1631,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
     /**
      * @param array<string, mixed> $fields
      */
-    protected function prepareFieldsForPush($fields): array
+    protected function prepareFieldsForPush(array $fields): array
     {
         $fieldMappings = [];
         $required      = [];

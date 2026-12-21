@@ -52,7 +52,7 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface, Id
     use UuidTrait;
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['report:read'])]
     #[ORM\Id]
@@ -245,11 +245,10 @@ class Report extends FormEntity implements SchedulerInterface, UuidInterface, Id
         return $this->name;
     }
 
-    /**
-     * @param string $system
-     */
-    public function setSystem($system): static
+    public function setSystem(?bool $system): static
     {
+        $system = (bool) $system;
+
         $this->isChanged('system', $system);
         $this->system = $system;
 

@@ -9,6 +9,7 @@ use Doctrine\ORM\Tools\Pagination\Paginator;
 use Exception;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\RequestOptions;
@@ -157,9 +158,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
         $this->request                = (!defined('IN_MAUTIC_CONSOLE')) ? $requestStack->getCurrentRequest() : null;
 
         $this->setClientFactory(fn (array $options): Client => new Client([
-            'handler' => HandlerStack::create(new CurlHandler([
-                'options' => $options,
-            ])),
+            'handler' => HandlerStack::create(new CurlHandler()),
         ]));
     }
 
@@ -800,13 +799,15 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
                     break;
             }
         } catch (RequestException $requestException) {
+            $response = $requestException instanceof ResponseException ? $requestException->getResponse() : null;
+
             if (!empty($settings['return_raw'])) {
-                return $requestException->getResponse();
+                return $response;
             }
 
             return [
                 'error' => [
-                    'message' => $requestException->getResponse()->getBody()->getContents(),
+                    'message' => $response?->getBody()->getContents() ?? $requestException->getMessage(),
                     'code'    => $requestException->getCode(),
                 ],
             ];
@@ -1854,6 +1855,8 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
 
     /**
      * Get the path to the profile templates for this integration.
+     *
+     * @return string|null
      */
     public function getSocialProfileTemplate()
     {
@@ -2204,7 +2207,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     /**
      * @param array $mapping array of [$mauticId => ['entity' => FormEntity, 'integration_entity_id' => $integrationId]]
      */
-    protected function buildIntegrationEntities(array $mapping, string $integrationEntity, string $internalEntity, array $params = [])
+    protected function buildIntegrationEntities(array $mapping, string $integrationEntity, string $internalEntity, array $params = []): void
     {
         $integrationEntities = $this->integrationEntityRepository->getIntegrationEntities(
             $this->getName(),

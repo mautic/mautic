@@ -52,7 +52,6 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 
 /**
  * @extends FormModel<LeadList>
@@ -157,6 +156,18 @@ class ListModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param LeadList $entity
+     */
+    public function togglePublishStatus(object $entity): bool
+    {
+        if ($entity->isPublished(false)) {
+            $this->dispatcher->dispatch(new ListPreUnpublishEvent($entity));
+        }
+
+        return parent::togglePublishStatus($entity);
+    }
+
+    /**
      * @param array<int> $ids
      *
      * @return array<object>
@@ -201,7 +212,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         $this->leadListRepository->setSegmentAsDeleted($id);
 
         $entity->deletedId = $id;
-        $this->dispatchEvent('on_list_delete', $entity);
+        $this->dispatcher->dispatch(new ListDeleteEvent($entity));
         $entity->setId(null);
     }
 
@@ -246,34 +257,6 @@ class ListModel extends FormModel implements GlobalSearchInterface
     public function getSoftDeletedEntity(int $id): ?LeadList
     {
         return $this->leadListRepository->getSoftDeletedEntity($id);
-    }
-
-    /**
-     * @param LeadList $entity
-     *
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent(string $action, object &$entity, bool $isNew = false, ?Event $event = null): ?Event
-    {
-        if ('pre_unpublish' !== $action && 'on_list_delete' !== $action) {
-            return parent::dispatchEvent($action, $entity, $isNew, $event);
-        }
-
-        if (!$entity instanceof LeadList) {
-            throw new MethodNotAllowedHttpException(['LeadList'], 'Entity must be of class LeadList()');
-        }
-
-        $event = 'pre_unpublish' === $action
-            ? new ListPreUnpublishEvent($entity, $isNew)
-            : new ListDeleteEvent($entity, $isNew);
-
-        if (!$this->dispatcher->hasListeners($event::class)) {
-            return null;
-        }
-
-        $this->dispatcher->dispatch($event);
-
-        return $event;
     }
 
     /**

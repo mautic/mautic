@@ -101,7 +101,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     private const string SETTINGS_PREFIX = 'settings_';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['email:read', 'download:read'])]
     #[ORM\Id]
@@ -141,6 +141,14 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     #[Groups(['email:read', 'email:write', 'download:read'])]
     #[ORM\Column(name: 'send_to_dnc', type: Types::BOOLEAN, options: ['default' => 0])]
     private bool $sendToDnc = false;
+
+    /**
+     * With tracking off, the email gets no open pixel and its links aren't turned into tracked links. With it on,
+     * the tracking settings in the configuration apply.
+     */
+    #[Groups(['email:read', 'email:write', 'download:read'])]
+    #[ORM\Column(name: 'tracking_enabled', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $trackingEnabled = true;
 
     #[Groups(['email:read', 'email:write', 'download:read'])]
     #[Length(max: 130, maxMessage: 'mautic.email.preheader_text.length')]
@@ -468,6 +476,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
                     'bccAddress',
                     'useOwnerAsMailer',
                     'sendToDnc',
+                    'trackingEnabled',
                     'utmTags',
                     'preheaderText',
                     'customHtml',
@@ -700,6 +709,49 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     public function getSendToDnc(): bool
     {
         return $this->sendToDnc;
+    }
+
+    public function getTrackingEnabled(): bool
+    {
+        return $this->trackingEnabled;
+    }
+
+    public function setTrackingEnabled(bool $trackingEnabled): self
+    {
+        $this->isChanged('trackingEnabled', $trackingEnabled);
+        $this->trackingEnabled = $trackingEnabled;
+
+        return $this;
+    }
+
+    /**
+     * Whether copies of this email are tracked. A translation and an A/B test variant are emails with their own option,
+     * but they are sent in place of their parent, so tracking that is off on the parent is off for them too.
+     */
+    public function allowsTracking(): bool
+    {
+        $seen    = [];
+        $pending = [$this];
+
+        while ($email = array_pop($pending)) {
+            if (in_array($email, $seen, true)) {
+                continue;
+            }
+
+            if (!$email->getTrackingEnabled()) {
+                return false;
+            }
+
+            $seen[] = $email;
+
+            foreach ([$email->getTranslationParent(), $email->getVariantParent()] as $parent) {
+                if ($parent instanceof self) {
+                    $pending[] = $parent;
+                }
+            }
+        }
+
+        return true;
     }
 
     public function setSendToDnc(bool $sendToDnc): self
