@@ -1,8 +1,8 @@
 {% set isIndex = tmpl == 'index' ? true : false %}
 {% set tmpl = 'list' %}
 {% set packageTypes = {
-    'mautic-plugin': {label: 'marketplace.package.type.plugin', color: 'primary'},
-    'mautic-theme': {label: 'marketplace.package.type.theme', color: 'secondary'},
+    'mautic-plugin': {label: 'marketplace.package.type.plugin', color: 'blue'},
+    'mautic-theme': {label: 'marketplace.package.type.theme', color: 'teal'},
     'mautic-resource': {label: 'marketplace.package.type.resource', color: 'tertiary'}
 } %}
 
@@ -79,7 +79,6 @@
                 {% set downloads = item.downloads >= 1000 ? 'marketplace.package.downloads.thousands'|trans({'%count%': (item.downloads / 1000)|round}) : item.downloads %}
                 {% set metadata %}
                     <div class="d-flex flex-wrap mt-16 gap-16">
-                        <span class="visually-hidden">{{ type.label|trans }}</span>
                         <span class="d-flex align-items-center gap-2">
                             <i class="ri-star-line" aria-hidden="true"></i> {{ rating }}
                         </span>
