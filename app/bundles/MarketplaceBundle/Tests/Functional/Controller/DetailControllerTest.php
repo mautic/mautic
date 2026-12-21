@@ -172,6 +172,7 @@ final class DetailControllerTest extends MauticMysqlTestCase
         foreach ([1, 2, 3] as $versionTag) {
             $this->assertSame('_blank', $tags->eq($versionTag)->attr('target'));
             $this->assertSame('noopener noreferrer', $tags->eq($versionTag)->attr('rel'));
+            $this->assertSame('no-referrer', $tags->eq($versionTag)->attr('referrerpolicy'));
             $this->assertSame('ltr', $tags->eq($versionTag)->attr('dir'));
             $this->assertSame($tags->eq($versionTag)->attr('aria-label'), $tags->eq($versionTag)->attr('title'));
         }
