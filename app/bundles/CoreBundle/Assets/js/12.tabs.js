@@ -1,7 +1,7 @@
 Mautic.updateTabCount = function (id, count) {
     const $counter = mQuery('#' + id).attr('aria-label', count);
     const $text = $counter.find('span');
-    ($text.length ? $text : $counter).html(count);
+    ($text.length ? $text : $counter).text(count);
 };
 
 Mautic.overflowNavOptions = {
@@ -373,7 +373,10 @@ Mautic.deleteTab = function(deleteBtn) {
             const activeTab = tabStorage.getItem(storageKeys[index]);
             if (activeTab) {
                 // With the current tab key get an active tab.
-                const $tab = $navTabs.find('[href="' + activeTab + '"], [data-bs-target="' + activeTab + '"]').first();
+                const $tab = $navTabs.find('[data-bs-toggle="tab"]').filter(function () {
+                    const target = this.getAttribute('data-bs-target') || this.getAttribute('href');
+                    return target === activeTab && !this.matches(':disabled, .disabled, [aria-disabled="true"]') && mQuery(this).is(':visible');
+                }).first();
                 if ($tab.length) {
                     $tab.each((index, element) => bootstrap.Tab.getOrCreateInstance(element).show());
                 }
@@ -401,7 +404,8 @@ Mautic.initTabsScroll = function() {
 
         // Avoid initializing the same nav-tabs multiple times
         if ($navTabs.parent().hasClass('nav-tabs-wrapper')) {
-            return; // Already initialized
+            $navTabs.data('updateTabScrollButtons')?.();
+            return;
         }
 
         const isTabsComponent = $navTabs.closest('.tabs-container').length > 0;
@@ -429,6 +433,8 @@ Mautic.initTabsScroll = function() {
         // Append scroll buttons with type="button" and specified icons
         var $leftBtn = mQuery('<button type="button" class="scroll-btn left-btn"><i class="ri-arrow-left-wide-line"></i></button>');
         var $rightBtn = mQuery('<button type="button" class="scroll-btn right-btn"><i class="ri-arrow-right-wide-line"></i></button>');
+        $leftBtn.attr('aria-label', Mautic.translate('mautic.core.tabs.scroll_left'));
+        $rightBtn.attr('aria-label', Mautic.translate('mautic.core.tabs.scroll_right'));
 
         $navTabsWrapper.append($leftBtn);
         $navTabsWrapper.append($rightBtn);
@@ -457,19 +463,21 @@ Mautic.initTabsScroll = function() {
         $leftBtn.on('click', function(event) {
             event.preventDefault();
             event.stopPropagation();
-            $navTabs.animate({ scrollLeft: $navTabs.scrollLeft() - scrollAmount }, 300, updateButtons);
+            const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
+            $navTabs.stop().animate({ scrollLeft: $navTabs.scrollLeft() - scrollAmount }, duration, updateButtons);
         });
 
         // Scroll Right
         $rightBtn.on('click', function(event) {
             event.preventDefault();
             event.stopPropagation();
-            $navTabs.animate({ scrollLeft: $navTabs.scrollLeft() + scrollAmount }, 300, updateButtons);
+            const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
+            $navTabs.stop().animate({ scrollLeft: $navTabs.scrollLeft() + scrollAmount }, duration, updateButtons);
         });
 
         // Update buttons on scroll and resize
         $navTabs.on('scroll', updateButtons);
-        mQuery(window).on('resize', debounce(updateButtons, 100));
+        $navTabs.data('updateTabScrollButtons', updateButtons);
 
         // Initial button state
         updateButtons();

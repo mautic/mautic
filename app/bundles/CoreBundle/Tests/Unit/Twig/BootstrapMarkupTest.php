@@ -119,6 +119,21 @@ final class BootstrapMarkupTest extends TestCase
         $this->assertSame(2, substr_count($html, 'role="tabpanel"'));
     }
 
+    public function testTabsComponentDoesNotSelectDisabledTabs(): void
+    {
+        $context = ['tabs' => [
+            ['id' => 'first', 'label' => 'First', 'disabled' => true],
+            ['id' => 'second', 'label' => 'Second'],
+        ]];
+        $crawler = new Crawler($this->twig->render('@MauticCore/Components/tabs.html.twig', $context));
+        $this->assertSame('#second', $crawler->filter('button[aria-selected="true"]')->attr('data-bs-target'));
+        $this->assertSame('second', $crawler->filter('.tab-pane.active')->attr('id'));
+
+        $context['tabs'][1]['disabled'] = true;
+        $crawler = new Crawler($this->twig->render('@MauticCore/Components/tabs.html.twig', $context));
+        $this->assertCount(0, $crawler->filter('button[aria-selected="true"], .tab-pane.active'));
+    }
+
     public function testButtonGroupUsesSiblingInputsAndLabelsWithoutJavascript(): void
     {
         $form = Forms::createFormFactory()->createNamed('direction', ButtonGroupType::class, 'outgoing', [
