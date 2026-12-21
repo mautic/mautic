@@ -1006,11 +1006,13 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
             ++$count;
         }
 
+        // Publishing an unpublished parent publishes every child, so each child reserves its share in advance.
+        $reserveAll = $parent instanceof self && !$parent->getIsPublished();
+
         $available = 100;
         foreach ($children as $child) {
             // Saving the parent propagates its publication flag to all children. Editing a child leaves siblings unchanged.
-            // Publishing an unpublished parent publishes every child, so each child reserves its share in advance.
-            $published = $parent ? !$parent->getIsPublished() || $child->getIsPublished() : $this->getIsPublished();
+            $published = $parent ? $reserveAll || $child->getIsPublished() : $this->getIsPublished();
             if ($child !== $this && $published) {
                 $available -= (int) ($child->getVariantSettings()['weight'] ?? intdiv(100, $count));
             }
