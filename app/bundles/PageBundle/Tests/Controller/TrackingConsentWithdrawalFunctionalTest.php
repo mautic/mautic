@@ -182,6 +182,7 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
         yield 'while the contact lookup is on its way' => ['consent-withdrawal-during-contact-lookup.js'];
         yield 'when the visitor leaves the page before it was sent' => ['consent-withdrawal-leaving-the-page.js'];
         yield 'when nothing can be sent at all' => ['consent-withdrawal-not-sent.js'];
+        yield 'when a page event stays on its way longer than the withdrawal waits' => ['consent-withdrawal-after-the-wait.js'];
     }
 
     /**

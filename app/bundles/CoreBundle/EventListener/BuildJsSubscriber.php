@@ -145,6 +145,9 @@ MauticJS.makeCORSRequest = function(method, url, data, callbackSuccess, callback
         xhr.withCredentials = MauticJS.requestWithCredentials;
     }
     xhr.send(query);
+
+    // The request itself, for a caller that may have to take it back
+    return xhr;
 };
 
 MauticJS.parseTextToJSON = function(maybeJSON) {
@@ -271,6 +274,10 @@ MauticJS.getTrackedContact = function () {
     if (false === sent) {
         // No request went out, so no answer will come
         settle();
+    } else if (sent && typeof sent.abort === 'function') {
+        settle.cancel = function() {
+            sent.abort();
+        };
     }
 };
 
