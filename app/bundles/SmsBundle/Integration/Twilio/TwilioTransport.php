@@ -15,7 +15,7 @@ use Twilio\Rest\Client;
 
 final class TwilioTransport implements TransportInterface, MMSTransportInterface
 {
-    private const UNEXPECTED_RESPONSE_MESSAGE = 'mautic.sms.transport.twilio.unexpected_response';
+    private const string UNEXPECTED_RESPONSE_MESSAGE = 'mautic.sms.transport.twilio.unexpected_response';
 
     private ?Client $client = null;
 
