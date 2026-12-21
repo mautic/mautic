@@ -175,6 +175,27 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertCount(2, $list->filter('a[href*="/marketplace/detail/"]'));
     }
 
+    public function testLongPlainVersionConstraintKeepsFullTooltip(): void
+    {
+        $payload                    = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['type'] = 'mautic-resource';
+        foreach ($payload['package']['versions'] as &$version) {
+            $version['smv'] = '<7.0 >=5.0 !=6.1 !=6.2 !=6.3 !=6.4';
+        }
+        unset($version);
+
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+        );
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame(
+            '<7.0 >=5.0 !=6.1 !=6.2 !=6.3 !=6.4',
+            $crawler->filter('a.label[id^="marketplace-supported-version-"] span')->attr('title')
+        );
+    }
+
     /**
      * A 404 from the registry API must render Mautic's normal "not found" page rather than
      * leaking the upstream registry URL/response body through an uncaught ApiException.
