@@ -64,7 +64,7 @@ final class KickoffExecutioner implements ExecutionerInterface
      * @throws Exception\CannotProcessEventException
      * @throws NotSchedulableException
      */
-    public function execute(Campaign $campaign, ContactLimiter $limiter, ?OutputInterface $output = null): ?Counter
+    public function execute(Campaign $campaign, ContactLimiter $limiter, ?OutputInterface $output = null): Counter
     {
         $this->campaign = $campaign;
         $this->limiter  = $limiter;

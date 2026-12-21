@@ -25,22 +25,6 @@ parameters:
 			path: app/bundles/CampaignBundle/Entity/Event.php
 
 		-
-			message: '#^Method Mautic\\CampaignBundle\\Executioner\\KickoffExecutioner\:\:execute\(\) never returns null so it can be removed from the return type\.$#'
-			identifier: return.unusedType
-			count: 1
-			path: app/bundles/CampaignBundle/Executioner/KickoffExecutioner.php
-
-		-
-			message: '#^Method Mautic\\CampaignBundle\\Executioner\\RealTimeExecutioner\:\:execute\(\) never returns null so it can be removed from the return type\.$#'
-			identifier: return.unusedType
-			count: 1
-			path: app/bundles/CampaignBundle/Executioner/RealTimeExecutioner.php
-
-		-
-			message: '#^Method Mautic\\ChannelBundle\\EventListener\\CampaignSubscriber\:\:sendChannelMessage\(\) never returns bool so it can be removed from the return type\.$#'
-			identifier: return.unusedType
-			count: 1
-			path: app/bundles/ChannelBundle/EventListener/CampaignSubscriber.php
 
 		-
 			message: '#^Cannot assign offset ''label'' to string\.$#'
@@ -295,10 +279,6 @@ parameters:
 			path: app/bundles/LeadBundle/Segment/Query/Filter/ForeignFuncFilterQueryBuilder.php
 
 		-
-			message: '#^Method Mautic\\LeadBundle\\Tracker\\ContactTracker\:\:getCurrentContact\(\) never returns null so it can be removed from the return type\.$#'
-			identifier: return.unusedType
-			count: 1
-			path: app/bundles/LeadBundle/Tracker/ContactTracker.php
 
 		-
 			message: '#^Offset ''formType'' does not exist on array\{label\: false\}\.$#'
