@@ -33,7 +33,7 @@ final class RoleData extends Fixture implements OrderedFixtureInterface, Fixture
         $role = new Role();
         $role->setName($this->translator->trans('mautic.user.role.admin.name', [], 'fixtures'));
         $role->setDescription($this->translator->trans('mautic.user.role.admin.description', [], 'fixtures'));
-        $role->setIsAdmin(1);
+        $role->setIsAdmin(true);
         $manager->persist($role);
         $manager->flush();
 
