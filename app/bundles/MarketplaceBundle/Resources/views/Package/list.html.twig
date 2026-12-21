@@ -79,6 +79,7 @@
                 {% set downloads = item.downloads >= 1000 ? 'marketplace.package.downloads.thousands'|trans({'%count%': (item.downloads / 1000)|round}) : item.downloads %}
                 {% set metadata %}
                     <div class="d-flex flex-wrap mt-16 gap-16">
+                        <span class="visually-hidden">{{ type.label|trans }}</span>
                         <span class="d-flex align-items-center gap-2">
                             <i class="ri-star-line" aria-hidden="true"></i> {{ rating }}
                         </span>
