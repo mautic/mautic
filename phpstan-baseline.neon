@@ -19,12 +19,6 @@ parameters:
 			path: app/bundles/CampaignBundle/Command/ValidateEventCommand.php
 
 		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/CampaignBundle/Controller/CampaignController.php
-
-		-
 			message: '#^Method Mautic\\CampaignBundle\\Entity\\Event\:\:convertToDateTime\(\) should return DateTime\|null but returns mixed\.$#'
 			identifier: return.type
 			count: 1
@@ -103,12 +97,6 @@ parameters:
 			path: app/bundles/CoreBundle/Entity/IpAddressRepository.php
 
 		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<1, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/Event/CustomButtonEvent.php
-
-		-
 			message: '#^Parameter \#2 \$allocationSize of class Doctrine\\ORM\\Id\\SequenceGenerator constructor expects int, string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -143,12 +131,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/bundles/CoreBundle/Helper/DateTimeHelper.php
-
-		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/Helper/EncryptionHelper.php
 
 		-
 			message: '#^Parameter \#2 \$value of function apache_setenv expects string, int given\.$#'
@@ -193,12 +175,6 @@ parameters:
 			path: app/bundles/EmailBundle/Entity/Copy.php
 
 		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/Entity/Email.php
-
-		-
 			message: '#^Parameter \#1 \$limit of method Mautic\\EmailBundle\\Model\\EmailModel\:\:getUpcomingEmails\(\) expects int, float given\.$#'
 			identifier: argument.type
 			count: 1
@@ -229,12 +205,6 @@ parameters:
 			path: app/bundles/EmailBundle/Model/EmailModel.php
 
 		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/Model/EmailModel.php
-
-		-
 			message: '#^Parameter \#2 \$dateFrom of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -257,30 +227,6 @@ parameters:
 			identifier: property.unusedType
 			count: 1
 			path: app/bundles/EmailBundle/Stat/Reference.php
-
-		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/FormBundle/Controller/ActionController.php
-
-		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/FormBundle/Controller/Api/FormApiController.php
-
-		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/FormBundle/Controller/FieldController.php
-
-		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 6
-			path: app/bundles/FormBundle/Controller/FormController.php
 
 		-
 			message: '#^Parameter \#2 \$dateFrom of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string\|null given\.$#'
@@ -385,12 +331,6 @@ parameters:
 			path: app/bundles/LeadBundle/Tracker/ContactTracker.php
 
 		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PageBundle/Entity/Redirect.php
-
-		-
 			message: '#^Offset ''formType'' does not exist on array\{label\: false\}\.$#'
 			identifier: offsetAccess.notFound
 			count: 1
@@ -401,12 +341,6 @@ parameters:
 			identifier: isset.offset
 			count: 1
 			path: app/bundles/PageBundle/Form/Type/AbTestPropertiesType.php
-
-		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PageBundle/Model/PageModel.php
 
 		-
 			message: '#^Parameter \#1 \$code of method Mautic\\PageBundle\\Entity\\VideoHit\:\:setCode\(\) expects int, string given\.$#'
@@ -425,18 +359,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/PluginBundle/Integration/AbstractIntegration.php
-
-		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PluginBundle/Integration/AbstractIntegration.php
-
-		-
-			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PointBundle/Controller/TriggerEventController.php
 
 		-
 			message: '#^Parameter \#1 \$objectOrMethod of class ReflectionMethod constructor expects object\|string, null given\.$#'
