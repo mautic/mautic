@@ -114,6 +114,7 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Retail', $crawler->text());
         $this->assertStringContainsString('^7.0', $crawler->text());
         $this->assertCount(1, $crawler->filter('.detail-header section h3'));
+        $this->assertCount(1, $crawler->filter('.detail-header [role="heading"][aria-level="2"]'));
         $this->assertSelectorTextContains('.detail-header section', 'conversions');
     }
 
