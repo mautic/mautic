@@ -135,6 +135,7 @@
         } : {},
     }] %}
     {% for constraint in latestVersion.mauticVersionConstraints|default([]) %}
+        {% set constraintLabel = 'marketplace.package.compatibility.browse'|trans({'%constraint%': constraint}) %}
         {% set leadSpaceTags = leadSpaceTags|merge([{
             color: 'blue',
             icon: 'ri-git-repository-fill',
@@ -143,9 +144,11 @@
             attributes: {
                 id: 'marketplace-supported-version-' ~ loop.index,
                 href: marketplaceUrl ~ '/browse?' ~ {mautic: [constraint]}|url_encode,
-                'aria-label': 'marketplace.package.compatibility.browse'|trans({'%constraint%': constraint}),
+                'aria-label': constraintLabel,
+                title: constraintLabel,
                 target: '_blank',
                 rel: 'noopener noreferrer',
+                dir: 'ltr',
             },
         }]) %}
     {% endfor %}

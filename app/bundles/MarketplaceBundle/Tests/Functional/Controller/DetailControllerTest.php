@@ -171,6 +171,8 @@ final class DetailControllerTest extends MauticMysqlTestCase
         foreach ([1, 2, 3] as $versionTag) {
             $this->assertSame('_blank', $tags->eq($versionTag)->attr('target'));
             $this->assertSame('noopener noreferrer', $tags->eq($versionTag)->attr('rel'));
+            $this->assertSame('ltr', $tags->eq($versionTag)->attr('dir'));
+            $this->assertSame($tags->eq($versionTag)->attr('aria-label'), $tags->eq($versionTag)->attr('title'));
         }
 
         $list = $this->client->click($tags->first()->link());
@@ -198,6 +200,30 @@ final class DetailControllerTest extends MauticMysqlTestCase
             '<7.0 >=5.0 !=6.1 !=6.2 !=6.3 !=6.4',
             $crawler->filter('a.label[id^="marketplace-supported-version-"] span')->attr('title')
         );
+    }
+
+    public function testVersionConstraintMarkupIsEscapedAsText(): void
+    {
+        $payload                    = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['type'] = 'mautic-resource';
+        foreach ($payload['package']['versions'] as &$version) {
+            $version['smv'] = '^5.0 || <b>^7.0</b> || <7.0 >=5.0';
+        }
+        unset($version);
+
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+        );
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame(
+            ['^5.0', '<7.0 >=5.0'],
+            $crawler->filter('a.label[id^="marketplace-supported-version-"]')->each(static fn (Crawler $tag): string => $tag->text())
+        );
+        $content = $this->client->getResponse()->getContent();
+        $this->assertStringNotContainsString('<b>^7.0</b>', (string) $content);
+        $this->assertStringContainsString('&lt;7.0 &gt;=5.0', (string) $content);
     }
 
     /**
