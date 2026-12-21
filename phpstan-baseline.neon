@@ -331,24 +331,6 @@ parameters:
 			path: app/bundles/FormBundle/Model/SubmissionModel.php
 
 		-
-			message: '#^Argument of an invalid type Mautic\\InstallBundle\\Configurator\\Step\\DoctrineStep supplied for foreach, only iterables are supported\.$#'
-			identifier: foreach.nonIterable
-			count: 1
-			path: app/bundles/InstallBundle/Command/InstallCommand.php
-
-		-
-			message: '#^Argument of an invalid type Mautic\\CoreBundle\\Configurator\\Step\\StepInterface supplied for foreach, only iterables are supported\.$#'
-			identifier: foreach.nonIterable
-			count: 1
-			path: app/bundles/InstallBundle/Configurator/Step/CheckStep.php
-
-		-
-			message: '#^Argument of an invalid type Mautic\\CoreBundle\\Configurator\\Step\\StepInterface supplied for foreach, only iterables are supported\.$#'
-			identifier: foreach.nonIterable
-			count: 1
-			path: app/bundles/InstallBundle/Configurator/Step/DoctrineStep.php
-
-		-
 			message: '#^Parameter \#1 \$isAdmin of method Mautic\\UserBundle\\Entity\\Role\:\:setIsAdmin\(\) expects bool, int given\.$#'
 			identifier: argument.type
 			count: 1
