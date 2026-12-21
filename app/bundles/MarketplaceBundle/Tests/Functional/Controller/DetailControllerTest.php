@@ -71,6 +71,22 @@ final class DetailControllerTest extends MauticMysqlTestCase
         yield 'whitespace' => [" \n\t"];
     }
 
+    public function testPackageWithoutDescriptionOrOutcomesHidesDescriptionSection(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['description'] = '';
+        foreach ($payload['package']['versions'] as &$version) {
+            $version['extra']['detailed_description'] = '';
+            $version['extra']['expected_outcomes']    = '';
+        }
+        unset($version);
+        $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('.marketplace-detail__description'));
+    }
+
     public function testRichPackageMetadataAndMarkdown(): void
     {
         $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
