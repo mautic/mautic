@@ -6,6 +6,7 @@ use Doctrine\ORM\EntityNotFoundException;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\ApiBundle\Controller\CommonApiController;
 use Mautic\ApiBundle\Helper\EntityResultHelper;
+use Mautic\CoreBundle\Exception\RecordCanNotPublishException;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\AppVersion;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -15,7 +16,6 @@ use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Entity\Email;
-use Mautic\EmailBundle\Exception\MjmlThemeEmptyCustomHtmlException;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Reply;
 use Mautic\LeadBundle\Controller\LeadAccessTrait;
@@ -232,7 +232,7 @@ final class EmailApiController extends CommonApiController
     }
 
     /**
-     * Validate MJML theme + empty customHtml before the API save so the bad
+     * Validate the email has a publishable body before the API save so the bad
      * state is blocked with a 422 rather than a 500 from the model layer.
      *
      * @param Email                $entity
@@ -246,8 +246,8 @@ final class EmailApiController extends CommonApiController
     {
         if ($entity instanceof Email) {
             try {
-                $this->model->validateMjmlThemeHasCustomHtml($entity);
-            } catch (MjmlThemeEmptyCustomHtmlException $e) {
+                $this->model->validatePublishableBody($entity);
+            } catch (RecordCanNotPublishException $e) {
                 return $this->returnError($e->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY);
             }
         }

@@ -1281,8 +1281,8 @@ class MailHelper
     /**
      * Detect an MJML root opening tag, including attribute-bearing forms like
      * <mjml lang="en">. Shared by MailHelper::setEmail() (send-time fallback
-     * check) and EmailModel::validateMjmlThemeHasCustomHtml() (save-time
-     * validation) so the two gates can never diverge on what counts as MJML.
+     * check) and EmailPublishabilityValidator (publish-time validation) so
+     * the two gates can never diverge on what counts as MJML.
      */
     public static function hasMjmlRootTag(string $html): bool
     {

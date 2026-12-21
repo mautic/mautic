@@ -7,6 +7,7 @@ use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\CoreBundle\Controller\FormController;
 use Mautic\CoreBundle\Controller\FormErrorMessagesTrait;
 use Mautic\CoreBundle\Controller\QuickFilterSearchTrait;
+use Mautic\CoreBundle\Exception\RecordCanNotPublishException;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\ContentPreviewSettingsType;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
@@ -20,7 +21,6 @@ use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Event\EmailEditSubmitEvent;
 use Mautic\EmailBundle\Event\ManualWinnerEvent;
-use Mautic\EmailBundle\Exception\MjmlThemeEmptyCustomHtmlException;
 use Mautic\EmailBundle\Form\Type\BatchSendType;
 use Mautic\EmailBundle\Form\Type\ExampleSendType;
 use Mautic\EmailBundle\Form\Type\ScheduleSendType;
@@ -576,7 +576,7 @@ final class EmailController extends FormController
 
                     try {
                         // form is valid so process the data
-                        $model->validateMjmlThemeHasCustomHtml($entity);
+                        $model->validatePublishableBody($entity);
                         $model->saveEntity($entity);
 
                         $this->addFlashMessage(
@@ -609,7 +609,7 @@ final class EmailController extends FormController
                         $valid                  = false;
                         $this->invalidHtmlError = true;
                         $this->addFlashMessage($e->getMessage(), [], 'error');
-                    } catch (MjmlThemeEmptyCustomHtmlException $e) {
+                    } catch (RecordCanNotPublishException $e) {
                         $valid = false;
                         $this->addFlashMessage($e->getMessage(), [], 'error');
                     }
@@ -784,7 +784,7 @@ final class EmailController extends FormController
 
                     // form is valid so process the data
                     try {
-                        $model->validateMjmlThemeHasCustomHtml($entity);
+                        $model->validatePublishableBody($entity);
                         $model->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
 
                         if ($emailConfig->isDraftEnabled() && !empty($entity->getId())) {
@@ -817,7 +817,7 @@ final class EmailController extends FormController
                         $valid                  = false;
                         $this->invalidHtmlError = true;
                         $this->addFlashMessage($e->getMessage(), [], 'error');
-                    } catch (MjmlThemeEmptyCustomHtmlException $e) {
+                    } catch (RecordCanNotPublishException $e) {
                         $valid = false;
                         $this->addFlashMessage($e->getMessage(), [], 'error');
                     }
@@ -1032,7 +1032,7 @@ final class EmailController extends FormController
 
                     try {
                         // form is valid so process the data
-                        $model->validateMjmlThemeHasCustomHtml($entity);
+                        $model->validatePublishableBody($entity);
                         $model->saveEntity($entity);
 
                         $this->addFlashMessage(
@@ -1069,7 +1069,7 @@ final class EmailController extends FormController
                         $valid                  = false;
                         $this->invalidHtmlError = true;
                         $this->addFlashMessage($e->getMessage(), [], 'error');
-                    } catch (MjmlThemeEmptyCustomHtmlException $e) {
+                    } catch (RecordCanNotPublishException $e) {
                         $valid = false;
                         $this->addFlashMessage($e->getMessage(), [], 'error');
                     }

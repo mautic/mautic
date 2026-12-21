@@ -561,8 +561,9 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
                 // An email whose HTML comes from a theme template holds no body
                 // of its own. Counting a selected theme as a body preserves the
                 // supported rendered-theme workflow; a theme that cannot
-                // produce HTML (e.g. uncompiled MJML) is stopped by the
-                // send-time guard in MailHelper::setEmail() instead.
+                // produce HTML (e.g. uncompiled MJML) is rejected at publish
+                // and save time by EmailPublishabilityValidator and at send
+                // time by the guard in MailHelper::setEmail().
                 $hasTheme = '' !== trim((string) $email->getTemplate());
 
                 if (!$hasHtml && !$hasText && !$hasTheme) {

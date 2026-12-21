@@ -12,6 +12,7 @@ use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\ChannelBundle\Entity\MessageQueue;
 use Mautic\ChannelBundle\Model\MessageQueueModel;
+use Mautic\CoreBundle\Exception\RecordCanNotPublishException;
 use Mautic\CoreBundle\Helper\ArrayHelper;
 use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Helper\Chart\BarChart;
@@ -46,7 +47,6 @@ use Mautic\EmailBundle\Event\EmailOpenEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Exception\EmailCouldNotBeSentException;
 use Mautic\EmailBundle\Exception\FailedToSendToContactException;
-use Mautic\EmailBundle\Exception\MjmlThemeEmptyCustomHtmlException;
 use Mautic\EmailBundle\Form\Type\EmailType;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
@@ -55,6 +55,7 @@ use Mautic\EmailBundle\Model\AbTest\EmailVariantConverterService;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\Stats\FetchOptions\EmailStatOptions;
 use Mautic\EmailBundle\Stats\Helper\FilterTrait;
+use Mautic\EmailBundle\Validator\EmailPublishabilityValidator;
 use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
@@ -81,7 +82,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\EventDispatcher\Event;
-use Twig\Error\Error as TwigError;
 
 /**
  * @extends FormModel<Email>
@@ -146,6 +146,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         private readonly LeadEventLogRepository $leadEventLogRepository,
         private readonly CompanyRepository $companyRepository,
         private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
+        private readonly EmailPublishabilityValidator $emailPublishabilityValidator,
     ) {
         $this->connection = $em->getConnection(); // Necessary for FilterTrait
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
@@ -233,7 +234,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         // theme into customHtml before publishing; sending without it delivers
         // uncompiled <mjml> or an empty body. Drafts are allowed through so the
         // user can save and open the builder later.
-        $this->validateMjmlThemeHasCustomHtml($entity);
+        $this->validatePublishableBody($entity);
 
         // Ensure that list emails are published
         if ('list' == $entity->getEmailType()) {
@@ -286,44 +287,43 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * Validate that a published email using an MJML theme has compiled customHtml.
+     * Validate that a published email has a body Mautic can send.
      *
-     * Bundled themes since Mautic 5 use MJML. GrapesJS compiles the MJML into
-     * customHtml client-side. If a published email is saved with an MJML theme
-     * but empty customHtml, it has no usable HTML body — sending would deliver
-     * uncompiled <mjml> markup or an empty email. This method blocks that bad
-     * state at save time so it is caught before send. Unpublished/draft emails
-     * are allowed through so the user can save and open the builder later, and
-     * emails with a plain text body are allowed through because MailHelper can
-     * send those as a text/plain message even when the theme fallback is
-     * skipped (the send path only hard-fails when plain text is empty too).
+     * Delegates to EmailPublishabilityValidator which consolidates the body
+     * checks for every activation path. Unpublished/draft emails are skipped
+     * so the user can save and open the builder later, and emails with a
+     * plain text body are allowed through because MailHelper can send those
+     * as a text/plain message even when the theme fallback is skipped (the
+     * send path only hard-fails when plain text is empty too).
      *
-     * @throws MjmlThemeEmptyCustomHtmlException
+     * @throws RecordCanNotPublishException
      */
-    public function validateMjmlThemeHasCustomHtml(Email $email): void
+    public function validatePublishableBody(Email $email): void
     {
-        $template = $email->getTemplate();
-        if (empty($template) || !empty($email->getCustomHtml()) || !empty($email->getPlainText()) || !$email->getIsPublished()) {
-            return;
+        if ($email->getIsPublished()) {
+            $this->emailPublishabilityValidator->validate($email);
+        }
+    }
+
+    /**
+     * The list-view publish toggle persists through
+     * FormModel::togglePublishStatus() which calls the repository directly and
+     * never reaches saveEntity(), so the publishability check runs here before
+     * a draft is activated. On failure the email is not persisted and the
+     * exception surfaces through AjaxController with the same actionable
+     * message the edit form shows.
+     *
+     * @param Email $entity
+     *
+     * @throws RecordCanNotPublishException
+     */
+    public function togglePublishStatus($entity): bool
+    {
+        if ($entity instanceof Email && 'unpublished' === $entity->getPublishStatus()) {
+            $this->emailPublishabilityValidator->validate($entity);
         }
 
-        $logicalName = $this->themeHelper->checkForTwigTemplate('@themes/'.$template.'/html/email.html.twig');
-
-        try {
-            $renderedHtml = $this->themeHelper->renderThemeTemplate($logicalName, [
-                'content'  => $email->getContent(),
-                'email'    => $email,
-                'template' => $template,
-            ]);
-        } catch (TwigError) {
-            // If the theme template cannot be rendered, skip validation —
-            // MailHelper::setEmail() will handle the fallback at send time.
-            return;
-        }
-
-        if (MailHelper::hasMjmlRootTag($renderedHtml)) {
-            throw new MjmlThemeEmptyCustomHtmlException(sprintf('The "%s" theme uses MJML which must be compiled into customHtml before saving. Please open the email in the builder to compile the template.', $template));
-        }
+        return parent::togglePublishStatus($entity);
     }
 
     /**
@@ -339,7 +339,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
         foreach ($entities as $entity) {
             if ($entity instanceof Email) {
-                $this->validateMjmlThemeHasCustomHtml($entity);
+                $this->validatePublishableBody($entity);
             }
         }
 

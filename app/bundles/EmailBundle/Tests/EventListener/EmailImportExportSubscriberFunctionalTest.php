@@ -217,7 +217,7 @@ final class EmailImportExportSubscriberFunctionalTest extends MauticMysqlTestCas
 
     /**
      * A published email with an MJML theme and no compiled customHtml cannot be
-     * saved (see EmailModel::validateMjmlThemeHasCustomHtml). The import must
+     * saved (see EmailModel::validatePublishableBody). The import must
      * reject just that email through the event's ERRORS channel instead of
      * letting the exception escape the campaign import as a server error.
      */

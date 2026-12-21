@@ -44,6 +44,7 @@ use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\Model\SendEmailToContact;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\Stat\StatHelper;
+use Mautic\EmailBundle\Validator\EmailPublishabilityValidator;
 use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\DoNotContact as DoNotContactEntity;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
@@ -304,6 +305,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
             $this->createTrackingPreferenceHelper(),
+            new EmailPublishabilityValidator($this->themeHelper, $this->translator),
         );
 
         $this->emailStatModel->method('getRepository')->willReturn($this->statRepository);
@@ -604,6 +606,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
             $this->createTrackingPreferenceHelper(),
+            new EmailPublishabilityValidator($this->themeHelper, $this->translator),
         );
 
         $contacts = [
@@ -750,6 +753,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->companyRepository, // $companyRepository
             $this->createTrackingPreferenceHelper(),
+            new EmailPublishabilityValidator($this->themeHelper, $this->translator),
         );
 
         $email = new class() extends Email {
@@ -1052,7 +1056,9 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
     {
         $email = new Email();
         $email->setEmailType('list');
+        $email->setCustomHtml('<p>Test Email</p>');
         $email->addTranslationChild($child = new Email());
+        $child->setCustomHtml('<p>Test Email</p>');
         $listener   = function (EmailEvent $event) use ($child): void {
             $isChild = $event->getEmail() === $child;
             $this->assertSame($isChild, $this->emailModel->isUpdatingTranslationChildren());

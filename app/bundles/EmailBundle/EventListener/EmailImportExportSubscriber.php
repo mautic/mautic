@@ -11,12 +11,12 @@ use Mautic\CoreBundle\Event\EntityImportAnalyzeEvent;
 use Mautic\CoreBundle\Event\EntityImportEvent;
 use Mautic\CoreBundle\Event\EntityImportUndoEvent;
 use Mautic\CoreBundle\EventListener\ImportExportTrait;
+use Mautic\CoreBundle\Exception\RecordCanNotPublishException;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\CoreBundle\Serializer\ImportEntityDenormalizer;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
-use Mautic\EmailBundle\Exception\MjmlThemeEmptyCustomHtmlException;
 use Mautic\EmailBundle\Helper\EmailMediaImageHelper;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\FormBundle\Entity\Form;
@@ -189,8 +189,9 @@ final class EmailImportExportSubscriber implements EventSubscriberInterface
 
             try {
                 $this->emailModel->saveEntity($email);
-            } catch (MjmlThemeEmptyCustomHtmlException) {
-                // A published email with an MJML theme and no compiled customHtml
+            } catch (RecordCanNotPublishException) {
+                // A published email with no usable body (an MJML theme and no
+                // compiled customHtml, or no body at all)
                 // cannot be saved. Reject only this email through the event's
                 // ERRORS channel and keep importing the rest: letting the
                 // exception escape aborts the whole import (a server error for
