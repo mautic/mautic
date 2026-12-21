@@ -325,12 +325,6 @@ parameters:
 			path: app/bundles/SmsBundle/Sms/TransportChain.php
 
 		-
-			message: '#^Return type \(bool\) of method Mautic\\UserBundle\\Entity\\UserTokenRepository\:\:isSecretUnique\(\) should be compatible with return type \(Mautic\\UserBundle\\Entity\\UserToken\) of method Mautic\\UserBundle\\Entity\\UserTokenRepositoryInterface\:\:isSecretUnique\(\)$#'
-			identifier: method.childReturnType
-			count: 1
-			path: app/bundles/UserBundle/Entity/UserTokenRepository.php
-
-		-
 			message: '#^Method Mautic\\UserBundle\\Event\\AuthenticationEvent\:\:getToken\(\) should return Mautic\\UserBundle\\Security\\Authentication\\Token\\PluginToken but returns Symfony\\Component\\Security\\Core\\Authentication\\Token\\TokenInterface\.$#'
 			identifier: return.type
 			count: 1
