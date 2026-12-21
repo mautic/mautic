@@ -135,6 +135,7 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->client->request($form->getMethod(), $form->getUri(), $values);
         $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('Each language can only be added once.', (string) $this->client->getResponse()->getContent());
 
         $saved = $this->getConfigParameters()['unsubscribe_text_translations'] ?? [];
         $this->assertNotContains('Descadastrar', $saved);

@@ -544,6 +544,7 @@ id="{{ id|escape }}" name="{{ full_name|escape }}" {{ disabled ? 'disabled="disa
            class="btn btn-tertiary {{ addValueButtonClass|e('html_attr') }} btn-add-item" href="#" id="{{ form.vars.id }}_additem">
             {{ addValueButton|trans }}
         </a>
+        {% set errors = list.vars.errors %}
         {{ block('sortablelist_errors') }}
         {% if isSortable %}
         <div id="sortable-{{ form.vars.id }}" class="list-sortable" {% for k,v in attr %}
