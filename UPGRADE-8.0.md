@@ -21,9 +21,9 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
 ### Default contact social fields
 
-The default `googleplus`, `foursquare` and `skype` contact fields are removed, including their stored values. Back up or export these values before upgrading. Remove segment filters that use these contact fields; the migration stops with the affected segment ID if one remains. A field with one of these aliases, or with the new `tiktok` or `youtube` alias, must have the expected text type and social group. Resolve incompatible custom fields before upgrading.
+The `googleplus`, `foursquare` and `skype` contact fields are removed, including their stored values. Back up or export these values before upgrading. This also applies to custom fields with the same aliases that are indistinguishable from the defaults. The migration stops if a removed field has a custom label, a different type or group, or if a segment filters on it. Export or rename repurposed fields, remove affected segment filters, and remap form fields linked to these aliases before upgrading. Existing `tiktok` and `youtube` fields must have the expected text type and social group.
 
-The Twitter field is displayed as X, but its `twitter` alias remains unchanged. TikTok and YouTube become default contact fields. Plugins calling `IntegrationHelper::getSocialProfileUrlRegex(true)` must handle the `twitter` entry as an array of patterns rather than a single regex string; iterate over the patterns to support both `x.com` and legacy `twitter.com` URLs.
+The Twitter field is displayed as X, but its `twitter` alias remains unchanged. TikTok and YouTube become default contact fields. Plugins calling `Mautic\PluginBundle\Helper\IntegrationHelper::getSocialProfileUrlRegex(true)` must handle the `twitter` entry as an array of patterns rather than a single regex string; iterate over the patterns to support both `x.com` and legacy `twitter.com` URLs.
 
 ### Other removed code
 

@@ -31,6 +31,24 @@ final class SocialMediaFieldsMigrationSafetyTest extends TestCase
         $migration->up($this->createSchema());
     }
 
+    public function testRepurposedSocialTextFieldStopsMigration(): void
+    {
+        $connection = $this->createConnection();
+        $connection->method('fetchAllAssociative')->willReturn([
+            ['alias' => 'skype', 'label' => 'Custom VOIP', 'type' => 'text', 'field_group' => 'social'],
+        ]);
+
+        $migration = $this->createMigration($connection);
+
+        try {
+            $migration->up($this->createSchema());
+            $this->fail('Expected the migration to reject the repurposed field.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString("Contact field 'skype' has a custom label", $exception->getMessage());
+            $this->assertSame([], $migration->getSql());
+        }
+    }
+
     public function testSegmentUsingRemovedFieldStopsMigration(): void
     {
         $connection = $this->createConnection();

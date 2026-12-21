@@ -12,6 +12,12 @@ final class Version20260629095751 extends PreUpAssertionMigration
 {
     private const array REMOVED_FIELDS = ['googleplus', 'foursquare', 'skype'];
 
+    private const array REMOVED_FIELD_LABELS = [
+        'googleplus' => 'Google+',
+        'foursquare' => 'Foursquare',
+        'skype'      => 'Skype',
+    ];
+
     public function getDescription(): string
     {
         return 'Update the default contact social media fields.';
@@ -194,13 +200,17 @@ final class Version20260629095751 extends PreUpAssertionMigration
     private function assertSafeFieldChanges(string $leadFieldsTableName): void
     {
         $fields = $this->connection->fetchAllAssociative(
-            "SELECT `alias`, `type`, `field_group` FROM `{$leadFieldsTableName}` WHERE `object` = 'lead' AND `alias` IN ('googleplus', 'foursquare', 'skype', 'tiktok', 'youtube')"
+            "SELECT `alias`, `label`, `type`, `field_group` FROM `{$leadFieldsTableName}` WHERE `object` = 'lead' AND `alias` IN ('googleplus', 'foursquare', 'skype', 'tiktok', 'youtube')"
         );
 
         foreach ($fields as $field) {
             $alias = $field['alias'];
             if ('text' !== $field['type'] || 'social' !== $field['field_group']) {
                 throw new \RuntimeException("Contact field '{$alias}' differs from the default social field. Resolve the alias before upgrading.");
+            }
+
+            if (isset(self::REMOVED_FIELD_LABELS[$alias]) && !in_array($field['label'], [self::REMOVED_FIELD_LABELS[$alias], "mautic.lead.field.{$alias}"], true)) {
+                throw new \RuntimeException("Contact field '{$alias}' has a custom label. Export or rename the field before upgrading.");
             }
         }
 
