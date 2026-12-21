@@ -168,6 +168,10 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E5.0.2', $tags->eq(1)->attr('href'));
         $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E7.0%7C%5E8.0', $tags->eq(2)->attr('href'));
         $this->assertSame('Browse the public Marketplace for Mautic versions matching >=7.1 <8.0', $tags->eq(3)->attr('aria-label'));
+        foreach ([1, 2, 3] as $versionTag) {
+            $this->assertSame('_blank', $tags->eq($versionTag)->attr('target'));
+            $this->assertSame('noopener noreferrer', $tags->eq($versionTag)->attr('rel'));
+        }
 
         $list = $this->client->click($tags->first()->link());
         $this->assertResponseIsSuccessful();

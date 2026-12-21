@@ -144,6 +144,8 @@
                 id: 'marketplace-supported-version-' ~ loop.index,
                 href: marketplaceUrl ~ '/browse?' ~ {mautic: [constraint]}|url_encode,
                 'aria-label': 'marketplace.package.compatibility.browse'|trans({'%constraint%': constraint}),
+                target: '_blank',
+                rel: 'noopener noreferrer',
             },
         }]) %}
     {% endfor %}
