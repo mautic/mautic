@@ -27,6 +27,9 @@ final class ConfigTest extends TestCase
         yield 'plain media path' => ['package-media/mautic/banner.png', 'https://cdn.example/mautic/package-media/mautic/banner.png'];
         yield 'dots inside a name' => ['package-media/a..b/banner.png', 'https://cdn.example/mautic/package-media/a..b/banner.png'];
         yield 'parent segment' => ['package-media/../../secret.png', null];
+        yield 'parent segment before query' => ['package-media/..?x=1', null];
+        yield 'parent segment before fragment' => ['package-media/../banner.png#x', null];
+        yield 'backslash parent segment' => ['package-media/..\\..\\secret.png', null];
         yield 'encoded parent segment' => ['package-media/%2e%2e/secret.png', null];
         yield 'current segment' => ['package-media/./banner.png', null];
         yield 'missing banner' => [null, null];

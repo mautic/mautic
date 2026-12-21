@@ -74,7 +74,8 @@ final readonly class Config
             return null;
         }
 
-        if (preg_match('#(^|/)(\.|%2e){1,2}(/|$)#i', substr($url, strlen($base.'/package-media/')))) {
+        $path = (string) parse_url($url, PHP_URL_PATH);
+        if (preg_match('#(^|/)(\.|%2e){1,2}(/|$)|\\\\#i', $path)) {
             return null;
         }
 
