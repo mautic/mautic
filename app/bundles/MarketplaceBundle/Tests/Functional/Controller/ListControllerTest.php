@@ -99,6 +99,20 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->assertSame('Fallback copy', trim($crawler->filter('#marketplace-packages .card__copy')->eq(0)->text()));
     }
 
+    public function testDownloadCountsRoundDownToOneDecimal(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/list.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['results'][0]['downloads'] = 1500;
+        $payload['results'][1]['downloads'] = 1999;
+        $this->getClientMockHandler()->append(new Response(SymfonyResponse::HTTP_OK, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('1.5k', $crawler->filter('#marketplace-packages .card__metadata')->eq(0)->text());
+        $this->assertStringContainsString('1.9k', $crawler->filter('#marketplace-packages .card__metadata')->eq(1)->text());
+    }
+
     public function testMarketplaceListWithSearchQuery(): void
     {
         $handlerStack = $this->getClientMockHandler();

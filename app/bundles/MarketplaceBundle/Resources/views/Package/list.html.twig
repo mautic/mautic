@@ -76,7 +76,7 @@
             {% for item in items %}
                 {% set rating = item.averageRating ? 'marketplace.package.rating.summary'|trans({'%rating%': item.averageRating|number_format(1), '%count%': item.reviewCount}) : 'marketplace.package.rating.none'|trans %}
                 {% set type = packageTypes[item.type] ?? {label: 'marketplace.package.type.other', color: 'gray'} %}
-                {% set downloads = item.downloads >= 1000 ? 'marketplace.package.downloads.thousands'|trans({'%count%': (item.downloads / 1000)|round}) : item.downloads %}
+                {% set downloads = item.downloads >= 1000 ? 'marketplace.package.downloads.thousands'|trans({'%count%': (item.downloads / 1000)|round(1, 'floor')}) : item.downloads %}
                 {% set metadata %}
                     <div class="d-flex flex-wrap mt-16 gap-16">
                         <span class="d-flex align-items-center gap-2">
