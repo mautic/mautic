@@ -3,6 +3,7 @@
 ## Platform requirements
 
 - The minimum required PHP version has been increased from **8.2** to **8.4**.
+- The PHP extension `bcmath` is now required. `ip2location/ip2location-php` was updated from version 7 to 9, which uses it to look up IPv6 addresses.
 
 ## Removed code
 
@@ -876,6 +877,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
 ## Changed code
 
+- `bin/console mautic:install` now exits with code `1` when installation requirements are not met. It also checks them when started from a later step.
 - `geoip2/geoip2` was updated from version 2 to 3. Plugins that read GeoIP2 records directly can no longer use the `raw` property of models or the `record` property of records; use the typed readonly properties or `jsonSerialize()`.
 - `giggsey/libphonenumber-for-php` was updated from version 8 to 9. `libphonenumber\PhoneNumberFormat`, `PhoneNumberType` and the other constant classes are now native enums, so pass the enum case instead of an integer. `Mautic\CoreBundle\Helper\PhoneNumberHelper::format()` takes `PhoneNumberFormat $format` and returns `string`.
 - `guzzlehttp/guzzle` was updated from version 7 to 8, together with `guzzlehttp/psr7` 3, `guzzlehttp/promises` 3 and `guzzlehttp/oauth-subscriber` 1. `php-http/guzzle7-adapter` was removed. Plugins that use Guzzle should read the [Guzzle upgrade guide](https://github.com/guzzle/guzzle/blob/8.8/UPGRADING.md). The most common changes:

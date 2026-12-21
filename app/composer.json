@@ -46,7 +46,7 @@
     "guzzlehttp/guzzle": "~8.8.1",
     "guzzlehttp/oauth-subscriber": "^1.0",
     "helios-ag/fm-elfinder-bundle": "^13.0",
-    "ip2location/ip2location-php": "^7.2",
+    "ip2location/ip2location-php": "^9.8",
     "jbroadway/urlify": "^1.2",
     "jms/serializer-bundle": "^5.5",
     "joomla/filter": "~3.0.8",

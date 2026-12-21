@@ -4131,47 +4131,65 @@
         },
         {
             "name": "ip2location/ip2location-php",
-            "version": "7.2.5",
+            "version": "9.8.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/ip2location/IP2Location-PHP-Module.git",
-                "reference": "5f637f2e95e51861b9d969aa98f4e5868074f922"
+                "reference": "e18e5372cfa4b57f33d2dc8c15d24cee1ee6d1ce"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/ip2location/IP2Location-PHP-Module/zipball/5f637f2e95e51861b9d969aa98f4e5868074f922",
-                "reference": "5f637f2e95e51861b9d969aa98f4e5868074f922",
+                "url": "https://api.github.com/repos/ip2location/IP2Location-PHP-Module/zipball/e18e5372cfa4b57f33d2dc8c15d24cee1ee6d1ce",
+                "reference": "e18e5372cfa4b57f33d2dc8c15d24cee1ee6d1ce",
                 "shasum": ""
+            },
+            "require": {
+                "ext-bcmath": "*",
+                "ext-curl": "*",
+                "ext-json": "*",
+                "php": ">=7.2"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^9.5"
             },
             "type": "library",
             "autoload": {
-                "classmap": [
-                    "IP2Location.php"
-                ]
+                "psr-4": {
+                    "IP2Location\\": "src"
+                }
             },
             "notification-url": "https://packagist.org/downloads/",
             "license": [
-                "LGPLv3"
+                "MIT"
             ],
             "authors": [
                 {
                     "name": "IP2Location",
                     "email": "support@ip2location.com",
-                    "homepage": "http://www.ip2location.com"
+                    "homepage": "https://www.ip2location.com"
                 }
             ],
             "description": "[Official Release] IP2Location PHP API to get location info from IPv4 and IPv6 address.",
-            "homepage": "http://www.ip2location.com",
+            "homepage": "https://www.ip2location.com",
             "keywords": [
+                "area code",
                 "geolocation",
+                "ip geolocation",
                 "ip2location",
-                "ip2locationlite"
+                "ip2locationlite",
+                "isp",
+                "mcc",
+                "mnc",
+                "time zone",
+                "usage type",
+                "zip code"
             ],
             "support": {
                 "issues": "https://github.com/ip2location/IP2Location-PHP-Module/issues",
-                "source": "https://github.com/ip2location/IP2Location-PHP-Module/tree/7.2.5"
+                "source": "https://github.com/ip2location/IP2Location-PHP-Module/tree/9.8.1"
             },
-            "time": "2016-06-10T07:21:52+00:00"
+            "time": "2025-12-21T22:28:29+00:00",
+            "published-time": "2025-12-21T23:52:24+00:00"
         },
         {
             "name": "jbroadway/urlify",
@@ -6164,7 +6182,7 @@
             "dist": {
                 "type": "path",
                 "url": "app",
-                "reference": "488207d00d2fd5112632c92d2343988be25102ca"
+                "reference": "5f8752e53a79c13225df09a5bc138a5543de0714"
             },
             "require": {
                 "api-platform/core": "^4.4.11",
@@ -6196,7 +6214,7 @@
                 "guzzlehttp/guzzle": "~8.8.1",
                 "guzzlehttp/oauth-subscriber": "^1.0",
                 "helios-ag/fm-elfinder-bundle": "^13.0",
-                "ip2location/ip2location-php": "^7.2",
+                "ip2location/ip2location-php": "^9.8",
                 "jbroadway/urlify": "^1.2",
                 "jms/serializer-bundle": "^5.5",
                 "joomla/filter": "~3.0.8",
