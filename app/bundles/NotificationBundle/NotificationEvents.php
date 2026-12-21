@@ -18,23 +18,6 @@ final class NotificationEvents
     public const string TOKEN_REPLACEMENT = 'mautic.notification_token_replacement';
 
     /**
-     * The mautic.notification_form_action_send event is thrown when a notification is sent
-     * as part of a form action.
-     *
-     * The event listener receives a
-     * Mautic\NotificationBundle\Event\SendingNotificationEvent instance.
-     */
-    public const string NOTIFICATION_ON_FORM_ACTION_SEND = 'mautic.notification_form_action_send';
-
-    /**
-     * The mautic.notification_on_send event is thrown when a notification is sent.
-     *
-     * The event listener receives a
-     * Mautic\NotificationBundle\Event\NotificationSendEvent instance.
-     */
-    public const string NOTIFICATION_ON_SEND = 'mautic.notification_on_send';
-
-    /**
      * The mautic.notification.on_batch_trigger_action event is fired when the campaign action triggers.
      *
      * The event listener receives a

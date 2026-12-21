@@ -312,7 +312,7 @@ class Stat
         return $this;
     }
 
-    public function addClickDetails($details): void
+    public function addClickDetails(mixed $details): void
     {
         $this->clickDetails[] = $details;
 

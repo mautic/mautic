@@ -5,8 +5,8 @@ namespace Mautic\CoreBundle\Loader;
 use Mautic\CoreBundle\Event\RouteEvent;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Symfony\Component\Config\Loader\Loader;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\RouteCollection;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class RouteLoader extends Loader
 {

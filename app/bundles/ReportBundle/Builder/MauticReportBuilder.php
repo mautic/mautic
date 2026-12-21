@@ -11,9 +11,9 @@ use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Event\ReportFilterConditionEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Helper\RelativeDateHelper;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class MauticReportBuilder implements ReportBuilderInterface
 {
@@ -144,7 +144,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
     {
         $event = new ReportGeneratorEvent($this->entity, $options, $this->db->createQueryBuilder(), $this->channelListHelper);
 
-        // Trigger the REPORT_ON_GENERATE event to initialize the QueryBuilder
+        // Trigger the ReportGeneratorEvent to initialize the QueryBuilder
         $this->dispatcher->dispatch($event);
 
         // Build the QUERY

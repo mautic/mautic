@@ -28,6 +28,14 @@ final class UtmTagTest extends TestCase
         yield ['UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 UTM content longer like 191 ', 191];
     }
 
+    public function testSetUtmContentAcceptsNull(): void
+    {
+        $utmTag = new UtmTag();
+        $utmTag->setUtmContent(null);
+
+        $this->assertNull($utmTag->getUtmContent());
+    }
+
     #[DataProvider('utmTagsDataProvider')]
     public function testHasUtmTags(?string $utmCampaign, ?string $utmSource, ?string $utmMedium, ?string $utmContent, ?string $utmTerm, bool $expectedResult): void
     {

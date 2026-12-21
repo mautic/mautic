@@ -84,6 +84,7 @@ final class UpdateSchemaStepTest extends AbstractStepTestCase
             ]);
         $container->method('hasParameter')
             ->willReturnMap([
+                ['console.command.bundles', false],
                 ['console.command.ids', true],
                 ['console.lazy_command.ids', false],
             ]);

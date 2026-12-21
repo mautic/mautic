@@ -30,7 +30,7 @@ final class LeadDeviceRepository extends CommonRepository
         return 'd';
     }
 
-    public function getDevice(Lead $lead, $deviceNames = null, $deviceBrands = null, $deviceModels = null, $deviceOss = null, $deviceId = null): array
+    public function getDevice(Lead $lead, array|string|null $deviceNames = null, array|string|null $deviceBrands = null, array|string|null $deviceModels = null, array|string|null $deviceOss = null, int|string|null $deviceId = null): array
     {
         $selectQuery = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $selectQuery->select('es.id as id, es.device as device')

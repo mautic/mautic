@@ -30,7 +30,7 @@ final class RemovedContactTracker
     /**
      * @param int $campaignId
      */
-    public function clearRemovedContact($campaignId, $contactId): void
+    public function clearRemovedContact($campaignId, int|string $contactId): void
     {
         unset($this->removedContacts[$campaignId][$contactId]);
     }
@@ -38,7 +38,7 @@ final class RemovedContactTracker
     /**
      * @param int $campaignId
      */
-    public function wasContactRemoved($campaignId, $contactId): bool
+    public function wasContactRemoved($campaignId, int|string $contactId): bool
     {
         return !empty($this->removedContacts[$campaignId][$contactId]);
     }

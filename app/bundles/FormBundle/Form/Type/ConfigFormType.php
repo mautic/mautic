@@ -5,9 +5,12 @@ namespace Mautic\FormBundle\Form\Type;
 use Mautic\CoreBundle\Form\DataTransformer\ArrayLinebreakTransformer;
 use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
+use Mautic\FormBundle\EventListener\MaintenanceSubscriber;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Validator\Constraints\Positive;
 
 /**
  * @extends AbstractType<mixed>
@@ -85,6 +88,24 @@ final class ConfigFormType extends AbstractType
                     'tooltip' => 'mautic.form.config.form_results_data_sources.tooltip',
                 ],
                 'data'       => isset($options['data']['form_results_data_sources']) && (bool) $options['data']['form_results_data_sources'],
+            ]
+        );
+
+        $builder->add(
+            MaintenanceSubscriber::RETENTION_DAYS_PARAMETER,
+            IntegerType::class,
+            [
+                'label'       => 'mautic.form.config.form_submission_retention_days',
+                'label_attr'  => ['class' => 'form-label'],
+                'attr'        => [
+                    'class'   => 'form-control',
+                    'tooltip' => 'mautic.form.config.form_submission_retention_days.tooltip',
+                    'min'     => 1,
+                ],
+                'required'    => false,
+                'constraints' => [
+                    new Positive(message: 'mautic.form.config.form_submission_retention_days.invalid'),
+                ],
             ]
         );
 

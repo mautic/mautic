@@ -108,9 +108,9 @@ final readonly class TrackingHelper
         return $this->contactTracker->getContact();
     }
 
-    public function getAnonymizeIp()
+    public function getAnonymizeIp(): bool
     {
-        return $this->coreParametersHelper->get('google_analytics_anonymize_ip');
+        return (bool) $this->coreParametersHelper->get('google_analytics_anonymize_ip');
     }
 
     private function isLandingPage(): bool

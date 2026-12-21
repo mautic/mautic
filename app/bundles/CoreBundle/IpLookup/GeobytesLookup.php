@@ -50,7 +50,7 @@ final class GeobytesLookup extends AbstractRemoteDataLookup
         return "http://getcitydetails.geobytes.com/GetCityDetails?fqcn={$this->ip}";
     }
 
-    protected function parseResponse($response): void
+    protected function parseResponse(mixed $response): void
     {
         $data = json_decode($response);
         foreach ($data as $key => $value) {

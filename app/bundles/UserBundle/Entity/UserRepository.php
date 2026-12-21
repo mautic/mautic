@@ -63,9 +63,8 @@ final class UserRepository extends CommonRepository
         return (!empty($result)) ? $result[0] : null;
     }
 
-    public function setLastLogin($user): void
+    public function setLastLogin(User $user): void
     {
-        /** @var User $user */
         $now      = new DateTimeHelper();
         $datetime = $now->toUtcString();
         $conn     = $this->getEntityManager()->getConnection();
@@ -75,9 +74,8 @@ final class UserRepository extends CommonRepository
         ], ['id' => (int) $user->getId()]);
     }
 
-    public function setLastActive($user): void
+    public function setLastActive(User $user): void
     {
-        /** @var User $user */
         $now  = new DateTimeHelper();
         $conn = $this->getEntityManager()->getConnection();
         $conn->update(MAUTIC_TABLE_PREFIX.'users', ['last_active' => $now->toUtcString()], ['id' => (int) $user->getId()]);

@@ -9,10 +9,7 @@ use Symfony\Contracts\EventDispatcher\Event;
 
 abstract class AbstractPluginIntegrationEvent extends Event
 {
-    /**
-     * @var AbstractIntegration
-     */
-    protected $integration;
+    protected AbstractIntegration $integration;
 
     /**
      * Get the integration's name.

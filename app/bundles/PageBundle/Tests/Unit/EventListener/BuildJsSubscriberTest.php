@@ -79,9 +79,11 @@ final class BuildJsSubscriberTest extends TestCase
         // The browser's opt-out is applied again after the page's own parameters, so they can't turn it off
         $pageParameters = strpos($js, 'params[attr] = event[2][attr];');
         $this->assertNotFalse($pageParameters);
-        $this->assertGreaterThan($pageParameters, strpos($js, "keepBrowserSignal('do_not_track');"));
-        $this->assertGreaterThan($pageParameters, strpos($js, "keepBrowserSignal('global_privacy_control');"));
-        $this->assertLessThan(strrpos($js, 'm.deliverPageEvent(event, params);'), strpos($js, "keepBrowserSignal('global_privacy_control');"));
+        $browserSignals = strpos($js, 'keepBrowserSignal(browserSignals[signalIndex]);');
+        $this->assertNotFalse($browserSignals);
+        $this->assertGreaterThan($pageParameters, $browserSignals);
+        $this->assertLessThan(strrpos($js, 'm.deliverPageEvent(event, params);'), $browserSignals);
+        $this->assertStringContainsString('var browserSignals = m.getBrowserPrivacySignals();', $js, 'the page view reads the browser the same way the image on the page does');
         $this->assertStringContainsString('params[signal] = true;', $js);
     }
 }
