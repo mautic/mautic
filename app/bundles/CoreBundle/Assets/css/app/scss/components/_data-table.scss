@@ -215,6 +215,7 @@ $data-table-motion: 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
         letter-spacing: var(--body-compact-01-letter-spacing);
 
         td {
+            padding-block: var(--spacing-03);
             border-block-start: 1px solid var(--layer);
             border-block-end: 1px solid var(--border-subtle);
             color: var(--text-secondary);

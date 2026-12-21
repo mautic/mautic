@@ -124,8 +124,9 @@
                     {% endif %}
                     {% for column in columns %}
                         {% set sortState = column.sort|default(null) %}
+                        {% set headerClasses = (column.align|default('start') == 'end' ? ['data-table__cell--end'] : [])|merge(column.className|default('') ? [column.className] : []) %}
                         <th scope="col" id="{{ baseId|e('html_attr') }}-header-{{ column.key|e('html_attr') }}"
-                            class="{{ column.align|default('start') == 'end' ? 'data-table__cell--end' : '' }}{{ column.className|default('') ? ' ' ~ column.className|e('html_attr') : '' }}"
+                            class="{{ headerClasses|join(' ')|e('html_attr') }}"
                             {%- if column.width|default('') %} style="inline-size: {{ column.width|e('html_attr') }}"{% endif %}
                             {%- if column.sortable|default(false) or column.sortHref|default('') %} aria-sort="{{ sortState == 'asc' ? 'ascending' : (sortState == 'desc' ? 'descending' : 'none') }}"{% endif %}>
                             {% if column.sortHref|default('') %}
