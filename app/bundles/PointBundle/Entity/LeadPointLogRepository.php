@@ -30,7 +30,7 @@ final class LeadPointLogRepository extends CommonRepository
 
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'point_lead_action_log')
-            ->set('lead_id', $toLeadId)
+            ->set('lead_id', (string) $toLeadId)
             ->where('lead_id = '.$fromLeadId);
 
         if ([] !== $actions) {
