@@ -37,18 +37,6 @@ parameters:
 			path: app/bundles/CampaignBundle/Executioner/RealTimeExecutioner.php
 
 		-
-			message: '#^Parameter \#1 \$hour of method DateTime\:\:setTime\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 3
-			path: app/bundles/CampaignBundle/Executioner/Scheduler/Mode/Interval.php
-
-		-
-			message: '#^Parameter \#2 \$minute of method DateTime\:\:setTime\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 3
-			path: app/bundles/CampaignBundle/Executioner/Scheduler/Mode/Interval.php
-
-		-
 			message: '#^Method Mautic\\ChannelBundle\\EventListener\\CampaignSubscriber\:\:sendChannelMessage\(\) never returns bool so it can be removed from the return type\.$#'
 			identifier: return.unusedType
 			count: 1
@@ -281,18 +269,6 @@ parameters:
 			identifier: property.onlyWritten
 			count: 1
 			path: app/bundles/LeadBundle/Entity/LeadField.php
-
-		-
-			message: '#^Parameter \#1 \$hour of method DateTime\:\:setTime\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/LeadBundle/Model/ImportModel.php
-
-		-
-			message: '#^Parameter \#2 \$minute of method DateTime\:\:setTime\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/LeadBundle/Model/ImportModel.php
 
 		-
 			message: '#^Parameter \#2 \$dateFrom of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string\|null given\.$#'
