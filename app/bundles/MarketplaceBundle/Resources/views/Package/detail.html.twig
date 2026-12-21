@@ -153,7 +153,7 @@
         translateHeading: false,
         heading: latestVersion.displayName|default(packageDetail.packageBase.getHumanPackageName()),
         tags: leadSpaceTags,
-        media: {src: bannerUrl ?? 'app/assets/images/placeholder-image.png', referrerPolicy: 'no-referrer'},
+        media: {src: bannerUrl ?? getOverridableUrl('images/placeholder-image.png'), referrerPolicy: 'no-referrer'},
         gradientStyleScheme: bannerUrl ? 'with-gradient' : 'without-gradient',
         gradientStyleSchemeColor: bannerUrl ? '#000000' : '#e6e6e6',
     } only %}
