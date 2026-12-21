@@ -1493,6 +1493,7 @@ final class SugarcrmIntegration extends CrmAbstractIntegration
                     } else {
                         [$contactId, $object] = $reference;
                     }
+                    $contactId = (int) $contactId;
                 }
 
                 if (isset($item['ko']) && $item['ko']) {
