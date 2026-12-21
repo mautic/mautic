@@ -11,6 +11,7 @@ use Mautic\SmsBundle\Integration\Twilio\Configuration;
 use Mautic\SmsBundle\Integration\Twilio\TwilioTransport;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Twilio\Http\Client as HttpClient;
@@ -46,14 +47,15 @@ final class TwilioTransportTest extends TestCase
         $this->twilioTransport->sendSms($lead, 'some_content');
     }
 
-    public function testSendSmsReturnsErrorOnRedirectResponse(): void
+    #[DataProvider('provideRedirectResponseBody')]
+    public function testSendSmsReturnsErrorOnRedirectResponse(string $body): void
     {
         $configuration = new Configuration($this->createStub(IntegrationHelper::class));
         ReflectionHelper::setValue($configuration, 'messagingServiceSid', 'MS1234');
         ReflectionHelper::setValue($configuration, 'accountSid', 'AC1234');
 
         $httpClient = $this->createStub(HttpClient::class);
-        $httpClient->method('request')->willReturn(new Response(302, ''));
+        $httpClient->method('request')->willReturn(new Response(302, $body));
 
         $twilioTransport = new TwilioTransport($configuration, $this->logger);
         ReflectionHelper::setValue($twilioTransport, 'client', new Client('AC1234', 'token', httpClient: $httpClient));
@@ -63,7 +65,17 @@ final class TwilioTransportTest extends TestCase
 
         $this->logger->expects($this->once())->method('warning');
 
-        $this->assertSame('Twilio returned an unexpected response.', $twilioTransport->sendSms($lead, 'some_content'));
+        $this->assertSame('mautic.sms.transport.twilio.unexpected_response', $twilioTransport->sendSms($lead, 'some_content'));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRedirectResponseBody(): iterable
+    {
+        yield 'empty body' => [''];
+        yield 'empty JSON object' => ['{}'];
+        yield 'empty JSON array' => ['[]'];
     }
 
     public function testCreatePayload(): void

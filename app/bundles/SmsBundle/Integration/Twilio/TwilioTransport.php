@@ -15,6 +15,8 @@ use Twilio\Rest\Client;
 
 final class TwilioTransport implements TransportInterface, MMSTransportInterface
 {
+    private const UNEXPECTED_RESPONSE_MESSAGE = 'mautic.sms.transport.twilio.unexpected_response';
+
     private ?Client $client = null;
 
     public function __construct(
@@ -54,10 +56,17 @@ final class TwilioTransport implements TransportInterface, MMSTransportInterface
             $messagingServiceSid = $this->configuration->getMessagingServiceSid();
             $this->configureClient();
 
-            $this->client->messages->create(
+            $messageInstance = $this->client->messages->create(
                 $this->sanitizeNumber($number),
                 $this->createPayload($messagingServiceSid, $content, $media)
             );
+
+            // The SDK does not throw its own exception on a 3xx response with a JSON body, the message has no SID then
+            if (null === $messageInstance->sid) {
+                $this->logger->warning(self::UNEXPECTED_RESPONSE_MESSAGE);
+
+                return self::UNEXPECTED_RESPONSE_MESSAGE;
+            }
 
             return true;
         } catch (NumberParseException $numberParseException) {
@@ -84,13 +93,12 @@ final class TwilioTransport implements TransportInterface, MMSTransportInterface
             return $twilioException->getMessage();
         } catch (\TypeError $typeError) {
             // The SDK does not throw its own exception on a 3xx response, it fails on the empty body instead
-            $message = 'Twilio returned an unexpected response.';
             $this->logger->warning(
-                $message,
+                self::UNEXPECTED_RESPONSE_MESSAGE,
                 ['exception' => $typeError]
             );
 
-            return $message;
+            return self::UNEXPECTED_RESPONSE_MESSAGE;
         }
     }
 
