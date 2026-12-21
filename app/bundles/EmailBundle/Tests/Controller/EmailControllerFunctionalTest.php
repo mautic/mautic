@@ -29,6 +29,7 @@ use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Model\RoleModel;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bridge\Doctrine\DataCollector\DoctrineDataCollector;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
@@ -664,10 +665,13 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('50', $weight->attr('value'));
     }
 
-    public function testNewVariantsSplitTheRemainingTrafficWithTheParent(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testNewVariantsSplitTheRemainingTrafficWithTheParent(bool $published): void
     {
         $segment = $this->createSegment('Variant segment', 'variant-segment');
         $parent  = $this->createEmail('Parent', 'Parent subject', 'list', 'blank', 'Parent html', $segment, ['enableAbTest' => true, 'totalWeight' => 100, 'winnerCriteria' => 'email.openrate']);
+        $parent->setIsPublished($published);
         $this->em->flush();
 
         foreach ([50, 25, 12] as $index => $expectedWeight) {
@@ -685,6 +689,13 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
             $weights[$variant->getName()] = $variant->getVariantSettings()['weight'];
         }
         $this->assertEquals(['Variant 0' => 50, 'Variant 1' => 25, 'Variant 2' => 12], $weights);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$parent->getId());
+        $form    = $crawler->selectButton('Save & Close')->form();
+        $form['emailform[isPublished]']->setValue('1');
+        $this->client->submit($form);
+        $this->em->clear();
+        $this->assertTrue($this->em->find(Email::class, $parent->getId())->getIsPublished());
     }
 
     /**

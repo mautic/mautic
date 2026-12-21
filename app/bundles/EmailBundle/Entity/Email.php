@@ -529,7 +529,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         $metadata->addConstraint(new Callback(
             function (Email $email, ExecutionContextInterface $context): void {
                 if ($email->isVariant()) {
-                    $weight = $email->getVariantParent()?->getIsPublished() ? (int) ($email->getVariantSettings()['weight'] ?? 0) : 0;
+                    $weight = $email->isVariant(true) ? (int) ($email->getVariantSettings()['weight'] ?? 0) : 0;
                     if ($weight > $email->calculateAvailableVariantWeight()) {
                         $context->buildViolation('mautic.core.variant_weights_invalid')
                             ->atPath('variantSettings[weight]')
@@ -1009,7 +1009,8 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         $available = 100;
         foreach ($children as $child) {
             // Saving the parent propagates its publication flag to all children. Editing a child leaves siblings unchanged.
-            $published = $parent ? $child->getIsPublished() : $this->getIsPublished();
+            // Publishing an unpublished parent publishes every child, so each child reserves its share in advance.
+            $published = $parent ? !$parent->getIsPublished() || $child->getIsPublished() : $this->getIsPublished();
             if ($child !== $this && $published) {
                 $available -= (int) ($child->getVariantSettings()['weight'] ?? intdiv(100, $count));
             }
