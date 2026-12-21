@@ -23,14 +23,6 @@
     {%- endif -%}
 {%- endmacro %}
 
-{% macro sortValue(value) -%}
-    {%- if value is iterable -%}
-        {{ value.sortValue ?? value.label ?? '' }}
-    {%- else -%}
-        {{ value }}
-    {%- endif -%}
-{%- endmacro %}
-
 {% set columns = columns|default([]) %}
 {% set rows = rows|default([]) %}
 {% set size = size|default('md') %}
@@ -137,7 +129,7 @@
                             {%- if column.width|default('') %} style="inline-size: {{ column.width|e('html_attr') }}"{% endif %}
                             {%- if column.sortable|default(false) or column.sortHref|default('') %} aria-sort="{{ sortState == 'asc' ? 'ascending' : (sortState == 'desc' ? 'descending' : 'none') }}"{% endif %}>
                             {% if column.sortHref|default('') %}
-                                <a class="data-table__sort" href="{{ column.sortHref|e('html_attr') }}" data-toggle="ajax" data-target="{{ target|default('.page-list')|e('html_attr') }}">
+                                <a class="data-table__sort" href="{{ column.sortHref|e('html_attr') }}"{% if column.serverSort is defined %} data-data-table-server-sort data-sort-field="{{ column.serverSort.field|e('html_attr') }}" data-sort-list="{{ column.serverSort.list|e('html_attr') }}"{% else %} data-toggle="ajax"{% endif %} data-target="{{ target|default('.page-list')|e('html_attr') }}">
                                     <span class="data-table__sort-label">{{ column.label|trans }}</span>
                                     <i class="ri-arrow-up-line data-table__sort-icon" aria-hidden="true"></i>
                                     <i class="ri-arrow-up-down-line data-table__sort-icon-unsorted" aria-hidden="true"></i>
@@ -170,6 +162,7 @@
                 {% else %}
                     {% for row in rows %}
                         {% set rowId = ((row.id ?? loop.index0)|replace({' ': '-', '[': '-', ']': '', '.': '-'})) ~ '-' ~ loop.index0 %}
+                        {% set rowKey = row.id ?? loop.index0 %}
                         {% set isSelected = row.isSelected|default(false) %}
                         {% set isExpanded = isExpandable and row.expansion is defined and row.isExpanded|default(false) %}
                         {% set rowClasses = ['data-table__row'] %}
@@ -189,12 +182,13 @@
                             {% endif %}
                             {% if selection %}
                                 <td class="data-table__select-cell">
-                                    <input type="{{ selection == 'multi' ? 'checkbox' : 'radio' }}" class="form-check-input{{ row.selectionClassName|default('') ? ' ' ~ row.selectionClassName|e('html_attr') : '' }}" id="{{ baseId|e('html_attr') }}-select-{{ rowId|e('html_attr') }}" name="{{ (selection == 'multi' ? row.name|default(baseId ~ '-select[]') : baseId ~ '-select')|e('html_attr') }}" value="{{ (row.id ?? loop.index0)|e('html_attr') }}" data-data-table-select{{ _self.attributes(row.selectionAttr) }} aria-label="{{ 'mautic.core.data_table.select_row'|trans|e('html_attr') }}"{{ isSelected ? ' checked' : '' }}{{ row.isDisabled|default(false) ? ' disabled' : '' }}>
+                                    <input type="{{ selection == 'multi' ? 'checkbox' : 'radio' }}" class="form-check-input{{ row.selectionClassName|default('') ? ' ' ~ row.selectionClassName|e('html_attr') : '' }}" id="{{ baseId|e('html_attr') }}-select-{{ rowId|e('html_attr') }}" name="{{ (selection == 'multi' ? row.name|default(baseId ~ '-select[]') : baseId ~ '-select')|e('html_attr') }}" value="{{ rowKey|e('html_attr') }}" data-data-table-select{{ _self.attributes(row.selectionAttr) }} aria-label="{{ (row.selectionLabel is defined ? 'mautic.core.data_table.select_named_row'|trans({'%name%': row.selectionLabel}) : 'mautic.core.data_table.select_row'|trans)|e('html_attr') }}"{{ isSelected ? ' checked' : '' }}{{ row.isDisabled|default(false) ? ' disabled' : '' }}>
                                 </td>
                             {% endif %}
                             {% for column in columns %}
                                 {% set value = row.cells[column.key] ?? null %}
-                                <td headers="{{ baseId|e('html_attr') }}-header-{{ column.key|e('html_attr') }}"{% set cellClasses = (column.align|default('start') == 'end' ? ['data-table__cell--end'] : [])|merge(column.className|default('') ? [column.className] : []) %}{% if cellClasses %} class="{{ cellClasses|join(' ')|e('html_attr') }}"{% endif %} data-sort-value="{{ _self.sortValue(value)|e('html_attr') }}">{{ _self.cell(value) }}</td>
+                                {% set sortValue = value is iterable ? value.sortValue ?? value.label ?? '' : value %}
+                                <td headers="{{ baseId|e('html_attr') }}-header-{{ column.key|e('html_attr') }}"{% set cellClasses = (column.align|default('start') == 'end' ? ['data-table__cell--end'] : [])|merge(column.className|default('') ? [column.className] : []) %}{% if cellClasses %} class="{{ cellClasses|join(' ')|e('html_attr') }}"{% endif %} data-sort-value="{{ sortValue|e('html_attr') }}">{{ _self.cell(value) }}</td>
                             {% endfor %}
                             {% if hasRowActions %}
                                 <td class="data-table__actions-cell">

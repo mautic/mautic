@@ -814,7 +814,7 @@ Mautic.filterDataTable = function (table, query) {
 };
 
 document.addEventListener('click', (event) => {
-    const target = event.target.closest('[data-data-table-expand], [data-data-table-expand-all], [data-data-table-sort], [data-data-table-cancel]');
+    const target = event.target.closest('[data-data-table-expand], [data-data-table-expand-all], [data-data-table-sort], [data-data-table-server-sort], [data-data-table-cancel]');
     const table = target && target.closest('[data-data-table]');
 
     if (!table) {
@@ -830,8 +830,14 @@ document.addEventListener('click', (event) => {
         Mautic.updateDataTableExpandAll(table);
     } else if (target.matches('[data-data-table-sort]')) {
         Mautic.sortDataTable(table, target);
+    } else if (target.matches('[data-data-table-server-sort]')) {
+        if (!event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            Mautic.reorderTableData(target.dataset.sortList, target.dataset.sortField, 'list', target.dataset.target);
+        }
     } else {
         Mautic.setDataTableInputsChecked(table, Array.from(table.querySelectorAll('tbody [data-data-table-select]:checked')), false);
+        table.querySelector('[data-data-table-select-all]')?.focus();
     }
 });
 

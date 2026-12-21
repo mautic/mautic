@@ -89,6 +89,7 @@
         id: item.id,
         selectionClassName: 'list-checkbox',
         selectionAttr: {'data-toggle': 'selectrow', 'data-target': 'tbody'},
+        selectionLabel: item.name,
         actionsHtml: actionsHtml,
         cells: {
             name: {trustedHtml: nameHtml, sortValue: item.name},
@@ -115,6 +116,7 @@
 ] %}
     {% set columns = columns|merge([column|merge(column.orderBy is defined ? {
         sortHref: path('mautic_segment_index', {tmpl: 'list', name: 'lead.list', orderby: column.orderBy}),
+        serverSort: {field: column.orderBy, list: 'lead.list'},
         sort: order == column.orderBy ? (dir == 'ASC' ? 'asc' : 'desc') : 'none',
     } : {})]) %}
 {% endfor %}
