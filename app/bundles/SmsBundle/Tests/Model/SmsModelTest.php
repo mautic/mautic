@@ -142,6 +142,69 @@ final class SmsModelTest extends TestCase
         $this->sendMessage(true);
     }
 
+    public function testSendSmsReportsTransportErrorAsFailed(): void
+    {
+        $sms = new Sms();
+        ReflectionHelper::setValue($sms, 'id', 1);
+        $sms->setMessage('test');
+
+        $lead1 = new Lead();
+        $lead1->setMobile('+1234567890');
+        $lead1->setId(1);
+
+        $lead2 = new Lead();
+        $lead2->setMobile('+123456790');
+        $lead2->setId(2);
+
+        $smsRepository = $this->createMock(SmsRepository::class);
+        $smsRepository->expects($this->once())
+            ->method('upCount')
+            ->with(1, 'sent', 1);
+
+        $statRepository = $this->createMock(StatRepository::class);
+        $statRepository->expects($this->once())
+            ->method('saveEntities')
+            ->with($this->callback(function (array $stats) use ($lead1): bool {
+                $this->assertSame([1], array_keys($stats));
+                $this->assertSame($stats[1]->getLead(), $lead1);
+                return true;
+            }));
+
+        $smsModel = new SmsModel(
+            $this->pageTrackableModel,
+            $this->leadModel,
+            $this->transport,
+            $this->createStub(CacheProviderInterface::class),
+            $this->entityManger,
+            $this->security,
+            $this->dispatcher,
+            $this->urlGenerator,
+            $this->translator,
+            $this->userHelper,
+            $this->logger,
+            $this->coreParametersHelper,
+            $smsRepository,
+            $statRepository,
+            $this->createStub(LeadListRepository::class),
+        );
+
+        $this->transport->expects($this->once())
+            ->method('sendBatchSms')
+            ->willReturnCallback(function (RecipientCollection $recipientCollection): RecipientCollection {
+                $recipientCollection->getFieldByKey(1)->setResult(true);
+                $recipientCollection->getFieldByKey(2)->setResult('Twilio returned an unexpected response.');
+
+                return $recipientCollection;
+            });
+
+        $results = $smsModel->sendSms($sms, [$lead1, $lead2]);
+
+        $this->assertTrue($results[1]['sent']);
+        $this->assertSame('mautic.sms.timeline.status.delivered', $results[1]['status']);
+        $this->assertFalse($results[2]['sent']);
+        $this->assertSame('Twilio returned an unexpected response.', $results[2]['status']);
+    }
+
     private function sendMessage(bool $isMMS = false): void
     {
         $sms = new Sms();
