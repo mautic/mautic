@@ -183,7 +183,7 @@
     <hr>
 
     {% set detailTabs = [] %}
-    {% set overviewContent = include('@bundles/MarketplaceBundle/Resources/views/Package/Details/details--tab_overview.html.twig', {showInstallationLink: false}) %}
+    {% set overviewContent = include('@bundles/MarketplaceBundle/Resources/views/Package/Details/details--tab_overview.html.twig') %}
     {% if overviewContent|trim is not empty %}
         {% set detailTabs = detailTabs|merge([{
             'title': 'mautic.core.overview',
