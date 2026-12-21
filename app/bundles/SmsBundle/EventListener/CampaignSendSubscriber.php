@@ -80,12 +80,23 @@ final readonly class CampaignSendSubscriber
     private function processResponse(PendingEvent $event, array $result): void
     {
         foreach ($event->getPending() as $log) {
-            if (isset($result[$log->getLead()->getId()])) {
-                $log->appendToMetadata($result);
-                $event->pass($log);
+            $contactResult = $result[$log->getLead()->getId()] ?? null;
+            if (null === $contactResult) {
+                continue;
             }
+
+            $log->appendToMetadata($result);
+
+            // Only results from the transport have a type, the others are skipped contacts, e.g. not contactable or queued
+            if (false === $contactResult['sent'] && isset($contactResult['type'])) {
+                $event->fail($log, $this->translator->trans($contactResult['status']));
+
+                continue;
+            }
+
+            $event->pass($log);
         }
 
-        $event->failRemaining($this->translator->trans('mautic.sms.campaign.failed.missing_entity'));
+        $event->failRemainingPending($this->translator->trans('mautic.sms.campaign.failed.missing_entity'));
     }
 }

@@ -173,4 +173,43 @@ final class CampaignSendSubscriberTest extends TestCase
         $this->assertCount(1, $pendingEvent->getContacts());
         $subscriber->onCampaignTriggerBatchAction($pendingEvent);
     }
+
+    public function testFailContactWhenTransportFails(): void
+    {
+        $sms = new Sms();
+        ReflectionHelper::setEntityId($sms, 1);
+        $sms->setIsPublished(true);
+
+        $this->smsModel->method('getEntity')->willReturn($sms);
+        $this->smsModel->method('sendSms')->willReturn([
+            1 => ['sent' => true, 'type' => 'mautic.sms.sms', 'status' => 'mautic.sms.timeline.status.delivered'],
+            2 => ['sent' => false, 'type' => 'mautic.sms.sms', 'status' => 'Twilio returned an unexpected response.'],
+            3 => ['sent' => false, 'status' => 'mautic.sms.campaign.failed.not_contactable'],
+        ]);
+        $this->translator->method('trans')->willReturnArgument(0);
+
+        $event = new Event();
+        $event->setProperties(['sms' => 1]);
+        $event->setCampaign(new Campaign());
+
+        $logs = [];
+        foreach ([1, 2, 3] as $contactId) {
+            $contact = new Lead();
+            $contact->setId($contactId);
+
+            $log = new LeadEventLog();
+            ReflectionHelper::setEntityId($log, $contactId);
+            $log->setLead($contact);
+
+            $logs[$contactId] = $log;
+        }
+
+        $pendingEvent = new PendingEvent(new ActionAccessor([]), $event, new ArrayCollection($logs));
+
+        $this->subscriber->onCampaignTriggerBatchAction($pendingEvent);
+
+        $this->assertSame([1, 3], $pendingEvent->getSuccessful()->getKeys());
+        $this->assertSame([2], $pendingEvent->getFailures()->getKeys());
+        $this->assertSame('Twilio returned an unexpected response.', $logs[2]->getFailedLog()?->getReason());
+    }
 }
