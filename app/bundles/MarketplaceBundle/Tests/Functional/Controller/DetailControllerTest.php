@@ -71,20 +71,31 @@ final class DetailControllerTest extends MauticMysqlTestCase
         yield 'whitespace' => [" \n\t"];
     }
 
-    public function testPackageWithoutDescriptionOrOutcomesHidesDescriptionSection(): void
+    #[DataProvider('outcomesWithoutDescription')]
+    public function testPackageWithoutDescriptionRendersOnlyAvailableContent(string $outcomes): void
     {
         $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
         $payload['package']['description'] = '';
         foreach ($payload['package']['versions'] as &$version) {
             $version['extra']['detailed_description'] = '';
-            $version['extra']['expected_outcomes']    = '';
+            $version['extra']['expected_outcomes']    = $outcomes;
         }
         unset($version);
         $this->getClientMockHandler()->append(new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)));
 
         $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
         $this->assertResponseIsSuccessful();
-        $this->assertCount(0, $crawler->filter('.marketplace-detail__description'));
+        $this->assertCount(0, $crawler->filter('div.marketplace-detail__description'));
+        $this->assertCount('' === $outcomes ? 0 : 1, $crawler->filter('.detail-header [role="heading"][aria-level="2"]'));
+        if ('' !== $outcomes) {
+            $this->assertSelectorTextContains('section.marketplace-detail__description', 'More conversions');
+        }
+    }
+
+    public static function outcomesWithoutDescription(): iterable
+    {
+        yield 'no outcomes' => [''];
+        yield 'outcomes only' => ['More **conversions**'];
     }
 
     public function testRichPackageMetadataAndMarkdown(): void

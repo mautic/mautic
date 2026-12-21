@@ -1,15 +1,17 @@
 {% set detailed_description = latestVersion.extra.detailed_description|default('') %}
 {% set expected_outcomes = latestVersion.extra.expected_outcomes|default('') %}
-{% set description = detailed_description|marketplace_markdown %}
-{% set outcomes = expected_outcomes|marketplace_markdown %}
-{% if (description ?: packageDetail.packageBase.description|marketplace_markdown) or outcomes %}
+{% set description = detailed_description|marketplace_markdown|purify ?: packageDetail.packageBase.description|marketplace_markdown|purify %}
+{% set outcomes = expected_outcomes|marketplace_markdown|purify %}
+{% if description or outcomes %}
 <section class="detail-header mt-80">
     {% set contentBlockChild %}
-        <div class="marketplace-detail__description type-body-02">{{ (description ?: packageDetail.packageBase.description|marketplace_markdown)|purify }}</div>
+        {% if description %}
+            <div class="marketplace-detail__description type-body-02">{{ description|raw }}</div>
+        {% endif %}
         {% if outcomes %}
             <section class="marketplace-detail__description type-body-02 mt-32">
                 <h3>{{ 'marketplace.package.outcomes'|trans }}</h3>
-                {{ outcomes|purify }}
+                {{ outcomes|raw }}
             </section>
         {% endif %}
     {% endset %}
