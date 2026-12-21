@@ -115,7 +115,7 @@ final class NotificationRepository extends CommonRepository
     /**
      * Up the click/sent counts.
      */
-    public function upCount($id, string $type = 'sent', int $increaseBy = 1): void
+    public function upCount(int|string $id, string $type = 'sent', int $increaseBy = 1): void
     {
         try {
             $q = $this->getEntityManager()->getConnection()->createQueryBuilder();

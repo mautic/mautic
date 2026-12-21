@@ -6,7 +6,7 @@ namespace Mautic\FormBundle\Collector;
 
 use Mautic\FormBundle\Collection\FieldCollection;
 use Mautic\FormBundle\Event\FieldCollectEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\ResetInterface;
 
 final class FieldCollector implements FieldCollectorInterface, ResetInterface

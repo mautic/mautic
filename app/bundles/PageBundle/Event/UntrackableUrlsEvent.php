@@ -31,7 +31,7 @@ final class UntrackableUrlsEvent extends Event
     /**
      * set a URL or token to not convert to trackables.
      */
-    public function addNonTrackable($url): void
+    public function addNonTrackable(string $url): void
     {
         $this->doNotTrack[] = $url;
     }

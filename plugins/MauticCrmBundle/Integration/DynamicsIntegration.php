@@ -179,7 +179,7 @@ final class DynamicsIntegration extends CrmAbstractIntegration
      *
      * @return mixed[]
      */
-    public function populateLeadData($lead, array $config = [], $object = 'Contacts'): array
+    public function populateLeadData($lead, array $config = [], string $object = 'Contacts'): array
     {
         if ('company' === $object) {
             $object = 'accounts';
@@ -268,10 +268,10 @@ final class DynamicsIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (ApiErrorException $exception) {
-            $this->logIntegrationError($exception);
+        } catch (ApiErrorException $apiErrorException) {
+            $this->logIntegrationError($apiErrorException);
             if (!$silenceExceptions) {
-                throw $exception;
+                throw $apiErrorException;
             }
 
             return [];
@@ -297,7 +297,7 @@ final class DynamicsIntegration extends CrmAbstractIntegration
 
         $this->amendLeadDataBeforePush($mappedData);
 
-        if (empty($mappedData)) {
+        if ($mappedData === []) {
             return false;
         }
 
@@ -333,19 +333,17 @@ final class DynamicsIntegration extends CrmAbstractIntegration
 
                 return true;
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return false;
     }
 
     /**
-     * @param array|null $query
-     *
      * @param-out int $executed
      */
-    public function getLeads(array $params = [], $query = null, &$executed = null, ?array $result = [], string $object = 'contacts'): int
+    public function getLeads(array $params = [], array|string|null $query = null, array|int|null &$executed = null, ?array $result = [], string $object = 'contacts'): int
     {
         if ('Contacts' === $object) {
             $object = 'contacts';
@@ -416,8 +414,8 @@ final class DynamicsIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $executed;
@@ -495,8 +493,8 @@ final class DynamicsIntegration extends CrmAbstractIntegration
                     }
                 }
             }
-        } catch (Exception $e) {
-            $this->logIntegrationError($e);
+        } catch (Exception $exception) {
+            $this->logIntegrationError($exception);
         }
 
         return $executed;
@@ -504,11 +502,8 @@ final class DynamicsIntegration extends CrmAbstractIntegration
 
     /**
      * Amend mapped lead data before creating to Mautic.
-     *
-     * @param array  $data
-     * @param string $object
      */
-    public function amendLeadDataBeforeMauticPopulate($data, $object = null): array
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object = null): array
     {
         if ('company' === $object) {
             $object = 'accounts';
@@ -723,7 +718,9 @@ final class DynamicsIntegration extends CrmAbstractIntegration
         $config                = $this->mergeConfigToFeatureSettings();
         $fieldsToUpdateInCrm   = isset($config['update_mautic']) ? array_keys($config['update_mautic'], 0) : [];
         $leadFields            = array_unique(array_values($config['leadFields'] ?? []));
-        $totalUpdated          = $totalCreated          = $totalErrors          = 0;
+        $totalUpdated          = 0;
+        $totalCreated          = 0;
+        $totalErrors          = 0;
 
         if ($key = array_search('mauticContactTimelineLink', $leadFields, true)) {
             unset($leadFields[$key]);

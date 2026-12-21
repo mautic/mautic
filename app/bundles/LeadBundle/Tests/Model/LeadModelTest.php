@@ -604,6 +604,21 @@ final class LeadModelTest extends TestCase
         $this->leadModel->modifyCompanies($lead, $companies);
     }
 
+    public function testModifyCompaniesKeepsCompanyWithNonCanonicalId(): void
+    {
+        $lead = $this->getLead(1);
+
+        $this->companyLeadRepositoryMock->expects($this->once())
+            ->method('getCompaniesByLeadId')
+            ->with($lead->getId())
+            ->willReturn([['company_id' => 1]]);
+
+        $this->companyModelMock->expects($this->never())->method('addLeadToCompany');
+        $this->companyModelMock->expects($this->never())->method('removeLeadFromCompany');
+
+        $this->leadModel->modifyCompanies($lead, ['01']);
+    }
+
     private function getLead(int $id): Lead
     {
         return new class($id) extends Lead {
@@ -832,7 +847,7 @@ final class LeadModelTest extends TestCase
 
         if ($shouldThrowException) {
             $this->expectException(\Exception::class);
-            $this->expectExceptionMessage('email: Invalid email address');
+            $this->expectExceptionMessageIsOrContains('email: Invalid email address');
         }
 
         $this->leadModel->import($fields, $data);
@@ -872,6 +887,25 @@ final class LeadModelTest extends TestCase
                 'shouldThrowException' => false,
             ],
         ];
+    }
+
+    public function testSetTagsKeepsNewTagWhenExistingTagIdMatchesSecondSubmittedId(): void
+    {
+        $existingTag = new Tag('existing');
+        ReflectionHelper::setEntityId($existingTag, 42);
+
+        $lead = new Lead();
+        $lead->addTag($existingTag);
+
+        $newTagReference = new Tag('new');
+        $this->entityManagerMock->expects($this->once())
+            ->method('getReference')
+            ->with(Tag::class, '12')
+            ->willReturn($newTagReference);
+
+        $this->leadModel->setTags($lead, ['12', '42']);
+
+        $this->assertSame([$existingTag, $newTagReference], $lead->getTags()->getValues());
     }
 
     #[DataProvider('xssTagPayloadsProvider')]

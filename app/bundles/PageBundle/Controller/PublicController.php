@@ -607,7 +607,7 @@ final class PublicController extends AbstractFormController
         if ($request->isXmlHttpRequest()) {
             try {
                 $model->hitVideo($request);
-            } catch (\Exception) {
+            } catch (\Exception|\TypeError) {
                 return new JsonResponse(['success' => false]);
             }
 

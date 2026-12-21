@@ -101,7 +101,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     private const string SETTINGS_PREFIX = 'settings_';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['email:read', 'download:read'])]
     #[ORM\Id]
@@ -332,7 +332,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     /**
      * Used to identify the page for the builder.
      */
-    private $sessionId;
+    private string|int|null $sessionId = null;
 
     /**
      * @var array
@@ -603,7 +603,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->content;
     }
 
-    public function setContent($content): static
+    public function setContent(array|string $content): static
     {
         $this->isChanged('content', $content);
         $this->content = $content;
@@ -659,22 +659,19 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         return $this->revision;
     }
 
-    public function setRevision($revision): static
+    public function setRevision(int $revision): static
     {
         $this->revision = $revision;
 
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getSessionId()
+    public function getSessionId(): string|int|null
     {
         return $this->sessionId;
     }
 
-    public function setSessionId($sessionId): static
+    public function setSessionId(int|string|null $sessionId): static
     {
         $this->sessionId = $sessionId;
 

@@ -111,7 +111,7 @@ final class TrackableModel extends AbstractCommonModel
     /**
      * Return a channel Trackable entity by URL.
      */
-    public function getTrackableByUrl($url, string $channel, $channelId): ?Trackable
+    public function getTrackableByUrl(string $url, string $channel, int $channelId): ?Trackable
     {
         if (empty($url)) {
             return null;
@@ -133,9 +133,11 @@ final class TrackableModel extends AbstractCommonModel
     /**
      * Get Trackable entities by an array of URLs.
      *
+     * @param array<string> $urls
+     *
      * @return array<Trackable>
      */
-    public function getTrackablesByUrls($urls, $channel, $channelId): array
+    public function getTrackablesByUrls(array $urls, string $channel, int $channelId): array
     {
         $uniqueUrls = array_unique(
             array_values($urls)
@@ -198,7 +200,7 @@ final class TrackableModel extends AbstractCommonModel
      *
      * @return mixed[]
      */
-    public function getTrackableList(string $channel, $channelId): array
+    public function getTrackableList(string $channel, int $channelId): array
     {
         return $this->trackableRepository->findByChannel($channel, $channelId);
     }
@@ -432,7 +434,7 @@ final class TrackableModel extends AbstractCommonModel
         return $trackableUrls;
     }
 
-    private function createTrackableEntity(string $url, $channel, $channelId): Trackable
+    private function createTrackableEntity(string $url, string $channel, int $channelId): Trackable
     {
         $redirect = $this->persistTrackables
             ? $this->redirectModel->createRedirectEntity($url)
@@ -525,7 +527,7 @@ final class TrackableModel extends AbstractCommonModel
     /**
      * Determines if a URL/token is in the do not track list.
      */
-    private function isInDoNotTrack($url): bool
+    private function isInDoNotTrack(string $url): bool
     {
         return array_any($this->doNotTrack, fn($notTrackable): int|false => preg_match('~'.$notTrackable.'~', $url));
     }
@@ -533,7 +535,7 @@ final class TrackableModel extends AbstractCommonModel
     /**
      * Validates that a token is trackable as a URL.
      */
-    private function validateTokenIsTrackable(string $token, $tokenizedHost = null): bool
+    private function validateTokenIsTrackable(string $token, ?string $tokenizedHost = null): bool
     {
         // Validate if this token is listed as not to be tracked
         if ($this->isInDoNotTrack($token)) {
@@ -561,7 +563,10 @@ final class TrackableModel extends AbstractCommonModel
         return $this->isValidUrl($tokenValue);
     }
 
-    private function isValidUrl($url, bool $forceScheme = true): bool
+    /**
+     * @param string|array<string, int|string> $url
+     */
+    private function isValidUrl(string|array $url, bool $forceScheme = true): bool
     {
         $urlParts = (!is_array($url)) ? parse_url($url) : $url;
 
@@ -603,9 +608,25 @@ final class TrackableModel extends AbstractCommonModel
      */
     private function httpBuildUrl(array $parts): string
     {
-        $uri = (string) Uri::fromParts($parts);
+        // Guzzle encodes what a token is written with: the braces, the pipe before a fallback, a space inside it.
+        // The link has to match the one in the content, so every token sits the build out and comes back as it was written.
+        $tokens = [];
+        foreach ($parts as $name => $part) {
+            if (!is_string($part)) {
+                continue;
+            }
 
-        // Decode curly braces that Guzzle encoded to preserve Mautic tokens like {contactfield=bar}
+            $parts[$name] = preg_replace_callback('/\{[^{}]*\}/', static function (array $token) use (&$tokens): string {
+                $placeholder          = 'mautic0token'.count($tokens).'x';
+                $tokens[$placeholder] = $token[0];
+
+                return $placeholder;
+            }, $part) ?? $part;
+        }
+
+        $uri = strtr((string) Uri::fromParts($parts), $tokens);
+
+        // A brace that belongs to no token is decoded as before
         return str_replace(['%7B', '%7D'], ['{', '}'], $uri);
     }
 

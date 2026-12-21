@@ -132,7 +132,7 @@ final class DynamicContentModel extends FormModel implements AjaxLookupModelInte
         return $this->formFactory->create(DynamicContentType::class, $entity, $options);
     }
 
-    public function setSlotContentForLead(DynamicContent $dwc, Lead $lead, $slot): void
+    public function setSlotContentForLead(DynamicContent $dwc, Lead $lead, string $slot): void
     {
         $qb = $this->em->getConnection()->createQueryBuilder();
 

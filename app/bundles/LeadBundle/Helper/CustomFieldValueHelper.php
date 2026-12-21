@@ -51,7 +51,7 @@ final class CustomFieldValueHelper
     }
 
     /**
-     * @param string               $value
+     * @param string|null          $value
      * @param array<string, mixed> $properties
      *
      * @return string
@@ -64,8 +64,9 @@ final class CustomFieldValueHelper
                 return $value;
             }
             foreach ($list as $property) {
-                if (isset($property[$value])) {
-                    return $property[$value];
+                // a null value is looked up as '', as PHP did before null array offsets were deprecated
+                if (isset($property[$value ?? ''])) {
+                    return $property[$value ?? ''];
                 }
                 if (isset($property['value']) && $property['value'] == $value) {
                     return $property['label'];
@@ -97,8 +98,8 @@ final class CustomFieldValueHelper
                             $properties[0] = $property;
                         }
                     }
-                    if (isset($properties[$value])) {
-                        $value = $properties[$value];
+                    if (isset($properties[$value ?? ''])) {
+                        $value = $properties[$value ?? ''];
                     }
                     break;
                 case self::TYPE_SELECT:

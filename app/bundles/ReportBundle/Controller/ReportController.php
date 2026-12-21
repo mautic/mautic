@@ -543,8 +543,6 @@ final class ReportController extends AbstractFormController
 
     /**
      * Shows a report.
-     *
-     * @param int $objectId   Report ID
      */
     #[Route(
         path: '/s/reports/view/{objectId}/{reportPage}',
@@ -552,7 +550,7 @@ final class ReportController extends AbstractFormController
         requirements: ['reportPage' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
         defaults: ['reportPage' => 1, 'objectId' => 0],
     )]
-    public function viewAction(Request $request, $objectId, int $reportPage = 1): Response
+    public function viewAction(Request $request, int|string $objectId, int $reportPage = 1): Response
     {
         $entity   = $this->reportModel->getEntity($objectId);
 
@@ -778,8 +776,6 @@ final class ReportController extends AbstractFormController
     }
 
     /**
-     * @param int    $objectId
-     *
      * @throws \Exception
      */
     #[Route(
@@ -788,7 +784,7 @@ final class ReportController extends AbstractFormController
         requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
         defaults: ['format' => 'csv', 'objectId' => 0],
     )]
-    public function exportAction(Request $request, $objectId, string $format = 'csv'): Response
+    public function exportAction(Request $request, int|string $objectId, string $format = 'csv'): Response
     {
         $entity   = $this->reportModel->getEntity($objectId);
 
