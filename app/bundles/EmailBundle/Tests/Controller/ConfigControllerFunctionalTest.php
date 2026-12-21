@@ -16,6 +16,10 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         if ('testTranslationsAreSavedPerLanguage' === $this->name()) {
             $this->configParams['locale'] = 'pt_BR';
         }
+        if ('testReorderingOtherLanguagesPreservesTheLegacyFallback' === $this->name()) {
+            $this->configParams['locale']           = 'en_US';
+            $this->configParams['unsubscribe_text'] = 'Existing fallback';
+        }
 
         parent::setUp();
     }
@@ -119,6 +123,28 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('es', $form['config[emailconfig][unsubscribe_text_translations][list][1][label]']->getValue());
         $this->assertSame('<a href="|URL|">Darse de baja</a>', $form['config[emailconfig][unsubscribe_text_translations][list][1][value]']->getValue());
         $this->assertSame('0', $form['config[emailconfig][default_signature_text_translations][list][1][value]']->getValue());
+    }
+
+    public function testReorderingOtherLanguagesPreservesTheLegacyFallback(): void
+    {
+        $rows = [
+            ['label' => 'es', 'value' => 'Darse de baja'],
+            ['label' => 'pt_BR', 'value' => 'Descadastrar'],
+        ];
+
+        foreach ([$rows, array_reverse($rows)] as $order) {
+            $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/emailconfig');
+            self::assertResponseIsSuccessful();
+            $form   = $crawler->selectButton('config[buttons][save]')->form();
+            $values = $form->getPhpValues();
+            $values['config']['emailconfig']['unsubscribe_text_translations']['list'] = $order;
+
+            $this->client->request($form->getMethod(), $form->getUri(), $values);
+            self::assertResponseIsSuccessful();
+            $parameters = $this->getConfigParameters();
+            $this->assertSame(array_column($order, 'value', 'label'), $parameters['unsubscribe_text_translations']);
+            $this->assertSame('Existing fallback', $parameters['unsubscribe_text']);
+        }
     }
 
     public function testDuplicateTranslationLanguagesAreRejected(): void

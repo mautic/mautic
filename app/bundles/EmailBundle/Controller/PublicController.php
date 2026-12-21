@@ -603,8 +603,9 @@ final class PublicController extends CommonFormController
             if ($isCorrectHash) {
                 $email = false;
                 $lead = false;
+                $contacts = $this->leadRepository->getContactsByEmail($urlEmail);
                 $model->removeDoNotContact($urlEmail);
-                $message = $this->buildResubscribeSuccessMessage($urlEmail, $secretHash, $idHash);
+                $message = $this->buildResubscribeSuccessMessage($urlEmail, $secretHash, $idHash, array_pop($contacts)?->getPreferredLocale());
             } else {
                 $email   = false;
                 $lead   = false;

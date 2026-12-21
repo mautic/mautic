@@ -36,10 +36,10 @@ final class LocalizedConfigTextHelper
         return (string) $coreParametersHelper->get($key);
     }
 
-    public static function baseText(mixed $translations, string $systemLocale): string
+    public static function baseText(mixed $translations, string $systemLocale): ?string
     {
         if (!is_array($translations)) {
-            return '';
+            return null;
         }
 
         foreach (array_unique(array_filter([$systemLocale, self::language($systemLocale)])) as $candidate) {
@@ -48,13 +48,7 @@ final class LocalizedConfigTextHelper
             }
         }
 
-        foreach ($translations as $value) {
-            if (is_string($value) && '' !== trim($value)) {
-                return $value;
-            }
-        }
-
-        return '';
+        return [] === $translations ? '' : null;
     }
 
     private static function language(?string $locale): ?string

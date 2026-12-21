@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Form\Type;
 
 use Mautic\ConfigBundle\Form\Type\DsnType;
+use Mautic\ConfigBundle\Mapper\Helper\RestrictionHelper;
 use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
 use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\CoreBundle\Form\Type\SortableListType;
@@ -138,7 +139,12 @@ final class ConfigType extends AbstractType
             'default_signature_text' => ['mautic.email.default.signature', ['%from_name%' => '|FROM_NAME|']],
         ];
 
+        $restricted = RestrictionHelper::prepareRestrictions((array) $this->coreParametersHelper->get('mautic.security.restrictedConfigFields'));
         foreach ($defaults as $key => [$defaultMessage, $defaultParameters]) {
+            if (isset($restricted[$key])) {
+                continue;
+            }
+
             $translations = $options['data'][$key.LocalizedConfigTextHelper::SUFFIX] ?? [];
             if (!is_array($translations) || [] === $translations) {
                 $legacyText    = $options['data'][$key] ?? null;
