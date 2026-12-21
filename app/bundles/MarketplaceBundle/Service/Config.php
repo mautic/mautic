@@ -74,6 +74,10 @@ final readonly class Config
             return null;
         }
 
+        if (preg_match('#(^|/)(\.|%2e){1,2}(/|$)#i', substr($url, strlen($base.'/package-media/')))) {
+            return null;
+        }
+
         return false !== filter_var($url, FILTER_VALIDATE_URL) ? $url : null;
     }
 }
