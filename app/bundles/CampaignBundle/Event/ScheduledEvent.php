@@ -38,13 +38,13 @@ final class ScheduledEvent extends Event
     /**
      * Check if an event is applicable.
      */
-    public function checkContext($eventType): bool
+    public function checkContext(string $eventType): bool
     {
         if (!$this->event instanceof CampaignEvent) {
             return false;
         }
 
-        return strtolower((string) $eventType) === strtolower((string) $this->event->getType());
+        return strtolower($eventType) === strtolower((string) $this->event->getType());
     }
 
     public function getEventConfig(): AbstractEventAccessor

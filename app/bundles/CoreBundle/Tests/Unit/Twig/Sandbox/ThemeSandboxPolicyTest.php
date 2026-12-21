@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Twig\Sandbox\ThemeSandboxPolicy;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 use Twig\Environment;
 use Twig\Extension\SandboxExtension;
@@ -59,9 +60,9 @@ final class ThemeSandboxPolicyTest extends TestCase
      * personalization such as {{ page.title }} (resolved to getTitle) keeps
      * working for custom themes.
      */
+    #[DoesNotPerformAssertions]
     public function testReadOnlyAccessorOnMauticEntityIsAllowed(): void
     {
-        $this->expectNotToPerformAssertions();
         $this->policy->checkMethodAllowed(new Page(), 'getTitle');
     }
 
@@ -91,9 +92,9 @@ final class ThemeSandboxPolicyTest extends TestCase
      * Form template methods are explicitly allowed so custom themes can
      * override form builder templates without breaking.
      */
+    #[DoesNotPerformAssertions]
     public function testFormTemplateMethodsAreAllowed(): void
     {
-        $this->expectNotToPerformAssertions();
         $field = new Field();
         $this->policy->checkMethodAllowed($field, 'showForContact');
         $this->policy->checkMethodAllowed($field, 'setType');
@@ -122,9 +123,9 @@ final class ThemeSandboxPolicyTest extends TestCase
         $this->policy->checkPropertyAllowed(new \stdClass(), 'anything');
     }
 
+    #[DoesNotPerformAssertions]
     public function testPropertyAccessOnMauticEntityIsAllowed(): void
     {
-        $this->expectNotToPerformAssertions();
         $this->policy->checkPropertyAllowed(new Page(), 'title');
     }
 
@@ -144,9 +145,9 @@ final class ThemeSandboxPolicyTest extends TestCase
         $this->policy->checkSecurity([], [], ['configGetParameter']);
     }
 
+    #[DoesNotPerformAssertions]
     public function testLegitimateFunctionsAndFiltersPass(): void
     {
-        $this->expectNotToPerformAssertions();
         $this->policy->checkSecurity(['if'], ['upper', 'escape'], ['getAssetUrl', 'constant']);
     }
 
@@ -174,9 +175,9 @@ final class ThemeSandboxPolicyTest extends TestCase
      * Twig's sandbox check __toString. Markup is a harmless string wrapper, so
      * this must be allowed or every theme using captured blocks breaks.
      */
+    #[DoesNotPerformAssertions]
     public function testMarkupToStringIsAllowed(): void
     {
-        $this->expectNotToPerformAssertions();
         $this->policy->checkMethodAllowed(new Markup('<p>hi</p>', 'UTF-8'), '__toString');
     }
 

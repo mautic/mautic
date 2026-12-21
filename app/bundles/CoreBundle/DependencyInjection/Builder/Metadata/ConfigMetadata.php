@@ -1,8 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\DependencyInjection\Builder\Metadata;
 
-use Illuminate\Support\Collection;
 use Mautic\CoreBundle\DependencyInjection\Builder\BundleMetadata;
 
 final class ConfigMetadata
@@ -29,42 +30,20 @@ final class ConfigMetadata
             return;
         }
 
-        $config = (new Collection($config));
-        $config->transform(
-            function ($configGroup, string $configGroupName) {
-                if (!is_array($configGroup)) {
-                    return $configGroup;
-                }
+        if (is_array($config['ip_lookup_services'] ?? null)) {
+            $this->ipLookupServices = array_merge($this->ipLookupServices, $config['ip_lookup_services']);
+        }
 
-                $configGroup = new Collection($configGroup);
+        if (is_array($config['parameters'] ?? null)) {
+            $config['parameters'] = $this->encodeParameters($config['parameters']);
+        }
 
-                switch ($configGroupName) {
-                    case 'ip_lookup_services':
-                        $this->ipLookupServices = array_merge($this->ipLookupServices, $configGroup->toArray());
-                        break;
-                    case 'parameters':
-                        return $this->prepareParameters($configGroup);
-                }
-
-                return $configGroup->toArray();
-            }
-        );
-
-        $this->metadata->setConfig($config->toArray());
+        $this->metadata->setConfig($config);
     }
 
     public function getIpLookupServices(): array
     {
         return $this->ipLookupServices;
-    }
-
-    private function prepareParameters(Collection $parameters): array
-    {
-        $parameters->transform(
-            fn ($parameterValue): mixed => $this->encodeParameters($parameterValue)
-        );
-
-        return $parameters->toArray();
     }
 
     /**

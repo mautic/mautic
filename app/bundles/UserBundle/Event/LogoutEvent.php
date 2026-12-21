@@ -26,7 +26,7 @@ final class LogoutEvent extends Event
     /**
      * Add value to session after it's been cleared.
      */
-    public function setPostSessionItem($key, $value): void
+    public function setPostSessionItem(string $key, mixed $value): void
     {
         $this->session[$key] = $value;
     }

@@ -6,12 +6,12 @@ final class FileHelper
 {
     public const int BYTES_TO_MEGABYTES_RATIO = 1_048_576;
 
-    public static function convertBytesToMegabytes($b): float
+    public static function convertBytesToMegabytes(int|float $b): float
     {
         return round($b / self::BYTES_TO_MEGABYTES_RATIO, 2);
     }
 
-    public static function convertMegabytesToBytes($mb): int|float
+    public static function convertMegabytesToBytes(int|float|string $mb): int|float
     {
         return $mb * self::BYTES_TO_MEGABYTES_RATIO;
     }

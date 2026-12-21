@@ -111,7 +111,7 @@ final class DoNotContactRepository extends CommonRepository
     /**
      * @param array<string, mixed> $options
      */
-    public function getTimelineStats($leadId = null, array $options = []): array
+    public function getTimelineStats(?int $leadId = null, array $options = []): array
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
 

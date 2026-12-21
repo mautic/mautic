@@ -124,7 +124,7 @@ final class ConnectwiseApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function updateContact(array $params, $id)
+    public function updateContact(array $params, int|string $id)
     {
         return $this->request('company/contacts/'.$id, $params, 'PATCH');
     }
@@ -142,7 +142,7 @@ final class ConnectwiseApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function getCampaignMembers($campaignId, int $page = 1)
+    public function getCampaignMembers(int|string $campaignId, int $page = 1)
     {
         return $this->request('marketing/groups/'.$campaignId.'/contacts', ['page' => $page, 'pageSize' => ConnectwiseIntegration::PAGESIZE]);
     }
@@ -191,10 +191,10 @@ final class ConnectwiseApi extends CrmApi
                     break;
                 }
             }
-        } catch (ApiErrorException $exception) {
-            if (404 !== $exception->getCode()) {
+        } catch (ApiErrorException $apiErrorException) {
+            if (404 !== $apiErrorException->getCode()) {
                 // Ignore 404 due to pagination
-                throw $exception;
+                throw $apiErrorException;
             }
         }
 

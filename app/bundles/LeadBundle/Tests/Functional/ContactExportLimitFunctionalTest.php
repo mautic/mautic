@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Functional;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\LeadBundle\DataFixtures\ORM\LoadLeadData;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\LeadModel;
 use Symfony\Component\HttpFoundation\Request;
@@ -21,18 +20,7 @@ final class ContactExportLimitFunctionalTest extends MauticMysqlTestCase
 
     public function testExportLimitExceeded(): void
     {
-        // Load test data
-        $this->loadFixtures([LoadLeadData::class]);
-
-        // Create additional contacts to exceed the limit
-        $contactModel = $this->getService(LeadModel::class);
-        for ($i = 0; $i < 3; ++$i) {
-            $contact = new Lead();
-            $contact->setFirstname("Test{$i}");
-            $contact->setLastname("Contact{$i}");
-            $contact->setEmail("test{$i}@test.com");
-            $contactModel->saveEntity($contact);
-        }
+        $this->createContacts();
 
         // Request the export
         $this->client->request(Request::METHOD_GET, '/s/contacts/batchExport?filetype=csv');
@@ -57,5 +45,33 @@ final class ContactExportLimitFunctionalTest extends MauticMysqlTestCase
             // the limit we set
             (string) $responseData['flashes']
         );
+    }
+
+    public function testExportWithinLimitCountsOnlySelectedContacts(): void
+    {
+        $ids = array_slice($this->createContacts(), 0, 2);
+
+        $this->client->request(Request::METHOD_GET, '/s/contacts/batchExport?filetype=csv&ids='.urlencode(json_encode($ids)));
+
+        self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function createContacts(): array
+    {
+        $contactModel = self::getContainer()->get(LeadModel::class);
+        $ids          = [];
+        for ($i = 0; $i < 3; ++$i) {
+            $contact = new Lead();
+            $contact->setFirstname("Test{$i}");
+            $contact->setLastname("Contact{$i}");
+            $contact->setEmail("test{$i}@test.com");
+            $contactModel->saveEntity($contact);
+            $ids[] = $contact->getId();
+        }
+
+        return $ids;
     }
 }

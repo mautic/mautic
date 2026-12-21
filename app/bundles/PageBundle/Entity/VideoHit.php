@@ -104,10 +104,10 @@ class VideoHit
     private $code;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private $referer;
+    private ?string $referer = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private $url;
+    private ?string $url = null;
 
     /**
      * @var string|null
@@ -337,38 +337,26 @@ class VideoHit
         return $this->code;
     }
 
-    /**
-     * @param string $referer
-     */
-    public function setReferer($referer): static
+    public function setReferer(?string $referer): static
     {
         $this->referer = $referer;
 
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getReferer()
+    public function getReferer(): ?string
     {
         return $this->referer;
     }
 
-    /**
-     * @param string $url
-     */
-    public function setUrl($url): static
+    public function setUrl(?string $url): static
     {
         $this->url = $url;
 
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getUrl()
+    public function getUrl(): ?string
     {
         return $this->url;
     }
@@ -537,7 +525,7 @@ class VideoHit
         return $this->timeWatched;
     }
 
-    public function setTimeWatched($timeWatched): static
+    public function setTimeWatched(int|string|null $timeWatched): static
     {
         $this->timeWatched = $timeWatched;
 

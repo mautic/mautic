@@ -67,7 +67,7 @@ class Import extends FormEntity
     public const int HIGH   = 1;
 
     /**
-     * @var int
+     * @var int|null
      */
     #[ORM\Id]
     #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
@@ -207,7 +207,7 @@ class Import extends FormEntity
     }
 
     /**
-     * @return int
+     * @return int|null
      */
     public function getId()
     {
@@ -601,9 +601,9 @@ class Import extends FormEntity
         return $this->setProperties($properties);
     }
 
-    public function setLastLineImported($line): void
+    public function setLastLineImported(int $line): void
     {
-        $this->properties['line'] = (int) $line;
+        $this->properties['line'] = $line;
     }
 
     /**

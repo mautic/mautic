@@ -26,7 +26,7 @@ final class UserCredentialsFactoryTest extends TestCase
         $clientFactory->expects($this->once())->method('create')->willReturn($client);
 
         $this->expectException(OidcException::class);
-        $this->expectExceptionMessage('mautic.open_id.login.exception.user_info');
+        $this->expectExceptionMessageIsOrContains('mautic.open_id.login.exception.user_info');
 
         $credentialsFactory = new UserCredentialsFactory($clientFactory, new ClientCredentials(), $this->createStub(LoggerInterface::class));
         $credentialsFactory->create();
@@ -49,7 +49,7 @@ final class UserCredentialsFactoryTest extends TestCase
         $clientFactory->expects($this->once())->method('create')->willReturn($client);
 
         $this->expectException(OidcException::class);
-        $this->expectExceptionMessage('mautic.open_id.login.exception.invalid_mapping_field');
+        $this->expectExceptionMessageIsOrContains('mautic.open_id.login.exception.invalid_mapping_field');
 
         $credentialsFactory = new UserCredentialsFactory($clientFactory, new ClientCredentials(), $this->createStub(LoggerInterface::class));
         $credentialsFactory->create();

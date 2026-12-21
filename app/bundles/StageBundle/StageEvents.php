@@ -10,20 +10,6 @@ namespace Mautic\StageBundle;
 final class StageEvents
 {
     /**
-     * The mautic.stage_on_build event is thrown before displaying the stage builder form to allow adding of custom actions.
-     *
-     * The event listener receives a Mautic\StageBundle\Event\StageBuilderEvent instance.
-     */
-    public const string STAGE_ON_BUILD = 'mautic.stage_on_build';
-
-    /**
-     * The mautic.stage_on_action event is thrown to execute a stage action.
-     *
-     * The event listener receives a Mautic\StageBundle\Event\StageActionEvent instance.
-     */
-    public const string STAGE_ON_ACTION = 'mautic.stage_on_action';
-
-    /**
      * The mautic.stage.on_campaign_batch_action event is dispatched when the campaign action triggers.
      *
      * The event listener receives a Mautic\CampaignBundle\Event\PendingEvent

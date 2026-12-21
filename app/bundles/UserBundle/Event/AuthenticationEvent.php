@@ -32,10 +32,8 @@ abstract class AuthenticationEvent extends Event
 
     /**
      * Message to display to user if there is a failed authentication.
-     *
-     * @var string
      */
-    private $failedAuthMessage;
+    private ?string $failedAuthMessage = null;
 
     /**
      * @param bool                            $isLoginCheck          Event executed from the mautic_sso_login_check route typically used as the SSO callback
@@ -174,7 +172,7 @@ abstract class AuthenticationEvent extends Event
     /**
      * Set the message to display to the user for failing auth.
      */
-    public function setFailedAuthenticationMessage($message): void
+    public function setFailedAuthenticationMessage(string $message): void
     {
         $this->failedAuthMessage = $message;
     }
@@ -248,7 +246,7 @@ abstract class AuthenticationEvent extends Event
     /**
      * @return UnifiedIntegrationInterface|false
      */
-    public function getIntegration($integrationName)
+    public function getIntegration(string $integrationName)
     {
         return $this->integrations[$integrationName] ?? false;
     }

@@ -1,15 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MauticPlugin\MauticCrmBundle\Api\Salesforce\Helper;
 
 final class RequestUrl
 {
     /**
      * Correctly generate the URL based on given URL parts.
-     *
-     * @return string
      */
-    public static function get($apiUrl, $queryUrl, $operation = null, $object = null)
+    public static function get(string $apiUrl, ?string $queryUrl, ?string $operation = null, ?string $object = null): string
     {
         if ($queryUrl) {
             return ($operation) ? sprintf($queryUrl.'/%s', $operation) : $queryUrl;

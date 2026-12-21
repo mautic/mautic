@@ -235,7 +235,7 @@ final class InputHelper
      *
      * @return string
      */
-    public static function raw($value, bool $urldecode = false)
+    public static function raw(mixed $value, bool $urldecode = false)
     {
         if ($urldecode) {
             return urldecode($value);
@@ -328,7 +328,7 @@ final class InputHelper
      *
      * @return mixed[]
      */
-    public static function cleanArray($value, bool $urldecode = false): array
+    public static function cleanArray(mixed $value, bool $urldecode = false): array
     {
         $value = self::clean($value, $urldecode);
 
@@ -451,6 +451,8 @@ final class InputHelper
 
     /**
      * Allows tags 'b', 'i', 'u', 'em', 'strong', 'a', 'span'.
+     *
+     * @param string[]|string $value
      *
      * @return mixed|string
      */
