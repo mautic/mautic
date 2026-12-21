@@ -25,8 +25,6 @@ parameters:
 			path: app/bundles/CampaignBundle/Entity/Event.php
 
 		-
-
-		-
 			message: '#^Cannot assign offset ''label'' to string\.$#'
 			identifier: offsetAssign.dimType
 			count: 1
@@ -277,8 +275,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/LeadBundle/Segment/Query/Filter/ForeignFuncFilterQueryBuilder.php
-
-		-
 
 		-
 			message: '#^Offset ''formType'' does not exist on array\{label\: false\}\.$#'
