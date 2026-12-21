@@ -375,7 +375,11 @@ Mautic.deleteTab = function(deleteBtn) {
                 // With the current tab key get an active tab.
                 const $tab = $navTabs.find('[data-bs-toggle="tab"]').filter(function () {
                     const target = this.getAttribute('data-bs-target') || this.getAttribute('href');
-                    return target === activeTab && !this.matches(':disabled, .disabled, [aria-disabled="true"]') && mQuery(this).is(':visible');
+                    return target === activeTab
+                        && !this.matches(':disabled, .disabled, [aria-disabled="true"]')
+                        && !mQuery(this).parentsUntil($navTabs[0]).addBack().filter(function () {
+                            return this.hidden || getComputedStyle(this).display === 'none';
+                        }).length;
                 }).first();
                 if ($tab.length) {
                     $tab.each((index, element) => bootstrap.Tab.getOrCreateInstance(element).show());
