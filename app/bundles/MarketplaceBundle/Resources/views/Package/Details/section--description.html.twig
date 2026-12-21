@@ -14,10 +14,7 @@
         {% endif %}
     {% endset %}
 
-    {% set versionsContent = include('@Marketplace/Package/Details/section--versions.html.twig', ignore_missing = true) %}
-    {% set reviewSummaryContent = include('@Marketplace/Package/Details/section--review-summary.html.twig', ignore_missing = true) %}
-
-    <div class="row justify-content-between">
+    <div class="row">
         <div class="col-xs-12 col-sm-12 col-md-7">
             {% include '@MauticCore/Components/content-block.html.twig' with {
                 heading: 'marketplace.package.description',
@@ -25,12 +22,6 @@
                 hasBorder: true
             } %}
         </div>
-        {% if versionsContent|trim or reviewSummaryContent|trim %}
-            <div class="col-xs-12 col-md-4">
-                {{ versionsContent }}
-                {{ reviewSummaryContent }}
-            </div>
-        {% endif %}
     </div>
 </section>
 {% endif %}
