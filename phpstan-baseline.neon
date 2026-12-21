@@ -85,18 +85,6 @@ parameters:
 			path: app/bundles/CoreBundle/Form/DataTransformer/SecondsConversionTransformer.php
 
 		-
-			message: '#^Parameter \#1 \$year of method DateTime\:\:setISODate\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/Helper/Chart/ChartQuery.php
-
-		-
-			message: '#^Parameter \#2 \$week of method DateTime\:\:setISODate\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/Helper/Chart/ChartQuery.php
-
-		-
 			message: '#^Method Mautic\\CoreBundle\\Helper\\DateTimeHelper\:\:getDateTime\(\) should return DateTime but returns DateTimeInterface\.$#'
 			identifier: return.type
 			count: 1
@@ -335,30 +323,6 @@ parameters:
 			identifier: arguments.count
 			count: 1
 			path: app/bundles/SmsBundle/Sms/TransportChain.php
-
-		-
-			message: '#^Parameter \#1 \$year of method Mautic\\StatsBundle\\Aggregate\\Collection\\StatCollection\:\:addStat\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/StatsBundle/Aggregate/Collection/StatCollection.php
-
-		-
-			message: '#^Parameter \#2 \$month of method Mautic\\StatsBundle\\Aggregate\\Collection\\StatCollection\:\:addStat\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/StatsBundle/Aggregate/Collection/StatCollection.php
-
-		-
-			message: '#^Parameter \#3 \$day of method Mautic\\StatsBundle\\Aggregate\\Collection\\StatCollection\:\:addStat\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/StatsBundle/Aggregate/Collection/StatCollection.php
-
-		-
-			message: '#^Parameter \#4 \$hour of method Mautic\\StatsBundle\\Aggregate\\Collection\\StatCollection\:\:addStat\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/StatsBundle/Aggregate/Collection/StatCollection.php
 
 		-
 			message: '#^Return type \(bool\) of method Mautic\\UserBundle\\Entity\\UserTokenRepository\:\:isSecretUnique\(\) should be compatible with return type \(Mautic\\UserBundle\\Entity\\UserToken\) of method Mautic\\UserBundle\\Entity\\UserTokenRepositoryInterface\:\:isSecretUnique\(\)$#'
