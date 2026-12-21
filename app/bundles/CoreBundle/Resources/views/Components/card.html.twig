@@ -36,20 +36,14 @@
 {% set common_heading_content %}
     {% if heading is defined %}
         <div class="card__heading-wrapper">
-            <h3 class="card-heading text-break {% if type == 'feature--large' %}type-fluid-heading-04{% else %}type-heading-0{{ type == 'link' ? '2' : '3' }}{% endif %} {% if type in ['default', 'feature--large'] %}mb-32{% elseif type not in ['pictogram', 'link'] %}mb-64{% endif %}">{{ heading|trans }}</h3>
+            <h3 class="card-heading text-break {% if type == 'feature--large' %}type-fluid-heading-04{% else %}type-heading-0{{ type == 'link' ? '2' : '3' }}{% endif %} {% if type in ['default', 'feature--large'] %}mb-32{% elseif type not in ['pictogram', 'link'] %}mb-64{% endif %}">{{ translateHeading ?? true ? heading|trans : heading }}</h3>
         </div>
     {% endif %}
 {% endset %}
 
 {% set common_copy_content %}
     {% if copy|default('') is not empty %}
-        <div class="card__copy type-body-02 pe-32 mb-32 {% if type == 'pictogram' %}mt-32{% endif %}">{{ copy|trans }}</div>
-    {% endif %}
-{% endset %}
-
-{% set common_custom_content %}
-    {% if customContent is defined and customContent is not empty %}
-        <div class="card__metadata">{{ customContent }}</div>
+        <div class="card__copy type-body-02 pe-32 mb-32 {% if type == 'pictogram' %}mt-32{% endif %}">{{ translateCopy ?? true ? copy|trans : copy }}</div>
     {% endif %}
 {% endset %}
 
@@ -165,7 +159,9 @@
                     {{ common_eyebrow_content }}
                     {{ common_heading_content }}
                     {{ common_copy_content }}
-                    {{ common_custom_content }}
+                    {% if customContent|default('') is not empty %}
+                        <div class="card__metadata">{{ customContent }}</div>
+                    {% endif %}
                     {% if tags|default([]) is not empty or hasFooter %}
                         <div class="card__bottom d-flex flex-wrap align-items-center gap-8 mt-auto pt-12">
                             {{ common_tags_content }}
@@ -184,7 +180,6 @@
                             {% endif %}
                         </div>
                     {% endif %}
-
                 </div>
             </div>
         {% endset %}

@@ -64,4 +64,16 @@ final readonly class Config
     {
         return $this->coreParametersHelper->get('composer_updates', false);
     }
+
+    public function getCatalogBannerUrl(?string $banner): ?string
+    {
+        $base = rtrim((string) $this->coreParametersHelper->get(self::MARKETPLACE_MEDIA_URL), '/');
+        $url  = $this->getBannerUrl($banner);
+
+        if (!str_starts_with($base, 'https://') || null === $url || !str_starts_with($url, $base.'/package-media/')) {
+            return null;
+        }
+
+        return false !== filter_var($url, FILTER_VALIDATE_URL) ? $url : null;
+    }
 }

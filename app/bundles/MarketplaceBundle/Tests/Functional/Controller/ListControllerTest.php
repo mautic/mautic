@@ -40,12 +40,13 @@ final class ListControllerTest extends MauticMysqlTestCase
         ));
     }
 
-    public function testMarketplaceUsesRegistryCatalogArtwork(): void
+    #[DataProvider('catalogArtwork')]
+    public function testMarketplaceUsesRegistryCatalogArtwork(?string $banner, string $expected): void
     {
         $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/list.json'), true, 512, JSON_THROW_ON_ERROR);
         $payload['results'][0]['displayname'] = 'Saelos for Mautic';
         $payload['results'][0]['headline']    = 'Manage your leads';
-        $payload['results'][0]['banner_url']  = 'https://example.com/saelos.png';
+        $payload['results'][0]['banner_url']  = $banner;
         $this->getClientMockHandler()->append(new Response(SymfonyResponse::HTTP_OK, [], json_encode($payload, JSON_THROW_ON_ERROR)));
 
         $crawler = $this->client->request('GET', '/s/marketplace');
@@ -55,13 +56,24 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->assertSame('/s/marketplace/detail/mautic/mautic-saelos-bundle', $package->attr('href'));
         $this->assertStringContainsString('Saelos for Mautic', $package->text());
         $this->assertStringContainsString('Manage your leads', $package->text());
-        $this->assertSame('https://example.com/saelos.png', $package->filter('img')->attr('src'));
+        $this->assertStringEndsWith($expected, explode('?', (string) $package->filter('img')->attr('src'), 2)[0]);
     }
 
-    public function testCardsShowPlainCopyAndDashForUnratedPackages(): void
+    public static function catalogArtwork(): iterable
+    {
+        $image = 'https://marketplace-api.mautic.org/storage/v1/object/public/package-media/mautic/saelos.png';
+        yield 'registry path' => ['package-media/mautic/saelos.png', $image];
+        yield 'registry URL' => [$image, $image];
+        yield 'external host' => ['https://example.com/saelos.png', '/app/assets/images/placeholder-image.png'];
+        yield 'missing artwork' => [null, '/app/assets/images/placeholder-image.png'];
+    }
+
+    public function testCardsShowPlainCopyAndEmptyRating(): void
     {
         $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/list.json'), true, 512, JSON_THROW_ON_ERROR);
         $payload['results'][0]['headline']       = '## **Manage** your [leads](https://example.com)';
+        $payload['results'][0]['type']           = 'unexpected-type';
+        $payload['results'][0]['displayname']    = ['unexpected'];
         $payload['results'][1]['average_rating'] = 4.5;
         $this->getClientMockHandler()->append(new Response(SymfonyResponse::HTTP_OK, [], json_encode($payload, JSON_THROW_ON_ERROR)));
 
@@ -69,7 +81,8 @@ final class ListControllerTest extends MauticMysqlTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertSame('Manage your leads', trim($crawler->filter('#marketplace-packages .card__copy')->eq(0)->text()));
-        $this->assertStringContainsString('—', $crawler->filter('#marketplace-packages .card__metadata')->eq(0)->text());
+        $this->assertStringContainsString('No ratings yet', $crawler->filter('#marketplace-packages .card__metadata')->eq(0)->text());
+        $this->assertSame('Other', $crawler->filter('#marketplace-package-type-1')->text());
         $this->assertStringContainsString('4.5', $crawler->filter('#marketplace-packages .card__metadata')->eq(1)->text());
     }
 

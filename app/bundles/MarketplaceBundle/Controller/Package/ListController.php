@@ -71,15 +71,19 @@ final class ListController extends CommonController
             $route .= '?'.http_build_query(['search' => $search]);
         }
 
+        $items = $this->pluginCollector->collectPackages($page, $limit, $filter->query, $filter->type);
+        foreach ($items as $item) {
+            $item->bannerUrl = $this->config->getCatalogBannerUrl($item->bannerUrl);
+        }
+
         return $this->delegateView(
             [
                 'returnUrl'      => $route,
                 'viewParameters' => [
                     'searchValue'       => $search,
                     'packageType'       => $filter->type,
-                    'marketplaceUrl'    => rtrim($this->config->getMarketplaceWebsiteUrl(), '/'),
                     'listRoute'         => $this->routeProvider->buildListRoute(),
-                    'items'             => $this->pluginCollector->collectPackages($page, $limit, $filter->query, $filter->type),
+                    'items'             => $items,
                     'count'             => $this->pluginCollector->getTotal(),
                     'page'              => $page,
                     'limit'             => $limit,
