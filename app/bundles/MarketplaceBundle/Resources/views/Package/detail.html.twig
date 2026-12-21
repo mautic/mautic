@@ -135,17 +135,15 @@
         } : {},
     }] %}
     {% for constraint in latestVersion.mauticVersionConstraints|default([]) %}
-        {% set version = constraint|slice(1) %}
-        {% set versionParts = version|split('.') %}
-        {% set label = constraint starts with '^' and version matches '/^[0-9]+[.][0-9]+([.][0-9]+)?$/D' ? 'v' ~ versionParts|slice(0, (versionParts[2] ?? 0) != 0 ? 3 : 2)|join('.') ~ '+' : constraint %}
         {% set leadSpaceTags = leadSpaceTags|merge([{
             color: 'blue',
             icon: 'ri-git-repository-fill',
-            label: label,
+            label: constraint,
+            plainLabel: true,
             attributes: {
                 id: 'marketplace-supported-version-' ~ loop.index,
                 href: marketplaceUrl ~ '/browse?' ~ {mautic: [constraint]}|url_encode,
-                title: 'marketplace.package.compatibility'|trans,
+                'aria-label': 'marketplace.package.compatibility.browse'|trans({'%constraint%': constraint}),
             },
         }]) %}
     {% endfor %}
@@ -155,7 +153,7 @@
         translateHeading: false,
         heading: latestVersion.displayName|default(packageDetail.packageBase.getHumanPackageName()),
         tags: leadSpaceTags,
-        media: {src: bannerUrl ?? (marketplaceUrl ~ '/assets/images/package_placeholder.jpg'), referrerPolicy: 'no-referrer'},
+        media: {src: bannerUrl ?? 'app/assets/images/placeholder-image.png', referrerPolicy: 'no-referrer'},
         gradientStyleScheme: bannerUrl ? 'with-gradient' : 'without-gradient',
         gradientStyleSchemeColor: bannerUrl ? '#000000' : '#e6e6e6',
     } only %}
