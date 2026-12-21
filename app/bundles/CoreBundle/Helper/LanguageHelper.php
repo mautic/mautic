@@ -173,7 +173,7 @@ final class LanguageHelper
                 ];
         }
 
-        if (200 != $data->getStatusCode()) {
+        if (200 !== $data->getStatusCode()) {
             // Log the error
             $this->logger->error(
                 sprintf(
@@ -262,7 +262,7 @@ final class LanguageHelper
                 ],
             ];
         }
-        if (200 != $data->getStatusCode()) {
+        if (200 !== $data->getStatusCode()) {
             return [
                 'error'   => true,
                 'message' => 'mautic.core.language.helper.error.on.language.server.side',
