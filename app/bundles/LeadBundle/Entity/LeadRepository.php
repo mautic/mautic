@@ -78,11 +78,19 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
      */
     private ?TriggerModel $triggerModel = null;
 
-    /** @var list<int> Segment IDs resolved from the current search query's list/segment command */
+    /**
+     * @var list<int> Segment IDs resolved from the current search query's list/segment command
+     */
     private array $activeSearchSegmentIds = [];
 
-    /** @var array<string, list<int>> */
+    /**
+     * @var array<string, list<int>>
+     */
     private array $searchSegmentIdsByAlias = [];
+
+    private bool $hasConjunctiveSearch = false;
+
+    private bool $isPositiveSegmentSearch = false;
 
     private bool $searchSegmentContextInitialized = false;
 
@@ -488,6 +496,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         $this->searchSegmentIdsByAlias = [];
         $this->searchSegmentContextInitialized = false;
         $this->combineSegmentAndSourceFilters = false;
+        $this->isPositiveSegmentSearch       = false;
 
         $contacts = $this->getEntitiesWithCustomFields(
             'lead',
@@ -733,6 +742,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             $this->searchSegmentIdsByAlias = $this->getSearchSegmentIdsByAlias($filters);
             $this->activeSearchSegmentIds = array_values(array_unique(array_merge([], ...array_values($this->searchSegmentIdsByAlias))));
             $this->combineSegmentAndSourceFilters = $this->canCombineSegmentAndSourceFilters($filters);
+            $this->hasConjunctiveSearch = !$this->containsDisjunctiveSearchFilter($filters);
             $this->searchSegmentContextInitialized = true;
         }
 
@@ -838,6 +848,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 $listIds = $this->searchSegmentIdsByAlias[$string] ?? $this->getListIdsByAlias($string);
                 $listIds = $listIds ?: [0];
 
+                $isPositiveSegmentSearch      = $this->hasConjunctiveSearch && !$filter->not && 1 === count($listIds);
+                $this->isPositiveSegmentSearch = $this->isPositiveSegmentSearch || $isPositiveSegmentSearch;
+
                 $sq = $this->getEntityManager()->getConnection()->createQueryBuilder();
                 $sq->select('1')
                     ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'lla')
@@ -848,9 +861,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                             $q->expr()->in('lla.leadlist_id', ":{$unique}")
                         )
                     );
-                $from = $q->getQueryPart('from')[0];
-                $q->resetQueryPart('from');
-                $q->add('from', ['hint' => 'USE INDEX FOR JOIN ('.MAUTIC_TABLE_PREFIX.'lead_date_added)'] + $from, true);
+                if (!$isPositiveSegmentSearch) {
+                    $this->hintContactIndexForJoin($q);
+                }
 
                 $filter->strict  = true;
                 $q->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
@@ -895,18 +908,18 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                         $q->expr()->and(
                             $q->expr()->eq('l.id', 'lls.lead_id'),
                             $q->expr()->eq('lls.manually_removed', $manuallyRemoved ? 1 : 0),
-                            $q->expr()->in('lls.leadlist_id', ":lls_seg_$unique")
+                            $q->expr()->in('lls.leadlist_id', ":lls_seg_{$unique}")
                         )
                     );
 
                 if (!$manuallyRemoved) {
-                    $sq->andWhere($q->expr()->eq('lls.manually_added', ":$unique"));
+                    $sq->andWhere($q->expr()->eq('lls.manually_added', ":{$unique}"));
                     $q->setParameter($unique, $manuallyAddedParam, 'integer');
                 }
 
                 $filter->strict = true;
                 $q->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
-                $q->setParameter("lls_seg_$unique", $activeSegmentIds, ArrayParameterType::INTEGER);
+                $q->setParameter("lls_seg_{$unique}", $activeSegmentIds, ArrayParameterType::INTEGER);
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.company_id'):
             case $this->translator->trans('mautic.lead.lead.searchcommand.company_id', [], null, 'en_US'):
@@ -1600,6 +1613,55 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         $qb->having('count(*) > 1');
 
         return $qb;
+    }
+
+    protected function configureCustomFieldPageQuery(QueryBuilder $query, int $total): void
+    {
+        if (!$this->isPositiveSegmentSearch
+            || 1 !== count($this->activeSearchSegmentIds)
+            || $total <= 150000
+            || 0 !== $query->getFirstResult()
+            || !$query->getMaxResults()) {
+            return;
+        }
+
+        $order = implode(', ', $query->getQueryPart('orderBy'));
+        // InnoDB's secondary indexes include the primary key, so an id
+        // tie-breaker in the same direction can use the same ordered scan.
+        if (preg_match('/\Al\.(?:last_active|date_added) (ASC|DESC)(?:, l\.id \1)?\z/i', $order)) {
+            // A large first page can use the contacts' sort index and stop at
+            // the page size. Counts and other sorts still choose their own plan.
+            $this->hintContactIndexForJoin($query);
+        }
+    }
+
+    private function hintContactIndexForJoin(QueryBuilder $query): void
+    {
+        $from = $query->getQueryPart('from');
+        if (1 === count($from) && !isset($from[0]['hint'])) {
+            $query->resetQueryPart('from');
+            $query->add('from', ['hint' => 'USE INDEX FOR JOIN ('.MAUTIC_TABLE_PREFIX.'lead_date_added)'] + $from[0], true);
+        }
+    }
+
+    private function containsDisjunctiveSearchFilter(mixed $filters): bool
+    {
+        if ($filters instanceof \stdClass) {
+            if ('or' === ($filters->type ?? null) || (isset($filters->children) && !empty($filters->not))) {
+                return true;
+            }
+            $filters = get_object_vars($filters);
+        }
+        if (!is_array($filters)) {
+            return false;
+        }
+        foreach ($filters as $filter) {
+            if ($this->containsDisjunctiveSearchFilter($filter)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
