@@ -35,7 +35,7 @@
                 <h2 id="marketplace-catalog-heading" class="marketplace-catalog__heading type-fluid-heading-05 text-break m-0">{{ 'mautic.marketplace.browse.heading'|trans }}</h2>
             </div>
             <div class="marketplace-catalog__media overflow-hidden">
-                <img class="d-block w-100 object-fit-cover" src="{{ asset('app/bundles/MarketplaceBundle/Assets/img/mautinaut.jpeg') }}" width="3172" height="1344" alt="">
+                <img class="d-block w-100 object-fit-cover" src="{{ asset('app/bundles/MarketplaceBundle/Assets/img/mautinaut.jpeg')|e('html_attr') }}" width="3172" height="1344" alt="">
             </div>
         </section>
         {% if isComposerEnabled %}
