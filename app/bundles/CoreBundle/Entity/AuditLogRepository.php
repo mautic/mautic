@@ -18,6 +18,18 @@ class AuditLogRepository extends CommonRepository
     use TimelineTrait;
 
     /**
+     * Updates lead object ID after a lead merge.
+     */
+    public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
+    {
+        $this->getEntityManager()->getConnection()->update(
+            MAUTIC_TABLE_PREFIX.'audit_log',
+            ['object_id' => $toLeadId],
+            ['bundle' => 'lead', 'object' => 'lead', 'object_id' => $fromLeadId]
+        );
+    }
+
+    /**
      * @return int
      */
     public function getAuditLogsCount(Lead $lead, ?array $filters = null)

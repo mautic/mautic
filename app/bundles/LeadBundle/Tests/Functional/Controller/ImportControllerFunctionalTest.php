@@ -73,6 +73,44 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * Returns what follows the last row of the CSV, for a file with and without a final line break.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function dataFinalLineEnding(): iterable
+    {
+        yield 'no final line break' => [''];
+        yield 'final line break' => ["\n"];
+    }
+
+    /**
+     * A background import that its limit stops one row before the end of the file is delayed, and the next run imports that row.
+     */
+    #[DataProvider('dataFinalLineEnding')]
+    public function testLimitedImportWithOneRowLeftIsDelayedAndTheNextRunImportsIt(string $finalLineEnding): void
+    {
+        $importId = $this->queueBackgroundImport($this->buildContactsCsv(11, $finalLineEnding));
+
+        $this->assertSame(Import::DELAYED, $this->runImportWithLimit($importId, 10)->getStatus());
+        $this->assertSame(10, $this->em->getRepository(Lead::class)->count([]));
+
+        $this->assertSame(Import::IMPORTED, $this->runImportWithLimit($importId, 10)->getStatus());
+        $this->assertSame(11, $this->em->getRepository(Lead::class)->count([]));
+    }
+
+    /**
+     * A background import that its limit stops on the last row of the file ends imported in that run, and the empty line after a final line break does not need another run.
+     */
+    #[DataProvider('dataFinalLineEnding')]
+    public function testLimitedImportStoppedOnTheLastRowIsImportedInOneRun(string $finalLineEnding): void
+    {
+        $importId = $this->queueBackgroundImport($this->buildContactsCsv(10, $finalLineEnding));
+
+        $this->assertSame(Import::IMPORTED, $this->runImportWithLimit($importId, 10)->getStatus());
+        $this->assertSame(10, $this->em->getRepository(Lead::class)->count([]));
+    }
+
+    /**
      * @return mixed[]
      */
     public static function dataImportCSV(): iterable
@@ -301,6 +339,16 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($ownerIdentifier, $lead->getOwner()->getUsername());
     }
 
+    public function testImportCommandSkipsABrowserImportBetweenBatches(): void
+    {
+        $this->startBrowserImportInBatchesOfTwo();
+        $this->requestNextImportBatch();
+
+        $this->testSymfonyCommand('mautic:import');
+
+        $this->assertImportInsertedCountAndStatus(2, Import::MANUAL);
+    }
+
     public function testImportWithInvalidOwnerUsernameViaCli(): void
     {
         $invalidOwner = 'invalid_owner';
@@ -330,6 +378,20 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(Lead::class, $validLead);
         $this->assertInstanceOf(User::class, $validLead->getOwner());
         $this->assertSame('admin', $validLead->getOwner()->getUsername());
+    }
+
+    public function testBrowserImportRunsOneBatchPerRequest(): void
+    {
+        $this->startBrowserImportInBatchesOfTwo();
+
+        $this->requestNextImportBatch();
+        $this->assertImportInsertedCountAndStatus(2, Import::MANUAL);
+
+        $this->requestNextImportBatch();
+        $this->assertImportInsertedCountAndStatus(4, Import::MANUAL);
+
+        $this->requestNextImportBatch();
+        $this->assertImportInsertedCountAndStatus(5, Import::IMPORTED);
     }
 
     /**
@@ -428,6 +490,58 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->csvFile = $tmpFile;
     }
 
+    /**
+     * Returns a CSV with an email header and the given number of contact rows, the last row followed by the given line ending.
+     */
+    private function buildContactsCsv(int $rowCount, string $finalLineEnding): string
+    {
+        $lines = ['email'];
+        for ($row = 1; $row <= $rowCount; ++$row) {
+            $lines[] = sprintf('contact%d@example.com', $row);
+        }
+
+        return implode("\n", $lines).$finalLineEnding;
+    }
+
+    /**
+     * Uploads the CSV, queues it as a background import with its columns matched to contact fields, and returns the import ID.
+     */
+    private function queueBackgroundImport(string $csvContent): int
+    {
+        $this->csvFile = tempnam(sys_get_temp_dir(), 'mautic_import_test_').'.csv';
+        file_put_contents($this->csvFile, $csvContent);
+
+        $uploadForm = $this->client->request(Request::METHOD_GET, '/s/contacts/import/new')->selectButton('Upload')->form();
+        $uploadForm->setValues([
+            'lead_import[file]'       => $this->csvFile,
+            'lead_import[batchlimit]' => 100,
+            'lead_import[delimiter]'  => ',',
+            'lead_import[enclosure]'  => '"',
+            'lead_import[escape]'     => '\\',
+        ]);
+        $mappingPage = $this->client->submit($uploadForm);
+        $this->client->submit($mappingPage->selectButton('Import in background')->form());
+
+        $import = $this->em->getRepository(Import::class)->findOneBy(['object' => 'lead']);
+        $this->assertInstanceOf(Import::class, $import);
+
+        return (int) $import->getId();
+    }
+
+    /**
+     * Runs the background import command on the import with the given row limit, and returns the import as saved.
+     */
+    private function runImportWithLimit(int $importId, int $limit): Import
+    {
+        $this->testSymfonyCommand('mautic:import', ['--id' => $importId, '--limit' => $limit]);
+        $this->em->clear();
+
+        $import = $this->em->getRepository(Import::class)->find($importId);
+        $this->assertInstanceOf(Import::class, $import);
+
+        return $import;
+    }
+
     private function createAndExecuteImport(Import $import): CommandTester
     {
         $crawler      = $this->client->request(Request::METHOD_GET, '/s/contacts/import/new');
@@ -472,5 +586,56 @@ final class ImportControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($lead);
 
         return $lead;
+    }
+
+    /**
+     * Uploads a CSV of 5 contacts with a batch limit of 2 and starts importing it in the browser.
+     */
+    private function startBrowserImportInBatchesOfTwo(): void
+    {
+        $this->generateSmallCSV([
+            ['email', 'firstname', 'lastname'],
+            ['batch1@doe.email', 'John', 'Doe1'],
+            ['batch2@doe.email', 'John', 'Doe2'],
+            ['batch3@doe.email', 'John', 'Doe3'],
+            ['batch4@doe.email', 'John', 'Doe4'],
+            ['batch5@doe.email', 'John', 'Doe5'],
+        ]);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/import/new');
+        $form    = $crawler->selectButton('Upload')->form();
+        $form->setValues([
+            'lead_import[file]'       => $this->csvFile,
+            'lead_import[batchlimit]' => 2,
+            'lead_import[delimiter]'  => ',',
+            'lead_import[enclosure]'  => '"',
+            'lead_import[escape]'     => '\\',
+        ]);
+        $crawler = $this->client->submit($form);
+
+        $this->client->submit($crawler->selectButton('Import in browser')->form());
+        $this->assertResponseIsSuccessful();
+    }
+
+    /**
+     * Sends the request that the import progress page sends to process the next batch.
+     */
+    private function requestNextImportBatch(): void
+    {
+        $this->client->request(Request::METHOD_GET, '/s/contacts/import/new?importbatch=1');
+        $this->assertResponseIsSuccessful();
+    }
+
+    /**
+     * Asserts how many contacts the contact import has created and which status it has.
+     */
+    private function assertImportInsertedCountAndStatus(int $expectedInsertedCount, int $expectedStatus): void
+    {
+        $this->em->clear();
+
+        $import = $this->em->getRepository(Import::class)->findOneBy(['object' => 'lead']);
+        $this->assertInstanceOf(Import::class, $import);
+        $this->assertSame($expectedInsertedCount, $import->getInsertedCount());
+        $this->assertSame($expectedStatus, $import->getStatus());
     }
 }

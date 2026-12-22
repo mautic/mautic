@@ -123,14 +123,11 @@ Mautic.leadOnLoad = function (container, response) {
     }
 
     if (mQuery('#anonymousLeadButton').length) {
-        var searchValue = mQuery('#list-search').typeahead('val').toLowerCase();
+        var searchValue = Mautic.getContactListSearch().toLowerCase();
         var string      = mQuery('#anonymousLeadButton').data('anonymous').toLowerCase();
 
-        if (searchValue.indexOf(string) >= 0 && searchValue.indexOf('!' + string) == -1) {
-            mQuery('#anonymousLeadButton').addClass('btn-primary');
-        } else {
-            mQuery('#anonymousLeadButton').removeClass('btn-primary');
-        }
+        const active = searchValue.indexOf(string) >= 0 && searchValue.indexOf('!' + string) == -1;
+        mQuery('#anonymousLeadButton').toggleClass('btn-primary', active).toggleClass('btn-ghost', !active);
     }
 
     var leadMap = [];
@@ -971,7 +968,7 @@ Mautic.updateLeadFieldBooleanLabels = function(el, label) {
 
 Mautic.updateLeadFieldOrderChoiceList = function () {
     formData = {
-        'object': mQuery('#leadfield_object').val(),
+        'object': mQuery('#leadfield_object input:checked').val(),
         'group': mQuery('#leadfield_group').val()
     };
     Mautic.ajaxActionRequest('lead:updateLeadFieldOrderChoiceList', formData, function(response) {
@@ -1380,23 +1377,29 @@ Mautic.updateLeadList = function () {
     });
 };
 
+/**
+ * Returns the whole search of the contact list: the filter picked in the dropdown and the text in the search box.
+ */
+Mautic.getContactListSearch = function() {
+    const filterDropdown = mQuery("select[data-livesearch-scope-for='list-search']");
+
+    return Mautic.composeScopedSearchValue(filterDropdown.val(), mQuery('#list-search').typeahead('val'));
+};
+
 Mautic.toggleAnonymousLeads = function() {
-    var searchValue = mQuery('#list-search').typeahead('val');
+    var searchValue = Mautic.getContactListSearch();
     var string      = mQuery('#anonymousLeadButton').data('anonymous').toLowerCase();
 
-    if (searchValue.toLowerCase().indexOf('!' + string) == 0) {
+    if (searchValue.toLowerCase().indexOf('!' + string) >= 0) {
         searchValue = searchValue.replace('!' + string, string);
-        mQuery('#anonymousLeadButton').addClass('btn-primary');
     } else if (searchValue.toLowerCase().indexOf(string) == -1) {
         if (searchValue) {
             searchValue = searchValue + ' ' + string;
         } else {
             searchValue = string;
         }
-        mQuery('#anonymousLeadButton').addClass('btn-primary');
     } else {
         searchValue = mQuery.trim(searchValue.replace(string, ''));
-        mQuery('#anonymousLeadButton').removeClass('btn-primary');
     }
     searchValue = searchValue.replace("  ", " ");
     Mautic.setSearchFilter(null, 'list-search', searchValue);

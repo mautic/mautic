@@ -6,15 +6,19 @@ namespace Mautic\LeadBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\CoreBundle\Tests\Functional\UserEntityTrait;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\FieldModel;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\DomCrawler\Field\InputFormField;
 use Symfony\Component\HttpFoundation\Request;
 
 final class FieldFunctionalTest extends MauticMysqlTestCase
 {
+    use UserEntityTrait;
+
     protected $useCleanupRollback = false;
 
     #[DataProvider('provideFieldLength')]
@@ -40,6 +44,27 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         $tablePrefix = self::getContainer()->getParameter('mautic.db_table_prefix');
         $columns     = $this->connection->createSchemaManager()->listTableColumns("{$tablePrefix}leads");
         $this->assertArrayHasKey('field_s', $columns);
+    }
+
+    public function testNewCompanyFieldKeepsSubmittedObjectValue(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, 's/contacts/fields/new');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(2, $crawler->filter('#leadfield_object input[name="leadfield[object]"]'));
+
+        $form = $crawler->selectButton('Save')->form();
+        $form['leadfield[label]']->setValue('Company custom field');
+        $objectField = $form['leadfield[object]'];
+        $this->assertInstanceOf(ChoiceFormField::class, $objectField);
+        $objectField->select('company');
+
+        $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $field = $this->em->getRepository(LeadField::class)->findOneBy(['label' => 'Company custom field']);
+        $this->assertInstanceOf(LeadField::class, $field);
+        $this->assertSame('company', $field->getObject());
     }
 
     public function testNewDateField(): void
@@ -228,6 +253,35 @@ final class FieldFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('First Name', (string) $this->client->getResponse()->getContent());
         $this->assertStringContainsString('Last Name', (string) $this->client->getResponse()->getContent());
+    }
+
+    public function testViewOnlyUserDoesNotGetAnEditLinkForCustomFields(): void
+    {
+        /** @var FieldModel $fieldModel */
+        $fieldModel = self::getContainer()->get(FieldModel::class);
+        $field      = $this->createField('view_only');
+        $fieldModel->saveEntity($field);
+
+        $user = $this->createUserWithPermission([
+            'role' => [
+                'name'        => 'Fields view only',
+                'permissions' => ['lead:fields' => 1],
+            ],
+            'email'      => 'fields.viewer@example.com',
+            'user-name'  => 'fields-viewer',
+            'first-name' => 'Fields',
+            'last-name'  => 'Viewer',
+        ]);
+        $this->em->flush();
+        $this->loginOtherUser($user);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/fields');
+
+        self::assertResponseIsSuccessful();
+        $row = $crawler->filter('#field_'.$field->getId());
+        $this->assertCount(1, $row);
+        $this->assertStringContainsString('Field view_only', $row->text());
+        $this->assertCount(0, $row->filter('a[data-toggle="ajax"]'));
     }
 
     /**
