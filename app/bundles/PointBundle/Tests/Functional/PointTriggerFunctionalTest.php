@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Mautic\PointBundle\Tests\Functional;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PointBundle\Entity\Group;
+use Mautic\PointBundle\Entity\LeadTriggerLog;
+use Mautic\PointBundle\Entity\TriggerEvent;
 use Mautic\PointBundle\Model\PointGroupModel;
 use Mautic\PointBundle\Model\TriggerModel;
 
@@ -38,6 +42,32 @@ final class PointTriggerFunctionalTest extends MauticMysqlTestCase
         $this->assertFalse($lead->getTags()->isEmpty());
         $this->assertTrue($this->leadHasTag($lead, 'tag5'));
         $this->assertFalse($this->leadHasTag($lead, 'tag6'));
+    }
+
+    public function testPointsTriggerSendsAnEmail(): void
+    {
+        $email = new Email();
+        $email->setName('Welcome');
+        $email->setSubject('Welcome');
+        $email->setCustomHtml('Hello');
+        $this->em->persist($email);
+        $this->em->flush();
+
+        $triggerEvent = new TriggerEvent();
+        $triggerEvent->setTrigger($this->createTrigger('Trigger', 5));
+        $triggerEvent->setName('Send the welcome email');
+        $triggerEvent->setType('email.send');
+        $triggerEvent->setProperties(['email' => $email->getId()]);
+        $this->em->persist($triggerEvent);
+
+        $leadModel = self::getContainer()->get(LeadModel::class);
+        $lead      = new Lead();
+        $leadModel->setFieldValues($lead, ['email' => 'pointtest@example.com', 'points' => 5], false, true, true);
+        $leadModel->saveEntity($lead);
+
+        $this->assertQueuedEmailCount(1);
+        $this->assertSame(1, $this->em->getRepository(Stat::class)->count(['email' => $email->getId(), 'lead' => $lead->getId()]));
+        $this->assertSame(1, $this->em->getRepository(LeadTriggerLog::class)->count(['event' => $triggerEvent->getId(), 'lead' => $lead->getId()]));
     }
 
     public function testGroupPointsTriggerWithTagAction(): void
