@@ -2,37 +2,6 @@
 
 import ContentService from '../preset-mautic/content.service';
 
-const TYPE_SELECTOR = /^\[data-gjs-type=(?:"([^"]+)"|'([^']+)'|([^\]\s]+))\]$/;
-
-// grapesjs-mjml's mj-column draggable selector omits mj-group even though
-// mj-group accepts mj-column and MJML allows columns inside groups.
-const MJML_ADDITIONAL_PARENTS = {
-  'mj-column': ['mj-group'],
-};
-
-function selectorMatchesType(selector, type) {
-  if (Array.isArray(selector)) {
-    return selector.some((item) => selectorMatchesType(item, type));
-  }
-
-  if (typeof selector !== 'string') {
-    return null;
-  }
-
-  let hasTypeSelector = false;
-  for (const part of selector.split(',')) {
-    const match = part.trim().match(TYPE_SELECTOR);
-    if (match) {
-      hasTypeSelector = true;
-      if ((match[1] || match[2] || match[3]) === type) {
-        return true;
-      }
-    }
-  }
-
-  return hasTypeSelector ? false : null;
-}
-
 export default class CompCopyPaste {
   static storage_key = 'preset-mautic:grapesjs-clipboard';
   editor;
@@ -83,118 +52,22 @@ export default class CompCopyPaste {
     }
   }
 
-  getComponentType(component) {
-    if (!component) return '';
-    return (typeof component.get === 'function' ? component.get('type') : component.type) || '';
-  }
-
-  isAllowedByConstraint(constraint, type) {
-    if (constraint === undefined || constraint === null) return true;
-    if (typeof constraint === 'function') return true;
-    const matched = selectorMatchesType(constraint, type);
-    return matched === null ? Boolean(constraint) : matched;
-  }
-
-  // Components.add() does not enforce drag/drop constraints, so verify that the
-  // target accepts the copied component and that the component accepts that parent
-  // (e.g. mj-text is only valid inside mj-column or mj-hero).
-  canPasteInto(parent, components) {
-    if (!parent) return false;
-    if (!ContentService.isMjmlMode(this.editor)) return true;
-
-    const parentType = this.getComponentType(parent);
-    if (!parentType) return false;
-
-    const droppable = typeof parent.get === 'function' ? parent.get('droppable') : undefined;
-    return components.every((component) => {
-      const componentType = this.getComponentType(component);
-      if (!componentType) return false;
-      if (!this.isAllowedByConstraint(droppable, componentType)) return false;
-
-      const typeDef = this.editor.Components.getType(componentType);
-      const defaults = typeDef?.model?.prototype?.defaults || {};
-      const draggable = defaults.draggable !== undefined ? defaults.draggable : component.draggable;
-      if (this.isAllowedByConstraint(draggable, parentType)) return true;
-      const additionalParents = MJML_ADDITIONAL_PARENTS[componentType] || [];
-      return additionalParents.includes(parentType);
-    });
-  }
-
-  getMjmlBody() {
-    const wrapper = this.editor.getWrapper();
-    if (!wrapper) return null;
-    return wrapper.is('mj-body') ? wrapper : wrapper.findFirstType('mj-body');
-  }
-
-  pasteAsSiblings(selected, components) {
-    const index = selected.index();
-    // Invert the order so last item gets added first and gets pushed down as others get added.
-    const reversed = [...components].reverse();
-    const currentSelection = selected.collection;
-    reversed.forEach((comp) => {
-      if (currentSelection) {
-        const added = currentSelection.add(comp, { at: index + 1 });
-        this.editor.trigger('component:paste', added);
-        this.setStyles(added);
-      }
-    });
-    selected.emitUpdate();
-  }
-
-  pasteInto(parent, components) {
-    const added = parent.append(components);
-    const addedComponents = Array.isArray(added) ? added : [added];
-    addedComponents.filter(Boolean).forEach((comp) => {
-      this.editor.trigger('component:paste', comp);
-      this.setStyles(comp);
-    });
-  }
-
-  warnInvalidPasteTarget() {
-    // eslint-disable-next-line no-console
-    console.warn(
-      'Cannot paste the copied component here: the target cannot contain it in valid MJML.'
-    );
-  }
-
-  pasteMjml(selected, components) {
-    const selectedType = this.getComponentType(selected);
-    const isRootTarget = !selected || selectedType === 'wrapper' || selectedType === 'mjml';
-
-    if (isRootTarget) {
-      const mjmlBody = this.getMjmlBody();
-      if (!mjmlBody || !this.canPasteInto(mjmlBody, components)) {
-        this.warnInvalidPasteTarget();
-        return;
-      }
-      this.pasteInto(mjmlBody, components);
-      return;
-    }
-
-    const parent = selected.parent();
-    if (parent && this.canPasteInto(parent, components)) {
-      this.pasteAsSiblings(selected, components);
-      return;
-    }
-
-    if (this.canPasteInto(selected, components)) {
-      this.pasteInto(selected, components);
-      return;
-    }
-
-    this.warnInvalidPasteTarget();
-  }
-
   newPaste(selected) {
     let components = JSON.parse(window.localStorage.getItem(CompCopyPaste.storage_key));
     if (components) {
-      if (ContentService.isMjmlMode(this.editor)) {
-        this.pasteMjml(selected, components);
-        return;
-      }
-
       if (selected && selected.attributes.type !== 'wrapper') {
-        this.pasteAsSiblings(selected, components);
+        const index = selected.index();
+        // Invert the order so last item gets added first and gets pushed down as others get added.
+        components.reverse();
+        const currentSelection = selected.collection;
+        components.forEach((comp) => {
+          if (currentSelection) {
+            const added = currentSelection.add(comp, { at: index + 1 });
+            this.editor.trigger('component:paste', added);
+            this.setStyles(added);
+          }
+        });
+        selected.emitUpdate();
       } else {
         components = this.editor.addComponents(components);
         components.forEach((comp) => {
