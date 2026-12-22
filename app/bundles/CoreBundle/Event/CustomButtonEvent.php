@@ -129,7 +129,7 @@ final class CustomButtonEvent extends AbstractCustomRequestEvent
 
         // Ensure buttons aren't overwritten unintentionally
         if (empty($buttonKey)) {
-            $buttonKey = uniqid(time());
+            $buttonKey = uniqid((string) time());
         }
 
         if (ButtonHelper::LOCATION_NAVBAR !== $this->location) {
