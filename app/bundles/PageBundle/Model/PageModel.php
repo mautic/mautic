@@ -244,7 +244,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
     {
         if (null === $id) {
             $entity = new Page();
-            $entity->setSessionId('new_'.hash('sha1', uniqid(mt_rand())));
+            $entity->setSessionId('new_'.hash('sha1', uniqid((string) mt_rand())));
         } else {
             $entity = parent::getEntity($id);
             if ($entity instanceof Page) {

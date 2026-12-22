@@ -187,10 +187,7 @@ final class ContactTracker
         return null;
     }
 
-    /**
-     * @return Lead|null
-     */
-    private function getCurrentContact()
+    private function getCurrentContact(): Lead
     {
         $event = new LeadGetCurrentEvent($this->getRequest());
         $this->dispatcher->dispatch($event);

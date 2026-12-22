@@ -68,18 +68,40 @@ final readonly class BuildJsSubscriber
 
     // A withdrawal of tracking consent waits for the page events that are still on their way, whether they went out
     // as a request or as the tracking image, and for the lookup of the contact that follows the image.
-    // The returned function says that one of them got its answer.
+    // The returned function says that one of them got its answer. Whoever sent it can give that function a cancel
+    // of its own, which takes the request back so the browser drops an answer that comes later.
+    m.pageEventsOnTheirWay = [];
     m.countPageEventInFlight = function() {
         var settled = false;
 
         m.pageEventsInFlight = (m.pageEventsInFlight || 0) + 1;
 
-        return function() {
+        var settle = function() {
             if (!settled) {
                 settled = true;
                 m.pageEventsInFlight--;
+                m.pageEventsOnTheirWay.splice(m.pageEventsOnTheirWay.indexOf(settle), 1);
             }
         };
+        m.pageEventsOnTheirWay.push(settle);
+
+        return settle;
+    };
+
+    // Takes back what is still on its way. An answer that came after a withdrawal of tracking consent would set
+    // Mautic's cookie again, and nothing would be left to forget it.
+    m.cancelPageEventsInFlight = function() {
+        m.pageEventsOnTheirWay.slice().forEach(function(settle) {
+            try {
+                if (typeof settle.cancel === 'function') {
+                    settle.cancel();
+                }
+            } catch (e) {
+                // It can't be taken back, so it only stops being waited for
+            }
+
+            settle();
+        });
     };
 
     m.deliverPageEvent = function(event, params) {
@@ -138,6 +160,10 @@ final readonly class BuildJsSubscriber
         if (false === sent) {
             // No request went out, so no answer will come
             settle();
+        } else if (sent && typeof sent.abort === 'function') {
+            settle.cancel = function() {
+                sent.abort();
+            };
         }
     }
     
@@ -165,6 +191,13 @@ final readonly class BuildJsSubscriber
         listen('onabort', false);
         listen('onerror', false);
         listen('onload', true);
+
+        var pixel = m.trackingPixel;
+        settle.cancel = function() {
+            // An empty address stops the image from loading, and nobody is told about an image that was taken back
+            pixel.onabort = pixel.onerror = pixel.onload = null;
+            pixel.src     = '';
+        };
 
         m.trackingPixel.src = m.pageTrackingUrl + '?' + m.serialize(params);
     }
@@ -363,7 +396,8 @@ JS;
         window.addEventListener('pagehide', leave);
 
         // The answer to a page event or a contact lookup that is still on its way sets Mautic's cookie again. So the withdrawal goes out after it,
-        // and Mautic forgets the device of that cookie as well. It doesn't wait forever for an answer that never comes.
+        // and Mautic forgets the device of that cookie as well. It doesn't wait forever for an answer that never comes:
+        // after ten seconds what is still on its way is taken back, so its answer can't set the cookie afterwards.
         // The wait is measured by the clock, since a browser slows the timers of a tab in the background down.
         var started = Date.now();
         var send    = function() {
@@ -373,6 +407,7 @@ JS;
                 return;
             }
 
+            m.cancelPageEventsInFlight();
             sendWithdrawal();
         };
 

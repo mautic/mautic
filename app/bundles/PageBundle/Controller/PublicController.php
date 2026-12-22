@@ -682,9 +682,10 @@ final class PublicController extends AbstractFormController
         // The cookie and the copies the script kept on the site can differ, so the script sends its own, separated by commas,
         // and all of them are forgotten. The script holds two at most, one in the site's cookie and one in localStorage.
         // Other devices of the contact stay as they are, consent was only withdrawn in this browser.
+        // Mautic makes a device ID from letters and digits only, so a value that can't be one is never looked up.
         $deviceIds = array_unique(array_filter(
             [$cookieHelper->getCookie('mautic_device_id'), ...array_slice(explode(',', (string) $request->request->get('mautic_device_id')), 0, 2)],
-            static fn (mixed $deviceId): bool => is_string($deviceId) && '' !== $deviceId
+            static fn (mixed $deviceId): bool => is_string($deviceId) && 1 === preg_match('/^[A-Za-z0-9]{1,191}$/D', $deviceId)
         ));
 
         // The same steps as for a contact who turns tracking off: the devices lose their tracking ID and the cookies expire
