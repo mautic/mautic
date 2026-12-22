@@ -80,7 +80,7 @@
                                         'type': 'button',
                                         'data-theme': themeKey,
                                         'class': 'btn-wide mt-16 select-theme-link' ~ (isSelected ? ' hide' : ''),
-                                        'onclick': "mQuery('#dynamic-content-tab').addClass('hidden')"
+                                        'onclick': "mQuery('#dynamic-content-tab, #custom-html-row, #advanced-tab').addClass('hidden')"
                                     },
                                 },
                                 {
@@ -153,7 +153,7 @@
                               'type': 'button',
                               'data-theme': codeMode,
                               'class': 'btn-wide mt-16 select-theme-link' ~ (isCodeMode ? ' hide' : ''),
-                              'onclick': "mQuery('#dynamic-content-tab').removeClass('hidden')"
+                              'onclick': "mQuery('#dynamic-content-tab, #custom-html-row, #advanced-tab').removeClass('hidden')"
                           },
                       },
                       {
