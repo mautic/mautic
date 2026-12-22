@@ -1,0 +1,17 @@
+name: New contributor check
+
+# Only triggers "Label new contributors" (new-contributor-label.yml), which runs
+# from the default branch with permission to add the label. Fork PRs cannot get
+# that permission here, and pull_request_target is blocked on public repositories.
+on:
+  pull_request:
+    types: [opened, reopened]
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hand over to the labeling workflow
+        run: echo "Labeling runs in the 'Label new contributors' workflow."
