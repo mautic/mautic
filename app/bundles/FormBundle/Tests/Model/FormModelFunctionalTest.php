@@ -122,6 +122,19 @@ final class FormModelFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('test', $inputValue);
     }
 
+    public function testDeletingAFormDropsItsResultsTable(): void
+    {
+        $formModel = self::getContainer()->get(FormModel::class);
+        $form      = $formModel->getEntity($this->createForm());
+        $this->assertInstanceOf(Form::class, $form);
+        $resultsTable = MAUTIC_TABLE_PREFIX.'form_results_'.$form->getId().'_'.$form->getAlias();
+        $this->assertTrue($this->connection->createSchemaManager()->tablesExist([$resultsTable]));
+
+        $formModel->deleteEntity($form);
+
+        $this->assertFalse($this->connection->createSchemaManager()->tablesExist([$resultsTable]));
+    }
+
     private function createForm(): int
     {
         $formPayload = [
