@@ -41,7 +41,12 @@ export default class CompCopyPaste {
   }
 
   newCopy(selected) {
-    window.localStorage.setItem(CompCopyPaste.storage_key, JSON.stringify(selected));
+    try {
+      window.localStorage.setItem(CompCopyPaste.storage_key, JSON.stringify(selected));
+    } catch {
+      // Storage may be unavailable or full; clear so an older entry is not pasted.
+      this.clearCopy();
+    }
   }
 
   clearCopy() {
