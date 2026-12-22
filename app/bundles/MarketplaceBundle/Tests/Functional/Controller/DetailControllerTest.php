@@ -143,7 +143,7 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertCount(0, $crawler->filter('#core-overview'));
         $this->assertCount(1, $crawler->filter('#core-details'));
-        $this->assertSame('#core-details', $crawler->filter('.tabs-container .nav-link')->first()->attr('href'));
+        $this->assertSame('#core-details', $crawler->filter('.tabs-container .nav-link')->first()->attr('data-bs-target'));
     }
 
     #[DataProvider('bannerProvider')]

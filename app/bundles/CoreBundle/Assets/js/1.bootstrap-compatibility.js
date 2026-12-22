@@ -559,7 +559,11 @@ window.MauticInstallLegacyAffix = function (jQuery) {
             trigger.addClass('active').attr('aria-selected', true);
             return true;
         }
-        var previous = navigation.find('li.active:last > a');
+        var previous = navigation.find('[data-toggle="tab"], [data-bs-toggle="tab"], [data-toggle="pill"], [data-bs-toggle="pill"]').filter(function () {
+            var candidate = jQuery(this);
+            return candidate.closest('ul:not(.dropdown-menu)')[0] === navigation[0]
+                && (candidate.hasClass('active') || candidate.parent('li').hasClass('active'));
+        }).last();
         var hideEvent = jQuery.Event('hide.bs.tab', {relatedTarget: element});
         var showEvent = jQuery.Event('show.bs.tab', {relatedTarget: previous[0]});
         previous.trigger(hideEvent);

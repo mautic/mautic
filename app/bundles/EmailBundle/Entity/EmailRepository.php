@@ -771,8 +771,8 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $qb->update(MAUTIC_TABLE_PREFIX.'emails')
-            ->set('variant_read_count', 0)
-            ->set('variant_sent_count', 0)
+            ->set('variant_read_count', '0')
+            ->set('variant_sent_count', '0')
             ->set('variant_start_date', ':date')
             ->setParameter('date', $date)
             ->where(
