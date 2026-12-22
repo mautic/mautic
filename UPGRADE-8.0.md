@@ -798,6 +798,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\ChannelBundle\Event\MessageQueueEvent::setMessageQueue()` | None; modify the entity in place |
     | `Mautic\ChannelBundle\ChannelEvents::MESSAGE_QUEUED` | `Mautic\CoreBundle\Event\EntityPostSave` (check `$event->getEntity() instanceof MessageQueue`) |
 
+- The segment list row template `@MauticLead/List/_list_row.html.twig` was removed. The segment list renders its rows through `@MauticLead/List/_list.html.twig` only, so a theme or plugin that overrides the old file no longer has any effect; override `_list.html.twig` instead.
+
 - Unused event name constants removed. Their events are dispatched by event class, so the constants were no longer read anywhere and a listener keyed on them was never called. Key the listener on the event class instead:
 
     | Removed constant | Event class to listen to |
