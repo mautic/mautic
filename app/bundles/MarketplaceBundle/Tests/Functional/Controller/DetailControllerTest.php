@@ -199,7 +199,7 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $this->assertSame(
-            '<7.0 >=5.0 !=6.1 !=6.2 !=6.3 !=6.4',
+            '&lt;7.0 &gt;=5.0 !=6.1 !=6.2 !=6.3 !=6.4',
             $crawler->filter('a.label[id^="marketplace-supported-version-"] span')->attr('title')
         );
     }
@@ -226,6 +226,29 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $content = $this->client->getResponse()->getContent();
         $this->assertStringNotContainsString('<b>^7.0</b>', (string) $content);
         $this->assertStringContainsString('&lt;7.0 &gt;=5.0', (string) $content);
+    }
+
+    public function testLongVersionConstraintTooltipIsEscapedAsText(): void
+    {
+        $payload                    = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['type'] = 'mautic-resource';
+        foreach ($payload['package']['versions'] as &$version) {
+            $version['smv'] = 'dev-<b>long-plain-branch-name</b>';
+        }
+        unset($version);
+
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+        );
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame(
+            'dev-&lt;b&gt;long-plain-branch-name&lt;/b&gt;',
+            $crawler->filter('a.label[id^="marketplace-supported-version-"] span')->attr('title')
+        );
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringNotContainsString('dev-<b>long-plain-branch-name', $content);
     }
 
     /**
