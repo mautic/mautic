@@ -7,6 +7,7 @@ namespace Mautic\EmailBundle\Tests\Functional;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Exception\EmailArchiveException;
+use Mautic\EmailBundle\Model\EmailArchiveConfirmation;
 use Mautic\EmailBundle\Model\EmailArchiveService;
 use Mautic\LeadBundle\Tests\Functional\ApiPlatform\OwnershipScopedApiAuthorizationTestBase;
 use Mautic\UserBundle\Entity\PermissionRepository;
@@ -25,13 +26,14 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $this->assumeUser($user);
 
         $service = $this->getService(EmailArchiveService::class);
-        $this->assertTrue($service->archive($email->getId()));
+        $this->assertSame(EmailArchiveConfirmation::UNPUBLISH, $service->requiredArchiveConfirmation($email->getId()));
+        $this->assertTrue($service->archive($email->getId(), EmailArchiveConfirmation::UNPUBLISH));
         $this->em->refresh($email);
         $archivedAt = $email->getArchivedAt();
         $this->assertInstanceOf(\DateTimeImmutable::class, $archivedAt);
         $this->assertFalse($email->getIsPublished());
 
-        $this->assertFalse($service->archive($email->getId()));
+        $this->assertFalse($service->archive($email->getId(), EmailArchiveConfirmation::UNPUBLISH));
         $this->em->refresh($email);
         $this->assertEquals($archivedAt, $email->getArchivedAt());
 
@@ -55,7 +57,12 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $email = $this->createEmail($this->getAdminId(), false);
         $service = $this->getService(EmailArchiveService::class);
 
-        $this->assertTrue($service->archive($email->getId()));
+        $this->assertSame(EmailArchiveConfirmation::STANDARD, $service->requiredArchiveConfirmation($email->getId()));
+        $this->em->refresh($email);
+        $this->assertFalse($email->getIsPublished());
+        $this->assertNull($email->getArchivedAt());
+        $this->assertSame([], $this->auditLogs($email->getId()));
+        $this->assertTrue($service->archive($email->getId(), EmailArchiveConfirmation::STANDARD));
         $this->em->refresh($email);
         $this->assertTrue($email->isArchived());
         $this->assertFalse($email->getIsPublished());
@@ -64,6 +71,55 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $this->em->refresh($email);
         $this->assertFalse($email->isArchived());
         $this->assertFalse($email->getIsPublished());
+    }
+
+    public function testConfirmationPreparationDoesNotChangeEmailOrAudit(): void
+    {
+        $email = $this->createEmail($this->getAdminId(), true);
+        $service = $this->getService(EmailArchiveService::class);
+
+        $this->assertSame(EmailArchiveConfirmation::UNPUBLISH, $service->requiredArchiveConfirmation($email->getId()));
+        $this->em->refresh($email);
+        $this->assertTrue($email->getIsPublished());
+        $this->assertNull($email->getArchivedAt());
+        $this->assertSame([], $this->auditLogs($email->getId()));
+    }
+
+    public function testPublishedEmailRequiresUnpublicationAcknowledgement(): void
+    {
+        $email = $this->createEmail($this->getAdminId(), true);
+
+        try {
+            $this->getService(EmailArchiveService::class)->archive($email->getId(), EmailArchiveConfirmation::STANDARD);
+            $this->fail('A standard confirmation cannot unpublish a published email.');
+        } catch (EmailArchiveException) {
+            $email = $this->em->find(Email::class, $email->getId());
+            $this->assertTrue($email->getIsPublished());
+            $this->assertNull($email->getArchivedAt());
+            $this->assertSame([], $this->auditLogs($email->getId()));
+        }
+    }
+
+    public function testStaleStandardConfirmationRequiresRenewedAcknowledgement(): void
+    {
+        $email = $this->createEmail($this->getAdminId(), false);
+        $service = $this->getService(EmailArchiveService::class);
+        $confirmation = $service->requiredArchiveConfirmation($email->getId());
+        $this->assertSame(EmailArchiveConfirmation::STANDARD, $confirmation);
+
+        $email->setIsPublished(true);
+        $this->em->persist($email);
+        $this->em->flush();
+
+        try {
+            $service->archive($email->getId(), $confirmation);
+            $this->fail('A stale standard confirmation must not unpublish the email.');
+        } catch (EmailArchiveException) {
+            $email = $this->em->find(Email::class, $email->getId());
+            $this->assertTrue($email->getIsPublished());
+            $this->assertNull($email->getArchivedAt());
+            $this->assertSame([], $this->auditLogs($email->getId()));
+        }
     }
 
     public function testOwnPermissionDoesNotAuthorizeOtherEmail(): void
@@ -75,7 +131,7 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $this->assumeUser($user);
 
         $this->expectException(EmailArchiveException::class);
-        $this->getService(EmailArchiveService::class)->archive($email->getId());
+        $this->getService(EmailArchiveService::class)->archive($email->getId(), EmailArchiveConfirmation::UNPUBLISH);
     }
 
     public function testOtherPermissionAuthorizesOtherEmail(): void
@@ -86,7 +142,7 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $email = $this->createEmail($this->getAdminId(), true);
         $this->assumeUser($user);
 
-        $this->assertTrue($this->getService(EmailArchiveService::class)->archive($email->getId()));
+        $this->assertTrue($this->getService(EmailArchiveService::class)->archive($email->getId(), EmailArchiveConfirmation::UNPUBLISH));
         $this->em->refresh($email);
         $this->assertTrue($email->isArchived());
         $this->assertTrue($this->getService(EmailArchiveService::class)->restore($email->getId()));
@@ -103,7 +159,7 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $this->assumeUser($user);
 
         $this->expectException(EmailArchiveException::class);
-        $this->getService(EmailArchiveService::class)->archive($email->getId());
+        $this->getService(EmailArchiveService::class)->archive($email->getId(), EmailArchiveConfirmation::UNPUBLISH);
     }
 
     public function testEmailEditPermissionDoesNotAuthorizeRestore(): void
@@ -130,7 +186,7 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $this->em->flush();
 
         try {
-            $this->getService(EmailArchiveService::class)->archive($parent->getId());
+            $this->getService(EmailArchiveService::class)->archive($parent->getId(), EmailArchiveConfirmation::UNPUBLISH);
             $this->fail('Expected a relationship failure.');
         } catch (EmailArchiveException) {
             $this->em->clear();
@@ -145,7 +201,7 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         }
 
         $this->expectException(EmailArchiveException::class);
-        $this->getService(EmailArchiveService::class)->archive($child->getId());
+        $this->getService(EmailArchiveService::class)->archive($child->getId(), EmailArchiveConfirmation::UNPUBLISH);
     }
 
     public function testVariantAndChildRestoreAreRejected(): void
@@ -159,7 +215,7 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $service = $this->getService(EmailArchiveService::class);
         foreach ([[$parent->getId(), true], [$variant->getId(), true], [$variant->getId(), false]] as [$id, $archive]) {
             try {
-                $archive ? $service->archive($id) : $service->restore($id);
+                $archive ? $service->archive($id, EmailArchiveConfirmation::STANDARD) : $service->restore($id);
                 $this->fail('A related email must be rejected.');
             } catch (EmailArchiveException) {
                 $this->assertFalse($this->em->find(Email::class, $id)->isArchived());
@@ -174,7 +230,7 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $this->connection->executeStatement('CREATE TEMPORARY TABLE '.MAUTIC_TABLE_PREFIX.'audit_log (id INT NOT NULL)');
 
         try {
-            $this->getService(EmailArchiveService::class)->archive($emailId);
+            $this->getService(EmailArchiveService::class)->archive($emailId, EmailArchiveConfirmation::UNPUBLISH);
             $this->fail('Expected a database failure.');
         } catch (\Doctrine\DBAL\Exception) {
             $this->assertFalse($this->em->isOpen());

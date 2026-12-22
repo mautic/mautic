@@ -23,9 +23,24 @@ final class EmailArchiveService
     /**
      * Return true when the persisted lifecycle state changed.
      */
-    public function archive(int $emailId): bool
+    public function archive(int $emailId, EmailArchiveConfirmation $confirmation): bool
     {
-        return $this->transition($emailId, true);
+        return $this->transition($emailId, true, $confirmation);
+    }
+
+    /**
+     * Advisory confirmation requirement. This method does not change email state.
+     */
+    public function requiredArchiveConfirmation(int $emailId): EmailArchiveConfirmation
+    {
+        $email = $this->entityManager->find(Email::class, $emailId);
+        if (!$email instanceof Email) {
+            throw new EmailArchiveException('Email not found.');
+        }
+
+        $this->assertCanTransition($email);
+
+        return $email->getIsPublished() ? EmailArchiveConfirmation::UNPUBLISH : EmailArchiveConfirmation::STANDARD;
     }
 
     /**
@@ -36,30 +51,24 @@ final class EmailArchiveService
         return $this->transition($emailId, false);
     }
 
-    private function transition(int $emailId, bool $archive): bool
+    private function transition(int $emailId, bool $archive, ?EmailArchiveConfirmation $confirmation = null): bool
     {
         try {
-            return $this->entityManager->getConnection()->transactional(function () use ($emailId, $archive): bool {
+            return $this->entityManager->getConnection()->transactional(function () use ($emailId, $archive, $confirmation): bool {
                 $email = $this->entityManager->find(Email::class, $emailId, LockMode::PESSIMISTIC_WRITE);
                 if (!$email instanceof Email) {
                     throw new EmailArchiveException('Email not found.');
                 }
                 $this->entityManager->refresh($email, LockMode::PESSIMISTIC_WRITE);
 
-                if (!$this->permissions->hasEntityAccess('email:archive:own', 'email:archive:other', $email->getCreatedBy())) {
-                    throw new EmailArchiveException('Archive permission denied.');
-                }
-
-                if ($email->getVariantParent() instanceof Email || $email->getTranslationParent() instanceof Email || $this->hasChildren($email)) {
-                    throw new EmailArchiveException('Email variants and translations are not supported by this archive pilot.');
-                }
-
-                if ($email->isArchived() && $email->getIsPublished()) {
-                    throw new EmailArchiveException('Email archive state is inconsistent.');
-                }
+                $this->assertCanTransition($email);
 
                 if ($archive === $email->isArchived()) {
                     return false;
+                }
+
+                if ($archive && $email->getIsPublished() && EmailArchiveConfirmation::UNPUBLISH !== $confirmation) {
+                    throw new EmailArchiveException('Publishing changed; confirm automatic unpublication before archiving.');
                 }
 
                 $wasPublished = $email->getIsPublished();
@@ -93,6 +102,21 @@ final class EmailArchiveService
             // A rolled-back transition must not remain pending in Doctrine's unit of work.
             $this->entityManager->clear();
             throw $exception;
+        }
+    }
+
+    private function assertCanTransition(Email $email): void
+    {
+        if (!$this->permissions->hasEntityAccess('email:archive:own', 'email:archive:other', $email->getCreatedBy())) {
+            throw new EmailArchiveException('Archive permission denied.');
+        }
+
+        if ($email->getVariantParent() instanceof Email || $email->getTranslationParent() instanceof Email || $this->hasChildren($email)) {
+            throw new EmailArchiveException('Email variants and translations are not supported by this archive pilot.');
+        }
+
+        if ($email->isArchived() && $email->getIsPublished()) {
+            throw new EmailArchiveException('Email archive state is inconsistent.');
         }
     }
 
