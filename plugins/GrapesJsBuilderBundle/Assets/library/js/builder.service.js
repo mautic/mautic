@@ -1266,8 +1266,16 @@ export default class BuilderService {
     try {
       const converted = MjmlService.mjmlToHtml(mjml);
 
-      if (converted && 0 === converted.errors.length) {
+      if (converted && converted.html) {
+        if (converted.errors.length) {
+          console.warn('MJML conversion completed with warnings', converted.errors);
+        }
+
         return converted.html;
+      }
+
+      if (converted && converted.errors.length) {
+        console.warn('MJML conversion failed', converted.errors);
       }
     } catch (error) {
       console.warn(error.message);
