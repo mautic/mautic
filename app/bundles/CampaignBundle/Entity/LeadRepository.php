@@ -3,6 +3,7 @@
 namespace Mautic\CampaignBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\CampaignBundle\Entity\Result\CountResult;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
@@ -399,33 +400,47 @@ class LeadRepository extends CommonRepository
             return [];
         }
 
+        $contacts = [];
+        foreach ($segments as $segmentId) {
+            foreach ($this->getNewContactIdsOfSegment((int) $campaignId, (int) $segmentId, $limiter, (bool) $campaignCanBeRestarted) as $contactId) {
+                $contacts[$contactId] = $contactId;
+            }
+        }
+
+        ksort($contacts);
+
+        return array_slice($contacts, 0, $limiter->getBatchLimit(), true);
+    }
+
+    /**
+     * Returns the IDs of a segment's contacts who can join the campaign, in contact ID order, up to the batch limit.
+     * Each segment is read on its own, because its rows are stored in contact ID order, so the database stops reading
+     * once the batch is full. One query for all segments has to walk the rows of every segment in contact ID order.
+     *
+     * @return string[]
+     */
+    private function getNewContactIdsOfSegment(int $campaignId, int $segmentId, ContactLimiter $limiter, bool $campaignCanBeRestarted): array
+    {
         $qb = $this->getReplicaConnection($limiter)->createQueryBuilder();
-        $qb->select('distinct(ll.lead_id) as id')
+        $qb->select('ll.lead_id as id')
             ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'll')
             ->where(
                 $qb->expr()->and(
                     $qb->expr()->eq('ll.manually_removed', 0),
-                    $qb->expr()->in('ll.leadlist_id', ':segments')
+                    $qb->expr()->eq('ll.leadlist_id', ':segmentId')
                 )
             )
-            ->setParameter('segments', $segments, ArrayParameterType::INTEGER)
+            ->setParameter('segmentId', $segmentId, ParameterType::INTEGER)
             ->orderBy('ll.lead_id');
 
         $this->updateQueryFromContactLimiter('ll', $qb, $limiter);
-        $this->updateQueryWithExistingMembershipExclusion((int) $campaignId, $qb, (bool) $campaignCanBeRestarted);
+        $this->updateQueryWithExistingMembershipExclusion($campaignId, $qb, $campaignCanBeRestarted);
 
         if (!$campaignCanBeRestarted) {
             $this->updateQueryWithHistoryExclusion($campaignId, $qb);
         }
 
-        $results = $qb->executeQuery()->fetchAllAssociative();
-
-        $contacts = [];
-        foreach ($results as $result) {
-            $contacts[$result['id']] = $result['id'];
-        }
-
-        return $contacts;
+        return $qb->executeQuery()->fetchFirstColumn();
     }
 
     /**
