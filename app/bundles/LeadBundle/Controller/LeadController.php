@@ -17,6 +17,7 @@ use Mautic\CoreBundle\Model\IteratorExportDataModel;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
+use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
@@ -1510,8 +1511,12 @@ final class LeadController extends FormController
                     $mailer->setSubject($subject);
 
                     // Set the email entity template so the email configuration like preheader would apply.
+                    // Overrides stay on a copy, so a saved template is not flushed with this send.
                     if ($email['templates']) {
                         $emailEntity = $this->emailRepository->find($email['templates']);
+                        if ($emailEntity instanceof Email) {
+                            $emailEntity = $this->copyTemplateForOneOffSend($emailEntity);
+                        }
                     }
 
                     // Overwrite the mailer with the values from the form.
@@ -1539,9 +1544,12 @@ final class LeadController extends FormController
                         $mailer->setEmail($emailEntity);
                     }
 
-                    // Ensure safe emoji for notification
+                    // Pre-send veto, then tokens, then the stat, then the transport. send(true) runs that order once.
+                    $stat = null;
+                    $mailer->afterTokensAreGenerated(function () use ($mailer, &$stat): void {
+                        $stat = $mailer->createEmailStat();
+                    });
                     if ($mailer->send(true, false)) {
-                        $mailer->createEmailStat();
                         $this->addFlashMessage(
                             'mautic.lead.email.notice.sent',
                             [
@@ -1550,6 +1558,9 @@ final class LeadController extends FormController
                             ]
                         );
                     } else {
+                        if ($stat instanceof Stat) {
+                            $mailer->deleteEmailStat($stat);
+                        }
                         $errors = $mailer->getErrors();
 
                         // Unset the array of failed email addresses
@@ -1619,6 +1630,20 @@ final class LeadController extends FormController
                 ],
             ]
         );
+    }
+
+    /**
+     * Form values apply to this send only. The stored template keeps its own subject, body and DNC setting.
+     */
+    private function copyTemplateForOneOffSend(Email $template): Email
+    {
+        $plainText = $template->getPlainText();
+        $id        = $template->getId();
+        $copy      = clone $template;
+        $copy->setPlainText($plainText);
+        (new \ReflectionProperty(Email::class, 'id'))->setValue($copy, $id);
+
+        return $copy;
     }
 
     /**
