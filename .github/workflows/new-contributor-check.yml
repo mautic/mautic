@@ -5,7 +5,9 @@ name: New contributor check
 # that permission here, and pull_request_target is blocked on public repositories.
 on:
   pull_request:
-    types: [opened, reopened]
+    # synchronize too: pull_request skips PRs with merge conflicts and [skip ci] commits,
+    # so the first push that runs it still gets the PR labeled.
+    types: [opened, reopened, synchronize]
 
 permissions: {}
 
