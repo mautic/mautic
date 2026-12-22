@@ -462,16 +462,17 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
         /** @var LeadEventLog $log */
         foreach ($logs as $log) {
             $event     = $log->getEvent();
+            $eventId   = (int) $event->getId();
             $eventType = $event->getType();
 
             if (CampaignActionJumpToEventSubscriber::EVENT_NAME === $eventType) {
-                $jumpTo[$event->getId()] ??= new ArrayCollection();
+                $jumpTo[$eventId] ??= new ArrayCollection();
 
-                $jumpTo[$event->getId()]->set($log->getId(), $log);
+                $jumpTo[$eventId]->set($log->getId(), $log);
             } else {
-                $other[$event->getId()] ??= new ArrayCollection();
+                $other[$eventId] ??= new ArrayCollection();
 
-                $other[$event->getId()]->set($log->getId(), $log);
+                $other[$eventId]->set($log->getId(), $log);
             }
         }
 

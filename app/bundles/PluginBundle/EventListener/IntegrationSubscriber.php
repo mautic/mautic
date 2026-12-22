@@ -96,7 +96,7 @@ final readonly class IntegrationSubscriber
             if ('' !== $headers) {
                 $this->logger->debug("{$name} RESPONSE HEADERS: \n".$headers.PHP_EOL);
             }
-            if ('' !== $json || '' !== $xml || '' !== $response->getBody()) {
+            if ('' !== $json || '' !== $xml || '' !== (string) $response->getBody()) {
                 $body = "{$name} RESPONSE BODY: ";
                 if ($isJson) {
                     $body .= $json;

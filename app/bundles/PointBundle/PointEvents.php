@@ -17,13 +17,6 @@ final class PointEvents
     public const string POINT_ON_BUILD = 'mautic.point_on_build';
 
     /**
-     * The mautic.point_on_action event is thrown to execute a point action.
-     *
-     * The event listener receives a Mautic\PointBundle\Event\PointActionEvent instance.
-     */
-    public const string POINT_ON_ACTION = 'mautic.point_on_action';
-
-    /**
      * The mautic.trigger_on_build event is thrown before displaying the trigger builder form to allow adding of custom actions.
      *
      * The event listener receives a Mautic\PointBundle\Event\TriggerBuilderEvent instance.

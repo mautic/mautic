@@ -13,14 +13,14 @@ use Doctrine\DBAL\Exception;
  */
 final class QueryException extends \Exception implements Exception
 {
-    public static function unknownAlias($alias, $registeredAliases): self
+    public static function unknownAlias(string $alias, array $registeredAliases): self
     {
         return new self("The given alias '".$alias."' is not part of ".
             'any FROM or JOIN clause table. The currently registered '.
             'aliases are: '.implode(', ', $registeredAliases).'.');
     }
 
-    public static function nonUniqueAlias($alias, $registeredAliases): self
+    public static function nonUniqueAlias(string $alias, array $registeredAliases): self
     {
         return new self("The given alias '".$alias."' is not unique ".
             'in FROM and JOIN clause table. The currently registered '.

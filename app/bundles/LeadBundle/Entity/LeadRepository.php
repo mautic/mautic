@@ -196,7 +196,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     /**
      * @return Lead[]
      */
-    public function getContactsByEmail($email): array
+    public function getContactsByEmail(string $email): array
     {
         $contacts = $this->getLeadsByFieldValue('email', $email);
 
@@ -340,7 +340,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     /**
      * Get leads by IP address.
      */
-    public function getLeadsByIp($ip, bool $byId = false): array
+    public function getLeadsByIp(int|string|null $ip, bool $byId = false): array
     {
         $q = $this->createQueryBuilder('l')
             ->leftJoin('l.ipAddresses', 'i');
@@ -358,7 +358,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         return $results;
     }
 
-    public function getLead($id): array
+    public function getLead(int|string $id): array
     {
         $fq = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $fq->select('l.*')
@@ -547,6 +547,53 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         return $contacts;
     }
 
+    /**
+     * Stored contacts as export rows: id, field values in profile-field order, then stage name.
+     *
+     * @param mixed[] $args
+     *
+     * @return array<int, array<string, mixed>> keyed by contact id
+     */
+    public function getExportRows(array $args): array
+    {
+        $rows = $this->getFieldValueRowsWithCustomFields('lead', $args);
+        if ($rows === []) {
+            return [];
+        }
+
+        $stageNames = $this->getStageNamesForContacts(array_keys($rows));
+        foreach ($rows as $id => $row) {
+            $rows[$id]['stage'] = $stageNames[$id] ?? null;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param mixed[] $args
+     */
+    public function getExportCount(array $args): int
+    {
+        return $this->getCountWithCustomFields('lead', $args);
+    }
+
+    /**
+     * @param array<int|string> $contactIds
+     *
+     * @return array<int, string>
+     */
+    private function getStageNamesForContacts(array $contactIds): array
+    {
+        $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $q->select('l.id, s.name')
+            ->from(MAUTIC_TABLE_PREFIX.'leads', 'l')
+            ->innerJoin('l', MAUTIC_TABLE_PREFIX.'stages', 's', 's.id = l.stage_id')
+            ->where($q->expr()->in('l.id', ':contactIds'))
+            ->setParameter('contactIds', $contactIds, ArrayParameterType::INTEGER);
+
+        return $q->executeQuery()->fetchAllKeyValue();
+    }
+
     public function getFieldGroups(): array
     {
         return ['core', 'social', 'personal', 'professional'];
@@ -601,7 +648,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         ?array $filters = [],
         $entityColumnName = 'id',
         ?array $additionalJoins = null,
-        $contactColumnName = 'lead_id',
+        ?string $contactColumnName = 'lead_id',
         ?\DateTimeInterface $dateFrom = null,
         ?\DateTimeInterface $dateTo = null,
     ): array {
@@ -1370,7 +1417,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     /**
      * Get the next contact after an specific ID; mainly used in deduplication.
      */
-    public function getNextIdentifiedContact($lastId): ?Lead
+    public function getNextIdentifiedContact(int $lastId): ?Lead
     {
         $alias = $this->getTableAlias();
         $qb    = $this->getEntityManager()->getConnection()->createQueryBuilder()
@@ -1379,7 +1426,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
 
         $qb->where(
             $qb->expr()->and(
-                $qb->expr()->gt("{$alias}.id", (string) ((int) $lastId)),
+                $qb->expr()->gt("{$alias}.id", (string) $lastId),
                 $qb->expr()->isNotNull("{$alias}.date_identified")
             )
         )
@@ -1443,7 +1490,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         $q->groupBy('l.id');
     }
 
-    protected function updateContactPoints(array $changes, $id, int $tries = 1): int
+    protected function updateContactPoints(array $changes, int|string $id, int $tries = 1): int
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->update(MAUTIC_TABLE_PREFIX.'leads')

@@ -9,7 +9,6 @@ use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\Tools\Pagination\Paginator;
-use Illuminate\Support\Collection;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
@@ -106,7 +105,7 @@ class LeadModel extends FormModel
 
     protected iterable $leadFields = [];
 
-    protected $leadTrackingId;
+    protected ?string $leadTrackingId = null;
 
     /**
      * @var bool
@@ -282,6 +281,34 @@ class LeadModel extends FormModel
         }
 
         return $entities;
+    }
+
+    /**
+     * Stored contacts matching the filter, orderBy and start/limit args as plain export rows; merged-away ids are not resolved.
+     *
+     * @param array<mixed> $args
+     *
+     * @return array<int, array<string, mixed>> keyed by contact id
+     */
+    public function getExportRows(array $args): array
+    {
+        $repository = $this->getRepository();
+        $repository->setCurrentUser($this->userHelper->getUser());
+
+        return $repository->getExportRows($args);
+    }
+
+    /**
+     * Number of stored contacts matching the filter args; merged-away ids are not resolved.
+     *
+     * @param array<mixed> $args
+     */
+    public function getExportCount(array $args): int
+    {
+        $repository = $this->getRepository();
+        $repository->setCurrentUser($this->userHelper->getUser());
+
+        return $repository->getExportCount($args);
     }
 
     protected function dispatchBatchEvent(string $action, array $entitiesBatchParams, ?Event $event = null): ?Event
@@ -813,6 +840,9 @@ class LeadModel extends FormModel
 
     /**
      * Remove lead from lists.
+     *
+     * @param Lead|array<string, mixed>|int|string $lead
+     * @param LeadList|array<int|string>          $lists
      */
     public function removeFromLists($lead, $lists, bool $manuallyRemoved = true): void
     {
@@ -1728,33 +1758,27 @@ class LeadModel extends FormModel
     /**
      * Modify companies for lead.
      *
-     * @param int[] $companies
+     * @param array<int|string> $companies
      */
     public function modifyCompanies(Lead $lead, array $companies): void
     {
         // See which companies belong to the lead already
         $leadCompanies = $this->companyLeadRepository->getCompaniesByLeadId($lead->getId());
 
-        $requestedCompanies = new Collection($companies);
-        $currentCompanies   = new Collection($leadCompanies)->keyBy('company_id');
+        // Forms and API pass IDs as submitted, e.g. "01", while array_diff() compares them as strings
+        $companies         = array_map(intval(...), $companies);
+        $currentCompanyIds = array_column($leadCompanies, 'company_id');
 
-        // Add companies that are not in the array of found companies
-        $addCompanies = $requestedCompanies->reject(
-            // Reject if the lead is already in the given company
-            fn ($companyId) => $currentCompanies->has($companyId)
-        );
-        if ($addCompanies->count()) {
-            $this->companyModel->addLeadToCompany($addCompanies->toArray(), $lead);
+        // Add companies the lead is not in yet
+        $addCompanyIds = array_diff($companies, $currentCompanyIds);
+        if ([] !== $addCompanyIds) {
+            $this->companyModel->addLeadToCompany($addCompanyIds, $lead);
         }
 
         // Remove companies that are not in the array of given companies
-        $removeCompanies = $currentCompanies->reject(
-            fn (array $company) =>
-                // Reject if the found company is still in the list of companies given
-                $requestedCompanies->contains($company['company_id'])
-        );
-        if ($removeCompanies->count()) {
-            $this->companyModel->removeLeadFromCompany($removeCompanies->keys()->toArray(), $lead);
+        $removeCompanyIds = array_diff($currentCompanyIds, $companies);
+        if ([] !== $removeCompanyIds) {
+            $this->companyModel->removeLeadFromCompany(array_values($removeCompanyIds), $lead);
         }
     }
 
@@ -2065,7 +2089,7 @@ class LeadModel extends FormModel
         return $event->getEventCounter();
     }
 
-    public function addToCompany(Lead $lead, $company): bool
+    public function addToCompany(Lead $lead, Company|int|string $company): bool
     {
         // check if lead is in company already
         if (!$company instanceof Company) {
@@ -2137,7 +2161,7 @@ class LeadModel extends FormModel
     /**
      * @return array{oldPrimary: int|false, newPrimary: int|false}
      */
-    public function setPrimaryCompany($companyId, $leadId): array
+    public function setPrimaryCompany(int|string $companyId, int|string $leadId): array
     {
         $companyArray      = [];
         $oldPrimaryCompany = false;
@@ -2185,7 +2209,7 @@ class LeadModel extends FormModel
         return ['oldPrimary' => $oldPrimaryCompany, 'newPrimary' => $companyId];
     }
 
-    public function scoreContactsCompany(Lead $lead, $score): bool
+    public function scoreContactsCompany(Lead $lead, int $score): bool
     {
         $success          = false;
         $entities         = [];
@@ -2207,7 +2231,7 @@ class LeadModel extends FormModel
         return $success;
     }
 
-    public function updateLeadOwner(Lead $lead, $ownerId): void
+    public function updateLeadOwner(Lead $lead, int|string $ownerId): void
     {
         $owner = $this->em->getReference(User::class, $ownerId);
         $lead->setOwner($owner);

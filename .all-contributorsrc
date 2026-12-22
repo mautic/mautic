@@ -1996,6 +1996,24 @@
       "contributions": [
         "userTesting"
       ]
+    },
+    {
+      "login": "davidcelekli",
+      "name": "David M. Celekli",
+      "avatar_url": "https://avatars.githubusercontent.com/u/318849139?v=4",
+      "profile": "http://davidcelekli.com",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "przemekperon",
+      "name": "Przemek Peron",
+      "avatar_url": "https://avatars.githubusercontent.com/u/169778?v=4",
+      "profile": "https://redkorn.pl",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,

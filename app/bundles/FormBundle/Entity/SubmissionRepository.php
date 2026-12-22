@@ -352,9 +352,11 @@ final class SubmissionRepository extends CommonRepository
     }
 
     /**
+     * @param int|int[] $pageId
+     *
      * @return mixed[]
      */
-    public function getSubmissionCountsByPage($pageId, ?\DateTimeInterface $fromDate = null): array
+    public function getSubmissionCountsByPage(int|array $pageId, ?\DateTimeInterface $fromDate = null): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('count(distinct(s.tracking_id)) as count, s.page_id as id, p.title as name, p.variant_hits as total')
@@ -367,7 +369,7 @@ final class SubmissionRepository extends CommonRepository
                 ->groupBy('s.page_id, p.title, p.variant_hits');
         } else {
             $q->where($q->expr()->eq('s.page_id', ':page'))
-                ->setParameter('page', (int) $pageId);
+                ->setParameter('page', $pageId);
         }
 
         if (null != $fromDate) {
@@ -383,9 +385,10 @@ final class SubmissionRepository extends CommonRepository
      * Get submission count by email by linking emails that have been associated with a page hit that has the
      * same tracking ID as a form submission tracking ID and thus assumed happened in the same session.
      *
+     * @param int|int[] $emailId
      * @return mixed[]
      */
-    public function getSubmissionCountsByEmail($emailId, ?\DateTimeInterface $fromDate = null): array
+    public function getSubmissionCountsByEmail(int|array $emailId, ?\DateTimeInterface $fromDate = null): array
     {
         // link email to page hit tracking id to form submission tracking id
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
@@ -400,7 +403,7 @@ final class SubmissionRepository extends CommonRepository
                 ->groupBy('e.id, e.subject, e.variant_sent_count');
         } else {
             $q->where($q->expr()->eq('e.id', ':id'))
-                ->setParameter('id', (int) $emailId);
+                ->setParameter('id', $emailId);
         }
 
         if (null != $fromDate) {
@@ -415,26 +418,28 @@ final class SubmissionRepository extends CommonRepository
     /**
      * Updates lead ID (e.g. after a lead merge).
      */
-    public function updateLead($fromLeadId, $toLeadId): void
+    public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'form_submissions')
-            ->set('lead_id', (int) $toLeadId)
+            ->set('lead_id', (string) (int) $toLeadId)
             ->where('lead_id = '.(int) $fromLeadId)
             ->executeStatement();
     }
 
     /**
      * Validates that an array of submission IDs belong to a specific form.
+     *
+     * @param int[] $ids
      */
-    public function validateSubmissions($ids, $formId): array
+    public function validateSubmissions(array $ids, int $formId): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('s.id')
             ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 's')
             ->where(
                 $q->expr()->and(
-                    $q->expr()->eq('s.form_id', (string) ((int) $formId)),
+                    $q->expr()->eq('s.form_id', (string) $formId),
                     $q->expr()->in('s.id', ':ids')
                 )
             )

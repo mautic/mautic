@@ -197,7 +197,8 @@ final readonly class BuildJsSubscriber
                     timezone_offset: new Date().getTimezoneOffset(),
                     resolution: window.screen.width + 'x' + window.screen.height,
                     platform: m.getOs(),
-                    do_not_track: navigator.doNotTrack == 1
+                    do_not_track: navigator.doNotTrack == 1,
+                    global_privacy_control: navigator.globalPrivacyControl === true
                 };
                 
                 if (window.Intl && window.Intl.DateTimeFormat) {
@@ -211,6 +212,23 @@ final readonly class BuildJsSubscriber
                     for (var attr in event[2]) {
                         params[attr] = event[2][attr];
                     }
+                }
+
+                // A page can add an opt-out of its own, but it can't take away the one the browser sends. The server
+                // takes the last value of a name, and reads names such as "do.not.track" as the same one, so those
+                // are dropped and the signal of the browser goes last.
+                var keepBrowserSignal = function(signal) {
+                    for (var name in params) {
+                        if (m.getPrivacySignalName(name) === signal) {
+                            delete params[name];
+                        }
+                    }
+
+                    params[signal] = true;
+                };
+                var browserSignals = m.getBrowserPrivacySignals();
+                for (var signalIndex = 0; signalIndex < browserSignals.length; signalIndex++) {
+                    keepBrowserSignal(browserSignals[signalIndex]);
                 }
 
                 m.deliverPageEvent(event, params);
@@ -482,7 +500,8 @@ JS;
         MauticJS.mtcEventSet=false;
         document.addEventListener('mauticPageEventDelivered', function(e) {
             var detail   = e.detail;
-            if (MauticJS.trackingEnabled && !MauticJS.mtcEventSet && detail.response && detail.response.events) {
+            // A page view that wasn't tracked answers with no events, and must not use up the one delivery
+            if (MauticJS.trackingEnabled && !MauticJS.mtcEventSet && detail.response && detail.response.success && detail.response.events) {
                 MauticJS.setTrackedEvents(detail.response.events);
             }
       });

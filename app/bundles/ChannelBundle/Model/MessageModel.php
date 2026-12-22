@@ -169,7 +169,7 @@ final class MessageModel extends FormModel implements AjaxLookupModelInterface, 
         return $this->messageRepository->getChannelMessageByChannelId($channelId);
     }
 
-    public function getLeadStatsPost($messageId, $dateFrom = null, $dateTo = null, $channel = null): array
+    public function getLeadStatsPost(?int $messageId, ?\DateTime $dateFrom = null, ?\DateTime $dateTo = null, ?string $channel = null): array
     {
         return $this->leadEventLogRepository->getChartQuery(
             [

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Mautic\InstallBundle\Tests\Functional;
 
+use Mautic\CoreBundle\Configurator\Configurator;
 use Mautic\CoreBundle\Helper\FileHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\InstallBundle\Configurator\Step\CheckStep;
+use Mautic\InstallBundle\Install\InstallService;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -143,6 +145,42 @@ final class InstallWorkflowTest extends MauticMysqlTestCase
 
         $details = $crawler->filter('#minorDetails ul')->html();
         $this->assertStringNotContainsString($expectedMemoryMessage, $details);
+    }
+
+    public function testCheckStepIsNotCompletedWhenRequirementsAreNotMet(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/installer');
+        $this->assertResponseIsSuccessful();
+
+        $form = $crawler->selectButton('install_check_step[buttons][next]')->form();
+        $form['install_check_step[log_path]']->setValue('/missing-log-directory');
+        $crawler = $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+
+        // The installer stays on the check step and lists the problem instead of moving to the database step.
+        $this->assertCount(0, $crawler->selectButton('install_doctrine_step[buttons][next]'));
+        $this->assertCount(1, $crawler->filter('.panel-danger li'));
+    }
+
+    public function testDatabaseStepRedirectsToCheckStepWhenRequirementsAreNotMet(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/installer');
+        $this->assertResponseIsSuccessful();
+
+        $crawler = $this->client->submit($crawler->selectButton('install_check_step[buttons][next]')->form());
+        $form    = $crawler->selectButton('install_doctrine_step[buttons][next]')->form();
+
+        // A requirement stops being met after the check step was completed.
+        $checkStep = $this->getService(Configurator::class)->getStep(InstallService::CHECK_STEP)[0];
+        $this->assertInstanceOf(CheckStep::class, $checkStep);
+        $checkStep->log_path = '/missing-log-directory';
+
+        $crawler = $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->selectButton('install_doctrine_step[buttons][next]'));
+        $this->assertCount(1, $crawler->filter('.panel-danger li'));
     }
 
     public function testInstallerCreatesTheLogDirectoryWhenItIsMissing(): void

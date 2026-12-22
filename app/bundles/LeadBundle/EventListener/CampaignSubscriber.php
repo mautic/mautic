@@ -472,7 +472,7 @@ final class CampaignSubscriber
             return;
         }
 
-        $score = $event->getEvent()->getProperties()['score'];
+        $score = (int) ($event->getEvent()->getProperties()['score'] ?? 0);
 
         foreach ($event->getPending() as $log) {
             if (!$this->leadModel->scoreContactsCompany($log->getLead(), $score)) {
