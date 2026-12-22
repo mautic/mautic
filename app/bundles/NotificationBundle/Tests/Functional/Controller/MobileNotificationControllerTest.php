@@ -55,8 +55,8 @@ final class MobileNotificationControllerTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, '/s/mobile_notifications/'.$action.'/'.$notification->getId());
         $this->assertResponseIsSuccessful();
 
-        $this->assertCount(1, $crawler->filter('a[href="#ios-notification-container"]'));
-        $this->assertCount(0, $crawler->filter('a[href="#android-notification-container"]'));
+        $this->assertCount(1, $crawler->filter('button[data-bs-target="#ios-notification-container"]'));
+        $this->assertCount(0, $crawler->filter('button[data-bs-target="#android-notification-container"]'));
     }
 
     /**

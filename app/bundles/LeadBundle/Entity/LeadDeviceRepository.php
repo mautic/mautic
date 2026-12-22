@@ -109,6 +109,16 @@ final class LeadDeviceRepository extends CommonRepository
         return $device[0] ?? [];
     }
 
+    /**
+     * @param string[] $trackingIds
+     *
+     * @return LeadDevice[]
+     */
+    public function findByTrackingIds(array $trackingIds): array
+    {
+        return [] === $trackingIds ? [] : $this->findBy(['trackingId' => $trackingIds]);
+    }
+
     public function getByTrackingId(string $trackingId): ?LeadDevice
     {
         return $this->findOneBy([
