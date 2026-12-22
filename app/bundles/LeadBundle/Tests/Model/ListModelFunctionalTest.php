@@ -10,6 +10,7 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\ListLead;
+use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\UserBundle\Entity\User;
 
@@ -178,6 +179,56 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(ListLead::class, $listLead);
         $this->assertTrue($listLead->wasManuallyAdded());
         $this->assertFalse($listLead->wasManuallyRemoved());
+    }
+
+    /**
+     * Contacts added while the segment's stored count is missing, as after a cache clear or once it expired, do not
+     * become the count: the next read counts the segment's members.
+     */
+    public function testSegmentContactCountCountsTheMembersAfterAddsToAMissingCount(): void
+    {
+        /** @var ListModel $segmentModel */
+        $segmentModel = self::getContainer()->get(ListModel::class);
+
+        /** @var SegmentCountCacheHelper $segmentCountCacheHelper */
+        $segmentCountCacheHelper = self::getContainer()->get(SegmentCountCacheHelper::class);
+
+        $segment = new LeadList();
+        $segment->setName('Missing count segment');
+        $segmentModel->saveEntity($segment);
+        $segmentId = (int) $segment->getId();
+
+        foreach ($this->createContacts(5) as $contact) {
+            $segmentModel->addLead($contact, $segment, true);
+        }
+        $this->assertSame(5, $segmentModel->getSegmentContactCount([$segmentId])[$segmentId]);
+
+        $segmentCountCacheHelper->deleteSegmentContactCount($segmentId);
+
+        foreach ($this->createContacts(2) as $contact) {
+            $segmentModel->addLead($contact, $segment, true);
+        }
+
+        $this->assertSame(7, $segmentModel->getSegmentContactCount([$segmentId])[$segmentId]);
+    }
+
+    /**
+     * Saves the given number of new contacts.
+     *
+     * @return Lead[] the saved contacts
+     */
+    private function createContacts(int $contactCount): array
+    {
+        $contacts = [];
+        for ($contactNumber = 0; $contactNumber < $contactCount; ++$contactNumber) {
+            $contacts[] = new Lead();
+        }
+
+        /** @var LeadRepository $contactRepository */
+        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactRepository->saveEntities($contacts);
+
+        return $contacts;
     }
 
     private function createLeadList(User $user, string $name, bool $isGlobal): LeadList

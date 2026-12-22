@@ -71,12 +71,22 @@ class SegmentCountCacheHelper
     }
 
     /**
+     * Adds one to the stored contact count of a segment. A segment with no stored count keeps none, so the next read
+     * counts its contacts.
+     *
+     * @param int $segmentId the segment whose count grows
+     *
      * @throws InvalidArgumentException
      */
     public function incrementSegmentContactCount(int $segmentId): void
     {
-        $count = $this->hasSegmentContactCount($segmentId) ? $this->getSegmentContactCount($segmentId) : 0;
-        $this->setSegmentContactCount($segmentId, ++$count);
+        $item = $this->cacheProvider->getItem($this->generateCacheKey($segmentId));
+
+        if (!$item->isHit()) {
+            return;
+        }
+
+        $this->setSegmentContactCount($segmentId, (int) $item->get() + 1);
     }
 
     /**
