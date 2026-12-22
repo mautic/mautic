@@ -43,7 +43,7 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $reloaded = $this->em->find(Email::class, $email->getId());
         $this->assertTrue($reloaded->getIsPublished());
         $this->assertNull($reloaded->getArchivedAt());
-        $this->assertNotNull($this->em->find(Event::class, $event->getId()));
+        $this->assertInstanceOf(Event::class, $this->em->find(Event::class, $event->getId()));
         $this->assertSame([], $this->auditLogs($email->getId()));
     }
 

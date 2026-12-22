@@ -12,13 +12,13 @@ use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Exception\EmailArchiveDependencyException;
 use Mautic\EmailBundle\Exception\EmailArchiveException;
 
-final class EmailArchiveService
+final readonly class EmailArchiveService
 {
     public function __construct(
-        private readonly EntityManagerInterface $entityManager,
-        private readonly CorePermissions $permissions,
-        private readonly AuditLogModel $auditLogModel,
-        private readonly EmailCampaignDependencyLookup $campaignDependencyLookup,
+        private EntityManagerInterface $entityManager,
+        private CorePermissions $permissions,
+        private AuditLogModel $auditLogModel,
+        private EmailCampaignDependencyLookup $campaignDependencyLookup,
     ) {
     }
 
