@@ -422,7 +422,7 @@ final class SubmissionRepository extends CommonRepository
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'form_submissions')
-            ->set('lead_id', (int) $toLeadId)
+            ->set('lead_id', (string) (int) $toLeadId)
             ->where('lead_id = '.(int) $fromLeadId)
             ->executeStatement();
     }

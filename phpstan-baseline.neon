@@ -31,18 +31,6 @@ parameters:
 			path: app/bundles/CampaignBundle/Entity/Event.php
 
 		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/CampaignBundle/Entity/LeadEventLogRepository.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/LeadRepository.php
-
-		-
 			message: '#^Method Mautic\\CampaignBundle\\Executioner\\KickoffExecutioner\:\:execute\(\) never returns null so it can be removed from the return type\.$#'
 			identifier: return.unusedType
 			count: 1
@@ -113,12 +101,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/CoreBundle/Entity/IpAddressRepository.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/Entity/NotificationRepository.php
 
 		-
 			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<1, max\> given\.$#'
@@ -205,12 +187,6 @@ parameters:
 			path: app/bundles/CoreBundle/Validator/FileUploadValidator.php
 
 		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/DynamicContentBundle/Entity/StatRepository.php
-
-		-
 			message: '#^Method Mautic\\EmailBundle\\Entity\\Copy\:\:getId\(\) should return int but returns string\.$#'
 			identifier: return.type
 			count: 1
@@ -221,12 +197,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/EmailBundle/Entity/Email.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/EmailBundle/Entity/EmailRepository.php
 
 		-
 			message: '#^Parameter \#1 \$limit of method Mautic\\EmailBundle\\Model\\EmailModel\:\:getUpcomingEmails\(\) expects int, float given\.$#'
@@ -313,12 +283,6 @@ parameters:
 			path: app/bundles/FormBundle/Controller/FormController.php
 
 		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/FormBundle/Entity/SubmissionRepository.php
-
-		-
 			message: '#^Parameter \#2 \$dateFrom of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string\|null given\.$#'
 			identifier: argument.type
 			count: 2
@@ -335,12 +299,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/InstallBundle/InstallFixtures/ORM/RoleData.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/IntegrationsBundle/Entity/ObjectMappingRepository.php
 
 		-
 			message: '#^Method Mautic\\IntegrationsBundle\\Sync\\DAO\\Sync\\Order\\OrderDAO\:\:getSyncDateTime\(\) should return DateTime but returns DateTimeInterface\.$#'
@@ -367,58 +325,16 @@ parameters:
 			path: app/bundles/LeadBundle/Entity/Company.php
 
 		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/LeadBundle/Entity/CompanyLeadRepository.php
-
-		-
 			message: '#^Method Mautic\\LeadBundle\\Entity\\Lead\:\:__set\(\) with return type void returns \$this\(Mautic\\LeadBundle\\Entity\\Lead\) but should not return anything\.$#'
 			identifier: return.void
 			count: 1
 			path: app/bundles/LeadBundle/Entity/Lead.php
 
 		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadDeviceRepository.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadEventLogRepository.php
-
-		-
 			message: '#^Property Mautic\\LeadBundle\\Entity\\LeadField\:\:\$isUniqueIdentifier is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1
 			path: app/bundles/LeadBundle/Entity/LeadField.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/LeadBundle/Entity/LeadNoteRepository.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/LeadBundle/Entity/ListLeadRepository.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/LeadBundle/Entity/MergeRecordRepository.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/LeadBundle/Entity/PointsChangeLogRepository.php
 
 		-
 			message: '#^Parameter \#1 \$hour of method DateTime\:\:setTime\(\) expects int, string given\.$#'
@@ -469,34 +385,10 @@ parameters:
 			path: app/bundles/LeadBundle/Tracker/ContactTracker.php
 
 		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/NotificationBundle/Entity/StatRepository.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/PageBundle/Entity/HitRepository.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PageBundle/Entity/PageRepository.php
-
-		-
 			message: '#^Parameter \#1 \$prefix of function uniqid expects string, int\<0, max\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/bundles/PageBundle/Entity/Redirect.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PageBundle/Entity/VideoHitRepository.php
 
 		-
 			message: '#^Offset ''formType'' does not exist on array\{label\: false\}\.$#'
@@ -547,18 +439,6 @@ parameters:
 			path: app/bundles/PointBundle/Controller/TriggerEventController.php
 
 		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PointBundle/Entity/LeadPointLogRepository.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PointBundle/Entity/LeadTriggerLogRepository.php
-
-		-
 			message: '#^Parameter \#1 \$objectOrMethod of class ReflectionMethod constructor expects object\|string, null given\.$#'
 			identifier: argument.type
 			count: 1
@@ -581,12 +461,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/ReportBundle/Model/ReportExporter.php
-
-		-
-			message: '#^Parameter \#2 \$value of method Doctrine\\DBAL\\Query\\QueryBuilder\:\:set\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/SmsBundle/Entity/StatRepository.php
 
 		-
 			message: '#^Method Mautic\\SmsBundle\\Sms\\TransportInterface\:\:sendSms\(\) invoked with 3 parameters, 2 required\.$#'
