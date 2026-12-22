@@ -529,17 +529,8 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         $metadata->addConstraint(new Callback(
             function (Email $email, ExecutionContextInterface $context): void {
                 if ($email->isVariant()) {
-                    // Get a summation of weights
-                    $parent   = $email->getVariantParent();
-                    $children = $parent ? $parent->getVariantChildren() : $email->getVariantChildren();
-
-                    $total = 0;
-                    foreach ($children as $child) {
-                        $settings = $child->getVariantSettings();
-                        $total += (int) $settings['weight'];
-                    }
-
-                    if ($total > 100) {
+                    $weight = $email->isVariant(true) ? (int) ($email->getVariantSettings()['weight'] ?? 0) : 0;
+                    if ($weight > $email->calculateAvailableVariantWeight()) {
                         $context->buildViolation('mautic.core.variant_weights_invalid')
                             ->atPath('variantSettings[weight]')
                             ->addViolation();
@@ -1000,6 +991,34 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     public function increaseSentCount(): void
     {
         ++$this->sentCount;
+    }
+
+    /**
+     * Traffic left after reserving the other variants' shares. A negative value indicates over-allocation.
+     */
+    public function calculateAvailableVariantWeight(): int
+    {
+        $parent   = $this->getVariantParent();
+        $children = ($parent ?? $this)->getVariantChildren();
+        // The allocator counts all children for legacy shares, but only published variants consume traffic.
+        $count = $children->count() + 1;
+        if ($parent && !$children->contains($this)) {
+            ++$count;
+        }
+
+        // Publishing an unpublished parent publishes every child, so each child reserves its share in advance.
+        $reserveAll = $parent instanceof self && !$parent->getIsPublished();
+
+        $available = 100;
+        foreach ($children as $child) {
+            // Saving the parent propagates its publication flag to all children. Editing a child leaves siblings unchanged.
+            $published = $parent ? $reserveAll || $child->getIsPublished() : $this->getIsPublished();
+            if ($child !== $this && $published) {
+                $available -= (int) ($child->getVariantSettings()['weight'] ?? intdiv(100, $count));
+            }
+        }
+
+        return $available;
     }
 
     /**

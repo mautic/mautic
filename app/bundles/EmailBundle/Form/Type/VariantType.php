@@ -4,6 +4,7 @@ namespace Mautic\EmailBundle\Form\Type;
 
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
+use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Model\EmailModel;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -56,7 +57,10 @@ final class VariantType extends AbstractType
                 'max'            => 100,
             ],
             'data'        => $options['data']['weight'] ?? $options['default_weight'],
-            'constraints' => [new Assert\Range(min: 0, max: 100)],
+            'constraints' => [
+                new Assert\Range(min: 0, max: 100),
+                new NotBlank(message: 'mautic.core.value.required', groups: ['variant_weight']),
+            ],
         ]);
 
         $attr = [
@@ -175,6 +179,10 @@ final class VariantType extends AbstractType
                 $data = $form->getData();
 
                 $groups = ['Default'];
+                $email  = $form->getParent()?->getData();
+                if ($email instanceof Email && $email->isVariant(true)) {
+                    $groups[] = 'variant_weight';
+                }
 
                 if ($data['enableAbTest']) {
                     $groups[] = 'variant';
