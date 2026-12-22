@@ -38,7 +38,7 @@ final class Version20261222120000 extends PreUpAssertionMigration
         foreach (self::INDEXES as $name => $columns) {
             $indexName = $this->getIndexName($name);
 
-            if (! $table->hasIndex($indexName)) {
+            if (!$table->hasIndex($indexName)) {
                 $additions[] = sprintf('ADD INDEX %s (%s)', $indexName, implode(', ', $columns));
             }
         }
@@ -52,6 +52,26 @@ final class Version20261222120000 extends PreUpAssertionMigration
             $this->getTableName(),
             implode(', ', $additions)
         ));
+    }
+
+    public function down(Schema $schema): void
+    {
+        $table   = $schema->getTable($this->getTableName());
+        $removals = [];
+
+        foreach (self::INDEXES as $name => $columns) {
+            $indexName = $this->getIndexName($name);
+
+            if ($table->hasIndex($indexName)) {
+                $removals[] = sprintf('DROP INDEX %s', $indexName);
+            }
+        }
+
+        if ([] === $removals) {
+            return;
+        }
+
+        $this->addSql(sprintf('ALTER TABLE %s %s', $this->getTableName(), implode(', ', $removals)));
     }
 
     private function getTableName(): string
