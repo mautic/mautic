@@ -248,6 +248,48 @@ final class EmailModelFunctionalTest extends MauticMysqlTestCase
         $this->assertEmpty($failedRecipientsByList, 'No failed recipients when continueSending is false');
     }
 
+    /**
+     * Checks that one send limit covers all the segments of an email together, in batches or in one fetch.
+     *
+     * @param int|null $batch             the batch size, null to fetch each segment's contacts at once
+     * @param int      $limit             the most contacts the send may reach
+     * @param int      $expectedSentCount the number of contacts the send is expected to reach
+     */
+    #[DataProvider('limitAcrossSegmentsProvider')]
+    public function testSendEmailToListsKeepsTheLimitAcrossSegments(?int $batch, int $limit, int $expectedSentCount): void
+    {
+        $firstSegment  = $this->createSegment();
+        $secondSegment = $this->createSegment();
+        $this->addContactsToSegment($this->generateContacts(15), $firstSegment);
+
+        $secondContacts = [];
+        for ($i = 0; $i < 15; ++$i) {
+            $secondContacts[] = $this->createLead('Second', (string) $i, "second{$i}@some.email");
+        }
+        $this->addContactsToSegment($secondContacts, $secondSegment);
+
+        $email = $this->createEmail($firstSegment);
+        $email->addList($secondSegment);
+        $this->em->flush();
+
+        [$sentCount] = $this->emailModel->sendEmailToLists($email, [$firstSegment, $secondSegment], $limit, $batch);
+
+        $this->assertSame($expectedSentCount, $sentCount);
+        $this->assertSame($expectedSentCount, $this->em->getRepository(Stat::class)->count(['email' => $email]));
+    }
+
+    /**
+     * Provides batch sizes and limits for an email sent to two segments of 15 contacts each, with the number of contacts expected to be reached.
+     *
+     * @return iterable<string, array{int|null, int, int}>
+     */
+    public static function limitAcrossSegmentsProvider(): iterable
+    {
+        yield 'limit reached in the first segment, in batches' => [10, 10, 10];
+        yield 'limit reached in the first segment, in one fetch' => [null, 10, 10];
+        yield 'limit reached in the second segment, in batches' => [10, 20, 20];
+    }
+
     public function testNotOverwriteChildrenTranslationEmailAfterSaveParent(): void
     {
         $emailName        = 'Test';
