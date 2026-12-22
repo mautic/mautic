@@ -79,9 +79,9 @@ final class MaxmindDownloadLookupTest extends TestCase
         ]));
 
         try {
-            $details = (new MaxmindDownloadLookup(null, null, $baseDir.'/cache'))
-                ->setIpAddress('192.0.2.1')
-                ->getDetails();
+            $lookup                    = new MaxmindDownloadLookup(null, null, $baseDir.'/cache');
+            $details                   = $lookup->setIpAddress('192.0.2.1')->getDetails();
+            $detailsOfUnknownIpAddress = $lookup->setIpAddress('2001:db8::1')->getDetails();
         } finally {
             unlink($databaseFile);
             rmdir($baseDir.'/ip_data');
@@ -95,6 +95,7 @@ final class MaxmindDownloadLookupTest extends TestCase
         $this->assertEqualsWithDelta(13.4, $details['longitude'], PHP_FLOAT_EPSILON);
         $this->assertSame('Europe/Berlin', $details['timezone']);
         $this->assertSame('10115', $details['zipcode']);
+        $this->assertSame([], array_filter($detailsOfUnknownIpAddress), 'nothing of the previous IP address is left');
     }
 
     /**
