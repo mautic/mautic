@@ -100,6 +100,29 @@ final class TrackingConsentWithdrawalFunctionalTest extends MauticMysqlTestCase
         $this->assertNotSame($contact->getId(), json_decode((string) $this->client->getResponse()->getContent(), true)['id']);
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function valueThatIsNoDeviceIdProvider(): iterable
+    {
+        // The database compares without the space at the end, so this one would find the device
+        yield 'a device ID with a space at the end' => [self::BROWSER_DEVICE.' '];
+        yield 'a device ID in a longer value' => [self::BROWSER_DEVICE.'%'];
+        yield 'a value longer than a device ID can be' => [str_repeat('a', 5000)];
+    }
+
+    #[DataProvider('valueThatIsNoDeviceIdProvider')]
+    public function testAValueThatCannotBeADeviceIdForgetsNothing(string $value): void
+    {
+        $contact = $this->createContactWithDevices();
+        $this->client->getCookieJar()->set(new Cookie(self::DEVICE_COOKIE, $value));
+
+        $this->client->request(Request::METHOD_POST, '/mtc/withdraw', [self::DEVICE_COOKIE => $value]);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame([self::BROWSER_DEVICE, self::STORED_COPY, self::OTHER_DEVICE], $this->getTrackingIds($contact));
+    }
+
     public function testAContactIdAloneForgetsNothing(): void
     {
         $contact = $this->createContactWithDevices();
