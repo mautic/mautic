@@ -12,6 +12,7 @@ use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -170,6 +171,64 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseStatusCodeSame(Response::HTTP_FOUND);
 
         $this->assertSame([0, 0], $this->getRedirectCounts($redirect));
+    }
+
+    /**
+     * @return iterable<string, array{string|string[]}>
+     */
+    public static function brokenClickthroughProvider(): iterable
+    {
+        $clickthrough = ClickthroughHelper::encodeArrayForUrl(['source' => ['email', self::EMAIL_ID], 'email' => self::EMAIL_ID, 'lead' => 1]);
+
+        yield 'cut by a mail client' => [substr($clickthrough, 0, 75)];
+        yield 'not a clickthrough' => ['not-a-clickthrough'];
+        yield 'decodes to nothing' => ['='];
+        yield 'decodes to an empty array' => [ClickthroughHelper::encodeArrayForUrl([])];
+        yield 'list instead of a string' => [['email' => (string) self::EMAIL_ID]];
+    }
+
+    /**
+     * @param string|string[] $clickthrough
+     */
+    #[DataProvider('brokenClickthroughProvider')]
+    public function testClickWithABrokenClickthroughDoesNotCreateAContact(string|array $clickthrough): void
+    {
+        [$redirect] = $this->createLink();
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => $clickthrough]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_FOUND);
+        $this->assertSame('https://example.com/offer?who=&name=there', urldecode((string) $this->client->getResponse()->headers->get('Location')));
+        $this->assertSame(1, $this->em->getRepository(Lead::class)->count([]), 'only the contact of the link exists');
+        $this->assertSame(0, $this->em->getRepository(Hit::class)->count([]));
+        $this->assertSame('', $this->getBlockedTrackingCookieValue(), 'only the click goes untracked, not the visitor');
+    }
+
+    public function testClickWithABrokenClickthroughKeepsTheTrackingBlockOfTheVisitor(): void
+    {
+        [$redirect] = $this->createLink();
+
+        $this->client->getCookieJar()->set(new BrowserKitCookie('Blocked-Tracking', '1'));
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => 'not-a-clickthrough']);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_FOUND);
+        $this->assertSame('1', $this->getBlockedTrackingCookieValue());
+    }
+
+    public function testClickthroughSentAsAListIsNotAddedToAnAssetLink(): void
+    {
+        [$redirect] = $this->createLink();
+        $redirect->setUrl('https://example.com/asset/1:guide');
+        $this->em->persist($redirect);
+        $this->em->flush();
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => ['email' => (string) self::EMAIL_ID]]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_FOUND);
+        $this->assertSame('https://example.com/asset/1:guide', $this->client->getResponse()->headers->get('Location'));
     }
 
     /**

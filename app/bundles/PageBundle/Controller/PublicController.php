@@ -509,33 +509,23 @@ final class PublicController extends AbstractFormController
         // The visitor is only looked up when the click is tracked, since the lookup stores their IP address.
         $isRequestTrackable = $ipLookupHelper->isRequestTrackable();
         $isClickTrackable   = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
+        $clickthrough       = $this->decodeClickthrough($ct);
+        $isClickthroughBroken = $isClickTrackable && null !== $ct && '' !== $ct && [] === $clickthrough;
+
+        if ($isClickthroughBroken) {
+            $logger->warning('Invalid clickthrough value', ['clickthrough' => $ct]);
+            $isClickTrackable = false;
+        }
 
         $isHitTrackable = false;
         if (null !== $ct && '' !== $ct) {
             if ($isClickTrackable) {
                 // Search replace lead fields in the URL
-                try {
-                    $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
-                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
-                } catch (InvalidDecodedStringException $e) {
-                    // Invalid ct value so we must unset it
-                    // and process the request without it
-
-                    $logger->warning(sprintf('Invalid clickthrough value: %s', $ct), ['exception' => $e]);
-
-                    $request->request->remove('ct');
-                    $request->query->remove('ct');
-                    $lead           = $contactRequestHelper->getContactFromQuery();
-                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
-                }
+                $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
+                $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
 
                 if ($lead) {
-                    try {
-                        $emailId = (int) (ClickthroughHelper::decodeArrayFromUrl($ct)['email'] ?? null);
-                    } catch (InvalidDecodedStringException) {
-                        $emailId = null;
-                    }
-
+                    $emailId  = (int) ($clickthrough['email'] ?? null);
                     $urlEvent = new UrlTokenReplaceEvent($url, $lead, $emailId ?: null);
                     $this->dispatcher->dispatch($urlEvent);
                     $url = $urlEvent->getContent();
@@ -545,7 +535,7 @@ final class PublicController extends AbstractFormController
                 $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
             }
 
-            if (str_contains($url, $this->generateUrl('mautic_asset_download'))) {
+            if (is_string($ct) && str_contains($url, $this->generateUrl('mautic_asset_download'))) {
                 if (str_contains($url, '?')) {
                     $url .= '&ct='.$ct;
                 } else {
@@ -556,8 +546,7 @@ final class PublicController extends AbstractFormController
 
         // A click from a message is still counted, with nothing that links it to the visitor. A clickthrough
         // that doesn't decode counts as no clickthrough.
-        $clickthrough = $isClickTrackable ? [] : $this->decodeClickthrough($ct);
-        if ([] !== $clickthrough) {
+        if (!$isClickTrackable && [] !== $clickthrough) {
             try {
                 $pageModel->countUntrackedClick($redirect, $clickthrough);
             } catch (DBALException $e) {
@@ -574,7 +563,11 @@ final class PublicController extends AbstractFormController
 
         // The cookie tells the page or asset the link leads to whether this visitor is tracked. With link click
         // tracking off the click isn't recorded, but the visitor still may be, so it follows the request and not the setting.
-        $isTrackingBlocked = $isClickTrackable ? !$isHitTrackable : !$isRequestTrackable;
+        $isTrackingBlocked = match (true) {
+            $isClickTrackable     => !$isHitTrackable,
+            $isClickthroughBroken => (bool) $request->cookies->get('Blocked-Tracking'),
+            default               => !$isRequestTrackable,
+        };
 
         $response =  $this->redirect($url);
         $response->headers->setCookie(new Cookie('Blocked-Tracking', (string) $isTrackingBlocked, strtotime('now + 15 seconds')));

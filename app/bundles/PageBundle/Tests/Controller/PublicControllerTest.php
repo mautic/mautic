@@ -263,17 +263,8 @@ final class PublicControllerTest extends TestCase
             ->method('isRequestTrackable')
             ->willReturn(true);
 
-        $getContactFromRequestCallback = function ($queryFields) use ($clickTrough): null {
-            if (empty($queryFields)) {
-                return null;
-            }
-
-            throw new InvalidDecodedStringException($clickTrough);
-        };
-
-        $this->contactRequestHelper->expects($this->exactly(2))
-            ->method('getContactFromQuery')
-            ->willReturnCallback($getContactFromRequestCallback);
+        $this->contactRequestHelper->expects($this->never())->method('getContactFromQuery');
+        $this->pageModel->expects($this->never())->method('hitPage');
 
         $this->router->expects($this->once())
             ->method('generate')
@@ -338,17 +329,8 @@ final class PublicControllerTest extends TestCase
             ->method('isRequestTrackable')
             ->willReturn(true);
 
-        $getContactFromRequestCallback = function ($queryFields) use ($clickThrough): null {
-            if (empty($queryFields)) {
-                return null;
-            }
-
-            throw new InvalidDecodedStringException($clickThrough);
-        };
-
-        $this->contactRequestHelper->expects($this->exactly(2))
-            ->method('getContactFromQuery')
-            ->willReturnCallback($getContactFromRequestCallback);
+        $this->contactRequestHelper->expects($this->never())->method('getContactFromQuery');
+        $this->pageModel->expects($this->never())->method('hitPage');
 
         $this->router->expects($this->once())
             ->method('generate')
