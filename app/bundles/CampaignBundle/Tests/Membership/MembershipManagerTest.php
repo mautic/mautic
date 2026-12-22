@@ -213,6 +213,77 @@ final class MembershipManagerTest extends \PHPUnit\Framework\TestCase
         $contacts = new ArrayCollection([1 => $contact, 2 => $contact2]);
 
         $this->getManager()->addContacts($contacts, $campaign);
+
+        $this->assertSame([1 => $contact, 2 => $contact2], $contacts->toArray(), 'The caller\'s contacts are left as they were.');
+    }
+
+    public function testAContactSkippedForOneCampaignIsStillAddedToTheNextOne(): void
+    {
+        $contact = new class() extends Lead {
+            public function __construct(
+                private readonly int $id = 1,
+            ) {
+            }
+
+            public function getId(): int
+            {
+                return $this->id;
+            }
+        };
+        $contact2 = new class() extends Lead {
+            public function __construct(
+                private readonly int $id = 2,
+            ) {
+            }
+
+            public function getId(): int
+            {
+                return $this->id;
+            }
+        };
+
+        $campaign       = new Campaign();
+        $nextCampaign   = new Campaign();
+        $campaignMember = new CampaignMember();
+        $campaignMember->setLead($contact);
+        $campaignMember->setCampaign($campaign);
+
+        $this->leadRepository->expects($this->exactly(2))
+            ->method('getCampaignMembers')
+            ->willReturnCallback(
+                fn (array $contactIds, Campaign $campaignToAddTo): array => $campaignToAddTo === $campaign ? [$contact->getId() => $campaignMember] : []
+            );
+
+        $this->adder->expects($this->once())
+            ->method('updateExistingMembership')
+            ->willThrowException(new ContactCannotBeAddedToCampaignException('Contacts cannot restart the campaign'));
+
+        $contactIdsAddedToNextCampaign = [];
+        $this->adder->expects($this->exactly(3))
+            ->method('createNewMembership')
+            ->willReturnCallback(
+                function (Lead $contactToAdd, Campaign $campaignToAddTo) use ($campaign, &$contactIdsAddedToNextCampaign): CampaignMember {
+                    if ($campaignToAddTo === $campaign) {
+                        throw new ContactCannotBeAddedToCampaignException('Contact is already in the campaign');
+                    }
+
+                    $contactIdsAddedToNextCampaign[] = $contactToAdd->getId();
+
+                    return new CampaignMember();
+                }
+            );
+
+        $this->eventDispatcher->expects($this->once())
+            ->method('dispatchBatchMembershipChange')
+            ->with([$contact->getId() => $contact, $contact2->getId() => $contact2], $nextCampaign, Adder::NAME);
+
+        /** @var ArrayCollection<int, Lead> $contacts */
+        $contacts = new ArrayCollection([1 => $contact, 2 => $contact2]);
+
+        $this->getManager()->addContacts($contacts, $campaign);
+        $this->getManager()->addContacts($contacts, $nextCampaign);
+
+        $this->assertSame([1, 2], $contactIdsAddedToNextCampaign, 'Both contacts skipped for the first campaign are added to the next one.');
     }
 
     public function testContactsAreRemoved(): void
