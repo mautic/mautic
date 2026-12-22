@@ -29,8 +29,7 @@
                 <div class="col-xs-12">
                     {{ form_row(child) }}
                 </div>
-                {# Its own column, because the form hides the whole column of a field that isn't shown #}
-                <div class="col-xs-12" id="{{ name }}_warning" data-show-on='{"{{ child.vars.id }}_0":"checked"}'>
+                <div class="col-xs-12" id="{{ name|e('html_attr') }}_warning" data-show-on='{"{{ child.vars.id|e('html_attr') }}_0":"checked"}'>
                     <div class="alert alert-danger" role="alert">
                         {{ ('mautic.core.config.form.' ~ name ~ '.warning')|trans }}
                     </div>

@@ -37,8 +37,11 @@ final class PrivacySignalSettingsFunctionalTest extends MauticMysqlTestCase
 
     protected function setUp(): void
     {
+        // Every data set starts with the setting that is turned off
+        $turnedOff = $this->providedData()[0] ?? null;
+
         foreach (array_keys(self::HEADERS) as $setting) {
-            $this->configParams[$setting] = !str_contains((string) $this->dataName(), $setting.' off');
+            $this->configParams[$setting] = $setting !== $turnedOff;
         }
 
         parent::setUp();
