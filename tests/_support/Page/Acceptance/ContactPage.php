@@ -64,8 +64,6 @@ final class ContactPage
 
     public static $importInBrowser        = '#lead_field_import_buttons_save_toolbar';
 
-    public static $importProgressComplete = '#leadImportProgressComplete';
-
     // Campaigns
     public static $campaignsModalAddOption     = '//*[@id="MauticSharedModal"]//*[@id="lead_batch_add_chosen"]/ul/li/input';
 
@@ -99,6 +97,10 @@ final class ContactPage
     public static $searchBar   = '#list-search';
 
     public static $clearSearch = '.form-field-with-action .form-field-clear';
+
+    public static string $searchFilterDropdown = "select[data-livesearch-scope-for='list-search']";
+
+    public static string $anonymousContactsButton = '#anonymousLeadButton';
 
     // Clear all selection button
     public static $clearAllContactsSelection = '#form-cancel';
