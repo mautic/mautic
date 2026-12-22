@@ -19,6 +19,9 @@ class Adder
     ) {
     }
 
+    /**
+     * @throws ContactCannotBeAddedToCampaignException when another request added the contact to the campaign first
+     */
     public function createNewMembership(Lead $contact, Campaign $campaign, $isManualAction): CampaignMember
     {
         // BC support for prior to 2.14.
@@ -35,7 +38,10 @@ class Adder
         $campaignMember->setManuallyAdded($isManualAction);
         $campaignMember->setDateAdded(new \DateTime());
         $campaignMember->setRotation($rotation);
-        $this->saveCampaignMember($campaignMember);
+
+        if (!$this->leadRepository->insertMembershipUnlessPresent($campaignMember)) {
+            throw new ContactCannotBeAddedToCampaignException('Contact is already in the campaign');
+        }
 
         return $campaignMember;
     }
