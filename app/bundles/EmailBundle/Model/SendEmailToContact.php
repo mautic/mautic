@@ -35,6 +35,11 @@ final class SendEmailToContact
 
     private array $contact = [];
 
+    /**
+     * @var array<string, true>
+     */
+    private array $queuedEmails = [];
+
     public function __construct(
         private readonly MailHelper $mailer,
         private readonly StatHelper $statHelper,
@@ -55,6 +60,8 @@ final class SendEmailToContact
                 }
             }
         }
+
+        $this->queuedEmails = [];
 
         if ($resetMailer) {
             $this->mailer->reset(true);
@@ -131,6 +138,12 @@ final class SendEmailToContact
             $this->failContact(false, $this->emailEntityErrors);
         }
 
+        // Stats and failures are tracked by email address, so a batch can hold an address only once.
+        // Compare case-insensitively, as providers do.
+        if (isset($this->queuedEmails[strtolower($contact['email'])])) {
+            $this->flush(false);
+        }
+
         $this->mailer->setTokens($tokens);
         $this->mailer->setLead($contact);
         $this->mailer->setIdHash(); // auto generates
@@ -183,6 +196,7 @@ final class SendEmailToContact
         $this->listId            = null;
         $this->statBatchCounter  = 0;
         $this->contact           = [];
+        $this->queuedEmails      = [];
 
         $this->mailer->reset();
     }
@@ -323,6 +337,8 @@ final class SendEmailToContact
         if ($queued) {
             // Create stat first to ensure it is available for emails sent immediately
             $this->createContactStatEntry($this->contact['email']);
+
+            $this->queuedEmails[strtolower($this->contact['email'])] = true;
         }
 
         return [$queued, $queueErrors];
