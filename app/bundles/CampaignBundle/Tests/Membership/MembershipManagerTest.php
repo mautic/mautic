@@ -11,6 +11,7 @@ use Mautic\CampaignBundle\Entity\LeadRepository;
 use Mautic\CampaignBundle\Membership\Action\Adder;
 use Mautic\CampaignBundle\Membership\Action\Remover;
 use Mautic\CampaignBundle\Membership\EventDispatcher;
+use Mautic\CampaignBundle\Membership\Exception\ContactCannotBeAddedToCampaignException;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\LeadBundle\Entity\Lead;
 use Psr\Log\NullLogger;
@@ -154,6 +155,59 @@ final class MembershipManagerTest extends \PHPUnit\Framework\TestCase
         $this->eventDispatcher->expects($this->once())
             ->method('dispatchBatchMembershipChange')
             ->with([$contact->getId() => $contact, $contact2->getId() => $contact2], $campaign, Adder::NAME);
+
+        /** @var ArrayCollection<int, Lead> $contacts */
+        $contacts = new ArrayCollection([1 => $contact, 2 => $contact2]);
+
+        $this->getManager()->addContacts($contacts, $campaign);
+    }
+
+    public function testContactAddedByAnotherRequestFirstIsLeftOutOfTheBatch(): void
+    {
+        $contact = new class() extends Lead {
+            public function __construct(
+                private readonly int $id = 1,
+            ) {
+            }
+
+            public function getId(): int
+            {
+                return $this->id;
+            }
+        };
+        $contact2 = new class() extends Lead {
+            public function __construct(
+                private readonly int $id = 2,
+            ) {
+            }
+
+            public function getId(): int
+            {
+                return $this->id;
+            }
+        };
+
+        $campaign = new Campaign();
+
+        $this->leadRepository->expects($this->once())
+            ->method('getCampaignMembers')
+            ->willReturn([]);
+
+        $this->adder->expects($this->exactly(2))
+            ->method('createNewMembership')
+            ->willReturnCallback(
+                function (Lead $contactToAdd) use ($contact): CampaignMember {
+                    if ($contactToAdd === $contact) {
+                        throw new ContactCannotBeAddedToCampaignException('Contact is already in the campaign');
+                    }
+
+                    return new CampaignMember();
+                }
+            );
+
+        $this->eventDispatcher->expects($this->once())
+            ->method('dispatchBatchMembershipChange')
+            ->with([$contact2->getId() => $contact2], $campaign, Adder::NAME);
 
         /** @var ArrayCollection<int, Lead> $contacts */
         $contacts = new ArrayCollection([1 => $contact, 2 => $contact2]);
