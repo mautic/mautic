@@ -2,6 +2,8 @@
 
 namespace Mautic\CoreBundle\Controller;
 
+use ApiPlatform\Metadata\Exception\HttpExceptionInterface as ApiPlatformHttpExceptionInterface;
+use ApiPlatform\Metadata\Exception\InvalidArgumentException as ApiPlatformInvalidArgumentException;
 use Mautic\ApiBundle\Helper\RequestHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
@@ -14,7 +16,13 @@ final class ExceptionController extends CommonController
 {
     public function showAction(Request $request, \Throwable $exception, ThemeHelper $themeHelper, ?DebugLoggerInterface $logger = null): JsonResponse|Response
     {
-        $exception      = FlattenException::createFromThrowable($exception, $exception->getCode(), $request->headers->all());
+        $statusCode = match (true) {
+            $exception instanceof ApiPlatformHttpExceptionInterface  => $exception->getStatusCode(),
+            $exception instanceof ApiPlatformInvalidArgumentException => Response::HTTP_BAD_REQUEST,
+            default                                                    => $exception->getCode(),
+        };
+
+        $exception      = FlattenException::createFromThrowable($exception, $statusCode, $request->headers->all());
         $class          = $exception->getClass();
         $currentContent = $this->getAndCleanOutputBuffering((int) $request->headers->get('X-Php-Ob-Level', '-1'));
         $layout         = 'prod' == MAUTIC_ENV ? 'Error' : 'Exception';
