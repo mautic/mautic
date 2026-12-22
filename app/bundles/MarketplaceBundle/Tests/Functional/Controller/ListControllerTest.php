@@ -12,6 +12,7 @@ use Psr\Http\Message\RequestInterface;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ListControllerTest extends MauticMysqlTestCase
 {
@@ -248,7 +249,8 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $banner = $crawler->filter('section[aria-labelledby="marketplace-catalog-heading"]');
         $this->assertCount(1, $banner);
-        $this->assertNotEmpty(trim($banner->filter('#marketplace-catalog-heading')->text()));
+        $translator = self::getContainer()->get(TranslatorInterface::class);
+        $this->assertSame($translator->trans('mautic.marketplace.browse.heading'), trim($banner->filter('#marketplace-catalog-heading')->text()));
         $bannerSrc = (string) $banner->filter('img')->attr('src');
         $this->assertStringContainsString('app/bundles/MarketplaceBundle/Assets/img/mautinaut.jpeg', $bannerSrc);
         $this->assertStringNotContainsString('marketplace.mautic.org', $bannerSrc);
