@@ -17,6 +17,11 @@ final class PhoneNumberHelper
         $phoneUtil   = PhoneNumberUtil::getInstance();
         $phoneNumber = $phoneUtil->parse($number, 'US');
 
+        // libphonenumber 9 replaced the integer constants with an enum.
+        if (is_int($format) && is_subclass_of(PhoneNumberFormat::class, \BackedEnum::class)) {
+            $format = PhoneNumberFormat::from($format); // @phpstan-ignore staticMethod.notFound (version 8 has no enum)
+        }
+
         return $phoneUtil->format($phoneNumber, $format);
     }
 
