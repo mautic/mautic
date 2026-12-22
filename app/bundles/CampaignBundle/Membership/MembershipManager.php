@@ -92,8 +92,9 @@ class MembershipManager
     {
         // Get a list of existing campaign members
         $campaignMembers = $this->leadRepository->getCampaignMembers($contacts->getKeys(), $campaign);
+        $addedContacts   = [];
 
-        foreach ($contacts as $contact) {
+        foreach ($contacts as $key => $contact) {
             $this->advanceProgressBar();
 
             $this->logger->debug(
@@ -105,12 +106,11 @@ class MembershipManager
             if (isset($campaignMembers[$contact->getId()])) {
                 try {
                     $this->adder->updateExistingMembership($campaignMembers[$contact->getId()], $isManualAction);
+                    $addedContacts[$key] = $contact;
                     $this->logger->debug(
                         "CAMPAIGN: Membership for contact ID {$contact->getId()} in campaign ID {$campaign->getId()} was updated to be included."
                     );
                 } catch (ContactCannotBeAddedToCampaignException $exception) {
-                    $contacts->remove($contact->getId());
-
                     $this->logger->debug(
                         "CAMPAIGN: Contact ID {$contact->getId()} could not be added to campaign ID {$campaign->getId()}.",
                         $exception->toArray()
@@ -121,14 +121,24 @@ class MembershipManager
             }
 
             // Existing membership does not exist so create a new one
-            $this->adder->createNewMembership($contact, $campaign, $isManualAction);
+            try {
+                $this->adder->createNewMembership($contact, $campaign, $isManualAction);
+            } catch (ContactCannotBeAddedToCampaignException $exception) {
+                $this->logger->debug(
+                    "CAMPAIGN: Contact ID {$contact->getId()} could not be added to campaign ID {$campaign->getId()}.",
+                    $exception->toArray()
+                );
 
+                continue;
+            }
+
+            $addedContacts[$key] = $contact;
             $this->logger->debug("CAMPAIGN: Contact ID {$contact->getId()} was added to campaign ID {$campaign->getId()} as a new member.");
         }
 
-        if ($contacts->count()) {
+        if ([] !== $addedContacts) {
             // Notifiy listeners
-            $this->eventDispatcher->dispatchBatchMembershipChange($contacts->toArray(), $campaign, Adder::NAME);
+            $this->eventDispatcher->dispatchBatchMembershipChange($addedContacts, $campaign, Adder::NAME);
         }
 
         // Clear entities from RAM
