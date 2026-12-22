@@ -8,7 +8,7 @@ use libphonenumber\PhoneNumberUtil;
 final class PhoneNumberHelper
 {
     /**
-     * @param int $format
+     * @param int|PhoneNumberFormat $format
      *
      * @return string
      */
