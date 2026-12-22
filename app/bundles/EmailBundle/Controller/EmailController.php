@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\ContentPreviewSettingsType;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
 use Mautic\CoreBundle\Helper\InputHelper;
+use Mautic\CoreBundle\Helper\SearchScopeHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\CoreBundle\Model\AbTest\AbTestResultService;
 use Mautic\CoreBundle\Model\AbTest\AbTestSettingsService;
@@ -96,6 +97,7 @@ final class EmailController extends AbstractStandardFormController
     )]
     public function indexAction(Request $request, EmailModel $model, EmailConfig $emailConfig, ThemeHelper $themeHelper, CategoryModel $categoryModel, EmailSearchScopeProvider $emailSearchScopeProvider, int $page = 1): Response
     {
+        $archivedRequested = '1' === (string) ($request->attributes->get('archived') ?? $request->query->get('archived') ?? $request->request->get('archived'));
         $isDraftEnabled = $emailConfig->isDraftEnabled();
         // set some permissions
         $permissions = $this->security->isGranted(
@@ -138,13 +140,24 @@ final class EmailController extends AbstractStandardFormController
             $start = 0;
         }
 
-        $search = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? $session->get('mautic.email.filter', '');
+        $requestedSearch = $request->attributes->all()['search'] ?? $request->query->all()['search'] ?? $request->request->all()['search'] ?? null;
+        $search          = (string) ($requestedSearch ?? $session->get('mautic.email.filter', ''));
+        $archiveCommand  = $this->translator->trans('mautic.email.email.searchcommand.isarchived');
+        $parsedScope     = SearchScopeHelper::parse($search, [$archiveCommand]);
+        $archivedView    = $archivedRequested || (null !== $requestedSearch && $archiveCommand === $parsedScope['command']);
+        if ($archivedView && $archiveCommand !== $parsedScope['command']) {
+            $search = trim($archiveCommand.' '.$search);
+        } elseif (!$archivedView && $archiveCommand === $parsedScope['command']) {
+            $search = $parsedScope['value'];
+        }
+        $listParameters = $archivedView ? ['archived' => 1] : [];
         $session->set('mautic.email.filter', $search);
 
         $filter = [
             'string' => $search,
             'force'  => [
                 ['column' => 'e.variantParent,e.translationParent', 'expr' => 'isNull'],
+                ['column' => 'e.archivedAt', 'expr' => $archivedView ? 'isNotNull' : 'isNull'],
             ],
         ];
         if (!$permissions['email:emails:viewother']) {
@@ -277,7 +290,7 @@ final class EmailController extends AbstractStandardFormController
             }
 
             $session->set('mautic.email.page', $lastPage);
-            $returnUrl = $this->generateUrl('mautic_email_index', ['page' => $lastPage]);
+            $returnUrl = $this->generateUrl('mautic_email_index', ['page' => $lastPage, ...$listParameters]);
 
             return $this->postActionRedirect(
                 [
@@ -307,12 +320,14 @@ final class EmailController extends AbstractStandardFormController
                     'model'          => $model,
                     'isDraftEnabled' => $isDraftEnabled,
                     'searchScopes'   => $emailSearchScopeProvider->getScopes(),
+                    'archivedView'   => $archivedView,
+                    'listParameters' => $listParameters,
                 ],
                 'contentTemplate' => '@MauticEmail/Email/list.html.twig',
                 'passthroughVars' => [
                     'activeLink'    => '#mautic_email_index',
                     'mauticContent' => 'email',
-                    'route'         => $this->generateUrl('mautic_email_index', ['page' => $page]),
+                    'route'         => $this->generateUrl('mautic_email_index', ['page' => $page, ...$listParameters]),
                 ],
             ]
         );

@@ -142,11 +142,15 @@
                     </td>
                     <td>
                         <div>
-                            {{- include('@MauticCore/Helper/publishstatus_icon.html.twig', {
-                                'item'  : item,
-                                'model' : 'email',
-                                'status': item.getSendingStatus(),
-                            }) -}}
+                            {% if item.isArchived() %}
+                                <span data-bs-toggle="tooltip" title="{{ 'mautic.email.archive.archived_on'|trans({'%date%': dateToFullConcat(item.getArchivedAt())}) }}"><i class="ri-inbox-archive-line text-muted" aria-hidden="true"></i><span class="sr-only">{{ 'mautic.email.archive.archived'|trans }}</span></span>
+                            {% else %}
+                                {{- include('@MauticCore/Helper/publishstatus_icon.html.twig', {
+                                    'item'  : item,
+                                    'model' : 'email',
+                                    'status': item.getSendingStatus(),
+                                }) -}}
+                            {% endif %}
                             <a href="{{ path('mautic_email_action', {'objectAction' : 'view', 'objectId' : item.getId()}) }}"
                                data-toggle="ajax">
                                 {{ item.getName() }}
@@ -244,6 +248,7 @@
             'page'          : page,
             'limit'         : limit,
             'baseUrl'       : path('mautic_email_index'),
+            'queryString'   : archivedView ? '&archived=1' : '',
             'sessionVar'    : 'email',
         }) -}}
     </div>

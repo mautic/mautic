@@ -136,11 +136,27 @@
 
 {% block publishStatus %}
     {% if not isEmbedded %}
-    {{- include('@MauticCore/Helper/publishstatus_badge.html.twig', {
-        'entity': email,
-        'status': email.getPublishUp() is not null ? 'sending' : 'available',
-        'sendingStatus': email.getSendingStatus(),
-    }) -}}
+    {% if email.isArchived() %}
+        {% include '@MauticCore/Helper/_tag.html.twig' with { tags: [
+            {
+                color: 'warm-gray',
+                icon: 'ri-inbox-archive-line',
+                label: 'mautic.email.archive.archived',
+                attributes: {
+                    title: 'mautic.email.archive.archived_on'|trans({'%date%': dateToFullConcat(email.getArchivedAt())}),
+                    'data-bs-toggle': 'tooltip',
+                    'data-bs-placement': 'top',
+                    tabindex: 0
+                }
+            }
+        ] } %}
+    {% else %}
+        {{- include('@MauticCore/Helper/publishstatus_badge.html.twig', {
+            'entity': email,
+            'status': email.getPublishUp() is not null ? 'sending' : 'available',
+            'sendingStatus': email.getSendingStatus(),
+        }) -}}
+    {% endif %}
     <div class="label__divider"></div>
 
         {% include '@MauticCore/Helper/_tag.html.twig' with { tags: [
