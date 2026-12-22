@@ -6,6 +6,7 @@ use Doctrine\ORM\EntityNotFoundException;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\ApiBundle\Controller\CommonApiController;
 use Mautic\ApiBundle\Helper\EntityResultHelper;
+use Mautic\CoreBundle\Exception\RecordCanNotPublishException;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Helper\AppVersion;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -228,6 +229,30 @@ final class EmailApiController extends CommonApiController
             unset($params['publicPreview']);
         }
         parent::prepareParametersFromRequest($form, $params, $entity, $masks, $fields);
+    }
+
+    /**
+     * Validate the email has a publishable body before the API save so the bad
+     * state is blocked with a 422 rather than a 500 from the model layer.
+     *
+     * @param Email                $entity
+     * @param FormInterface<mixed> $form
+     * @param mixed[]              $parameters
+     * @param string               $action
+     *
+     * @return Response|null
+     */
+    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
+    {
+        if ($entity instanceof Email) {
+            try {
+                $this->model->validatePublishableBody($entity);
+            } catch (RecordCanNotPublishException $e) {
+                return $this->returnError($e->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+        }
+
+        return null;
     }
 
     /**

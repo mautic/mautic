@@ -7,6 +7,7 @@ use Mautic\CategoryBundle\Model\CategoryModel;
 use Mautic\CoreBundle\Controller\FormController;
 use Mautic\CoreBundle\Controller\FormErrorMessagesTrait;
 use Mautic\CoreBundle\Controller\QuickFilterSearchTrait;
+use Mautic\CoreBundle\Exception\RecordCanNotPublishException;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\ContentPreviewSettingsType;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
@@ -575,6 +576,7 @@ final class EmailController extends FormController
 
                     try {
                         // form is valid so process the data
+                        $model->validatePublishableBody($entity);
                         $model->saveEntity($entity);
 
                         $this->addFlashMessage(
@@ -606,6 +608,9 @@ final class EmailController extends FormController
                     } catch (InvalidRenderedHtmlException $e) {
                         $valid                  = false;
                         $this->invalidHtmlError = true;
+                        $this->addFlashMessage($e->getMessage(), [], 'error');
+                    } catch (RecordCanNotPublishException $e) {
+                        $valid = false;
                         $this->addFlashMessage($e->getMessage(), [], 'error');
                     }
                 }
@@ -779,6 +784,7 @@ final class EmailController extends FormController
 
                     // form is valid so process the data
                     try {
+                        $model->validatePublishableBody($entity);
                         $model->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
 
                         if ($emailConfig->isDraftEnabled() && !empty($entity->getId())) {
@@ -810,6 +816,9 @@ final class EmailController extends FormController
                     } catch (InvalidRenderedHtmlException $e) {
                         $valid                  = false;
                         $this->invalidHtmlError = true;
+                        $this->addFlashMessage($e->getMessage(), [], 'error');
+                    } catch (RecordCanNotPublishException $e) {
+                        $valid = false;
                         $this->addFlashMessage($e->getMessage(), [], 'error');
                     }
                 }
@@ -1023,6 +1032,7 @@ final class EmailController extends FormController
 
                     try {
                         // form is valid so process the data
+                        $model->validatePublishableBody($entity);
                         $model->saveEntity($entity);
 
                         $this->addFlashMessage(
@@ -1058,6 +1068,9 @@ final class EmailController extends FormController
                     } catch (InvalidRenderedHtmlException $e) {
                         $valid                  = false;
                         $this->invalidHtmlError = true;
+                        $this->addFlashMessage($e->getMessage(), [], 'error');
+                    } catch (RecordCanNotPublishException $e) {
+                        $valid = false;
                         $this->addFlashMessage($e->getMessage(), [], 'error');
                     }
                 }
