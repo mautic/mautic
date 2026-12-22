@@ -137,7 +137,10 @@ class Stat
             ->addIndex(['date_sent'], 'email_date_sent')
             ->addIndex(['date_read', 'lead_id'], 'email_date_read_lead')
             ->addIndex(['lead_id', 'date_sent'], 'stat_email_lead_id_date_sent')
-            ->addIndex(['email_id', 'is_read'], 'stat_email_email_id_is_read');
+            ->addIndex(['email_id', 'is_read'], 'stat_email_email_id_is_read')
+            ->addIndex(['email_id', 'date_read', 'is_read', 'list_id'], 'stat_email_id_date_read')
+            ->addIndex(['email_id', 'is_failed', 'date_sent'], 'stat_email_id_failed_sent')
+            ->addIndex(['email_id', 'date_sent'], 'stat_email_id_date_sent');
 
         $builder->addBigIntIdField();
 
