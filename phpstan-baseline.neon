@@ -373,12 +373,6 @@ parameters:
 			path: app/bundles/UserBundle/Event/AuthenticationEvent.php
 
 		-
-			message: '#^Property Mautic\\WebhookBundle\\Entity\\Webhook\:\:\$removedEvents is never read, only written\.$#'
-			identifier: property.onlyWritten
-			count: 1
-			path: app/bundles/WebhookBundle/Entity/Webhook.php
-
-		-
 			message: '#^Property Mautic\\WebhookBundle\\Entity\\Webhook\:\:\$triggers is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1
