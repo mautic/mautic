@@ -39,6 +39,8 @@ use Mautic\PageBundle\PageEvents;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Form\Extension\Core\Type\FormType;
+use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\Form\FormView;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
@@ -199,6 +201,16 @@ final class PublicController extends CommonFormController
         if ($form->isSubmitted() && $form->isValid()) {
             $validatedEmail = $stat ? $stat->getEmailAddress() : $form->get('emailAddress')->getData();
 
+            // Keep the verified POST so the contact only needs to submit one form.
+            if ('unsubscribe' === $action && (!$this->coreParametersHelper->get('show_contact_preferences') || !$stat?->getLead())) {
+                return $this->forward(self::class.'::unsubscribeAction', [
+                    'idHash'          => $idHash,
+                    'secretHash'      => $secretHash,
+                    'urlEmail'        => $validatedEmail,
+                    '_emailValidated' => true,
+                ]);
+            }
+
             return $this->redirectToRoute(
                 "mautic_email_{$action}",
                 ['secretHash' => $secretHash, 'idHash' => $idHash, 'urlEmail' => $validatedEmail]
@@ -236,7 +248,6 @@ final class PublicController extends CommonFormController
         $isOneClickUnsubscribe  = $request->isMethod(Request::METHOD_POST) && 'One-Click' === $request->get('List-Unsubscribe');
         $isUnsubscribeAll       = $request->get('unsubscribe_all');
         $showContactPreferences = $this->coreParametersHelper->get('show_contact_preferences');
-        $isHeadRequest          = $request->isMethod(Request::METHOD_HEAD);
 
         if ($isOneClickUnsubscribe) {
             return $this->oneClickUnsubscribe($model, $stat, $urlEmail, $secretHash);
@@ -317,7 +328,15 @@ final class PublicController extends CommonFormController
                 }
             }
 
-            if (!$isHeadRequest && (!$showContactPreferences || $isUnsubscribeAll || !$lead)) {
+            if (!$showContactPreferences || $isUnsubscribeAll || !$lead) {
+                // A link scanner can fetch a signed URL just like a browser.
+                if (($hasStat || $lead instanceof Lead) && !$request->attributes->get('_emailValidated')) {
+                    $response = $this->confirmUnsubscribe($request, $idHash, $secretHash, $template);
+                    if (null !== $response) {
+                        return $response;
+                    }
+                }
+
                 if ($hasStat) {
                     $message = $this->getUnsubscribeMessage($idHash, $model, $stat);
                 } elseif ($lead && $lead instanceof Lead) {
@@ -401,6 +420,26 @@ final class PublicController extends CommonFormController
             $template,
             $config
         );
+    }
+
+    private function confirmUnsubscribe(Request $request, string $idHash, string $secretHash, string $template): ?Response
+    {
+        $form = $this->formFactory->createNamedBuilder('unsubscribe', FormType::class, null, [
+            'csrf_token_id' => 'unsubscribe.'.$idHash.'.'.$secretHash,
+        ])->add('confirm', SubmitType::class, [
+            'label' => 'mautic.email.unsubscribe',
+            'attr'  => ['class' => 'btn btn-primary'],
+        ])->getForm();
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid() && $this->getFormButton($form, ['confirm'])->isClicked()) {
+            return null;
+        }
+
+        return $this->render('@MauticEmail/Lead/confirm_unsubscribe.html.twig', [
+            'form'     => $form->createView(),
+            'template' => $template,
+        ]);
     }
 
     private function getUnsubscribeMessageType(
