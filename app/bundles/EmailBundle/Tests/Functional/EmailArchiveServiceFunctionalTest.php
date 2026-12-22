@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Functional;
 
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
+use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
+use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Exception\EmailArchiveDependencyException;
 use Mautic\EmailBundle\Exception\EmailArchiveException;
 use Mautic\EmailBundle\Model\EmailArchiveConfirmation;
 use Mautic\EmailBundle\Model\EmailArchiveService;
@@ -17,6 +23,132 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthorizationTestBase
 {
+    public function testPublishedCampaignWithNoContactsBlocksArchiveWithoutChangingHistory(): void
+    {
+        $email = $this->createEmail($this->getAdminId(), true);
+        [$campaign, $event] = $this->createCampaignEmailEvent($email->getId(), 'email.send', true);
+        $this->createCampaignEmailEvent($email->getId(), 'email.send', true, false, $campaign);
+        $service = $this->getService(EmailArchiveService::class);
+
+        try {
+            $service->archive($email->getId(), EmailArchiveConfirmation::UNPUBLISH);
+            $this->fail('A published campaign must block archive even with zero contacts.');
+        } catch (EmailArchiveDependencyException $exception) {
+            $this->assertSame('campaign', $exception->getDependencyType());
+            $this->assertStringNotContainsString((string) $campaign->getId(), $exception->getMessage());
+            $this->assertStringNotContainsString($campaign->getName(), $exception->getMessage());
+        }
+
+        $this->em->clear();
+        $reloaded = $this->em->find(Email::class, $email->getId());
+        $this->assertTrue($reloaded->getIsPublished());
+        $this->assertNull($reloaded->getArchivedAt());
+        $this->assertNotNull($this->em->find(Event::class, $event->getId()));
+        $this->assertSame([], $this->auditLogs($email->getId()));
+    }
+
+    public function testNestedSendToUserReferenceBlocksArchive(): void
+    {
+        $email = $this->createEmail($this->getAdminId(), false);
+        $this->createCampaignEmailEvent($email->getId(), 'email.send.to.user', true);
+
+        $this->expectException(EmailArchiveDependencyException::class);
+        $this->getService(EmailArchiveService::class)->requiredArchiveConfirmation($email->getId());
+    }
+
+    public function testDependencyFailureDoesNotDiscloseCampaignDetailsToEmailArchiver(): void
+    {
+        $user = $this->createUserWithPermissions('dependencyarchiver', 'dependencyarchiver@example.test', 'Maut1cR0cks!', [
+            'email:archive' => ['own'],
+        ]);
+        $email = $this->createEmail($user->getId(), false);
+        [$campaign] = $this->createCampaignEmailEvent($email->getId(), 'email.send', true);
+        $this->assumeUser($user);
+
+        try {
+            $this->getService(EmailArchiveService::class)->requiredArchiveConfirmation($email->getId());
+            $this->fail('Expected a campaign dependency failure.');
+        } catch (EmailArchiveDependencyException $exception) {
+            $this->assertSame('campaign', $exception->getDependencyType());
+            $this->assertStringNotContainsString($campaign->getName(), $exception->getMessage());
+            $this->assertStringNotContainsString((string) $campaign->getId(), $exception->getMessage());
+        }
+    }
+
+    public function testStoredPublishedScheduledCampaignBlocksArchive(): void
+    {
+        $email = $this->createEmail($this->getAdminId(), false);
+        [$campaign] = $this->createCampaignEmailEvent($email->getId(), 'email.send', true);
+        $campaign->setPublishUp(new \DateTime('+1 day'));
+        $this->em->persist($campaign);
+        $this->em->flush();
+        $this->assertFalse($campaign->isPublished());
+        $this->assertTrue($campaign->getIsPublished());
+
+        $this->expectException(EmailArchiveDependencyException::class);
+        $this->getService(EmailArchiveService::class)->archive($email->getId(), EmailArchiveConfirmation::STANDARD);
+    }
+
+    public function testUnpublishedDeletedAndUnrelatedCampaignReferencesDoNotBlockArchive(): void
+    {
+        $email = $this->createEmail($this->getAdminId(), false);
+        $otherEmail = $this->createEmail($this->getAdminId(), false);
+        [$unpublishedCampaign, $historicalEvent] = $this->createCampaignEmailEvent($email->getId(), 'email.send', false);
+        $this->createCampaignEmailEvent($email->getId(), 'email.send.to.user', false);
+        $this->createCampaignEmailEvent($email->getId(), 'email.send', true, true);
+        $this->createCampaignEmailEvent($otherEmail->getId(), 'email.send', true);
+
+        $this->assertTrue($this->getService(EmailArchiveService::class)->archive($email->getId(), EmailArchiveConfirmation::STANDARD));
+        $this->em->refresh($email);
+        $this->assertTrue($email->isArchived());
+        $this->assertFalse($email->getIsPublished());
+        $this->em->refresh($historicalEvent);
+        $this->em->refresh($unpublishedCampaign);
+        $this->assertSame((string) $email->getId(), $historicalEvent->getChannelId());
+        $this->assertFalse($unpublishedCampaign->getIsPublished());
+    }
+
+    public function testLegacyPropertyReferenceWithoutChannelIdBlocksArchive(): void
+    {
+        $email = $this->createEmail($this->getAdminId(), false);
+        $this->createCampaignEmailEvent($email->getId(), 'email.send', true, false, null, false);
+
+        $this->expectException(EmailArchiveDependencyException::class);
+        $this->getService(EmailArchiveService::class)->archive($email->getId(), EmailArchiveConfirmation::STANDARD);
+    }
+
+    #[ResetDatabase]
+    public function testEmailRowLockDoesNotBlockConcurrentCampaignPublicationOrReferenceEdit(): void
+    {
+        $email = $this->createEmail($this->getAdminId(), false);
+        $otherEmail = $this->createEmail($this->getAdminId(), false);
+        [$campaign, $event] = $this->createCampaignEmailEvent($otherEmail->getId(), 'email.send', false);
+
+        $first = DriverManager::getConnection($this->connection->getParams());
+        $second = DriverManager::getConnection($this->connection->getParams());
+        $this->assertSame($first->fetchOne('SELECT DATABASE()'), $second->fetchOne('SELECT DATABASE()'));
+
+        $first->beginTransaction();
+        $second->beginTransaction();
+        try {
+            $first->fetchOne('SELECT id FROM '.MAUTIC_TABLE_PREFIX.'emails WHERE id = ? FOR UPDATE', [$email->getId()]);
+            $this->assertSame(1, $second->executeStatement('UPDATE '.MAUTIC_TABLE_PREFIX.'campaigns SET is_published = 1 WHERE id = ?', [$campaign->getId()]));
+            $this->assertSame(1, $second->executeStatement('UPDATE '.MAUTIC_TABLE_PREFIX.'campaign_events SET channel_id = ? WHERE id = ?', [(string) $email->getId(), $event->getId()]));
+            $second->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
+            try {
+                $second->executeStatement('UPDATE '.MAUTIC_TABLE_PREFIX.'emails SET is_published = 1 WHERE id = ?', [$email->getId()]);
+                $this->fail('A second connection should wait on the locked email row.');
+            } catch (LockWaitTimeoutException) {
+                $this->addToAssertionCount(1);
+            }
+        } finally {
+            $second->rollBack();
+            $first->rollBack();
+            $second->close();
+            $first->close();
+        }
+    }
+
     public function testPublishedEmailArchivesAndRestoresWithoutPublicationPermission(): void
     {
         $user = $this->createUserWithPermissions('archiver', 'archiver@example.test', 'Maut1cR0cks!', [
@@ -283,5 +415,34 @@ final class EmailArchiveServiceFunctionalTest extends OwnershipScopedApiAuthoriz
         $this->em->flush();
 
         return $email;
+    }
+
+    /**
+     * @return array{Campaign, Event}
+     */
+    private function createCampaignEmailEvent(int $emailId, string $type, bool $published, bool $deleted = false, ?Campaign $campaign = null, bool $setChannelId = true): array
+    {
+        $campaign ??= new Campaign();
+        $campaign->setName('Private campaign fixture');
+        $campaign->setIsPublished($published);
+        $this->em->persist($campaign);
+
+        $event = new Event();
+        $event->setCampaign($campaign);
+        $event->setName('Email action fixture');
+        $event->setType($type);
+        $event->setEventType('action');
+        $event->setChannel('email');
+        if ($setChannelId && 'email.send' === $type) {
+            $event->setChannelId($emailId);
+        }
+        $event->setProperties('email.send' === $type ? ['email' => $emailId] : ['useremail' => ['email' => $emailId]]);
+        if ($deleted) {
+            $event->setDeleted();
+        }
+        $this->em->persist($event);
+        $this->em->flush();
+
+        return [$campaign, $event];
     }
 }

@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Exception\EmailArchiveDependencyException;
 use Mautic\EmailBundle\Exception\EmailArchiveException;
 
 final class EmailArchiveService
@@ -17,6 +18,7 @@ final class EmailArchiveService
         private readonly EntityManagerInterface $entityManager,
         private readonly CorePermissions $permissions,
         private readonly AuditLogModel $auditLogModel,
+        private readonly EmailCampaignDependencyLookup $campaignDependencyLookup,
     ) {
     }
 
@@ -39,6 +41,10 @@ final class EmailArchiveService
         }
 
         $this->assertCanTransition($email);
+
+        if (!$email->isArchived() && $this->campaignDependencyLookup->hasPublishedCampaignReference($emailId)) {
+            throw new EmailArchiveDependencyException();
+        }
 
         return $email->getIsPublished() ? EmailArchiveConfirmation::UNPUBLISH : EmailArchiveConfirmation::STANDARD;
     }
@@ -69,6 +75,10 @@ final class EmailArchiveService
 
                 if ($archive && $email->getIsPublished() && EmailArchiveConfirmation::UNPUBLISH !== $confirmation) {
                     throw new EmailArchiveException('Publishing changed; confirm automatic unpublication before archiving.');
+                }
+
+                if ($archive && $this->campaignDependencyLookup->hasPublishedCampaignReference($emailId)) {
+                    throw new EmailArchiveDependencyException();
                 }
 
                 $wasPublished = $email->getIsPublished();
