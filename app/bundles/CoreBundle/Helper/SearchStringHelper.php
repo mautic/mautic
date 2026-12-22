@@ -184,7 +184,7 @@ final class SearchStringHelper
                         $neededParsing = false;
                         if ('"' !== $c) {
                             // check to see if the nested string needs to be parsed as well
-                            foreach ($this->needsParsing as $parseMe) {
+                            foreach (array_merge($this->needsParsing, '' === $command ? [':'] : []) as $parseMe) {
                                 if (str_contains($string, $parseMe)) {
                                     $parsed                                    = $this->splitUpSearchString($string, 'parsed', $command);
                                     $filters->{$baseName}[$keyCount]->children = $parsed->parsed;
@@ -194,7 +194,7 @@ final class SearchStringHelper
                             }
                         }
 
-                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, !$neededParsing);
+                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, !$neededParsing, null, !$neededParsing || [] !== $chars);
 
                         break;
                     }
@@ -275,17 +275,17 @@ final class SearchStringHelper
             $filters->{$baseName}[$keyCount]->string = $string;
 
             $this->addFilterCommand($filters, $filters->{$baseName}[$keyCount]);
-
-            // setup the next filter
-            if ($setUpNext) {
-                ++$keyCount;
-                $filters->{$baseName}[$keyCount]          = new \stdClass();
-                $filters->{$baseName}[$keyCount]->type    = 'and';
-                $filters->{$baseName}[$keyCount]->command = $overrideCommand;
-                $filters->{$baseName}[$keyCount]->string  = '';
-                $filters->{$baseName}[$keyCount]->not     = 0;
-                $filters->{$baseName}[$keyCount]->strict  = 0;
-            }
+        }
+        // A parsed group already has children, but still needs a fresh slot
+        // for the next term. Operators only update that next slot's type.
+        if ($setUpNext && empty($type)) {
+            ++$keyCount;
+            $filters->{$baseName}[$keyCount]          = new \stdClass();
+            $filters->{$baseName}[$keyCount]->type    = 'and';
+            $filters->{$baseName}[$keyCount]->command = $overrideCommand;
+            $filters->{$baseName}[$keyCount]->string  = '';
+            $filters->{$baseName}[$keyCount]->not     = 0;
+            $filters->{$baseName}[$keyCount]->strict  = 0;
         }
         $string  = '';
         $command = $overrideCommand;

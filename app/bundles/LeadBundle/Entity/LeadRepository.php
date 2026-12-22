@@ -86,7 +86,16 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     private bool $searchSegmentContextInitialized = false;
 
-    private bool $combineSegmentAndSourceFilters = false;
+    /** @var array<int, true> */
+    private array $fusedSegmentFilters = [];
+
+    /** @var array<int, true> */
+    private array $fusedSourceFilters = [];
+
+    /** @var array<int, list<int>> */
+    private array $sourceSegmentIds = [];
+
+    private int $searchFilterDepth = 0;
 
     /**
      * Used by search functions to search social profiles.
@@ -487,7 +496,10 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         $this->activeSearchSegmentIds = [];
         $this->searchSegmentIdsByAlias = [];
         $this->searchSegmentContextInitialized = false;
-        $this->combineSegmentAndSourceFilters = false;
+        $this->fusedSegmentFilters = [];
+        $this->fusedSourceFilters = [];
+        $this->sourceSegmentIds = [];
+        $this->searchFilterDepth = 0;
 
         $contacts = $this->getEntitiesWithCustomFields(
             'lead',
@@ -729,14 +741,23 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     protected function addAdvancedSearchWhereClause($qb, $filters): array
     {
-        if (!$this->searchSegmentContextInitialized) {
-            $this->searchSegmentIdsByAlias = $this->getSearchSegmentIdsByAlias($filters);
-            $this->activeSearchSegmentIds = array_values(array_unique(array_merge([], ...array_values($this->searchSegmentIdsByAlias))));
-            $this->combineSegmentAndSourceFilters = $this->canCombineSegmentAndSourceFilters($filters);
-            $this->searchSegmentContextInitialized = true;
+        if (0 === $this->searchFilterDepth) {
+            if (!$this->searchSegmentContextInitialized) {
+                $this->searchSegmentIdsByAlias = $this->getSearchSegmentIdsByAlias($filters);
+                $this->activeSearchSegmentIds = array_values(array_unique(array_merge([], ...array_values($this->searchSegmentIdsByAlias))));
+                $this->searchSegmentContextInitialized = true;
+            }
+            $this->fusedSegmentFilters = [];
+            $this->fusedSourceFilters = [];
+            $this->sourceSegmentIds = [];
+            $this->prepareSegmentSourceBranches($filters);
         }
-
-        return parent::addAdvancedSearchWhereClause($qb, $filters);
+        ++$this->searchFilterDepth;
+        try {
+            return parent::addAdvancedSearchWhereClause($qb, $filters);
+        } finally {
+            --$this->searchFilterDepth;
+        }
     }
 
     /**
@@ -831,7 +852,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 break;
             case $this->translator->trans(self::LIST_SEARCH_COMMAND):
             case $this->translator->trans(self::LIST_SEARCH_COMMAND, [], null, 'en_US'):
-                if ($this->combineSegmentAndSourceFilters) {
+                if (isset($this->fusedSegmentFilters[spl_object_id($filter)])) {
                     break;
                 }
 
@@ -853,7 +874,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 $q->add('from', ['hint' => 'USE INDEX FOR JOIN ('.MAUTIC_TABLE_PREFIX.'lead_date_added)'] + $from, true);
 
                 $filter->strict  = true;
-                $q->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
+                $expr = $this->getExistsExpression($filter->not).'('.$sq->getSQL().')';
                 $q->setParameter($unique, $listIds, ArrayParameterType::INTEGER);
                 break;
             case $this->translator->trans(self::SOURCE_SEARCH_COMMAND):
@@ -882,7 +903,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
                 // This command is designed to be used together with segment:alias.
                 // Without a segment context it returns no results to prevent unintended broad matches.
-                $activeSegmentIds = $this->activeSearchSegmentIds;
+                $activeSegmentIds = $this->sourceSegmentIds[spl_object_id($filter)] ?? $this->activeSearchSegmentIds;
                 if ([] === $activeSegmentIds) {
                     $expr = $q->expr()->eq(1, 0);
                     break;
@@ -905,7 +926,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 }
 
                 $filter->strict = true;
-                $q->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
+                $expr = $this->getExistsExpression($filter->not).'('.$sq->getSQL().')';
                 $q->setParameter("lls_seg_$unique", $activeSegmentIds, ArrayParameterType::INTEGER);
                 break;
             case $this->translator->trans('mautic.lead.lead.searchcommand.company_id'):
@@ -1084,7 +1105,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                         )
                     );
                 $filter->strict = true;
-                $q->andWhere($this->getExistsExpression($filter->not).'('.$sq->getSQL().')');
+                $expr = $this->getExistsExpression($filter->not).'('.$sq->getSQL().')';
                 $q->setParameter($unique, $string);
                 break;
             default:
@@ -1649,11 +1670,29 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         }
     }
 
-    private function canCombineSegmentAndSourceFilters(mixed $filters): bool
+    private function prepareSegmentSourceBranches(mixed $filters): void
     {
-        $filters = $this->getConjunctiveSearchFilters($filters);
-        if (null === $filters) {
-            return false;
+        if ($filters instanceof \stdClass) {
+            $filters = $filters->root ?? $filters->children ?? [];
+        }
+        if (!is_array($filters)) {
+            return;
+        }
+
+        $branches = [];
+        $branch = [];
+        foreach ($filters as $filter) {
+            if (!$filter instanceof \stdClass) {
+                continue;
+            }
+            if ('or' === ($filter->type ?? null) && [] !== $branch) {
+                $branches[] = $branch;
+                $branch = [];
+            }
+            $branch[] = $filter;
+        }
+        if ([] !== $branch) {
+            $branches[] = $branch;
         }
 
         $listCommands = [
@@ -1664,81 +1703,70 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             $this->translator->trans(self::SOURCE_SEARCH_COMMAND),
             $this->translator->trans(self::SOURCE_SEARCH_COMMAND, [], null, 'en_US'),
         ];
-        $listCount   = 0;
-        $sourceCount = 0;
-
-        foreach ($filters as $filter) {
-            if (in_array($filter->command, $listCommands, true)) {
-                if (!empty($filter->not)) {
-                    return false;
+        foreach ($branches as $branch) {
+            // Resolve explicit nested groups first. Their already-paired
+            // predicates must not be rebound by an outer conjunction.
+            foreach ($branch as $filter) {
+                if (isset($filter->children)) {
+                    $this->prepareSegmentSourceBranches($filter->children);
                 }
-
-                ++$listCount;
-            } elseif (in_array($filter->command, $sourceCommands, true)) {
-                if (!empty($filter->not)) {
-                    return false;
+            }
+            $lists = [];
+            $sources = [];
+            $segmentIds = [];
+            foreach ($this->getUnpairedConjunctiveFilters($branch) as $filter) {
+                if (in_array($filter->command, $listCommands, true)) {
+                    $lists[] = $filter;
+                    if (empty($filter->not)) {
+                        $segmentIds = array_merge($segmentIds, $this->searchSegmentIdsByAlias[(string) $filter->string] ?? [0]);
+                    }
+                } elseif (in_array($filter->command, $sourceCommands, true)) {
+                    $sources[] = $filter;
                 }
-
-                ++$sourceCount;
+            }
+            foreach ($sources as $source) {
+                $this->sourceSegmentIds[spl_object_id($source)] = [] !== $segmentIds
+                    ? array_values(array_unique($segmentIds))
+                    : $this->activeSearchSegmentIds;
+            }
+            if (1 === count($lists) && 1 === count($sources) && empty($lists[0]->not) && empty($sources[0]->not)) {
+                $this->fusedSegmentFilters[spl_object_id($lists[0])] = true;
+                $this->fusedSourceFilters[spl_object_id($sources[0])] = true;
             }
         }
-
-        return 1 === $listCount && 1 === $sourceCount;
     }
 
     /**
-     * @return array<int, \stdClass>|null
+     * @param array<mixed> $filters
+     *
+     * @return list<\stdClass>
      */
-    private function getConjunctiveSearchFilters(mixed $filters): ?array
+    private function getUnpairedConjunctiveFilters(array $filters): array
     {
-        if ($filters instanceof \stdClass) {
-            if (isset($filters->root)) {
-                return $this->getConjunctiveSearchFilters($filters->root);
-            }
-
-            if (isset($filters->children)) {
-                if (!empty($filters->not) || (isset($filters->type) && 'and' !== $filters->type)) {
-                    return null;
-                }
-
-                return $this->getConjunctiveSearchFilters($filters->children);
-            }
-
-            return isset($filters->command) ? [$filters] : [];
-        }
-
-        if (!is_array($filters)) {
-            return [];
-        }
-
-        $conjunctiveFilters = [];
+        $result = [];
         foreach ($filters as $filter) {
             if (!$filter instanceof \stdClass) {
-                return null;
-            }
-
-            if ('and' !== ($filter->type ?? null)) {
-                if ($this->containsSegmentOrSourceCommand($filter)) {
-                    return null;
-                }
-
                 continue;
             }
-
             if (isset($filter->children)) {
-                $nestedFilters = $this->getConjunctiveSearchFilters($filter->children);
-                if (null === $nestedFilters) {
-                    return null;
+                if (!empty($filter->not) || !is_array($filter->children)) {
+                    continue;
                 }
-
-                $conjunctiveFilters = array_merge($conjunctiveFilters, $nestedFilters);
-                continue;
+                foreach ($filter->children as $child) {
+                    if ($child instanceof \stdClass && 'or' === ($child->type ?? null)) {
+                        continue 2;
+                    }
+                }
+                $result = array_merge($result, $this->getUnpairedConjunctiveFilters($filter->children));
+            } elseif (isset($filter->command)) {
+                if (isset($this->fusedSegmentFilters[spl_object_id($filter)]) || isset($this->fusedSourceFilters[spl_object_id($filter)])) {
+                    continue;
+                }
+                $result[] = $filter;
             }
-
-            $conjunctiveFilters[] = $filter;
         }
 
-        return $conjunctiveFilters;
+        return $result;
     }
 
     /**
@@ -1758,34 +1786,6 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 ->executeQuery()
                 ->fetchFirstColumn()
         );
-    }
-
-    private function containsSegmentOrSourceCommand(mixed $filters): bool
-    {
-        if ($filters instanceof \stdClass) {
-            if (isset($filters->command) && in_array($filters->command, [
-                $this->translator->trans(self::LIST_SEARCH_COMMAND),
-                $this->translator->trans(self::LIST_SEARCH_COMMAND, [], null, 'en_US'),
-                $this->translator->trans(self::SOURCE_SEARCH_COMMAND),
-                $this->translator->trans(self::SOURCE_SEARCH_COMMAND, [], null, 'en_US'),
-            ], true)) {
-                return true;
-            }
-
-            $filters = get_object_vars($filters);
-        }
-
-        if (!is_array($filters)) {
-            return false;
-        }
-
-        foreach ($filters as $filter) {
-            if ($this->containsSegmentOrSourceCommand($filter)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function getExistsExpression(bool $isNegated): string
