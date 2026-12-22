@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Entity;
 
 use Mautic\CoreBundle\Entity\CommonRepository;
@@ -21,7 +23,7 @@ final class MergeRecordRepository extends CommonRepository
         return $this->getEntityManager()->wrapInTransaction($callback);
     }
 
-    public function findMergedContact($id): ?Lead
+    public function findMergedContact(mixed $id): ?Lead
     {
         $record = $this->findOneBy(['mergedId' => (int) $id], ['dateAdded' => 'desc']);
         if ($record instanceof MergeRecord) {
@@ -43,7 +45,7 @@ final class MergeRecordRepository extends CommonRepository
     {
         $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->update(MAUTIC_TABLE_PREFIX.'contact_merge_records')
-            ->set('contact_id', $toId)
+            ->set('contact_id', (string) $toId)
             ->where('contact_id = '.$fromId)
             ->executeQuery();
     }

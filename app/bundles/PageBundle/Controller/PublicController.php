@@ -505,7 +505,10 @@ final class PublicController extends AbstractFormController
         // simulated clicks from 3rd party services such as URL shorteners out, or carries a privacy signal.
         // With link click tracking off, every click is handled as untracked.
         // The visitor is only looked up when the click is tracked, since the lookup stores their IP address.
-        $isRequestTrackable = $ipLookupHelper->isRequestTrackable();
+        // A link from an email with tracking off is only redirected, so it's checked first and nothing else runs for it.
+        $clickthrough       = $this->decodeClickthrough($ct);
+        $isEmailTrackable   = !$pageModel->isClickFromUntrackedEmail($clickthrough);
+        $isRequestTrackable = $isEmailTrackable && $ipLookupHelper->isRequestTrackable();
         $isClickTrackable   = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
 
         $isHitTrackable = false;
@@ -543,7 +546,8 @@ final class PublicController extends AbstractFormController
                 $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
             }
 
-            if (str_contains($url, $this->generateUrl('mautic_asset_download'))) {
+            // The clickthrough would let the download be recorded for the contact, so it isn't passed on from an untracked email
+            if ($isEmailTrackable && str_contains($url, $this->generateUrl('mautic_asset_download'))) {
                 if (str_contains($url, '?')) {
                     $url .= '&ct='.$ct;
                 } else {
@@ -554,8 +558,7 @@ final class PublicController extends AbstractFormController
 
         // A click from a message is still counted, with nothing that links it to the visitor. A clickthrough
         // that doesn't decode counts as no clickthrough.
-        $clickthrough = $isClickTrackable ? [] : $this->decodeClickthrough($ct);
-        if ([] !== $clickthrough) {
+        if (!$isClickTrackable && $isEmailTrackable && [] !== $clickthrough) {
             try {
                 $pageModel->countUntrackedClick($redirect, $clickthrough);
             } catch (DBALException $e) {
@@ -605,7 +608,7 @@ final class PublicController extends AbstractFormController
         if ($request->isXmlHttpRequest()) {
             try {
                 $model->hitVideo($request);
-            } catch (\Exception) {
+            } catch (\Exception|\TypeError) {
                 return new JsonResponse(['success' => false]);
             }
 

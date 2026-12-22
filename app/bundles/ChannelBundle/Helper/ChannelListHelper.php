@@ -4,7 +4,7 @@ namespace Mautic\ChannelBundle\Helper;
 
 use Mautic\ChannelBundle\Event\ChannelEvent;
 use Mautic\CoreBundle\Translation\Translator;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class ChannelListHelper
 {
@@ -38,7 +38,7 @@ final class ChannelListHelper
         return $channels;
     }
 
-    public function getFeatureChannels($features, bool $listOnly = false): array
+    public function getFeatureChannels(string|array $features, bool $listOnly = false): array
     {
         $this->setupChannels();
 
@@ -78,7 +78,7 @@ final class ChannelListHelper
         return $this->channels;
     }
 
-    public function getChannelLabel($channel): string
+    public function getChannelLabel(string $channel): string
     {
         return match (true) {
             $this->translator->hasId('mautic.channel.'.$channel)      => $this->translator->trans('mautic.channel.'.$channel),

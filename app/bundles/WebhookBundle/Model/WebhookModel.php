@@ -225,9 +225,9 @@ final class WebhookModel extends FormModel
         );
     }
 
-    public function queueWebhooks($webhookEvents, $payload, array $serializationGroups = []): void
+    public function queueWebhooks(array $webhookEvents, array $payload, array $serializationGroups = []): void
     {
-        if (!count($webhookEvents) || !is_array($webhookEvents)) {
+        if ($webhookEvents === []) {
             return;
         }
 
@@ -249,7 +249,7 @@ final class WebhookModel extends FormModel
     /**
      * Creates a WebhookQueue entity, sets the date and returns the created entity.
      */
-    public function queueWebhook(Webhook $webhook, $event, array $payload, array $serializationGroups = []): WebhookQueue
+    public function queueWebhook(Webhook $webhook, ?Event $event, array $payload, array $serializationGroups = []): WebhookQueue
     {
         $serializedPayload = $this->serializeData($payload, $serializationGroups);
 
@@ -261,7 +261,8 @@ final class WebhookModel extends FormModel
 
         // fire events for when the queues are created
         if ($this->dispatcher->hasListeners(Events\WebhookQueueEvent::class)) {
-            $webhookQueueEvent = $event = new Events\WebhookQueueEvent($queue, $webhook, true);
+            $webhookQueueEvent = new Events\WebhookQueueEvent($queue, $webhook, true);
+            $event = $webhookQueueEvent;
             $this->dispatcher->dispatch($webhookQueueEvent);
         }
 
@@ -328,14 +329,14 @@ final class WebhookModel extends FormModel
 
                 throw new ErrorException($webhook->getWebhookUrl().' returned '.$responseStatusCode.' with payload: '.json_encode($payload));
             }
-        } catch (Exception $e) {
-            $message = $e->getMessage();
+        } catch (Exception $exception) {
+            $message = $exception->getMessage();
             if ($this->isSick($webhook)) {
                 if (!$this->disableAutoUnpublish && !$webhook->wasModifiedRecently()) {
                     $this->killWebhook($webhook);
                     $message .= ' '.$this->translator->trans('mautic.webhook.killed', ['%limit%' => $this->disableLimit]);
                 }
-                $this->markWebhookUnHealthy($webhook, $e->getMessage());
+                $this->markWebhookUnHealthy($webhook, $exception->getMessage());
             } else {
                 $this->markWebhookHealthy($webhook);
             }
@@ -588,7 +589,7 @@ final class WebhookModel extends FormModel
         return $this->eventsOrderByDir;
     }
 
-    public function serializeData($payload, array $groups = [], array $customExclusionStrategies = []): string
+    public function serializeData(array $payload, array $groups = [], array $customExclusionStrategies = []): string
     {
         $context = SerializationContext::create();
         if ($groups !== []) {

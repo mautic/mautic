@@ -15,7 +15,7 @@ use MauticPlugin\MauticFullContactBundle\Integration\FullContactIntegration;
 use MauticPlugin\MauticFullContactBundle\Services\FullContact_Company;
 use MauticPlugin\MauticFullContactBundle\Services\FullContact_Person;
 use Monolog\Logger;
-use Symfony\Bundle\FrameworkBundle\Routing\Router;
+use Symfony\Component\Routing\DependencyInjection\Router;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final class LookupHelper
@@ -125,7 +125,7 @@ final class LookupHelper
     /**
      * @return array{notify: string|false, entity: Lead|Company, type: 'company'|'person'}|false
      */
-    public function validateRequest($oid): array|false
+    public function validateRequest(string $oid): array|false
     {
         // prefix#entityId#hour#userId#nonce
         [$w, $id, $hour, $uid, $nonce]     = explode('#', $oid, 5);

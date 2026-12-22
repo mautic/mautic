@@ -47,7 +47,7 @@ class MessageQueue
     private $channel;
 
     #[ORM\Column(name: 'channel_id', type: 'integer')]
-    private $channelId;
+    private ?int $channelId = null;
 
     #[ORM\ManyToOne(targetEntity: Event::class)]
     #[ORM\JoinColumn(name: 'event_id', onDelete: 'CASCADE')]
@@ -167,10 +167,7 @@ class MessageQueue
         $this->channel = $channel;
     }
 
-    /**
-     * @return int|null
-     */
-    public function getChannelId()
+    public function getChannelId(): ?int
     {
         return $this->channelId;
     }

@@ -34,11 +34,13 @@ use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServic
 use Mautic\PageBundle\Controller\PublicController;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\Redirect;
+use Mautic\PageBundle\Entity\VideoHitRepository;
 use Mautic\PageBundle\Event\TrackingEvent;
 use Mautic\PageBundle\Helper\TrackingHelper;
 use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\Tracking404Model;
+use Mautic\PageBundle\Model\VideoModel;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -599,5 +601,53 @@ final class PublicControllerTest extends TestCase
             ['success' => 0],
             json_decode($response->getContent(), true)
         );
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('malformedVideoHitProvider')]
+    public function testVideoHitWithMalformedInputReturnsJsonFailure(array $parameters): void
+    {
+        $videoModel = new \ReflectionClass(VideoModel::class)->newInstanceWithoutConstructor();
+        $videoModel->autowireVideoModel(
+            $this->ipLookupHelper,
+            $this->createStub(ContactTracker::class),
+            $this->createStub(VideoHitRepository::class),
+        );
+
+        $security = $this->createStub(CorePermissions::class);
+        new \ReflectionProperty(VideoModel::class, 'security')->setValue($videoModel, $security);
+
+        $publicController = new PublicController(
+            $this->createStub(ManagerRegistry::class),
+            $this->modelFactory,
+            $this->createStub(UserHelper::class),
+            $this->createStub(CoreParametersHelper::class),
+            $this->createStub(EventDispatcherInterface::class),
+            $this->createStub(Translator::class),
+            $this->createStub(FlashBag::class),
+            new RequestStack(),
+            $security
+        );
+
+        // the malformed value has to be rejected before the hit is processed any further
+        $this->ipLookupHelper->expects($this->never())->method('getIpAddress');
+
+        $request = new Request($parameters);
+        $request->headers->set('X-Requested-With', 'XMLHttpRequest');
+
+        $response = $publicController->hitVideoAction($request, $videoModel);
+
+        $this->assertSame('{"success":false}', $response->getContent());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function malformedVideoHitProvider(): iterable
+    {
+        yield 'array url' => [['guid' => 'abc', 'url' => ['x']]];
+        yield 'array total_watched' => [['guid' => 'abc', 'total_watched' => ['1']]];
     }
 }

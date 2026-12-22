@@ -66,15 +66,13 @@ final class SyncCommandTest extends TestCase
     {
         $this->syncService->expects($this->once())
             ->method('processIntegrationSync')
-            ->with($this->callback(function (InputOptionsDAO $inputOptionsDAO): true {
+            ->willReturnCallback(function (InputOptionsDAO $inputOptionsDAO): void {
                 $this->assertSame(self::INTEGRATION_NAME, $inputOptionsDAO->getIntegration());
                 $this->assertSame(['123', '345'], $inputOptionsDAO->getMauticObjectIds()->getObjectIdsFor(Contact::NAME));
                 $this->assertNotInstanceOf(ObjectIdsDAO::class, $inputOptionsDAO->getIntegrationObjectIds());
                 $this->assertTrue($inputOptionsDAO->pullIsEnabled());
                 $this->assertFalse($inputOptionsDAO->pushIsEnabled());
-
-                return true;
-            }));
+            });
 
         $code = $this->commandTester->execute([
             'integration'        => self::INTEGRATION_NAME,
@@ -91,12 +89,11 @@ final class SyncCommandTest extends TestCase
     {
         $this->syncService->expects($this->once())
             ->method('processIntegrationSync')
-            ->with($this->callback(function (InputOptionsDAO $inputOptionsDAO): true {
+            ->willReturnCallback(function (InputOptionsDAO $inputOptionsDAO): never {
                 $this->assertSame(self::INTEGRATION_NAME, $inputOptionsDAO->getIntegration());
 
-                return true;
-            }))
-            ->willThrowException(new \Exception());
+                throw new \Exception();
+            });
 
         $code = $this->commandTester->execute(['integration' => self::INTEGRATION_NAME]);
 

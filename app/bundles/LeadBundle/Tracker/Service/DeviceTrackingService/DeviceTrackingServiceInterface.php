@@ -23,7 +23,7 @@ interface DeviceTrackingServiceInterface
      */
     public function trackCurrentDevice(LeadDevice $device, bool $replaceExistingTracking = false);
 
-    public function clearTrackingCookies();
+    public function clearTrackingCookies(): void;
 
     /**
      * Resets cache.

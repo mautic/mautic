@@ -17,14 +17,14 @@ final class FullContact_Location extends FullContact_Base
      */
     protected array $_supportedMethods = ['normalizer', 'enrichment'];
 
-    protected $_resourceUri      = '';
+    protected string $_resourceUri      = '';
 
     /**
      * This takes a name and breaks it into its individual parts.
      *
      * @param string $casing -> valid values are uppercase, lowercase, titlecase
      */
-    public function normalizer($place, bool $includeZeroPopulation = false, string $casing = 'titlecase'): ?\stdClass
+    public function normalizer(string $place, bool $includeZeroPopulation = false, string $casing = 'titlecase'): ?\stdClass
     {
         $includeZeroPopulation = ($includeZeroPopulation) ? 'true' : 'false';
 
@@ -35,7 +35,7 @@ final class FullContact_Location extends FullContact_Base
         return $this->response_obj;
     }
 
-    public function enrichment($place, bool $includeZeroPopulation = false, string $casing = 'titlecase'): ?\stdClass
+    public function enrichment(string $place, bool $includeZeroPopulation = false, string $casing = 'titlecase'): ?\stdClass
     {
         $includeZeroPopulation = ($includeZeroPopulation) ? 'true' : 'false';
 

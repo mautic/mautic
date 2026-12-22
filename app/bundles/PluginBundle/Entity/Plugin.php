@@ -19,7 +19,7 @@ class Plugin extends CommonEntity implements CacheInvalidateInterface
     public const string CACHE_NAMESPACE             = 'Plugin';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[ORM\Id]
     #[ORM\Column(type: 'integer', options: ['unsigned' => true])]

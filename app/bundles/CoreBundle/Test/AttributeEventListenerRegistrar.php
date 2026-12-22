@@ -38,7 +38,7 @@ final class AttributeEventListenerRegistrar
     ): void {
         $event = $attribute->event ?? self::inferEventFromMethod($reflectionMethod);
 
-        $dispatcher->addListener($event, [$listener, $reflectionMethod->getName()], $attribute->priority);
+        $dispatcher->addListener($event, [$listener, $reflectionMethod->getName()], $attribute->priority ?? 0);
     }
 
     private static function inferEventFromMethod(\ReflectionMethod $reflectionMethod): string

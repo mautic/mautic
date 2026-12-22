@@ -50,7 +50,7 @@ abstract class AbstractCustomRequestEvent extends Event
         return ($withParams) ? [$this->route, $this->routeParams] : $this->route;
     }
 
-    public function checkRouteContext($route): bool
+    public function checkRouteContext(array|string|null $route): bool
     {
         if (null == $this->request) {
             return false;
