@@ -233,6 +233,13 @@ final class ContactTracker
 
         $lead ??= $this->contactTrackingService->getTrackedLead();
 
+        // The session cookie from before device tracking must not bring a contact who turned tracking off back
+        if ($lead && !$this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+            $this->ipLookupHelper->markVisitorAsUntracked();
+
+            return null;
+        }
+
         if ($lead) {
             $this->logger->debug("CONTACT: Existing lead found with ID# {$lead->getId()}.");
         }

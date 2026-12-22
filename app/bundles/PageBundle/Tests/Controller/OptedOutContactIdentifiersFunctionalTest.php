@@ -204,6 +204,51 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * Before device tracking, a session cookie named the cookie that held the contact ID, and a request can still send the ID itself.
+     */
+    #[DataProvider('trackingChoiceProvider')]
+    public function testAContactWhoTurnedTrackingOffIsNotFoundByTheLegacySessionCookie(bool $allowsTracking): void
+    {
+        $contact = $this->createContact($allowsTracking);
+        $this->makeFirstnamePubliclyUpdatable();
+        $this->client->getCookieJar()->set(new Cookie('mautic_session_id', 'legacysession0001'));
+        $contacts = $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->count([]);
+
+        $this->client->request(
+            Request::METHOD_POST,
+            '/mtc/event',
+            ['page_url' => 'https://example.com/', 'mtc_id' => (string) $contact->getId(), 'tags' => 'newsletter', 'firstname' => 'Somebody'],
+            [],
+            ['REMOTE_ADDR' => '203.0.113.73']
+        );
+        $this->assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $hits     = $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->count(['lead' => $contact]);
+
+        $this->em->clear();
+        $contact = $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->getEntity($contact->getId());
+        $this->assertInstanceOf(Lead::class, $contact);
+        $tags = array_values(array_map(static fn (Tag $tag): string => $tag->getTag(), $contact->getTags()->toArray()));
+
+        if ($allowsTracking) {
+            $this->assertSame($contact->getId(), $response['id']);
+            $this->assertSame(1, $hits);
+            $this->assertSame(['newsletter'], $tags);
+            $this->assertSame('Somebody', $contact->getFirstname());
+
+            return;
+        }
+
+        $this->assertNotSame($contact->getId(), $response['id'], 'the old cookie does not bring the contact back');
+        $this->assertSame(0, $hits, 'the page view does not land on their profile');
+        $this->assertSame([], $tags, 'and neither does a tag');
+        $this->assertNull($contact->getFirstname(), 'or a field value');
+        $this->assertSame([], $this->getTrackingCookiesWritten(), 'no new tracking cookie is written');
+        $this->assertSame($contacts, $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->count([]), 'and no new contact is created');
+    }
+
+    /**
      * @return iterable<string, array{bool}>
      */
     public static function trackingChoiceProvider(): iterable
