@@ -428,6 +428,10 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
 
     public function setArchivedAt(?\DateTimeImmutable $archivedAt): self
     {
+        if (null !== $archivedAt && $this->getIsPublished()) {
+            throw new \LogicException('A published email cannot be archived.');
+        }
+
         $previous = $this->archivedAt?->format(\DateTimeInterface::ATOM);
         $next     = $archivedAt?->format(\DateTimeInterface::ATOM);
         if ($previous !== $next) {
@@ -441,6 +445,15 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     public function isArchived(): bool
     {
         return null !== $this->archivedAt;
+    }
+
+    public function setIsPublished($isPublished): static
+    {
+        if ((bool) $isPublished && $this->isArchived()) {
+            throw new \LogicException('An archived email cannot be published.');
+        }
+
+        return parent::setIsPublished($isPublished);
     }
 
     public function clearStats(): void

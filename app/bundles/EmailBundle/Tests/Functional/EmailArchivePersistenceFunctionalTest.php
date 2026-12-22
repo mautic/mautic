@@ -54,5 +54,32 @@ final class EmailArchivePersistenceFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($parentId, $translation->getTranslationParent()?->getId());
         $this->assertSame($translationId, $translation->getId());
         $this->assertFalse($translation->isArchived());
+
+        try {
+            $parent->setIsPublished(true);
+            $this->fail('A hydrated archived email must not be published.');
+        } catch (\LogicException) {
+            $this->assertFalse($parent->getIsPublished());
+        }
+
+        $parent->setArchivedAt(null);
+        $this->em->persist($parent);
+        $this->em->flush();
+        $this->em->clear();
+
+        $parent = $this->em->find(Email::class, $parentId);
+        $this->assertInstanceOf(Email::class, $parent);
+        $this->assertNull($parent->getArchivedAt());
+        $this->assertFalse($parent->isArchived());
+
+        $parent->setIsPublished(true);
+        $this->em->persist($parent);
+        $this->em->flush();
+        $this->em->clear();
+
+        $parent = $this->em->find(Email::class, $parentId);
+        $this->assertInstanceOf(Email::class, $parent);
+        $this->assertTrue($parent->getIsPublished());
+        $this->assertNull($parent->getArchivedAt());
     }
 }
