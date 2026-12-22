@@ -45,7 +45,7 @@
     {% if plain_label %}{% set truncated_label = truncated_label|e %}{% endif %}
 
     {# Wrapper element switching logic #}
-    {% set wrapper_tag = attributes.href is defined ? 'a' : 'div' %}
+    {% set wrapper_tag = tag.wrapper_tag|default(attributes.href is defined ? 'a' : 'div') %}
     <{{ wrapper_tag }} id="{{ id }}" class="{{ classes|join(' ') }}" aria-label="{{ (attributes['aria-label'] ?? label_text)|e('html_attr') }}" size="{{ size }}"
         {% if wrapper_tag == 'a' %} href="{{ attributes.href }}" {% endif %}
         {% for attr_key, attr_value in other_attributes %}

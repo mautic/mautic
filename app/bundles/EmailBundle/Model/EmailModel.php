@@ -330,7 +330,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     {
         if (null === $id) {
             $entity = new Email();
-            $entity->setSessionId('new_'.hash('sha1', uniqid(mt_rand())));
+            $entity->setSessionId('new_'.hash('sha1', uniqid((string) mt_rand())));
         } else {
             $entity = parent::getEntity($id);
             if (null !== $entity) {

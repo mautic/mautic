@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\UserBundle\DataFixtures\ORM;
 
 use Doctrine\Bundle\FixturesBundle\Fixture;
@@ -27,7 +29,7 @@ final class LoadRoleData extends Fixture implements OrderedFixtureInterface, Fix
             $role = new Role();
             $role->setName('Administrators');
             $role->setDescription('Has access to everything.');
-            $role->setIsAdmin(1);
+            $role->setIsAdmin(true);
             $manager->persist($role);
             $manager->flush();
 
@@ -37,7 +39,7 @@ final class LoadRoleData extends Fixture implements OrderedFixtureInterface, Fix
         $role = new Role();
         $role->setName('Sales Team');
         $role->setDescription('Has access to sales');
-        $role->setIsAdmin(0);
+        $role->setIsAdmin(false);
 
         $permissions = [
             'user:profile' => ['editname'],

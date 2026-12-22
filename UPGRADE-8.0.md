@@ -681,6 +681,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
     Tab sorting and the overflow plugin now handle horizontal lists only. `Mautic.activateSortableTabs` sorts along the x axis only, so drag sorting on vertical tabs was removed with no replacement. Do not call `Mautic.activateOverflowTabs` (`$.fn.overflowNavs`) on vertical lists; use Bootstrap's vertical navigation without the plugin or provide a vertical overflow container. The Dynamic Content tabs in the email editor no longer use `.tabs-left`.
 
+    Tab triggers rendered by `@MauticCore/Components/tabs.html.twig` are `<button>` elements with `data-bs-toggle="tab"` and `data-bs-target="#pane-id"`, not links with `href="#pane-id"`. Plugins that select the old `a[href="#..."]` markup stop matching; select `[data-bs-target]` or `[data-bs-toggle="tab"]` instead. The vertical variant places the tab list beside the content from 992px up, instead of 1200px.
+
 - The category templates were replaced as follows:
 
     | Removed template | Replacement |
@@ -798,6 +800,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
     | `Mautic\ChannelBundle\Event\MessageQueueEvent::setMessageQueue()` | None; modify the entity in place |
     | `Mautic\ChannelBundle\ChannelEvents::MESSAGE_QUEUED` | `Mautic\CoreBundle\Event\EntityPostSave` (check `$event->getEntity() instanceof MessageQueue`) |
 
+- The segment list row template `@MauticLead/List/_list_row.html.twig` was removed. The segment list renders its rows through `@MauticLead/List/_list.html.twig` only, so a theme or plugin that overrides the old file no longer has any effect; override `_list.html.twig` instead.
+
 - Unused event name constants removed. Their events are dispatched by event class, so the constants were no longer read anywhere and a listener keyed on them was never called. Key the listener on the event class instead:
 
     | Removed constant | Event class to listen to |
@@ -877,6 +881,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
 ## Changed code
 
+- The tracking script now sends `global_privacy_control` next to `do_not_track`, and Mautic doesn't track a page view that carries either of them as `1` or `true` on `/mtc/event`, `/mtracking.gif` or `/mtc`. Until now the `do_not_track` value was only stored with the page hit. A site that sets `do_not_track: true` itself in `mt('send', 'pageview', {...})` will see those page views skipped, so remove the parameter if they should still be tracked.
 - `bin/console mautic:install` now exits with code `1` when installation requirements are not met. It also checks them when started from a later step.
 - `geoip2/geoip2` was updated from version 2 to 3. Plugins that read GeoIP2 records directly can no longer use the `raw` property of models or the `record` property of records; use the typed readonly properties or `jsonSerialize()`.
 - `giggsey/libphonenumber-for-php` was updated from version 8 to 9. `libphonenumber\PhoneNumberFormat`, `PhoneNumberType` and the other constant classes are now native enums, so pass the enum case instead of an integer. `Mautic\CoreBundle\Helper\PhoneNumberHelper::format()` takes `PhoneNumberFormat $format` and returns `string`.
