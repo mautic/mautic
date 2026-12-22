@@ -48,6 +48,7 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
 
 #[ORM\Entity(repositoryClass: EmailRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\Index(name: 'email_archived_at', columns: ['archived_at'])]
 #[ORM\HasLifecycleCallbacks]
 #[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 #[ApiResource(
@@ -235,6 +236,9 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     #[ORM\Column(name: 'publish_down', type: 'datetime', nullable: true)]
     private ?\DateTimeInterface $publishDown = null;
 
+    #[ORM\Column(name: 'archived_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $archivedAt = null;
+
     #[Groups(['email:read', 'email:write', 'download:read'])]
     #[ORM\Column(name: 'public_preview', type: Types::BOOLEAN, nullable: true)]
     private ?bool $publicPreview = false;
@@ -394,6 +398,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         $this->plainText         = null;
         $this->publishUp         = null;
         $this->publishDown       = null;
+        $this->archivedAt        = null;
         $this->continueSending   = false;
         $this->clearTranslations();
         $this->clearVariants();
@@ -414,6 +419,28 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         $this->setDateAdded(new \DateTime());
         $this->setDateModified(new \DateTime());
         $this->initializeProjects();
+    }
+
+    public function getArchivedAt(): ?\DateTimeImmutable
+    {
+        return $this->archivedAt;
+    }
+
+    public function setArchivedAt(?\DateTimeImmutable $archivedAt): self
+    {
+        $previous = $this->archivedAt?->format(\DateTimeInterface::ATOM);
+        $next     = $archivedAt?->format(\DateTimeInterface::ATOM);
+        if ($previous !== $next) {
+            $this->addChange('archivedAt', [$previous, $next]);
+        }
+        $this->archivedAt = $archivedAt;
+
+        return $this;
+    }
+
+    public function isArchived(): bool
+    {
+        return null !== $this->archivedAt;
     }
 
     public function clearStats(): void

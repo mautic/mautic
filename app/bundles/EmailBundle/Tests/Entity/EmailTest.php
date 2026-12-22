@@ -10,6 +10,42 @@ use PHPUnit\Framework\TestCase;
 
 final class EmailTest extends TestCase
 {
+    public function testArchiveTimestampDefaultsToNullAndDerivesState(): void
+    {
+        $email = new Email();
+
+        $this->assertNull($email->getArchivedAt());
+        $this->assertFalse($email->isArchived());
+
+        $archivedAt = new \DateTimeImmutable('2026-12-22 08:00:00', new \DateTimeZone('UTC'));
+        $this->assertSame($email, $email->setArchivedAt($archivedAt));
+        $this->assertSame($archivedAt, $email->getArchivedAt());
+        $this->assertTrue($email->isArchived());
+
+        $email->setArchivedAt(null);
+        $this->assertFalse($email->isArchived());
+    }
+
+    public function testArchiveTimestampDoesNotChangeExistingPublicationBehavior(): void
+    {
+        $email = new Email();
+        $email->setIsPublished(true);
+        $this->assertTrue($email->getIsPublished());
+        $email->setIsPublished(false);
+        $this->assertFalse($email->getIsPublished());
+    }
+
+    public function testCloneDoesNotInheritArchiveTimestamp(): void
+    {
+        $email = new Email();
+        $email->setArchivedAt(new \DateTimeImmutable());
+
+        $clone = clone $email;
+
+        $this->assertFalse($clone->isArchived());
+        $this->assertNull($clone->getArchivedAt());
+    }
+
     public function testCloneResetPublishDates(): void
     {
         $email = new Email();
