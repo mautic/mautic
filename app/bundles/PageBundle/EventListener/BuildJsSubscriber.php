@@ -66,7 +66,50 @@ final readonly class BuildJsSubscriber
         return OSName;
     }
 
+    // A withdrawal of tracking consent waits for the page events that are still on their way, whether they went out
+    // as a request or as the tracking image, and for the lookup of the contact that follows the image.
+    // The returned function says that one of them got its answer. Whoever sent it can give that function a cancel
+    // of its own, which takes the request back so the browser drops an answer that comes later.
+    m.pageEventsOnTheirWay = [];
+    m.countPageEventInFlight = function() {
+        var settled = false;
+
+        m.pageEventsInFlight = (m.pageEventsInFlight || 0) + 1;
+
+        var settle = function() {
+            if (!settled) {
+                settled = true;
+                m.pageEventsInFlight--;
+                m.pageEventsOnTheirWay.splice(m.pageEventsOnTheirWay.indexOf(settle), 1);
+            }
+        };
+        m.pageEventsOnTheirWay.push(settle);
+
+        return settle;
+    };
+
+    // Takes back what is still on its way. An answer that came after a withdrawal of tracking consent would set
+    // Mautic's cookie again, and nothing would be left to forget it.
+    m.cancelPageEventsInFlight = function() {
+        m.pageEventsOnTheirWay.slice().forEach(function(settle) {
+            try {
+                if (typeof settle.cancel === 'function') {
+                    settle.cancel();
+                }
+            } catch (e) {
+                // It can't be taken back, so it only stops being waited for
+            }
+
+            settle();
+        });
+    };
+
     m.deliverPageEvent = function(event, params) {
+        if (!m.trackingEnabled) {
+            // Tracking consent was withdrawn on this page
+            return;
+        }
+
         if (!m.firstDeliveryMade && params['counter'] > 0) {
             // Wait for the first delivery to complete so that the tracking information is set
             setTimeout(function () {
@@ -86,35 +129,74 @@ final readonly class BuildJsSubscriber
             params = m.appendTrackedContact(params);
 
             m.beforeFirstDeliveryMade = true;
+
+            if (!m.trackingEnabled) {
+                // One of the callbacks above withdrew tracking consent
+                return;
+            }
         }
 
-        m.makeCORSRequest('POST', m.pageTrackingCORSUrl, params,
+        var settle = m.countPageEventInFlight();
+
+        var sent = m.makeCORSRequest('POST', m.pageTrackingCORSUrl, params,
         function(response) {
+            settle();
             m.dispatchEvent('mauticPageEventDelivered', {'event': event, 'params': params, 'response': response});
         },
         function() {
-            // CORS failed so load an image
-            m.buildTrackingImage(event, params);
-            m.firstDeliveryMade = true;
+            // CORS failed so load an image, unless tracking consent was withdrawn in the meantime.
+            // The image is counted before this request is settled, so a withdrawal never slips in between the two.
+            try {
+                if (m.trackingEnabled) {
+                    m.buildTrackingImage(event, params);
+                }
+            } finally {
+                // Also when the image can't be built, or a withdrawal would wait for an answer that never comes
+                settle();
+                m.firstDeliveryMade = true;
+            }
         });
+
+        if (false === sent) {
+            // No request went out, so no answer will come
+            settle();
+        } else if (sent && typeof sent.abort === 'function') {
+            settle.cancel = function() {
+                sent.abort();
+            };
+        }
     }
     
     m.buildTrackingImage = function(pageview, params) {
         delete m.trackingPixel;
         m.trackingPixel = new Image();
 
-        if (typeof pageview[3] === 'object') {
-            var events = ['onabort', 'onerror', 'onload'];
-            for (var i = 0; i < events.length; i++) {
-                var e = events[i];
-                if (typeof pageview[3][e] === 'function') {
-                    m.trackingPixel[e] = pageview[3][e];
+        var settle   = m.countPageEventInFlight();
+        var handlers = (typeof pageview[3] === 'object' && pageview[3]) || {};
+        var listen   = function(name, delivered) {
+            m.trackingPixel[name] = function(e) {
+                settle();
+
+                if (delivered) {
+                    m.dispatchEvent('mauticPageEventDelivered', {'event': pageview, 'params': params, 'image': true});
                 }
-            }
-        }
-        
-        m.trackingPixel.onload = function(e) {
-            m.dispatchEvent('mauticPageEventDelivered', {'event': pageview, 'params': params, 'image': true});
+
+                // The handler the page passed for this event still runs
+                if (typeof handlers[name] === 'function') {
+                    handlers[name].call(this, e);
+                }
+            };
+        };
+
+        listen('onabort', false);
+        listen('onerror', false);
+        listen('onload', true);
+
+        var pixel = m.trackingPixel;
+        settle.cancel = function() {
+            // An empty address stops the image from loading, and nobody is told about an image that was taken back
+            pixel.onabort = pixel.onerror = pixel.onload = null;
+            pixel.src     = '';
         };
 
         m.trackingPixel.src = m.pageTrackingUrl + '?' + m.serialize(params);
@@ -209,6 +291,169 @@ JS;
         $event->appendJsForScope($js, BuildJsScope::TRACKING, 'Mautic Tracking Pixel');
     }
 
+    /**
+     * Part of the tracking script, so the essential script keeps knowing nothing about identifiers.
+     */
+    #[AsEventListener(event: BuildJsEvent::class)]
+    public function onBuildJsForConsentWithdrawal(BuildJsEvent $event): void
+    {
+        if (!$event->acceptsScope(BuildJsScope::TRACKING)) {
+            return;
+        }
+
+        $withdrawUrl = $this->router->generate('mautic_page_tracker_withdraw', [], UrlGeneratorInterface::ABSOLUTE_URL);
+        $scheme      = parse_url($withdrawUrl, PHP_URL_SCHEME);
+        $withdrawUrl = str_replace(['http://', 'https://'], '', $withdrawUrl);
+
+        $js = <<<JS
+(function(m, l, d) {
+    if (!m || m.runtimeReady !== true) {
+        return;
+    }
+
+    m.trackingConsentWithdrawalUrl = (l.protocol == 'https:' ? 'https:' : '{$scheme}:') + '//{$withdrawUrl}';
+
+    /**
+     * Forgets this browser: stops tracking on the page, asks Mautic to expire its own cookies and stop recognising the device,
+     * and removes the identifiers the tracking script stored on this site.
+     * The optional callback receives true once Mautic confirmed it. After false its second argument says whether the
+     * withdrawal was at least sent: across domains Mautic's default CORS settings let no answer through, so it goes
+     * out as a beacon that Mautic acts on but can't confirm. Only when nothing could be sent does the device ID stay
+     * on the site, so the call can be repeated with it.
+     */
+    m.withdrawTrackingConsent = function(callback) {
+        var cookie    = d.cookie.match(/(?:^|; )mautic_device_id=([^;]*)/);
+        var deviceIds = cookie ? [cookie[1]] : [];
+
+        m.trackingEnabled = false;
+
+        try {
+            // The cookie and the copy in localStorage can differ, so both are sent
+            var stored = localStorage.getItem('mautic_device_id');
+            if (stored && deviceIds.indexOf(stored) === -1) {
+                deviceIds.push(stored);
+            }
+        } catch (e) {
+            // localStorage isn't available, so there is nothing stored in it
+        }
+
+        var forget = function(names) {
+            names.forEach(function(name) {
+                try {
+                    localStorage.removeItem(name);
+                } catch (e) {
+                    // Nothing is stored there
+                }
+
+                d.cookie = name + '=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; secure';
+            });
+        };
+
+        // The contact ID isn't sent with the withdrawal, so keeping it would help nobody
+        forget(['mtc_id']);
+
+        var data     = deviceIds.length ? {'mautic_device_id': deviceIds.join(',')} : {};
+        var answered = false;
+        var done     = function(success, sent) {
+            answered = true;
+            window.removeEventListener('pagehide', leave);
+
+            if (typeof callback === 'function') {
+                callback(success, true === sent);
+            }
+        };
+
+        // A plain POST that needs no CORS answer. Mautic's cookies go with it, so the device is forgotten all the same.
+        var sendBeacon = function() {
+            try {
+                return typeof navigator.sendBeacon === 'function'
+                    && typeof URLSearchParams === 'function'
+                    && navigator.sendBeacon(m.trackingConsentWithdrawalUrl, new URLSearchParams(data));
+            } catch (e) {
+                return false;
+            }
+        };
+
+        // The browser delivers a beacon after the page is gone, so the device is forgotten on Mautic's side and
+        // its ID has no reason to stay on the site
+        var sendBeaconAndForget = function() {
+            var sent = sendBeacon();
+
+            if (sent) {
+                forget(['mautic_device_id']);
+            }
+
+            return sent;
+        };
+
+        // Whoever leaves the page before Mautic answered, or while the withdrawal still waits, is not left tracked
+        var leave = function() {
+            if (!answered) {
+                answered = true;
+                sendBeaconAndForget();
+            }
+        };
+        window.addEventListener('pagehide', leave);
+
+        // The answer to a page event or a contact lookup that is still on its way sets Mautic's cookie again. So the withdrawal goes out after it,
+        // and Mautic forgets the device of that cookie as well. It doesn't wait forever for an answer that never comes:
+        // after ten seconds what is still on its way is taken back, so its answer can't set the cookie afterwards.
+        // The wait is measured by the clock, since a browser slows the timers of a tab in the background down.
+        var started = Date.now();
+        var send    = function() {
+            if (m.pageEventsInFlight > 0 && Date.now() - started < 10000) {
+                setTimeout(send, 5);
+
+                return;
+            }
+
+            m.cancelPageEventsInFlight();
+            sendWithdrawal();
+        };
+
+        var sendWithdrawal = function() {
+            if (answered) {
+                // The page was left in the meantime, and the withdrawal went out as a beacon
+                return;
+            }
+
+            // A tracking request that failed earlier must not keep this one from being sent
+            m.CORSRequestsAllowed = true;
+
+            var sent = m.makeCORSRequest('POST', m.trackingConsentWithdrawalUrl, data,
+                function(response) {
+                    if (!response || 1 !== response.success) {
+                        done(false);
+
+                        return;
+                    }
+
+                    forget(['mautic_device_id']);
+                    done(true);
+                },
+                function() {
+                    if (answered) {
+                        return;
+                    }
+
+                    done(false, sendBeaconAndForget());
+                }
+            );
+
+            if (false === sent && !answered) {
+                // The browser can't make the request at all, so no answer will come
+                done(false, sendBeaconAndForget());
+            }
+        };
+
+        send();
+    };
+})(window.MauticJS, location, document);
+JS;
+
+        $event->appendJsForScope($js, BuildJsScope::TRACKING, 'Mautic Tracking Consent Withdrawal');
+    }
+
     #[AsEventListener(
         event: BuildJsEvent::class,
         priority: 256
@@ -291,7 +536,7 @@ JS;
         document.addEventListener('mauticPageEventDelivered', function(e) {
             var detail   = e.detail;
             // A page view that wasn't tracked answers with no events, and must not use up the one delivery
-            if (!MauticJS.mtcEventSet && detail.response && detail.response.success && detail.response.events) {
+            if (MauticJS.trackingEnabled && !MauticJS.mtcEventSet && detail.response && detail.response.success && detail.response.events) {
                 MauticJS.setTrackedEvents(detail.response.events);
             }
       });
