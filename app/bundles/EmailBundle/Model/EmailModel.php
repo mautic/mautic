@@ -567,7 +567,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             ];
 
             if ($item['click'] && $item['email_id'] && $item['contact_id']) {
-                $item['links_clicked'] = $this->statRepository->getUniqueClickedLinksPerContactAndEmail($item['contact_id'], $item['email_id']);
+                $item['links_clicked'] = $this->statRepository->getUniqueClickedLinksPerContactAndEmail($item['contact_id'], (int) $item['email_id']);
             }
 
             $data[$statId] = $item;

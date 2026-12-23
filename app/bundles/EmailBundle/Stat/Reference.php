@@ -8,7 +8,7 @@ final class Reference
 {
     private readonly ?int $emailId;
 
-    private int|string $leadId = 0;
+    private int $leadId = 0;
 
     private readonly ?string $statId;
 
@@ -26,7 +26,7 @@ final class Reference
         return $this->emailId;
     }
 
-    public function getLeadId(): int|string
+    public function getLeadId(): int
     {
         return $this->leadId;
     }

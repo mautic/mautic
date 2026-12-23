@@ -1,12 +1,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Parameter \#1 \$key of method Mautic\\ApiBundle\\Controller\\FetchCommonApiController\<TEntity of object\>\:\:setBatchError\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 4
-			path: app/bundles/ApiBundle/Controller/CommonApiController.php
-
-		-
 			message: '#^Parameter \#2 \$default of method Symfony\\Component\\HttpFoundation\\HeaderBag\:\:get\(\) expects string\|null, int given\.$#'
 			identifier: argument.type
 			count: 1
@@ -55,34 +49,10 @@ parameters:
 			path: app/bundles/CoreBundle/Validator/FileUploadValidator.php
 
 		-
-			message: '#^Method Mautic\\EmailBundle\\Entity\\Copy\:\:getId\(\) should return int but returns string\.$#'
-			identifier: return.type
-			count: 1
-			path: app/bundles/EmailBundle/Entity/Copy.php
-
-		-
 			message: '#^Parameter \#1 \$limit of method Mautic\\EmailBundle\\Model\\EmailModel\:\:getUpcomingEmails\(\) expects int, float given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/bundles/EmailBundle/EventListener/DashboardSubscriber.php
-
-		-
-			message: '#^Parameter \#2 \$emailId of method Mautic\\EmailBundle\\Entity\\StatRepository\:\:getUniqueClickedLinksPerContactAndEmail\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/Model/EmailModel.php
-
-		-
-			message: '#^Property Mautic\\EmailBundle\\Stat\\Reference\:\:\$leadId \(int\|string\) is never assigned string so it can be removed from the property type\.$#'
-			identifier: property.unusedType
-			count: 1
-			path: app/bundles/EmailBundle/Stat/Reference.php
-
-		-
-			message: '#^Parameter \#2 \$objectId of method Mautic\\IntegrationsBundle\\Sync\\DAO\\Sync\\Report\\ReportDAO\:\:getObject\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/IntegrationsBundle/Sync/Helper/RelationsHelper.php
 
 		-
 			message: '#^Property Mautic\\LeadBundle\\Entity\\LeadField\:\:\$isUniqueIdentifier is never read, only written\.$#'
@@ -97,12 +67,6 @@ parameters:
 			path: app/bundles/LeadBundle/Segment/Query/Filter/ForeignFuncFilterQueryBuilder.php
 
 		-
-			message: '#^Parameter \#1 \$code of method Mautic\\PageBundle\\Entity\\VideoHit\:\:setCode\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PageBundle/Model/VideoModel.php
-
-		-
 			message: '#^Method Mautic\\SmsBundle\\Sms\\TransportInterface\:\:sendSms\(\) invoked with 3 parameters, 2 required\.$#'
 			identifier: arguments.count
 			count: 1
@@ -113,12 +77,6 @@ parameters:
 			identifier: property.onlyWritten
 			count: 1
 			path: app/bundles/WebhookBundle/Entity/Webhook.php
-
-		-
-			message: '#^Parameter \#2 \$statusCode of method Mautic\\WebhookBundle\\Model\\WebhookModel\:\:addLog\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/WebhookBundle/Model/WebhookModel.php
 
 		-
 			message: '#^Parameter \#1 \$id of method Mautic\\PluginBundle\\Model\\IntegrationEntityModel\:\:getEntityByIdAndSetSyncDate\(\) expects int, string given\.$#'
