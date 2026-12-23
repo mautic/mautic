@@ -122,7 +122,7 @@ final class DoctrineStep implements StepInterface
     {
         $parameters = [];
 
-        foreach ($data as $key => $value) {
+        foreach (get_object_vars($data) as $key => $value) {
             $parameters['db_'.$key] = $value;
         }
 

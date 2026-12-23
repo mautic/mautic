@@ -6,20 +6,7 @@
         <div class="panel-body">
             <div class="form-group">
                 <p>{{ 'mautic.config.tab.pagetracking.info'|trans|purify }}</p>
-                <ul class="nav nav-tabs nav-tabs-contained">
-                    <li class="active">
-                        <a href="#tracking-snippet-consent" role="tab" data-bs-toggle="tab" class="active nav-link">
-                            {{ 'mautic.page.config.tracking.script.consent.tab'|trans }}
-                        </a>
-                    </li>
-                    <li>
-                        <a href="#tracking-snippet-full" role="tab" data-bs-toggle="tab" class="nav-link">
-                            {{ 'mautic.page.config.tracking.script.full.tab'|trans }}
-                        </a>
-                    </li>
-                </ul>
-                <div class="tab-content p-16">
-                    <div class="tab-pane border-0 active in" id="tracking-snippet-consent">
+                {% set consentContent %}
                         <div class="alert alert-info" role="alert">
                             {{ 'mautic.page.config.tracking.script.consent.focus_notice'|trans }}
                         </div>
@@ -68,8 +55,8 @@
     })(window,document,\'script\',\'' ~ url('mautic_tracking_js') ~ '\',\'mt\');
 </script>',
                         } %}
-                    </div>
-                    <div class="tab-pane border-0" id="tracking-snippet-full">
+                {% endset %}
+                {% set fullContent %}
                         <p class="text-muted small">{{ 'mautic.page.config.tracking.script.full.description'|trans }}</p>
                         {% include '@MauticCore/Components/code-block.html.twig' with {
                             ariaLabel: 'mautic.page.config.tracking.script.full.tab'|trans,
@@ -86,8 +73,14 @@
     mt(\'send\', \'pageview\');
 </script>',
                         } %}
-                    </div>
-                </div>
+                {% endset %}
+                {{ include('@MauticCore/Components/tabs.html.twig', {
+                    tabs: [
+                        {id: 'tracking-snippet-consent', label: 'mautic.page.config.tracking.script.consent.tab', content: consentContent, className: 'p-16'},
+                        {id: 'tracking-snippet-full', label: 'mautic.page.config.tracking.script.full.tab', content: fullContent, className: 'p-16'},
+                    ],
+                    variant: 'contained',
+                }) }}
             </div>
             <div class="row">
                 <hr>

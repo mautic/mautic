@@ -192,31 +192,28 @@ Mautic.campaignOnLoad = function (container, response) {
     }
 
     const campaignEmailStats = mQuery(container).find('[data-load="campaign-email-stats"]').first();
-    if(campaignEmailStats.length) {
-        mQuery(campaignEmailStats).on('click', () => {
-            const $campaignWeekdaysContainer = mQuery('[data-campaign-email-stats-weekdays]');
-            const $campaignHoursContainer = mQuery('[data-campaign-email-stats-hours]');
+    if (campaignEmailStats.length) {
+        const loadEmailStats = () => {
+            const panel = mQuery(campaignEmailStats.attr('data-bs-target'));
+            ['weekdays', 'hours'].forEach((period) => {
+                const container = panel.find('[data-campaign-email-stats-' + period + ']');
+                const url = container.data('campaign-email-stats-' + period);
+                if (!url || container.data('statsLoading') || container.find('canvas').length) {
+                    return;
+                }
 
-            if ($campaignWeekdaysContainer.find('canvas').length === 0) {
-                mQuery.ajax({
-                    url: $campaignWeekdaysContainer.data('campaign-email-stats-weekdays'),
-                    success: function (response) {
-                        $campaignWeekdaysContainer.html(response);
-                        Mautic.renderCharts($campaignWeekdaysContainer);
-                    }
-                });
-            }
+                container.data('statsLoading', true);
+                mQuery.ajax({url}).done((response) => {
+                    container.html(response);
+                    Mautic.renderCharts(container);
+                }).always(() => container.removeData('statsLoading'));
+            });
+        };
 
-            if ($campaignHoursContainer.find('canvas').length === 0) {
-                mQuery.ajax({
-                    url: $campaignHoursContainer.data('campaign-email-stats-hours'),
-                    success: function (response) {
-                        $campaignHoursContainer.html(response);
-                        Mautic.renderCharts($campaignHoursContainer);
-                    }
-                });
-            }
-        });
+        campaignEmailStats.off('shown.bs.tab.emailStats').on('shown.bs.tab.emailStats', loadEmailStats);
+        if (campaignEmailStats.hasClass('active')) {
+            loadEmailStats();
+        }
     }
 
     Mautic.campaignAuditlogOnLoad(container, response);

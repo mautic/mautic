@@ -111,11 +111,6 @@ class Webhook extends FormEntity implements SkipModifiedInterface, IdentifierInt
     private $logs;
 
     /**
-     * @var Event[]
-     */
-    private array $removedEvents = [];
-
-    /**
      * @var mixed[]|null
      */
     #[Groups(['webhook:read', 'webhook:write'])]
@@ -360,7 +355,6 @@ class Webhook extends FormEntity implements SkipModifiedInterface, IdentifierInt
     public function removeEvent(Event $event): static
     {
         $this->isChanged('events', $event);
-        $this->removedEvents[] = $event;
         $this->events->removeElement($event);
 
         return $this;

@@ -1020,7 +1020,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
      */
     public function getAuthLoginState()
     {
-        return hash('sha1', uniqid(mt_rand()));
+        return hash('sha1', uniqid((string) mt_rand()));
     }
 
     /**

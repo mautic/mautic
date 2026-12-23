@@ -48,10 +48,10 @@ final class StatCollection
         $dateTime->setTimezone(new \DateTimeZone('UTC'));
 
         $this->addStat(
-            $dateTime->format('Y'),
-            $dateTime->format('n'),
-            $dateTime->format('j'),
-            $dateTime->format('H'),
+            (int) $dateTime->format('Y'),
+            (int) $dateTime->format('n'),
+            (int) $dateTime->format('j'),
+            (int) $dateTime->format('H'),
             $count
         );
 
