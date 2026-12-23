@@ -261,7 +261,7 @@ final class Interval implements ScheduleModeInterface
         $groupExecutionDate->setTime((int) $groupExecutionDate->format('H'), (int) $groupExecutionDate->format('i'));
 
         $testGroupHour = clone $groupExecutionDate;
-        $testGroupHour->setTime($groupHour->format('H'), $groupHour->format('i'));
+        $testGroupHour->setTime((int) $groupHour->format('H'), (int) $groupHour->format('i'));
 
         if ($groupExecutionDate <= $testGroupHour) {
             // Schedule for the configured hour today if it's not passed yet.
@@ -300,10 +300,10 @@ final class Interval implements ScheduleModeInterface
 
         // Is the time between the start and end hours?
         $testStartDateTime = clone $groupExecutionDate;
-        $testStartDateTime->setTime($startTime->format('H'), $startTime->format('i'));
+        $testStartDateTime->setTime((int) $startTime->format('H'), (int) $startTime->format('i'));
 
         $testStopDateTime = clone $groupExecutionDate;
-        $testStopDateTime->setTime($endTime->format('H'), $endTime->format('i'));
+        $testStopDateTime->setTime((int) $endTime->format('H'), (int) $endTime->format('i'));
 
         if ($groupExecutionDate < $testStartDateTime) {
             // Too early so set it to the start date

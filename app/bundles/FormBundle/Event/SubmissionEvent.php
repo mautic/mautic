@@ -155,7 +155,7 @@ final class SubmissionEvent extends CommonEvent
         return $this;
     }
 
-    public function setActionFeedback($key, $feedback): void
+    public function setActionFeedback(string $key, mixed $feedback): void
     {
         $this->feedback[$key] = $feedback;
     }
@@ -165,7 +165,7 @@ final class SubmissionEvent extends CommonEvent
      *
      * @return array|bool|mixed
      */
-    public function getActionFeedback($key = null)
+    public function getActionFeedback(?string $key = null)
     {
         if (null === $key) {
             return $this->feedback;
@@ -230,7 +230,7 @@ final class SubmissionEvent extends CommonEvent
     /**
      * @return mixed
      */
-    public function getPostSubmitCallbackResponse($key = null)
+    public function getPostSubmitCallbackResponse(?string $key = null)
     {
         return (null === $key) ? $this->callbackResponses : $this->callbackResponses[$key];
     }

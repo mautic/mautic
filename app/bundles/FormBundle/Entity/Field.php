@@ -53,7 +53,7 @@ class Field implements UuidInterface
     public const string ENTITY_NAME = 'form_field';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['field:read', 'form:read', 'campaign:read', 'email:read'])]
     #[ORM\Id]

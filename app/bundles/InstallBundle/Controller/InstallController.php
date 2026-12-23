@@ -85,10 +85,17 @@ final class InstallController extends CommonController
 
                 switch ($index) {
                     case InstallService::CHECK_STEP:
-                        $complete = true;
+                        // Unmet requirements are listed when the step is rendered again
+                        $complete = [] === $this->installer->checkRequirements($step);
 
                         break;
                     case InstallService::DOCTRINE_STEP:
+                        // This step can be posted directly, without passing the check step
+                        $checkStep = $this->configurator->getStep(InstallService::CHECK_STEP)[0];
+                        if ([] !== $this->installer->checkRequirements($checkStep)) {
+                            return $this->redirectToRoute('mautic_installer_step', ['index' => InstallService::CHECK_STEP]);
+                        }
+
                         // password field does not retain configured defaults
                         if (empty($formData['password']) && !empty($params['db_password'])) {
                             $formData['password'] = $params['db_password'];

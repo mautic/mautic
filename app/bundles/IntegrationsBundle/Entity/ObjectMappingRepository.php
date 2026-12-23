@@ -14,7 +14,7 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
  */
 final class ObjectMappingRepository extends CommonRepository
 {
-    public function getInternalObject(string $integration, string $integrationObjectName, $integrationObjectId, string $internalObjectName): ?array
+    public function getInternalObject(string $integration, string $integrationObjectName, int|string|null $integrationObjectId, string $internalObjectName): ?array
     {
         return $this->doGetInternalObject($integration, $integrationObjectName, $integrationObjectId, $internalObjectName);
     }
@@ -27,7 +27,7 @@ final class ObjectMappingRepository extends CommonRepository
         return $this->doGetInternalObject($integration, $integrationObjectName, $integrationObjectId, $internalObjectName, $lock);
     }
 
-    public function getIntegrationObject($integration, string $internalObjectName, $internalObjectId, $integrationObjectName): ?array
+    public function getIntegrationObject(?string $integration, string $internalObjectName, int|string|null $internalObjectId, string $integrationObjectName): ?array
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->select('*')
@@ -132,7 +132,7 @@ final class ObjectMappingRepository extends CommonRepository
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $qb->update(MAUTIC_TABLE_PREFIX.'sync_object_mapping m')
-            ->set('is_deleted', 1)
+            ->set('is_deleted', '1')
             ->where(
                 $qb->expr()->and(
                     $qb->expr()->eq('m.integration', ':integration'),
@@ -184,11 +184,9 @@ final class ObjectMappingRepository extends CommonRepository
     }
 
     /**
-     * @param string $integrationObjectId
-     *
      * @return mixed[]|null
      */
-    private function doGetInternalObject(string $integration, string $integrationObjectName, $integrationObjectId, string $internalObjectName, ?string $lock = null): ?array
+    private function doGetInternalObject(string $integration, string $integrationObjectName, int|string|null $integrationObjectId, string $internalObjectName, ?string $lock = null): ?array
     {
         $connection = $this->getEntityManager()->getConnection();
         $qb         = $connection->createQueryBuilder();

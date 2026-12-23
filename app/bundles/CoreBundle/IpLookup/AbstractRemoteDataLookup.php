@@ -52,9 +52,9 @@ abstract class AbstractRemoteDataLookup extends AbstractLookup
         try {
             $response = ('post' == $this->method) ?
                 $this->client->post($url, [
-                    RequestOptions::BODY    => $this->getParameters(),
-                    RequestOptions::HEADERS => $this->getHeaders(),
-                    RequestOptions::TIMEOUT => 10,
+                    RequestOptions::FORM_PARAMS => $this->getParameters(),
+                    RequestOptions::HEADERS     => $this->getHeaders(),
+                    RequestOptions::TIMEOUT     => 10,
                 ]) :
                 $this->client->get($url, [
                     RequestOptions::HEADERS => $this->getHeaders(),

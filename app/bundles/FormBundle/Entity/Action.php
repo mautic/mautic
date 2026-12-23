@@ -47,7 +47,7 @@ class Action implements UuidInterface
     public const string ENTITY_NAME = 'form_action';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['action:read', 'form:read'])]
     #[ORM\Id]
