@@ -212,7 +212,7 @@ final class PointModel extends CommonFormModel implements GlobalSearchInterface,
                     $parts      = explode('::', $callback);
                     $reflection = new \ReflectionMethod($parts[0], $parts[1]);
                 } else {
-                    $reflection = new \ReflectionMethod(null, $callback);
+                    $reflection = new \ReflectionFunction($callback);
                 }
 
                 $pass = [];
@@ -224,7 +224,7 @@ final class PointModel extends CommonFormModel implements GlobalSearchInterface,
                     }
                 }
 
-                $pointsChange = $reflection->invokeArgs($object, $pass);
+                $pointsChange = $reflection instanceof \ReflectionMethod ? $reflection->invokeArgs($object, $pass) : $reflection->invokeArgs($pass);
 
                 if ($pointsChange) {
                     $delta = $action->getDelta();

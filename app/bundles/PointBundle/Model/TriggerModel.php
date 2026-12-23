@@ -320,7 +320,7 @@ final class TriggerModel extends CommonFormModel implements GlobalSearchInterfac
             $parts      = explode('::', $settings['callback']);
             $reflection = new \ReflectionMethod($parts[0], $parts[1]);
         } else {
-            $reflection = new \ReflectionMethod(null, $settings['callback']);
+            $reflection = new \ReflectionFunction($settings['callback']);
         }
 
         $pass = [];
@@ -332,7 +332,7 @@ final class TriggerModel extends CommonFormModel implements GlobalSearchInterfac
             }
         }
 
-        return $reflection->invokeArgs($this, $pass);
+        return $reflection instanceof \ReflectionMethod ? $reflection->invokeArgs($this, $pass) : $reflection->invokeArgs($pass);
     }
 
     /**

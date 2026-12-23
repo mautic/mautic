@@ -7,12 +7,6 @@ parameters:
 			path: app/bundles/ApiBundle/Controller/CommonApiController.php
 
 		-
-			message: '#^Parameter \#1 \$batchLimit of class Mautic\\CampaignBundle\\Executioner\\ContactFinder\\Limiter\\ContactLimiter constructor expects int, null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CampaignBundle/Command/ValidateEventCommand.php
-
-		-
 			message: '#^Method Mautic\\CampaignBundle\\Entity\\Event\:\:convertToDateTime\(\) should return DateTime\|null but returns mixed\.$#'
 			identifier: return.type
 			count: 1
@@ -109,12 +103,6 @@ parameters:
 			path: app/bundles/EmailBundle/EventListener/DashboardSubscriber.php
 
 		-
-			message: '#^Parameter \#1 \$label of method Mautic\\CoreBundle\\Helper\\Chart\\BarChart\:\:setDataset\(\) expects string, null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/Model/EmailModel.php
-
-		-
 			message: '#^Parameter \#2 \$dateFrom of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -157,12 +145,6 @@ parameters:
 			path: app/bundles/IntegrationsBundle/Sync/Helper/RelationsHelper.php
 
 		-
-			message: '#^Parameter \#1 \$unit of method Mautic\\LeadBundle\\Model\\ListModel\:\:getSegmentContactsLineChartData\(\) expects string, null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/LeadBundle/Controller/ListController.php
-
-		-
 			message: '#^Property Mautic\\LeadBundle\\Entity\\LeadField\:\:\$isUniqueIdentifier is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1
@@ -203,24 +185,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/PageBundle/Model/VideoModel.php
-
-		-
-			message: '#^Parameter \#1 \$message of class Mautic\\PluginBundle\\Exception\\ApiErrorException constructor expects string, true given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PluginBundle/Integration/AbstractIntegration.php
-
-		-
-			message: '#^Parameter \#1 \$objectOrMethod of class ReflectionMethod constructor expects object\|string, null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PointBundle/Model/PointModel.php
-
-		-
-			message: '#^Parameter \#1 \$objectOrMethod of class ReflectionMethod constructor expects object\|string, null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/PointBundle/Model/TriggerModel.php
 
 		-
 			message: '#^Variable \$totalPages in isset\(\) always exists and is not nullable\.$#'
