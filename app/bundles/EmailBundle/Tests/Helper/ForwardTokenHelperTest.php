@@ -37,6 +37,18 @@ final class ForwardTokenHelperTest extends TestCase
             self::VIEW.' | '.self::CONTACT,
         ];
         yield 'a bar that is not next to the link stays' => ['A | B '.self::UNSUBSCRIBE, 'A | B '];
+        yield 'a recipient link that is never closed stays, the links after it too' => [
+            '<a href="{unsubscribe_url}">Unsubscribe '.self::VIEW.' | '.self::CONTACT,
+            '<a href="{unsubscribe_url}">Unsubscribe '.self::VIEW.' | '.self::CONTACT,
+        ];
+        yield 'a recipient link after one that is never closed is still left out' => [
+            '<a href="{dnc_url}">No contact '.self::UNSUBSCRIBE.self::CONTACT,
+            '<a href="{dnc_url}">No contact '.self::CONTACT,
+        ];
+        yield 'a recipient link around a long text' => [
+            self::VIEW.' | <a href="{unsubscribe_url}"><img src="data:image/png;base64,'.str_repeat('A', 60000).'"></a>',
+            self::VIEW,
+        ];
         yield 'other links stay' => [self::VIEW.' | '.self::CONTACT, self::VIEW.' | '.self::CONTACT];
         yield 'the token outside a link stays for the token replacement' => ['{unsubscribe_url}', '{unsubscribe_url}'];
     }
@@ -49,7 +61,7 @@ final class ForwardTokenHelperTest extends TestCase
 
     public function testContentThatCannotBeSearchedIsReturnedAsItIs(): void
     {
-        $content = '<a href="{unsubscribe_url}">'.str_repeat('x', 5000).'</a>';
+        $content = '<a href="{unsubscribe_url}">'.str_repeat('<b>x</b>', 5000).'</a>';
         $this->assertSame('', ForwardTokenHelper::removeRecipientLinks($content));
 
         $limit = (string) ini_get('pcre.backtrack_limit');

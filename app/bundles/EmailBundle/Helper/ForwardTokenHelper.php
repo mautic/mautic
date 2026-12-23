@@ -12,14 +12,20 @@ final class ForwardTokenHelper
     public const array TOKENS = ['{forward_text}', '{forward_url}'];
 
     /**
-     * Links that only make sense for the person the email was sent to.
+     * Space between the links of a footer. Possessive, like the rest of the search, so content that only looks like
+     * a link or a separator is read once instead of again from every position.
      */
-    private const string RECIPIENT_LINK = '<a\b[^>]*\bhref\s*=\s*["\']\s*\{(?:unsubscribe_url|dnc_url|resubscribe_url)\}\s*["\'][^>]*>.*?<\/a>';
+    private const string SPACE = '(?:\s|&nbsp;)*+';
 
     /**
-     * The bar that footers put between their links, on its own or wrapped in a span, with the space around it.
+     * Links that only make sense for the person the email was sent to. The text of a link stops at the next link.
      */
-    private const string SEPARATOR = '(?:\s|&nbsp;)*(?:<span\b[^>]*>(?:\s|&nbsp;)*\|(?:\s|&nbsp;)*<\/span>|\|)(?:\s|&nbsp;)*';
+    private const string RECIPIENT_LINK = '<a\b(?>[^<>]*?(?<![\w-])href\s*+=\s*+)["\']\s*+\{(?:unsubscribe_url|dnc_url|resubscribe_url)\}\s*+["\'][^<>]*+>(?>[^<]+|<(?!\/?a\b))*+<\/a>';
+
+    /**
+     * The bar that footers put between their links, on its own or wrapped in a span.
+     */
+    private const string BAR = '(?:<span\b[^<>]*+>'.self::SPACE.'\|'.self::SPACE.'<\/span>|\|)';
 
     public static function isOfferedIn(?string ...$contents): bool
     {
@@ -41,7 +47,9 @@ final class ForwardTokenHelper
      */
     public static function removeRecipientLinks(string $content): string
     {
-        $pattern = '/'.self::SEPARATOR.self::RECIPIENT_LINK.'|'.self::RECIPIENT_LINK.'(?:'.self::SEPARATOR.')?/is';
+        $separator = self::SPACE.self::BAR.self::SPACE;
+        // A separator before the link is only looked for where its space starts
+        $pattern   = '/(?<!\s)(?<!&nbsp;)'.$separator.self::RECIPIENT_LINK.'|'.self::RECIPIENT_LINK.'(?:'.$separator.')?/is';
 
         // The tokens of these links are emptied for the copy as well, so the content is safe to show as it is
         return preg_replace($pattern, '', $content) ?? $content;
