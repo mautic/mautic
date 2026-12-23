@@ -20,6 +20,7 @@ use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
@@ -340,6 +341,60 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
 
         $this->assetModel->trackDownload($asset, new Request(), 401);
         $this->assetModel->trackDownload($asset, new Request(), 404);
+    }
+
+    /**
+     * Regression test: recording an emailed asset (MailHelper::createAssetDownloadEntries())
+     * must link the Download to the asset, but is not a download by the contact, so it must
+     * not count as one or trigger the point and campaign listeners.
+     */
+    public function testTrackDownloadLinksAssetForSystemEntry(): void
+    {
+        $asset = new Asset();
+        $lead  = new Lead();
+        $email = new Email();
+
+        $this->ipLookupHelper->method('isRequestTrackable')->willReturn(true);
+        $this->ipLookupHelper->method('getIpAddress')->willReturn(new IpAddress('127.0.0.1'));
+
+        $this->entityManager->expects($this->exactly(2))
+            ->method('getReference')
+            ->willReturnMap([
+                [Lead::class, 12, $lead],
+                [Email::class, 34, $email],
+            ]);
+
+        $this->assetRepository->expects($this->never())->method('upDownloadCount');
+
+        $this->eventDispatcher->method('hasListeners')->willReturn(true);
+        $this->eventDispatcher->expects($this->never())->method('dispatch');
+
+        /** @var ?Download $persisted */
+        $persisted = null;
+        $this->entityManager->expects($this->once())
+            ->method('persist')
+            ->with($this->callback(function ($download) use (&$persisted): true {
+                $this->assertInstanceOf(Download::class, $download);
+                $persisted = $download;
+
+                return true;
+            }));
+        $this->entityManager->expects($this->once())->method('flush');
+
+        // The payload MailHelper::queueAssetDownloadEntry() builds
+        $this->assetModel->trackDownload($asset, new Request(), 200, [
+            'lead'        => 12,
+            'email'       => 34,
+            'source'      => ['email', 34],
+            'tracking_id' => 'email-stat-hash',
+        ]);
+
+        $this->assertSame($asset, $persisted->getAsset());
+        $this->assertSame($lead, $persisted->getLead());
+        $this->assertSame($email, $persisted->getEmail());
+        $this->assertSame('email', $persisted->getSource());
+        $this->assertSame(34, $persisted->getSourceId());
+        $this->assertSame('email-stat-hash', $persisted->getTrackingId());
     }
 
     #[DataProvider('getEntityBySlugsProvider')]
