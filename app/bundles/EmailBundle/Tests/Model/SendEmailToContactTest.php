@@ -246,7 +246,7 @@ final class SendEmailToContactTest extends TestCase
             ->willReturn(new AddressDTO('someone@somewhere.com'));
 
         $this->coreParametersHelper->method('get')->willReturnCallback(
-            fn ($param): string => match ($param) {
+            fn (string $param): string => match ($param) {
                 'mailer_from_email' => 'nobody@nowhere.com',
                 'secret_key'        => 'secret',
                 default             => '',
@@ -355,7 +355,7 @@ final class SendEmailToContactTest extends TestCase
         // Mock factory to remove when factory is completely gone.
         $this->coreParametersHelper->method('get')
             ->willReturnCallback(
-                fn ($param): string => match ($param) {
+                fn (string $param): string => match ($param) {
                     default => '',
                 }
             );
@@ -460,7 +460,7 @@ final class SendEmailToContactTest extends TestCase
 
         $this->coreParametersHelper->method('get')
             ->willReturnCallback(
-                fn ($param): string => match ($param) {
+                fn (string $param): string => match ($param) {
                     default => '',
                 }
             );
@@ -580,7 +580,7 @@ final class SendEmailToContactTest extends TestCase
 
         $this->coreParametersHelper->method('get')
             ->willReturnCallback(
-                fn ($param): string => match ($param) {
+                fn (string $param): string => match ($param) {
                     default => '',
                 }
             );
@@ -686,7 +686,7 @@ final class SendEmailToContactTest extends TestCase
         $model->finalFlush();
 
         $leadIdsPerBatch = array_map(
-            fn (array $metadata): array => array_map(fn (array $contact) => $contact['leadId'], $metadata),
+            fn (array $metadata): array => array_map(fn (array $contact): array => $contact['leadId'], $metadata),
             $transport->getMetadatas()
         );
 
@@ -723,7 +723,7 @@ final class SendEmailToContactTest extends TestCase
 
         $this->assertSame(
             [['Shared@somewhere.com'], ['shared@somewhere.com']],
-            array_map(fn (array $metadata): array => array_keys($metadata), $transport->getMetadatas())
+            array_map(array_keys(...), $transport->getMetadatas())
         );
     }
 
