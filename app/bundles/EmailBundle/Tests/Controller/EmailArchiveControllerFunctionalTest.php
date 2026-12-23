@@ -23,7 +23,7 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testActionsAreDisabledWithoutExplicitEnablement(): void
     {
-        $email = (new EmailFixturesHelper($this->em))->createEmail('Gated archive', 'Gated archive', isPublished: false);
+        $email = new EmailFixturesHelper($this->em)->createEmail('Gated archive', 'Gated archive', isPublished: false);
         $this->em->flush();
         $list = $this->client->request(Request::METHOD_GET, '/s/emails?search=');
         $this->assertResponseIsSuccessful();
@@ -34,7 +34,7 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testPublishedArchiveAndRestoreUseConfirmedPostAndUpdateViews(): void
     {
-        $email = (new EmailFixturesHelper($this->em))->createEmail('Archive flow', 'Archive flow', isPublished: true);
+        $email = new EmailFixturesHelper($this->em)->createEmail('Archive flow', 'Archive flow', isPublished: true);
         $this->em->flush();
         $id = $email->getId();
 
@@ -93,7 +93,7 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testUnpublishedArchiveRequiresConfirmationAndRejectsStalePublication(): void
     {
-        $email = (new EmailFixturesHelper($this->em))->createEmail('Stale archive', 'Stale archive', isPublished: false);
+        $email = new EmailFixturesHelper($this->em)->createEmail('Stale archive', 'Stale archive', isPublished: false);
         $this->em->flush();
         $id    = $email->getId();
         $modal = $this->client->request(Request::METHOD_GET, "/s/emails/archive/{$id}");
@@ -110,7 +110,7 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertNull($email->getArchivedAt());
 
         $email = $this->em->find(Email::class, $email->getId());
-        self::assertInstanceOf(Email::class, $email);
+        $this->assertInstanceOf(Email::class, $email);
         $email->setIsPublished(true);
         $this->em->persist($email);
         $this->em->flush();
@@ -119,13 +119,14 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
         ]);
         $this->assertResponseIsSuccessful();
         $reloaded = $this->em->find(Email::class, $id);
+        $this->assertInstanceOf(\Mautic\EmailBundle\Entity\Email::class, $reloaded);
         $this->assertNull($reloaded->getArchivedAt());
         $this->assertTrue($reloaded->getIsPublished());
     }
 
     public function testArchivedEmailCannotBeEditedOrSentThroughDetailActions(): void
     {
-        $email = (new EmailFixturesHelper($this->em))->createEmail('Read only archive', 'Read only archive', isPublished: false);
+        $email = new EmailFixturesHelper($this->em)->createEmail('Read only archive', 'Read only archive', isPublished: false);
         $email->setArchivedAt(new \DateTimeImmutable());
         $this->em->persist($email);
         $this->em->flush();
@@ -143,9 +144,9 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testBulkArchivePreviewsAndRechecksWithPartialSuccess(): void
     {
-        $published = (new EmailFixturesHelper($this->em))->createEmail('Bulk published', 'Bulk published', isPublished: true);
-        $unpublished = (new EmailFixturesHelper($this->em))->createEmail('Bulk unpublished', 'Bulk unpublished', isPublished: false);
-        $alreadyArchived = (new EmailFixturesHelper($this->em))->createEmail('Bulk archived', 'Bulk archived', isPublished: false);
+        $published = new EmailFixturesHelper($this->em)->createEmail('Bulk published', 'Bulk published', isPublished: true);
+        $unpublished = new EmailFixturesHelper($this->em)->createEmail('Bulk unpublished', 'Bulk unpublished', isPublished: false);
+        $alreadyArchived = new EmailFixturesHelper($this->em)->createEmail('Bulk archived', 'Bulk archived', isPublished: false);
         $alreadyArchived->setArchivedAt(new \DateTimeImmutable());
         $this->em->persist($alreadyArchived);
         $this->em->flush();
@@ -183,7 +184,7 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testArchivedEmailRejectsLegacyApiSendEditAndDelete(): void
     {
-        $email = (new EmailFixturesHelper($this->em))->createEmail('Archived API guard', 'Archived API guard', isPublished: false);
+        $email = new EmailFixturesHelper($this->em)->createEmail('Archived API guard', 'Archived API guard', isPublished: false);
         $email->setArchivedAt(new \DateTimeImmutable());
         $this->em->persist($email);
         $this->em->flush();
@@ -201,7 +202,7 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testArchivedEmailRejectsApiPlatformWrites(): void
     {
-        $email = (new EmailFixturesHelper($this->em))->createEmail('Archived API v2 guard', 'Archived API v2 guard', isPublished: false);
+        $email = new EmailFixturesHelper($this->em)->createEmail('Archived API v2 guard', 'Archived API v2 guard', isPublished: false);
         $email->setArchivedAt(new \DateTimeImmutable());
         $this->em->persist($email);
         $this->em->flush();
@@ -228,7 +229,7 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testBulkArchiveRejectsNewlyPublishedEmailAfterReview(): void
     {
-        $email = (new EmailFixturesHelper($this->em))->createEmail('Bulk stale', 'Bulk stale', isPublished: false);
+        $email = new EmailFixturesHelper($this->em)->createEmail('Bulk stale', 'Bulk stale', isPublished: false);
         $this->em->flush();
         $ids = json_encode([$email->getId()], JSON_THROW_ON_ERROR);
         $preview = $this->client->request(Request::METHOD_GET, '/s/emails/batchArchive?ids='.urlencode($ids));
@@ -238,7 +239,7 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('[]', $publishedIds);
 
         $email = $this->em->find(Email::class, $email->getId());
-        self::assertInstanceOf(Email::class, $email);
+        $this->assertInstanceOf(Email::class, $email);
         $email->setIsPublished(true);
         $this->em->persist($email);
         $this->em->flush();
@@ -247,15 +248,15 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
         ]);
         $this->assertResponseIsSuccessful();
         $email = $this->em->find(Email::class, $email->getId());
-        self::assertInstanceOf(Email::class, $email);
+        $this->assertInstanceOf(Email::class, $email);
         $this->assertTrue($email->getIsPublished());
         $this->assertNull($email->getArchivedAt());
     }
 
     public function testOperationalEmailLookupExcludesArchivedEmails(): void
     {
-        $active = (new EmailFixturesHelper($this->em))->createEmail('Active lookup', 'Active lookup', isPublished: false);
-        $archived = (new EmailFixturesHelper($this->em))->createEmail('Archived lookup', 'Archived lookup', isPublished: false);
+        $active = new EmailFixturesHelper($this->em)->createEmail('Active lookup', 'Active lookup', isPublished: false);
+        $archived = new EmailFixturesHelper($this->em)->createEmail('Archived lookup', 'Archived lookup', isPublished: false);
         $archived->setArchivedAt(new \DateTimeImmutable());
         $this->em->persist($archived);
         $this->em->flush();
@@ -273,7 +274,7 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
         $this->getService(RoleModel::class)->setRolePermissions($user->getRole(), ['email:emails' => ['viewown']]);
         $this->em->persist($user->getRole());
         $this->em->flush();
-        $email = (new EmailFixturesHelper($this->em))->createEmail('Restricted action', 'Restricted action', isPublished: false);
+        $email = new EmailFixturesHelper($this->em)->createEmail('Restricted action', 'Restricted action', isPublished: false);
         $email->setCreatedBy($user);
         $this->em->flush();
         $this->loginUser($user);
@@ -317,10 +318,10 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
         ]);
         $this->em->persist($owner->getRole());
 
-        $owned = (new EmailFixturesHelper($this->em))->createEmail('Owned archived', 'Owned archived', isPublished: false);
+        $owned = new EmailFixturesHelper($this->em)->createEmail('Owned archived', 'Owned archived', isPublished: false);
         $owned->setCreatedBy($owner);
         $owned->setArchivedAt(new \DateTimeImmutable());
-        $foreign = (new EmailFixturesHelper($this->em))->createEmail('Foreign archived', 'Foreign archived', isPublished: false);
+        $foreign = new EmailFixturesHelper($this->em)->createEmail('Foreign archived', 'Foreign archived', isPublished: false);
         $foreign->setCreatedBy($other);
         $foreign->setArchivedAt(new \DateTimeImmutable());
         $this->em->persist($owned);
