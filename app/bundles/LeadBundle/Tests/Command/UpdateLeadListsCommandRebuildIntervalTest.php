@@ -181,6 +181,26 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         yield 'parent that no run is rebuilding' => [false, true];
     }
 
+    public function testASegmentIsNotCompleteWhenAnotherRunStartsToRebuildTheOneItReads(): void
+    {
+        $excludedParent = $this->createSegment('z-excluded-parent', 1440, '-2 days');
+        $this->em->flush();
+        $child = $this->createSegment('a-child', 1440, '-2 days', [$excludedParent]);
+        $this->em->flush();
+
+        $this->getService(EventDispatcherInterface::class)->addListener(
+            ListPreProcessListEvent::class,
+            fn (): int|string => $this->em->getConnection()->update(
+                MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME,
+                ['last_rebuild_start_date' => new \DateTime()->format('Y-m-d H:i:s')],
+                ['id' => $excludedParent->getId()]
+            )
+        );
+
+        $this->assertSame([$child->getId()], $this->getRebuiltIds(['--only-due' => true, '--exclude' => [$excludedParent->getId()]]));
+        $this->assertNull($this->reload($child)->getLastBuiltDate());
+    }
+
     #[DataProvider('bypassOptionProvider')]
     public function testARunThatBypassesLockingRebuildsASegmentThatAnotherRunLocked(string $bypassOption): void
     {
