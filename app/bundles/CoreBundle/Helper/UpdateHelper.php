@@ -3,6 +3,7 @@
 namespace Mautic\CoreBundle\Helper;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\RequestOptions;
@@ -282,6 +283,7 @@ final class UpdateHelper
     /**
      * @throws CouldNotFetchLatestVersionException
      * @throws LatestVersionSupportedException
+     * @throws GuzzleException
      */
     private function fetchLatestCompatibleVersion(string $updateStability): Release
     {
