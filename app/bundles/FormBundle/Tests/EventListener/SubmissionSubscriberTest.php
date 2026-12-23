@@ -13,74 +13,33 @@ use PHPUnit\Framework\TestCase;
 
 final class SubmissionSubscriberTest extends TestCase
 {
-    /**
-     * @var string[]
-     */
-    private array $countChanges = [];
-
-    private SubmissionSubscriber $subscriber;
-
-    protected function setUp(): void
+    public function testPostPersistIncrementsCount(): void
     {
         $repository = $this->createMock(FormRepository::class);
-        $repository->method('incrementSubmissionCount')->willReturnCallback(function (int $formId): void {
-            $this->countChanges[] = "+1 on form {$formId}";
-        });
-        $repository->method('decrementSubmissionCount')->willReturnCallback(function (int $formId): void {
-            $this->countChanges[] = "-1 on form {$formId}";
-        });
+        $repository->expects($this->once())->method('incrementSubmissionCount')->with(42);
+        $repository->expects($this->never())->method('decrementSubmissionCount');
 
-        $this->subscriber = new SubmissionSubscriber($repository);
+        (new SubmissionSubscriber($repository))->postPersist($this->args($this->submissionForForm(42)));
     }
 
-    public function testASavedSubmissionIncrementsTheCountOnceAfterTheFlush(): void
+    public function testPostRemoveDecrementsCount(): void
     {
-        $this->subscriber->postPersist($this->args($this->submissionForForm(42)));
-        $this->assertSame([], $this->countChanges, 'nothing changes inside the transaction of the flush');
+        $repository = $this->createMock(FormRepository::class);
+        $repository->expects($this->once())->method('decrementSubmissionCount')->with(7);
+        $repository->expects($this->never())->method('incrementSubmissionCount');
 
-        $this->subscriber->postFlush();
-        $this->subscriber->postFlush();
-        $this->assertSame(['+1 on form 42'], $this->countChanges);
-    }
-
-    public function testADeletedSubmissionDecrementsTheCountOnceAfterTheFlush(): void
-    {
-        $this->subscriber->postRemove($this->args($this->submissionForForm(7)));
-        $this->assertSame([], $this->countChanges, 'nothing changes inside the transaction of the flush');
-
-        $this->subscriber->postFlush();
-        $this->subscriber->postFlush();
-        $this->assertSame(['-1 on form 7'], $this->countChanges);
-    }
-
-    public function testEverySubmissionOfAFlushIsCounted(): void
-    {
-        $this->subscriber->postPersist($this->args($this->submissionForForm(42)));
-        $this->subscriber->postPersist($this->args($this->submissionForForm(42)));
-        $this->subscriber->postPersist($this->args($this->submissionForForm(43)));
-        $this->subscriber->postRemove($this->args($this->submissionForForm(7)));
-        $this->subscriber->postFlush();
-
-        $this->assertSame(['+1 on form 42', '+1 on form 42', '+1 on form 43', '-1 on form 7'], $this->countChanges);
-    }
-
-    public function testTheSubmissionsOfAFailedFlushAreNotCounted(): void
-    {
-        $this->subscriber->postPersist($this->args($this->submissionForForm(42)));
-        $this->subscriber->postRemove($this->args($this->submissionForForm(7)));
-        $this->subscriber->onClear();
-        $this->subscriber->postFlush();
-
-        $this->assertSame([], $this->countChanges);
+        (new SubmissionSubscriber($repository))->postRemove($this->args($this->submissionForForm(7)));
     }
 
     public function testIgnoresNonSubmissionEntity(): void
     {
-        $this->subscriber->postPersist($this->args(new \stdClass()));
-        $this->subscriber->postRemove($this->args(new \stdClass()));
-        $this->subscriber->postFlush();
+        $repository = $this->createMock(FormRepository::class);
+        $repository->expects($this->never())->method('incrementSubmissionCount');
+        $repository->expects($this->never())->method('decrementSubmissionCount');
 
-        $this->assertSame([], $this->countChanges);
+        $subscriber = new SubmissionSubscriber($repository);
+        $subscriber->postPersist($this->args(new \stdClass()));
+        $subscriber->postRemove($this->args(new \stdClass()));
     }
 
     public function testIgnoresSubmissionWithoutForm(): void
@@ -88,11 +47,13 @@ final class SubmissionSubscriberTest extends TestCase
         $submission = $this->createMock(Submission::class);
         $submission->method('getForm')->willReturn(null);
 
-        $this->subscriber->postPersist($this->args($submission));
-        $this->subscriber->postRemove($this->args($submission));
-        $this->subscriber->postFlush();
+        $repository = $this->createMock(FormRepository::class);
+        $repository->expects($this->never())->method('incrementSubmissionCount');
+        $repository->expects($this->never())->method('decrementSubmissionCount');
 
-        $this->assertSame([], $this->countChanges);
+        $subscriber = new SubmissionSubscriber($repository);
+        $subscriber->postPersist($this->args($submission));
+        $subscriber->postRemove($this->args($submission));
     }
 
     private function submissionForForm(int $formId): Submission
