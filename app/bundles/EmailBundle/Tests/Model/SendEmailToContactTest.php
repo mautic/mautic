@@ -686,7 +686,7 @@ final class SendEmailToContactTest extends TestCase
         $model->finalFlush();
 
         $leadIdsPerBatch = array_map(
-            fn (array $metadata): array => array_map(fn (array $contact): array => $contact['leadId'], $metadata),
+            fn (array $metadata): array => array_map(fn (array $contact) => $contact['leadId'], $metadata),
             $transport->getMetadatas()
         );
 
