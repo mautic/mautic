@@ -5,6 +5,9 @@ import { createHtmlElem } from './dom';
 import { injectDataStorage, injectEditorInstant, setElementProperty } from './iframe';
 import { isOpenPanelOverlapGjsToolbar } from './overlap';
 
+const ARABIC_CHARACTER_PATTERN = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+const RTL_LIST_CLASS = 'grapesjs-ckeditor-rtl-list';
+
 export const editorLifecycleMixin = {
   /**
    * Checks if the target element should use inline editor.
@@ -362,6 +365,7 @@ export const editorLifecycleMixin = {
     if (editableEl) {
       el.appendChild(editableEl);
     }
+    this.trackListDirection(ckeditor);
 
     const toolbarWrapper = this.toolbarContainer?.firstChild;
     const toolbarEl = this.getEditorToolbarElement(ckeditor);
@@ -387,6 +391,83 @@ export const editorLifecycleMixin = {
     }
 
     this.setCaret();
+  },
+
+  /**
+   * Keeps the direction of lists in sync with their content while editing.
+   *
+   * @param {Object} ckeditor
+   */
+  trackListDirection(ckeditor) {
+    this.updateListDirection(ckeditor);
+
+    // The low priority runs the update after CKEditor has rendered the change to the DOM.
+    ckeditor.editing.view.on('render', () => this.updateListDirection(ckeditor), {
+      priority: 'low',
+    });
+  },
+
+  /**
+   * Displays lists with Arabic items as RTL. The class is only added to the editing DOM, so it is
+   * not part of the edited content. A direction set in the content is never overridden.
+   *
+   * @param {Object} ckeditor
+   */
+  updateListDirection(ckeditor) {
+    const { domConverter } = ckeditor.editing.view;
+
+    this.getEditorEditableElement(ckeditor)
+      ?.querySelectorAll('ul, ol')
+      .forEach((list) => {
+        const viewList = domConverter.mapDomToView(list);
+        if (!viewList) {
+          return;
+        }
+
+        list.classList.toggle(
+          RTL_LIST_CLASS,
+          !this.hasContentDirection(viewList) && this.hasArabicItems(list)
+        );
+      });
+  },
+
+  /**
+   * Checks if the content sets a direction on the element or on one of its ancestors.
+   *
+   * @param {Object} viewElement
+   * @returns {boolean}
+   */
+  hasContentDirection(viewElement) {
+    let element = viewElement;
+
+    // The root is the editable itself, its dir attribute is the CKEditor UI language direction
+    while (element && !element.is('rootElement')) {
+      if (element.hasAttribute('dir') || element.hasStyle('direction')) {
+        return true;
+      }
+      element = element.parent;
+    }
+
+    return false;
+  },
+
+  /**
+   * Checks if the items of a list contain Arabic text, leaving out its nested lists.
+   *
+   * @param {HTMLElement} list
+   * @returns {boolean}
+   */
+  hasArabicItems(list) {
+    const walker = list.ownerDocument.createTreeWalker(list, NodeFilter.SHOW_TEXT);
+
+    while (walker.nextNode()) {
+      const { data, parentElement } = walker.currentNode;
+      if (ARABIC_CHARACTER_PATTERN.test(data) && parentElement.closest('ul, ol') === list) {
+        return true;
+      }
+    }
+
+    return false;
   },
 
   /**
@@ -1260,7 +1341,8 @@ export const editorLifecycleMixin = {
       innerHTML:
         `.ck-toolbar {border-bottom-width: 1px !important;}` +
         `.ck.ck-editor__editable.ck-focused:not(.ck-editor__nested-editable) {border: none !important;box-shadow: none !important;}` +
-        `.ck.ck-dropdown .ck-dropdown__panel.ck-dropdown__panel-visible { max-height: 200px; overflow-y: auto; }`,
+        `.ck.ck-dropdown .ck-dropdown__panel.ck-dropdown__panel-visible { max-height: 200px; overflow-y: auto; }` +
+        `.ck-editor__editable .${RTL_LIST_CLASS} { direction: rtl; text-align: start; }`,
     });
   },
 
