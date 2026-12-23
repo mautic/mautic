@@ -13,22 +13,10 @@ use Mautic\FormBundle\Entity\Submission;
 
 #[AsDoctrineListener(Events::postPersist)]
 #[AsDoctrineListener(Events::postRemove)]
-#[AsDoctrineListener(Events::postFlush)]
-#[AsDoctrineListener(Events::onClear)]
-final class SubmissionSubscriber
+final readonly class SubmissionSubscriber
 {
-    /**
-     * @var int[]
-     */
-    private array $formIdsOfSavedSubmissions = [];
-
-    /**
-     * @var int[]
-     */
-    private array $formIdsOfDeletedSubmissions = [];
-
     public function __construct(
-        private readonly FormRepository $formRepository,
+        private FormRepository $formRepository,
     ) {
     }
 
@@ -45,7 +33,7 @@ final class SubmissionSubscriber
             return;
         }
 
-        $this->formIdsOfSavedSubmissions[] = $form->getId();
+        $this->formRepository->incrementSubmissionCount($form->getId());
     }
 
     public function postRemove(LifecycleEventArgs $args): void
@@ -54,35 +42,7 @@ final class SubmissionSubscriber
             return;
         }
 
-        $this->formIdsOfDeletedSubmissions[] = $form->getId();
-    }
-
-    /**
-     * Changes the counts after the flush has committed. Until then, the insert of a submission holds a shared lock on
-     * the row of its form, so two submissions of one form that both change the count end in a deadlock.
-     */
-    public function postFlush(): void
-    {
-        $formIdsOfSavedSubmissions   = $this->formIdsOfSavedSubmissions;
-        $formIdsOfDeletedSubmissions = $this->formIdsOfDeletedSubmissions;
-        $this->onClear();
-
-        foreach ($formIdsOfSavedSubmissions as $formId) {
-            $this->formRepository->incrementSubmissionCount($formId);
-        }
-
-        foreach ($formIdsOfDeletedSubmissions as $formId) {
-            $this->formRepository->decrementSubmissionCount($formId);
-        }
-    }
-
-    /**
-     * Forgets the submissions of a flush that failed, because Doctrine clears the entity manager then.
-     */
-    public function onClear(): void
-    {
-        $this->formIdsOfSavedSubmissions   = [];
-        $this->formIdsOfDeletedSubmissions = [];
+        $this->formRepository->decrementSubmissionCount($form->getId());
     }
 
     private function getSubmissionForm(LifecycleEventArgs $args): ?Form
