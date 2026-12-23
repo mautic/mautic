@@ -46,6 +46,8 @@ final class ConfigPrivacyType extends AbstractType
                     ],
                     // Respected unless an administrator turned it off, so a value that was never saved stays on Yes
                     'data'       => (bool) ($options['data'][$setting] ?? true),
+                    // The same when the form is posted without the field, so an empty value is never saved
+                    'empty_data' => '1',
                 ]
             );
         }

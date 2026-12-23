@@ -308,6 +308,32 @@ final class IpLookupHelperTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function signalWithAnEmptySettingProvider(): iterable
+    {
+        yield 'Global Privacy Control' => ['respect_global_privacy_control', ['Sec-GPC' => '1']];
+        yield 'Do Not Track' => ['respect_do_not_track', ['DNT' => '1']];
+    }
+
+    /**
+     * @param array<string, string> $headers
+     */
+    #[DataProvider('signalWithAnEmptySettingProvider')]
+    public function testASignalIsRespectedWhenItsSettingWasSavedEmpty(string $emptySetting, array $headers): void
+    {
+        $request = new Request([], [], ['_route' => 'mautic_page_tracker'], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->add($headers);
+
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')->willReturnCallback(
+            static fn (string $name): ?string => $name === $emptySetting ? '' : null
+        );
+
+        $this->assertFalse($this->getIpHelper($request, $coreParametersHelper)->isRequestTrackable());
+    }
+
+    /**
      * @return iterable<string, array{array<string, string>, array<string, string>}>
      */
     public static function signalInOnePlaceOnlyProvider(): iterable

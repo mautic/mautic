@@ -377,13 +377,13 @@ final class IpLookupHelper
     }
 
     /**
-     * Both signals stop tracking unless an administrator turned that off, so a setting that was never saved keeps them respected.
+     * Both signals stop tracking unless an administrator turned that off, so a setting that was never saved or was saved empty keeps them respected.
      */
     private function isSignalRespected(string $setting): bool
     {
         $respected = $this->coreParametersHelper->get($setting);
 
-        return null === $respected || (bool) $respected;
+        return null === $respected || '' === $respected || (bool) $respected;
     }
 
     /**

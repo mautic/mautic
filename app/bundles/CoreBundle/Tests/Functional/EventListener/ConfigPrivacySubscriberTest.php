@@ -98,6 +98,35 @@ final class ConfigPrivacySubscriberTest extends MauticMysqlTestCase
         $this->assertTrue((bool) ($saved[$leftOn] ?? true), 'the other signal is still respected');
     }
 
+    public function testPrivacySignalsStayRespectedWhenTheFormIsPostedWithoutTheirFields(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit?tab=privacyconfig');
+        $form    = $crawler->selectButton('config[buttons][apply]')->form();
+
+        // Required fields of other settings, only present while all of them are rendered in one form
+        if ($form->has('config[coreconfig][site_url]')) {
+            $form->setValues([
+                'config[coreconfig][site_url]'           => 'https://mautic-community.local',
+                'config[leadconfig][contact_columns]'    => ['name', 'email', 'id'],
+                'config[companyconfig][company_columns]' => ['companyname', 'companyemail', 'companywebsite', 'score', 'leadcount', 'id'],
+            ]);
+        }
+
+        // The page always sends both fields, a script that posts the form may not
+        foreach (ConfigPrivacyType::PRIVACY_SIGNAL_SETTINGS as $setting) {
+            $form->remove(sprintf('config[privacyconfig][%s]', $setting));
+        }
+
+        $this->client->submit($form);
+        $this->assertResponseIsSuccessful();
+
+        $saved = $this->getConfigParameters();
+        foreach (ConfigPrivacyType::PRIVACY_SIGNAL_SETTINGS as $setting) {
+            $this->assertArrayHasKey($setting, $saved);
+            $this->assertTrue((bool) $saved[$setting], $setting.' is still respected');
+        }
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */
