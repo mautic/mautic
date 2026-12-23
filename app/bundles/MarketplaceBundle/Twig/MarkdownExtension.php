@@ -27,6 +27,9 @@ final class MarkdownExtension
         return (string) $this->converter->convert($markdown);
     }
 
+    /**
+     * The result can contain markup decoded from entities, so it must only be printed auto-escaped, never with |raw.
+     */
     #[AsTwigFilter(name: 'marketplace_plain_text')]
     public function plainText(mixed $markdown): string
     {
