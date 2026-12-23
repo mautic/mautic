@@ -42,6 +42,19 @@ final class StatRepositoryFunctionalTest extends MauticMysqlTestCase
         $this->assertNull($this->statRepository->getEmailSentLastDate((int) $email->getId()));
     }
 
+    public function testArchivedEmailRetainsHistoricalSentDate(): void
+    {
+        $email = $this->createEmail('Archived history', 'Archived subject');
+        $this->createStat($email, '2026-03-20 09:00:00');
+        $email->setIsPublished(false);
+        $email->setArchivedAt(new \DateTimeImmutable('2026-04-01 00:00:00'));
+        $this->em->persist($email);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->assertSame('2026-03-20 09:00:00', $this->statRepository->getEmailSentLastDate((int) $email->getId()));
+    }
+
     private function createEmail(string $name, string $subject): Email
     {
         $email = new Email();

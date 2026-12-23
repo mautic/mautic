@@ -304,4 +304,49 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->refresh($email);
         $this->assertNull($email->getArchivedAt());
     }
+
+    public function testArchivedReadPathsRetainExistingOwnershipScope(): void
+    {
+        $owner = $this->getService(UserRepository::class)->findOneBy(['username' => 'sales']);
+        $other = $this->getService(UserRepository::class)->findOneBy(['username' => 'admin']);
+        $this->assertInstanceOf(User::class, $owner);
+        $this->assertInstanceOf(User::class, $other);
+        $this->getService(RoleModel::class)->setRolePermissions($owner->getRole(), [
+            'email:emails' => ['viewown'],
+            'api:access'   => ['full'],
+        ]);
+        $this->em->persist($owner->getRole());
+
+        $owned = (new EmailFixturesHelper($this->em))->createEmail('Owned archived', 'Owned archived', isPublished: false);
+        $owned->setCreatedBy($owner);
+        $owned->setArchivedAt(new \DateTimeImmutable());
+        $foreign = (new EmailFixturesHelper($this->em))->createEmail('Foreign archived', 'Foreign archived', isPublished: false);
+        $foreign->setCreatedBy($other);
+        $foreign->setArchivedAt(new \DateTimeImmutable());
+        $this->em->persist($owned);
+        $this->em->persist($foreign);
+        $this->em->flush();
+
+        $this->loginUser($owner);
+        $this->client->setServerParameter('PHP_AUTH_USER', $owner->getUserIdentifier());
+        $this->client->setServerParameter('PHP_AUTH_PW', 'Maut1cR0cks!');
+
+        $list = $this->client->request(Request::METHOD_GET, '/s/emails?search=is%3Aarchived');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $list->filter("#row_email_{$owned->getId()}"));
+        $this->assertCount(0, $list->filter("#row_email_{$foreign->getId()}"));
+
+        $this->client->request(Request::METHOD_GET, "/s/emails/view/{$owned->getId()}");
+        $this->assertResponseIsSuccessful();
+        $this->client->request(Request::METHOD_GET, "/s/emails/view/{$foreign->getId()}");
+        $this->assertResponseStatusCodeSame(403);
+
+        $this->client->request(Request::METHOD_GET, '/api/v2/emails?page=1&itemsPerPage=10');
+        $this->assertResponseIsSuccessful();
+        $data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(1, $data['totalItems']);
+        $this->assertSame($owned->getId(), $data['member'][0]['id']);
+        $this->client->request(Request::METHOD_GET, "/api/v2/emails/{$foreign->getId()}", [], [], ['HTTP_ACCEPT' => 'application/ld+json']);
+        $this->assertResponseStatusCodeSame(403);
+    }
 }
