@@ -28,7 +28,7 @@ use Mautic\IntegrationsBundle\Sync\SyncDataExchange\SyncDataExchangeInterface;
 use Mautic\IntegrationsBundle\Sync\SyncProcess\Direction\Integration\IntegrationSyncProcess;
 use Mautic\IntegrationsBundle\Sync\SyncProcess\Direction\Internal\MauticSyncProcess;
 use Mautic\IntegrationsBundle\Sync\SyncService\SyncServiceInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class SyncProcess
 {
@@ -55,7 +55,9 @@ final class SyncProcess
      */
     public function execute(): void
     {
-        defined('MAUTIC_INTEGRATION_ACTIVE_SYNC') || define('MAUTIC_INTEGRATION_ACTIVE_SYNC', 1);
+        if (!defined('MAUTIC_INTEGRATION_ACTIVE_SYNC')) {
+            define('MAUTIC_INTEGRATION_ACTIVE_SYNC', 1);
+        }
 
         // Setup/prepare for the sync
         $this->syncDateHelper->setSyncDateTimes($this->inputOptionsDAO->getStartDateTime(), $this->inputOptionsDAO->getEndDateTime());

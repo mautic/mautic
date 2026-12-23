@@ -139,6 +139,10 @@ final class CheckStep implements StepInterface
             $messages[] = 'mautic.install.extension.mbstring';
         }
 
+        if (!extension_loaded('bcmath')) {
+            $messages[] = 'mautic.install.extension.bcmath';
+        }
+
         if (extension_loaded('xdebug')) {
             if (ini_get('xdebug.show_exception_trace')) {
                 $messages[] = 'mautic.install.xdebug.exception.trace';
@@ -239,7 +243,7 @@ final class CheckStep implements StepInterface
     {
         $parameters = [];
 
-        foreach ($data as $key => $value) {
+        foreach (get_object_vars($data) as $key => $value) {
             // Exclude keys from the config
             if (!in_array($key, ['configIsWritable', 'projectDir'])) {
                 $parameters[$key] = $value;

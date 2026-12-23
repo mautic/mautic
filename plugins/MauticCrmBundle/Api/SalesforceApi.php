@@ -23,7 +23,7 @@ final class SalesforceApi extends CrmApi
 
     private string $object          = 'Lead';
 
-    private $requestSettings = [
+    private array $requestSettings = [
         'encode_parameters' => 'json',
     ];
 
@@ -49,7 +49,7 @@ final class SalesforceApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function request(?string $operation, array $elementData = [], string $method = 'GET', bool $isRetry = false, $object = null, $queryUrl = null)
+    public function request(?string $operation, array $elementData = [], string $method = 'GET', bool $isRetry = false, ?string $object = null, ?string $queryUrl = null)
     {
         if (!$object) {
             $object = $this->object;
@@ -83,7 +83,7 @@ final class SalesforceApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function getLeadFields($object = null)
+    public function getLeadFields(?string $object = null)
     {
         if ('company' == $object) {
             $object = 'Account'; // salesforce object name
@@ -219,7 +219,7 @@ final class SalesforceApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function updateObject(array $data, $sfObject, $sfObjectId)
+    public function updateObject(array $data, string $sfObject, string $sfObjectId)
     {
         $objectData = $this->request('', $data, 'PATCH', false, $sfObject.'/'.$sfObjectId);
         $this->integration->getLogger()->debug('SALESFORCE: PATCH updateObject '.$sfObject.' '.var_export($data, true).var_export($objectData, true));
@@ -249,7 +249,7 @@ final class SalesforceApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function createLeadActivity(array $activity, $object): array
+    public function createLeadActivity(array $activity, string $object): array
     {
         $config              = $this->integration->getIntegrationSettings()->getFeatureSettings();
         $namespace           = (!empty($config['namespace'])) ? $config['namespace'].'__' : '';
@@ -417,7 +417,7 @@ final class SalesforceApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function getCampaignMembers($campaignId, ?string $modifiedSince = null, $queryUrl = null)
+    public function getCampaignMembers(int|string $campaignId, ?string $modifiedSince = null, ?string $queryUrl = null)
     {
         $defaultSettings = $this->requestSettings;
 
@@ -427,7 +427,7 @@ final class SalesforceApi extends CrmApi
 
         $queryUrl ??= $this->integration->getQueryUrl().'/query';
 
-        $query = "Select CampaignId, ContactId, LeadId, isDeleted from CampaignMember where CampaignId = '".trim($campaignId)."'";
+        $query = "Select CampaignId, ContactId, LeadId, isDeleted from CampaignMember where CampaignId = '".trim((string) $campaignId)."'";
         if ($modifiedSince) {
             $query .= ' and SystemModStamp >= '.$modifiedSince;
         }
@@ -442,7 +442,7 @@ final class SalesforceApi extends CrmApi
     /**
      * @throws ApiErrorException
      */
-    public function checkCampaignMembership($campaignId, $object, array $people): array
+    public function checkCampaignMembership(int|string $campaignId, string $object, array $people): array
     {
         $campaignMembers = [];
         if ([] !== $people) {
@@ -466,7 +466,7 @@ final class SalesforceApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function getCampaignMemberStatus($campaignId)
+    public function getCampaignMemberStatus(int|string $campaignId)
     {
         $campaignQuery = "Select Id, Label from CampaignMemberStatus where isDeleted = false and CampaignId='".$campaignId."'";
         $queryUrl      = $this->integration->getQueryUrl();
@@ -487,7 +487,7 @@ final class SalesforceApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function getCompaniesByName(array $names, $requiredFieldString)
+    public function getCompaniesByName(array $names, string $requiredFieldString)
     {
         $names     = array_map($this->escapeQueryValue(...), $names);
         $queryUrl  = $this->integration->getQueryUrl();
@@ -501,7 +501,7 @@ final class SalesforceApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function getCompaniesById(array $ids, $requiredFieldString)
+    public function getCompaniesById(array $ids, string $requiredFieldString)
     {
         $findQuery = 'select isDeleted, Id, '.$requiredFieldString." from Account where  Id in ('".implode("','", $ids)."')";
         $queryUrl  = $this->integration->getQueryUrl();
@@ -658,10 +658,10 @@ final class SalesforceApi extends CrmApi
         try {
             $leadsQuery = sprintf($baseQuery, implode(', ', $fields));
             $response   = $this->request('queryAll', ['q' => $leadsQuery], 'GET', $isRetry, null, $queryUrl);
-        } catch (ApiErrorException $e) {
-            [$missingField, $entityType] = $this->parseMissingField($e->getMessage());
+        } catch (ApiErrorException $apiErrorException) {
+            [$missingField, $entityType] = $this->parseMissingField($apiErrorException->getMessage());
             if (!$missingField) {
-                throw $e;
+                throw $apiErrorException;
             }
             if ('HasOptedOutOfEmail' == $missingField) {
                 // Unset field as it is not accessible

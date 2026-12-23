@@ -8,6 +8,9 @@
   }
 
   &--single {
+    display: inline-flex;
+    vertical-align: middle;
+
     code {
       min-height: 24px;
       display: flex;
@@ -30,9 +33,17 @@
       }
     }
     button {
+      width: var(--spacing-06);
+      height: 100%;
+      min-height: 0;
+      background-color: var(--layer-02);
       border-top-right-radius: clamp(4px, var(--border-radius-sm), 6px);
       border-bottom-right-radius: clamp(4px, var(--border-radius-sm), 6px);
     }
+  }
+
+  &__code--contrast {
+    background-color: var(--layer-accent);
   }
   &--multi {
     pre:before {

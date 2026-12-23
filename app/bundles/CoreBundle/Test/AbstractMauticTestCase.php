@@ -7,8 +7,7 @@ namespace Mautic\CoreBundle\Test;
 use Doctrine\Bundle\DoctrineBundle\Middleware\BacktraceDebugDataHolder;
 use Doctrine\Common\DataFixtures\Executor\AbstractExecutor;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManager;
-use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\ORM\EntityManagerInterface;
 use Liip\TestFixturesBundle\Services\DatabaseToolCollection;
 use Liip\TestFixturesBundle\Services\DatabaseTools\AbstractDatabaseTool;
 use Mautic\CoreBundle\Translation\MauticResourceTranslator;
@@ -34,7 +33,7 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 abstract class AbstractMauticTestCase extends WebTestCase
 {
-    protected EntityManager $em;
+    protected EntityManagerInterface $em;
 
     protected Connection $connection;
 
@@ -106,16 +105,6 @@ abstract class AbstractMauticTestCase extends WebTestCase
         $this->databaseTool = $this->getService(DatabaseToolCollection::class)->get();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        // The kernel boot registers an exception handler that is not removed on shutdown.
-        // PHPUnit 11.5 fails the test if a leaked handler remains on the stack.
-        // @see https://github.com/sebastianbergmann/phpunit/issues/5721
-        restore_exception_handler();
-    }
-
     /**
      * @param array<string, mixed> $defaultConfigOptions
      */
@@ -129,7 +118,7 @@ abstract class AbstractMauticTestCase extends WebTestCase
         $this->client->disableReboot();
         $this->client->followRedirects(true);
 
-        $this->em = $this->getService(ManagerRegistry::class)->getManager();
+        $this->em         = $this->getService(EntityManagerInterface::class);
         $this->connection = $this->em->getConnection();
         $this->router     = $this->getService(RouterInterface::class);
         $scheme           = $this->router->getContext()->getScheme();

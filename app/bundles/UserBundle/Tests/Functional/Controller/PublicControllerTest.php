@@ -47,6 +47,16 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Enter either your username or email to reset your password. Instructions to reset your password will be sent to the email in your profile.', (string) $responseData);
     }
 
+    public function testPasswordResetConfirmationHasOneStrengthMeter(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/passwordresetconfirm');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(2, $crawler->filter('input[type="password"]'));
+        $this->assertCount(1, $crawler->filter('input[type="password"][data-password-strength]'));
+        $this->assertCount(4, $crawler->filter('.password-strength__segment'));
+    }
+
     public function testPasswordResetAction(): void
     {
         $crawler    = $this->client->request(Request::METHOD_GET, self::PASSWORD_RESET_URI);

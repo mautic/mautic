@@ -60,7 +60,7 @@ final class ValidEmailLinksValidator extends ConstraintValidator
             }
 
             $this->context->buildViolation($constraint->message)
-                ->setParameter('%url%', $url)
+                ->setParameters(['%url%' => $url])
                 ->atPath($path)
                 ->addViolation();
         }

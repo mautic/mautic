@@ -2,6 +2,7 @@
 
 namespace Mautic\PageBundle\Controller;
 
+use Doctrine\DBAL\Exception as DBALException;
 use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Exception\FileNotFoundException;
 use Mautic\CoreBundle\Exception\InvalidDecodedStringException;
@@ -16,6 +17,8 @@ use Mautic\CoreBundle\Twig\Helper\AnalyticsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
+use Mautic\LeadBundle\Helper\TokenHelper;
+use Mautic\LeadBundle\Model\DeviceModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServiceInterface;
@@ -498,13 +501,19 @@ final class PublicController extends AbstractFormController
             $url = UrlHelper::appendQueryToUrl($url, http_build_query($query));
         }
 
-        // If the IP address is not trackable, it means it came form a configured "do not track" IP or a "do not track" user agent
-        // This prevents simulated clicks from 3rd party services such as URL shorteners from simulating clicks
-        $ipAddress = $ipLookupHelper->getIpAddress();
+        // A request isn't trackable when it came from a configured "do not track" IP or user agent, which keeps
+        // simulated clicks from 3rd party services such as URL shorteners out, or carries a privacy signal.
+        // With link click tracking off, every click is handled as untracked.
+        // The visitor is only looked up when the click is tracked, since the lookup stores their IP address.
+        // A link from an email with tracking off is only redirected, so it's checked first and nothing else runs for it.
+        $clickthrough       = $this->decodeClickthrough($ct);
+        $isEmailTrackable   = !$pageModel->isClickFromUntrackedEmail($clickthrough);
+        $isRequestTrackable = $isEmailTrackable && $ipLookupHelper->isRequestTrackable();
+        $isClickTrackable   = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
 
         $isHitTrackable = false;
         if (null !== $ct && '' !== $ct) {
-            if ($ipAddress->isTrackable()) {
+            if ($isClickTrackable) {
                 // Search replace lead fields in the URL
                 try {
                     $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
@@ -532,14 +541,29 @@ final class PublicController extends AbstractFormController
                     $this->dispatcher->dispatch($urlEvent);
                     $url = $urlEvent->getContent();
                 }
+            } else {
+                // No contact data goes into a URL for another site, so contact tokens fall back to their default or to nothing
+                $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
             }
 
-            if (str_contains($url, $this->generateUrl('mautic_asset_download'))) {
+            // The clickthrough would let the download be recorded for the contact, so it isn't passed on from an untracked email
+            if ($isEmailTrackable && str_contains($url, $this->generateUrl('mautic_asset_download'))) {
                 if (str_contains($url, '?')) {
                     $url .= '&ct='.$ct;
                 } else {
                     $url .= '?ct='.$ct;
                 }
+            }
+        }
+
+        // A click from a message is still counted, with nothing that links it to the visitor. A clickthrough
+        // that doesn't decode counts as no clickthrough.
+        if (!$isClickTrackable && $isEmailTrackable && [] !== $clickthrough) {
+            try {
+                $pageModel->countUntrackedClick($redirect, $clickthrough);
+            } catch (DBALException $e) {
+                // A count that couldn't be written mustn't keep the visitor from the link
+                $logger->error('Could not count an untracked click: '.$e->getMessage(), ['exception' => $e]);
             }
         }
 
@@ -549,10 +573,30 @@ final class PublicController extends AbstractFormController
             throw $this->createNotFoundException($this->translator->trans('mautic.core.url.error.404', ['%url%' => $url]));
         }
 
+        // The cookie tells the page or asset the link leads to whether this visitor is tracked. With link click
+        // tracking off the click isn't recorded, but the visitor still may be, so it follows the request and not the setting.
+        $isTrackingBlocked = $isClickTrackable ? !$isHitTrackable : !$isRequestTrackable;
+
         $response =  $this->redirect($url);
-        $response->headers->setCookie(new Cookie('Blocked-Tracking', (string) !$isHitTrackable, strtotime('now + 15 seconds')));
+        $response->headers->setCookie(new Cookie('Blocked-Tracking', (string) $isTrackingBlocked, strtotime('now + 15 seconds')));
 
         return $response;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function decodeClickthrough(mixed $ct): array
+    {
+        if (!is_string($ct) || '' === $ct) {
+            return [];
+        }
+
+        try {
+            return ClickthroughHelper::decodeArrayFromUrl($ct);
+        } catch (InvalidDecodedStringException) {
+            return [];
+        }
     }
 
     /**
@@ -564,7 +608,7 @@ final class PublicController extends AbstractFormController
         if ($request->isXmlHttpRequest()) {
             try {
                 $model->hitVideo($request);
-            } catch (\Exception) {
+            } catch (\Exception|\TypeError) {
                 return new JsonResponse(['success' => false]);
             }
 
@@ -603,6 +647,55 @@ final class PublicController extends AbstractFormController
         }
 
         return new JsonResponse($data);
+    }
+
+    /**
+     * Called by the tracking script when a visitor withdraws tracking consent in a consent tool: Mautic expires its
+     * tracking cookies and stops recognising this browser by its old device ID. The device row itself, and the page hits,
+     * downloads and form submissions recorded with it before, stay.
+     */
+    #[Route(
+        path: '/mtc/withdraw',
+        name: 'mautic_page_tracker_withdraw',
+        methods: ['POST']
+    )]
+    public function withdrawTrackingConsentAction(Request $request, DeviceModel $deviceModel, DeviceTrackingServiceInterface $deviceTrackingService, CookieHelper $cookieHelper): JsonResponse
+    {
+        if (!$this->security->isAnonymous()) {
+            return new JsonResponse(['success' => 0]);
+        }
+
+        // The endpoint takes no token and doesn't check where the request comes from, on purpose: a consent tool on any
+        // site that embeds the tracking script has to reach it, also with a plain POST when CORS lets no answer through.
+        // All another site could do with it is make this browser anonymous to Mautic again.
+        // A device is found by the device ID the browser holds, never by a contact ID, which anyone could guess.
+        // The cookie and the copies the script kept on the site can differ, so the script sends its own, separated by commas,
+        // and all of them are forgotten. The script holds two at most, one in the site's cookie and one in localStorage.
+        // Other devices of the contact stay as they are, consent was only withdrawn in this browser.
+        // Mautic makes a device ID from letters and digits only, so a value that can't be one is never looked up.
+        $deviceIds = array_unique(array_filter(
+            [$cookieHelper->getCookie('mautic_device_id'), ...array_slice(explode(',', (string) $request->request->get('mautic_device_id')), 0, 2)],
+            static fn (mixed $deviceId): bool => is_string($deviceId) && 1 === preg_match('/^[A-Za-z0-9]{1,191}$/D', $deviceId)
+        ));
+
+        $deviceModel->forgetTrackingIds(array_values($deviceIds));
+        $deviceTrackingService->reset();
+
+        $cookies = ['mautic_device_id', 'mtc_id', 'mautic_referer_id', 'mautic_session_id'];
+
+        // Contacts tracked before 2.13.0 also have a cookie named after their session ID that holds the contact ID.
+        // Mautic made that ID from letters and digits only, so no other value gets to name a cookie to expire.
+        $sessionId = $cookieHelper->getCookie('mautic_session_id');
+        if (is_string($sessionId) && 1 === preg_match('/^[A-Za-z0-9]{1,64}$/', $sessionId)) {
+            $cookies[] = $sessionId;
+        }
+
+        foreach ($cookies as $name) {
+            // SameSite=None like when they were written, so the browser also takes the expiry from a request sent by another site
+            $cookieHelper->deleteCookie($name, sameSite: Cookie::SAMESITE_NONE);
+        }
+
+        return new JsonResponse(['success' => 1]);
     }
 
     /**

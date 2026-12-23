@@ -115,7 +115,7 @@
         'targetLabel': 'mautic.focus.focus_items'|trans
     }
 ) -}}
-{{ include('@MauticCore/Modules/category--inline.html.twig', {'category': item.category}) }}
+{{ include('@MauticCore/Components/category.html.twig', {'type': 'inline', 'category': item.category}) }}
 {{ include('@MauticProject/Modules/projects.html.twig') }}
 {% endblock %}
 
@@ -131,7 +131,6 @@
             'langVar': 'focus',
     }) -}}
 {% endblock %}
-
 
 {% block content %}
   {{ includeScript('plugins/MauticFocusBundle/Assets/js/focus.js') }}
@@ -214,58 +213,68 @@
               {{ customContent('details.stats.graph.below', _context) }}
 
               {% if trackables is defined and trackables is not empty %}
-                  <!-- tabs controls -->
-                  <ul class="nav nav-tabs nav-tabs-contained">
-                      <li class="active">
-                          <a href="#clicks-container" role="tab" data-bs-toggle="tab" class="active nav-link">
-                              {{ 'mautic.trackable.click_counts'|trans }}
-                          </a>
-                      </li>
-                  </ul>
-                  <!--/ tabs controls -->
-
-                  <!-- start: tab-content -->
-                  <div class="tab-content p-16">
-                      <div class="tab-pane active border-0" id="clicks-container">
+                  {% set tabsviewsdetails = [] %}
+                  {% set tabsviewsdetailsContent0 %}
                           {{ include('@MauticPage/Trackable/click_counts.html.twig', {
                                   'trackables': trackables,
                                   'entity': item,
                                   'channel': 'focus',
                           }) }}
-                      </div>
-                  </div>
-                  <!-- end: tab-content -->
+
+                  {% endset %}
+                  {% set tabsviewsdetails = tabsviewsdetails|merge([{'id': 'clicks-container', 'label': 'mautic.trackable.click_counts', 'content': tabsviewsdetailsContent0, 'className': 'p-16'}]) %}
+                  {{ include('@MauticCore/Components/tabs.html.twig', {'tabs': tabsviewsdetails, 'variant': 'contained'}) }}
+
               {% endif %}
 
           </div>
       </div>
       <!--/ left section -->
 
+       {% set embedSnippet = '<script src="' ~ url('mautic_focus_generate', {'id': item.id}) ~ '" async></script>' %}
+
       <!-- right section -->
       <div class="col-md-3 border-start height-auto">
           <!-- form HTML -->
-          <div class="p-16">
-              {% set aboveFoldContent %}
-                  <h4 class="mb-24 fw-bold">{{ 'mautic.focus.install.header'|trans }}</h4>
-                  {% include '@MauticCore/Components/pictogram.html.twig' with {
-                      pictogram: 'embed',
-                      size: 64,
-                      color: 'var(--icon-interactive)'
-                  } %}
-              {% endset %}
-
-              {% set belowFoldContent %}
-                  <p class="mt-24 mb-24">{{ 'mautic.focus.install.description'|trans }}</p>
-                  <div class="alert alert-warning" role="alert">
-                      {{ 'mautic.focus.install.tracking.warning'|trans }}
+          <div class="ps-16 pb-16 pe-16">
+              {% set implementationContent %}
+                  <div class="focus-implementation__pictogram" aria-hidden="true">
+                      {% include '@MauticCore/Components/pictogram.html.twig' with {
+                          pictogram: 'embed',
+                          size: 110,
+                          color: 'var(--icon-interactive)'
+                      } %}
                   </div>
-                  <input onclick="this.setSelectionRange(0, this.value.length);" type="text" class="form-control" readonly value="&lt;script src=&quot;{{ url('mautic_focus_generate', {'id': item.id}, true) }}&quot; type=&quot;text/javascript&quot; charset=&quot;utf-8&quot; async=&quot;async&quot;&gt;&lt;/script&gt;"/>
+                  <div class="focus-implementation__content">
+                      <h4 class="mb-24 fw-bold">{{ 'mautic.focus.install.header'|trans }}</h4>
+                      <p class="mb-24">{{ 'mautic.focus.install.description'|trans({'%url%': path('mautic_config_edit', {'activeTabId': 'trackingconfig'})})|purify }}</p>
+                      <div id="focus-implementation-landing-pages">
+                          <h5 class="mt-24 fw-bold">{{ 'mautic.focus.install.landing_pages.header'|trans }}</h5>
+                          <p class="mt-5 mb-12">{{ 'mautic.focus.install.landing_pages.description'|trans }}</p>
+                          <div class="mb-24">
+                              {{ include('@MauticCore/Components/code-snippet.html.twig', {
+                                  variant: 'single',
+                                  innerText: '{focus=' ~ item.id ~ '}',
+                                  className: 'code-snippet__code--contrast type-code-01',
+                              }) }}
+                          </div>
+                      </div>
+                      <div id="focus-implementation-external-websites">
+                          <h5 class="mt-24 fw-bold">{{ 'mautic.focus.install.external_websites.header'|trans }}</h5>
+                          <p class="mt-5 mb-12">{{ 'mautic.focus.install.external_websites.description'|trans }}</p>
+                          {{ include('@MauticCore/Components/code-snippet.html.twig', {
+                              variant: 'single',
+                              innerText: embedSnippet,
+                              className: 'code-snippet__code--contrast type-code-01',
+                          }) }}
+                      </div>
+                  </div>
               {% endset %}
 
               {{ include('@MauticCore/Components/tile.html.twig', {
-                  'type': 'expandable-interactive',
-                  'aboveFoldContent': aboveFoldContent,
-                  'belowFoldContent': belowFoldContent,
+                  'type': 'base',
+                  'className': 'focus-implementation',
+                  'content': implementationContent,
               }) }}
           </div>
           <!--/ form HTML -->

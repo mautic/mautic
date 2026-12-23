@@ -11,6 +11,7 @@ use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -36,7 +37,9 @@ final class IpLookupHelperTest extends TestCase
         $this->deviceDetectorFactory = $this->createMock(DeviceDetectorFactoryInterface::class);
         $this->deviceDetector        = $this->createMock(DeviceDetector::class);
 
-        defined('MAUTIC_ENV') || define('MAUTIC_ENV', 'test');
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', 'test');
+        }
     }
 
     public function testDeviceDetectorBotsDetectionTrue(): void
@@ -67,6 +70,14 @@ final class IpLookupHelperTest extends TestCase
     public function testLocalIpIsReturnedWhenNotInRequestScope(): void
     {
         $ip = $this->getIpHelper()->getIpAddress();
+
+        $this->assertSame('127.0.0.1', $ip->getIpAddress());
+    }
+
+    #[TestDox('Check that a non-string IP falls back to the local IP')]
+    public function testLocalIpIsReturnedForNonStringIp(): void
+    {
+        $ip = $this->getIpHelper()->getIpAddress(['8.8.8.8']);
 
         $this->assertSame('127.0.0.1', $ip->getIpAddress());
     }
@@ -106,7 +117,7 @@ final class IpLookupHelperTest extends TestCase
         $mockCoreParametersHelper
             ->method('get')
             ->willReturnCallback(
-                fn ($param, $defaultValue) => 'track_private_ip_ranges' === $param ? true : $defaultValue
+                fn (string $param, $defaultValue) => 'track_private_ip_ranges' === $param ? true : $defaultValue
             );
         $ip = $this->getIpHelper($request, $mockCoreParametersHelper)->getIpAddress();
 
@@ -133,6 +144,23 @@ final class IpLookupHelperTest extends TestCase
         $result = $this->getIpHelper($request)->isRequestTrackable();
 
         $this->assertFalse($result);
+    }
+
+    public function testIsRequestTrackableWithCombinedSecPurposeHeader(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('Sec-Purpose', 'prefetch;prerender');
+
+        $this->assertFalse($this->getIpHelper($request)->isRequestTrackable());
+    }
+
+    public function testIsRequestTrackableWithSecPurposeNextToAnotherPurpose(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('Purpose', 'something-else');
+        $request->headers->set('Sec-Purpose', 'prefetch');
+
+        $this->assertFalse($this->getIpHelper($request)->isRequestTrackable());
     }
 
     #[TestDox('Check that GPC requests are not trackable')]
@@ -187,6 +215,271 @@ final class IpLookupHelperTest extends TestCase
         $this->assertTrue($result);
     }
 
+    /**
+     * @return iterable<string, array{array<string, mixed>, bool}>
+     */
+    public static function scriptReportedSignalProvider(): iterable
+    {
+        foreach (['global_privacy_control', 'do_not_track'] as $parameter) {
+            yield $parameter.' true' => [[$parameter => 'true'], false];
+            yield $parameter.' 1' => [[$parameter => '1'], false];
+            yield $parameter.' with whitespace and capitals' => [[$parameter => ' TRUE '], false];
+            yield $parameter.' false' => [[$parameter => 'false'], true];
+            yield $parameter.' 0' => [[$parameter => '0'], true];
+            yield $parameter.' empty' => [[$parameter => ''], true];
+            yield $parameter.' undefined' => [[$parameter => 'undefined'], true];
+            yield $parameter.' as an array' => [[$parameter => ['true']], true];
+        }
+
+        yield 'neither signal' => [['page_url' => 'https://example.com/'], true];
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('scriptReportedSignalProvider')]
+    public function testIsRequestTrackableWithSignalReportedInTheQuery(array $parameters, bool $trackable): void
+    {
+        $request = new Request($parameters, [], ['_route' => 'mautic_page_tracker'], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+
+        $this->assertSame($trackable, $this->getIpHelper($request)->isRequestTrackable());
+    }
+
+    /**
+     * After a pixel the script looks the contact up and sends the signals of that page view along.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('scriptReportedSignalProvider')]
+    public function testIsRequestTrackableWithSignalReportedToTheContactLookup(array $parameters, bool $trackable): void
+    {
+        $request = new Request($parameters, [], ['_route' => 'mautic_page_tracker_getcontact'], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+
+        $this->assertSame($trackable, $this->getIpHelper($request)->isRequestTrackable());
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('scriptReportedSignalProvider')]
+    public function testIsRequestTrackableWithSignalReportedInTheBody(array $parameters, bool $trackable): void
+    {
+        $request = new Request([], $parameters, ['_route' => 'mautic_page_tracker_cors'], [], [], ['REMOTE_ADDR' => '73.77.245.52', 'REQUEST_METHOD' => 'POST']);
+
+        $this->assertSame($trackable, $this->getIpHelper($request)->isRequestTrackable());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, array<string, string>}>
+     */
+    public static function signalInOnePlaceOnlyProvider(): iterable
+    {
+        foreach (['global_privacy_control', 'do_not_track'] as $parameter) {
+            yield $parameter.' true in the query, false in the body' => [[$parameter => 'true'], [$parameter => 'false']];
+            yield $parameter.' false in the query, true in the body' => [[$parameter => 'false'], [$parameter => 'true']];
+        }
+    }
+
+    /**
+     * @param array<string, string> $query
+     * @param array<string, string> $body
+     */
+    #[DataProvider('signalInOnePlaceOnlyProvider')]
+    public function testIsRequestTrackableIsFalseWhenTheSignalIsTrueInEitherPlace(array $query, array $body): void
+    {
+        $request = new Request($query, $body, ['_route' => 'mautic_page_tracker_cors'], [], [], ['REMOTE_ADDR' => '73.77.245.52', 'REQUEST_METHOD' => 'POST']);
+
+        $this->assertFalse($this->getIpHelper($request)->isRequestTrackable());
+    }
+
+    /**
+     * @return iterable<string, array{?string, string}>
+     */
+    public static function routeOutsideTheTrackingScriptProvider(): iterable
+    {
+        foreach (['global_privacy_control', 'do_not_track'] as $parameter) {
+            yield 'landing page, '.$parameter => ['mautic_page_public', $parameter];
+            yield 'redirect, '.$parameter => ['mautic_url_redirect', $parameter];
+            yield 'asset download, '.$parameter => ['mautic_asset_download', $parameter];
+            yield 'no route, '.$parameter => [null, $parameter];
+        }
+    }
+
+    /**
+     * Outside the tracking script's own routes the parameters come from whoever wrote the link, not from the visitor.
+     */
+    #[DataProvider('routeOutsideTheTrackingScriptProvider')]
+    public function testIsRequestTrackableIgnoresTheParametersOutsideTheTrackingRoutes(?string $route, string $parameter): void
+    {
+        $attributes = null === $route ? [] : ['_route' => $route];
+        $request    = new Request([$parameter => 'true'], [$parameter => 'true'], $attributes, [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+
+        $this->assertTrue($this->getIpHelper($request)->isRequestTrackable());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, string, bool}>
+     */
+    public static function countableRequestProvider(): iterable
+    {
+        yield 'normal request' => [[], 'GET', true];
+        yield 'Do Not Track' => [['DNT' => '1'], 'GET', true];
+        yield 'Global Privacy Control' => [['Sec-GPC' => '1'], 'GET', true];
+        yield 'prefetch' => [['Purpose' => 'prefetch'], 'GET', false];
+        yield 'prerender' => [['Sec-Purpose' => 'prerender'], 'GET', false];
+        yield 'combined prefetch and prerender' => [['Sec-Purpose' => 'prefetch;prerender'], 'GET', false];
+        yield 'prefetch with a parameter' => [['Sec-Purpose' => 'prefetch; anonymous-client-ip'], 'GET', false];
+        yield 'prefetch next to another Purpose value' => [['Purpose' => 'something-else', 'Sec-Purpose' => 'prefetch'], 'GET', false];
+        yield 'HEAD request' => [[], 'HEAD', false];
+    }
+
+    /**
+     * @param array<string, string> $headers
+     */
+    #[DataProvider('countableRequestProvider')]
+    public function testIsRequestCountable(array $headers, string $method, bool $countable): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52', 'REQUEST_METHOD' => $method]);
+        $request->headers->add($headers);
+
+        $this->assertSame($countable, $this->getIpHelper($request)->isRequestCountable());
+    }
+
+    public function testIsRequestCountableIsFalseForBots(): void
+    {
+        $this->deviceDetector->method('isBot')->willReturn(true);
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('DNT', '1');
+
+        $this->assertFalse($this->getIpHelper($request)->isRequestCountable());
+    }
+
+    public function testIsRequestCountableIsFalseForExcludedIpAddresses(): void
+    {
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')
+            ->willReturnCallback(static fn (string $name): ?array => 'do_not_track_ips' === $name ? ['73.77.245.0/24'] : null);
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('Sec-GPC', '1');
+
+        $this->assertFalse($this->getIpHelper($request, $coreParametersHelper)->isRequestCountable());
+    }
+
+    public function testIsRequestCountableIsFalseForAnExcludedPrivateAddress(): void
+    {
+        // Private ranges aren't tracked by default, so the address would otherwise be checked as 127.0.0.1
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')
+            ->willReturnCallback(static fn (string $name): ?array => 'do_not_track_ips' === $name ? ['10.0.0.5'] : null);
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '10.0.0.5']);
+        $request->headers->set('DNT', '1');
+
+        $this->assertFalse($this->getIpHelper($request, $coreParametersHelper)->isRequestCountable());
+    }
+
+    public function testIsRequestCountableIgnoresAForwardedAddressFromAnUntrustedSender(): void
+    {
+        // An excluded visitor can't get counted by sending a forwarded address of their own
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')
+            ->willReturnCallback(static fn (string $name): ?array => 'do_not_track_ips' === $name ? ['203.0.113.9'] : null);
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '203.0.113.9', 'HTTP_X_FORWARDED_FOR' => '73.77.245.52']);
+        $request->headers->set('DNT', '1');
+
+        $this->assertFalse($this->getIpHelper($request, $coreParametersHelper)->isRequestCountable());
+    }
+
+    public function testIsRequestCountableKeepsAnExcludedVisitorOutBehindAnUntrustedProxy(): void
+    {
+        // The proxy isn't in the trusted proxies, so only Mautic's own lookup sees the excluded visitor behind it
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')
+            ->willReturnCallback(static fn (string $name): ?array => 'do_not_track_ips' === $name ? ['73.77.245.52'] : null);
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '198.51.100.7', 'HTTP_X_FORWARDED_FOR' => '73.77.245.52']);
+        $request->headers->set('DNT', '1');
+
+        $this->assertFalse($this->getIpHelper($request, $coreParametersHelper)->isRequestCountable());
+    }
+
+    public function testIsRequestCountableChecksTheVisitorBehindATrustedProxy(): void
+    {
+        // The proxy is excluded, the visitor it forwards for isn't
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')
+            ->willReturnCallback(static fn (string $name): ?array => 'do_not_track_internal_ips' === $name ? ['10.0.0.1'] : null);
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_FORWARDED_FOR' => '73.77.245.52']);
+        $request->headers->set('DNT', '1');
+
+        $trustedProxies   = Request::getTrustedProxies();
+        $trustedHeaderSet = Request::getTrustedHeaderSet();
+        Request::setTrustedProxies(['10.0.0.1'], Request::HEADER_X_FORWARDED_FOR);
+
+        try {
+            $this->assertTrue($this->getIpHelper($request, $coreParametersHelper)->isRequestCountable());
+        } finally {
+            Request::setTrustedProxies($trustedProxies, $trustedHeaderSet);
+        }
+    }
+
+    public function testIsRequestCountableIsFalseWhenATrustedProxySendsConflictingHeaders(): void
+    {
+        $request = new Request([], [], [], [], [], [
+            'REMOTE_ADDR'          => '10.0.0.1',
+            'HTTP_X_FORWARDED_FOR' => '73.77.245.52',
+            'HTTP_FORWARDED'       => 'for=198.51.100.7',
+        ]);
+        $request->headers->set('DNT', '1');
+
+        $trustedProxies   = Request::getTrustedProxies();
+        $trustedHeaderSet = Request::getTrustedHeaderSet();
+        Request::setTrustedProxies(['10.0.0.1'], Request::HEADER_X_FORWARDED_FOR | Request::HEADER_FORWARDED);
+
+        try {
+            $this->assertFalse($this->getIpHelper($request)->isRequestCountable());
+        } finally {
+            Request::setTrustedProxies($trustedProxies, $trustedHeaderSet);
+        }
+    }
+
+    public function testIsRequestCountableIgnoresAnExcludedFallbackAddress(): void
+    {
+        // A private visitor isn't checked as 127.0.0.1, so excluding 127.0.0.1 doesn't stop their count
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')
+            ->willReturnCallback(static fn (string $name): ?array => 'do_not_track_ips' === $name ? ['127.0.0.1'] : null);
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '10.0.0.5']);
+        $request->headers->set('DNT', '1');
+
+        $this->assertTrue($this->getIpHelper($request, $coreParametersHelper)->isRequestCountable());
+    }
+
+    public function testIsRequestCountableDoesNotStoreTheIpAddress(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->set('Sec-GPC', '1');
+        $requestStack = new RequestStack([$request]);
+
+        $repository = $this->createMock(IpAddressRepository::class);
+        $repository->expects($this->never())->method('saveEntity');
+        $repository->expects($this->never())->method('__call');
+        $this->deviceDetectorFactory->method('create')->willReturn($this->deviceDetector);
+
+        $helper = new IpLookupHelper($requestStack, $repository, $this->createStub(CoreParametersHelper::class), $this->deviceDetectorFactory);
+        $helper->reset();
+
+        $this->assertTrue($helper->isRequestCountable());
+    }
+
+    public function testIsRequestCountableWithoutRequest(): void
+    {
+        $this->assertFalse($this->getIpHelper()->isRequestCountable());
+    }
+
+    public function testIsRequestCountableIsFalseWithoutAVisitorAddress(): void
+    {
+        $this->assertFalse($this->getIpHelper(new Request())->isRequestCountable());
+    }
+
     #[TestDox('Check that a bot request is not trackable and its IP address is not saved')]
     public function testIsRequestTrackableDoesNotSaveBotIpAddress(): void
     {
@@ -210,7 +503,7 @@ final class IpLookupHelperTest extends TestCase
         $mockCoreParametersHelper
             ->method('get')
             ->willReturnCallback(
-                fn ($param): ?array => 'do_not_track_ips' === $param ? ['73.77.245.52'] : null
+                fn (string $param): ?array => 'do_not_track_ips' === $param ? ['73.77.245.52'] : null
             );
 
         $repository = $this->createMock(IpAddressRepository::class);

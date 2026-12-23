@@ -16,6 +16,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\ListLeadRepository;
+use Mautic\LeadBundle\Event\ListPreUnpublishEvent;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Segment\ContactSegmentService;
@@ -56,10 +57,20 @@ final class ListModelTest extends TestCase
      */
     private MockObject $doNotContactRepositoryMock;
 
+    /**
+     * @var object[]
+     */
+    private array $dispatchedEvents = [];
+
     protected function setUp(): void
     {
         $eventDispatcherInterfaceMock = $this->createMock(EventDispatcherInterface::class);
-        $eventDispatcherInterfaceMock->method('dispatch');
+        $eventDispatcherInterfaceMock->method('dispatch')
+            ->willReturnCallback(function (object $event): object {
+                $this->dispatchedEvents[] = $event;
+
+                return $event;
+            });
         $this->leadListRepositoryMock = $this->createMock(LeadListRepository::class);
 
         $entityManagerMock = $this->createMock(EntityManager::class);
@@ -90,6 +101,28 @@ final class ListModelTest extends TestCase
             $this->leadListRepositoryMock,
             $this->createStub(ListLeadRepository::class),
         );
+    }
+
+    public function testPreUnpublishEventIsDispatchedOnlyWhenUnpublishing(): void
+    {
+        $segment = new LeadList();
+        $segment->setIsPublished(true);
+
+        $this->model->togglePublishStatus($segment);
+        $this->assertFalse($segment->isPublished());
+        $this->assertCount(1, $this->getDispatchedPreUnpublishEvents());
+
+        $this->model->togglePublishStatus($segment);
+        $this->assertTrue($segment->isPublished());
+        $this->assertCount(1, $this->getDispatchedPreUnpublishEvents());
+    }
+
+    /**
+     * @return ListPreUnpublishEvent[]
+     */
+    private function getDispatchedPreUnpublishEvents(): array
+    {
+        return array_filter($this->dispatchedEvents, static fn (object $event): bool => $event instanceof ListPreUnpublishEvent);
     }
 
     /**

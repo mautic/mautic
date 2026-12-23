@@ -87,7 +87,9 @@ final readonly class TokenPermissions
         $user->setFirstName($client->getName());
         $user->setLastName(sprintf('[%s]', $client->getId()));
         $user->setUsername($user->getName());
-        defined('MAUTIC_AUDITLOG_USER') || define('MAUTIC_AUDITLOG_USER', $user->getName());
+        if (!defined('MAUTIC_AUDITLOG_USER')) {
+            define('MAUTIC_AUDITLOG_USER', $user->getName());
+        }
 
         return $user;
     }

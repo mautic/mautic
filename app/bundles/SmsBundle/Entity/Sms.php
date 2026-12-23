@@ -73,7 +73,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
     public const string TABLE_NAME = 'sms_messages';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['sms:read'])]
     #[ORM\Id]
@@ -338,7 +338,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         return $this->publishDown;
     }
 
-    public function setPublishDown($publishDown): static
+    public function setPublishDown(?\DateTimeInterface $publishDown): static
     {
         $this->isChanged('publishDown', $publishDown);
         $this->publishDown = $publishDown;
@@ -354,7 +354,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         return $this->publishUp;
     }
 
-    public function setPublishUp($publishUp): static
+    public function setPublishUp(?\DateTimeInterface $publishUp): static
     {
         $this->isChanged('publishUp', $publishUp);
         $this->publishUp = $publishUp;
@@ -367,7 +367,7 @@ class Sms extends FormEntity implements UuidInterface, TranslationEntityInterfac
         return ($includeVariants) ? $this->getAccumulativeTranslationCount('getSentCount') : $this->sentCount;
     }
 
-    public function setSentCount($sentCount): static
+    public function setSentCount(int $sentCount): static
     {
         $this->sentCount = $sentCount;
 

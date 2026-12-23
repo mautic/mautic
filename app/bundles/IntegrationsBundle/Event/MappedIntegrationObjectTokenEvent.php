@@ -26,8 +26,8 @@ final class MappedIntegrationObjectTokenEvent extends CommonEvent
      */
     public function addToken(
         $integrationName,
-        $objectName,
-        $objectLink,
+        string $objectName,
+        string $objectLink,
         string $title = '',
         string $linkText = 'Link Text',
         string $default = 'Default Value',

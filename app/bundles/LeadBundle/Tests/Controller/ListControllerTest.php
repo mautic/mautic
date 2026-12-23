@@ -5,17 +5,15 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\CoreBundle\Tests\Traits\ControllerTrait;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
 final class ListControllerTest extends MauticMysqlTestCase
 {
-    use ControllerTrait;
-
     /**
      * Index action should return status code 200.
      */
@@ -27,13 +25,30 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->em->clear();
 
-        $urlAlias   = 'segments';
-        $routeAlias = 'leadlist';
-        $column     = 'dateModified';
-        $column2    = 'name';
-        $tableAlias = 'l.';
+        $crawler         = $this->client->request('GET', '/s/segments?tmpl=list&name=lead.list');
+        $responseContent = (string) $this->client->getResponse()->getContent();
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('col-leadlist-dateAdded', $responseContent, 'The return must contain the created at date column');
+        $this->assertStringContainsString('col-leadlist-dateModified', $responseContent, 'The return must contain the modified date column');
+        $this->assertSortState($crawler, 'dateModified', 'descending');
 
-        $this->getControllerColumnTests($urlAlias, $routeAlias, $column, $tableAlias, $column2);
+        $crawler = $this->client->request('GET', '/s/segments?tmpl=list&name=lead.list&orderby=l.dateModified');
+        $this->assertSortState($crawler, 'dateModified', 'ascending');
+
+        $crawler = $this->client->request('GET', '/s/segments?tmpl=list&name=lead.list&orderby=l.name');
+        $this->assertSortState($crawler, 'name', 'ascending');
+
+        $crawler = $this->client->request('GET', '/s/segments?tmpl=list&name=lead.list&orderby=l.name');
+        $this->assertSortState($crawler, 'name', 'descending');
+    }
+
+    private function assertSortState(Crawler $crawler, string $column, string $direction): void
+    {
+        $this->assertCount(
+            1,
+            $crawler->filterXPath(sprintf("//th[contains(@class,'col-leadlist-%s') and @aria-sort='%s']", $column, $direction)),
+            sprintf('The %s column must be sorted %s', $column, $direction)
+        );
     }
 
     /**
@@ -75,23 +90,9 @@ final class ListControllerTest extends MauticMysqlTestCase
         $response = $this->client->getResponse();
         self::assertResponseIsSuccessful();
         $this->assertStringContainsString('MySeg', (string) $response->getContent());
-        // Make sure that contact grid is not loaded synchronously
         $this->assertStringNotContainsString('Kane', (string) $response->getContent());
         $this->assertStringNotContainsString('Jacques', (string) $response->getContent());
-        // Make sure the data-target-url is not an absolute URL
-        $this->assertStringContainsString(sprintf('data-target-url="/s/segment/view/%s/contact/1"', $segment->getId()), (string) $response->getContent());
-    }
-
-    public function testSegmentContactGrid(): void
-    {
-        $pageId   = 1;
-        $contacts = $this->createContacts();
-        $segment  = $this->addContactsToSegment($contacts, 'MySeg');
-        $this->client->request(Request::METHOD_GET, sprintf('/s/segment/view/%d/contact/%d', $segment->getId(), $pageId));
-        $response = $this->client->getResponse();
-        self::assertResponseIsSuccessful();
-        $this->assertStringContainsString('Kane', (string) $response->getContent());
-        $this->assertStringContainsString('Jacques', (string) $response->getContent());
+        $this->assertStringNotContainsString('contacts-container', (string) $response->getContent());
     }
 
     private function createList(string $suffix = 'A'): LeadList
@@ -108,7 +109,7 @@ final class ListControllerTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return Lead[]
+     * @return array{Lead, Lead}
      */
     private function createContacts(): array
     {

@@ -274,6 +274,30 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         $this->assertNotEmpty($downloadButton->attr('data-csrf-token'));
     }
 
+    public function testAssetIndexRendersTypeQuickFilterGroup(): void
+    {
+        $this->client->request(Request::METHOD_GET, '/s/assets');
+
+        $this->assertResponseIsSuccessful();
+        $translator   = self::getContainer()->get(Translator::class);
+        $quickFilters = $this->getQuickFiltersCrawler();
+        $this->assertCount(4, $quickFilters->filter('[data-conflict-group="mautic.asset.quick_filters.type"]'));
+        $this->assertCount(1, $quickFilters->filter('[data-filter="is:image"]'));
+
+        $typeLabelKeys = [
+            'is:image'    => 'mautic.asset.type.image',
+            'is:video'    => 'mautic.asset.type.video',
+            'is:document' => 'mautic.asset.type.document',
+            'is:audio'    => 'mautic.asset.type.audio',
+        ];
+        foreach ($typeLabelKeys as $command => $labelKey) {
+            $this->assertStringContainsString(
+                $translator->trans($labelKey),
+                $quickFilters->filter('[data-filter="'.$command.'"]')->text()
+            );
+        }
+    }
+
     public function testAssetSizes(): void
     {
         $this->client->request(Request::METHOD_GET, '/s/ajax?action=email:getAttachmentsSize&assets%5B%5D='.$this->asset->getId());
@@ -832,5 +856,10 @@ final class AssetControllerFunctionalTest extends AbstractAssetTestCase
         } else {
             $this->assertStringContainsString($message, (string) $content);
         }
+    }
+
+    private function getQuickFiltersCrawler(): Crawler
+    {
+        return new Crawler($this->client->getCrawler()->filter('[data-quick-filter]')->attr('data-bs-content'));
     }
 }
