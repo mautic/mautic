@@ -875,6 +875,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
     `Mautic\CoreBundle\Model\FormModel::togglePublishStatus()` no longer calls `dispatchEvent('pre_unpublish', ...)`. A plugin model override handling that action silently stops running; override `togglePublishStatus()` instead and run that logic before calling the parent, as `ListModel` does. Guard it with `if ($entity->isPublished(false))`, so it runs only when unpublishing; this matches the `expired`, `pending` and `published` statuses the removed action was limited to.
 
+- Translation keys `marketplace.vendor`, `marketplace.favers` and `marketplace.average.rating` were removed with the vendor, stars and rating columns of the Marketplace package list. Mautic no longer uses these keys. Plugins or themes that rely on them must provide their own translations.
+
 ## Changed code
 
 - `bin/console mautic:install` now exits with code `1` when installation requirements are not met. It also checks them when started from a later step.
