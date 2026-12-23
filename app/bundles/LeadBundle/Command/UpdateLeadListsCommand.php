@@ -372,6 +372,8 @@ final class UpdateLeadListsCommand extends ModeratedCommand
                     continue;
                 }
 
+                $this->leadListRepository->refreshSegment($dependentList);
+
                 if (isset($this->segmentIdsOfOtherRuns[$dependentListId]) || $dependentList->needsRebuild()) {
                     return false;
                 }

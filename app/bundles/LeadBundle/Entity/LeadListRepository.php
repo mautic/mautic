@@ -787,9 +787,17 @@ SQL;
         }
 
         $isStored = 1 === $q->getQuery()->execute();
-        $this->getEntityManager()->refresh($segment);
+        $this->refreshSegment($segment);
 
         return $isStored;
+    }
+
+    /**
+     * Loads the segment again, so it shows what other runs stored since it was loaded.
+     */
+    public function refreshSegment(LeadList $segment): void
+    {
+        $this->getEntityManager()->refresh($segment);
     }
 
     /**
