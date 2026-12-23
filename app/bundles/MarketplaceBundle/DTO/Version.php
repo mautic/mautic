@@ -58,7 +58,7 @@ final class Version
      */
     public function getMauticVersionConstraints(): array
     {
-        $constraints = preg_split('/\s*\|\|\s*/', trim($this->supportedMauticVersions ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $constraints = preg_split('/\s*\|\|?\s*/', trim($this->supportedMauticVersions ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $parser      = new VersionParser();
 
         return array_values(array_filter(array_unique($constraints), static function (string $constraint) use ($parser): bool {

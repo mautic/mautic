@@ -164,12 +164,13 @@ final class DetailControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $tags = $crawler->filter('.leadspace a.label');
-        $this->assertCount(4, $tags);
-        $this->assertSame(['^5.0.2', '^7.0|^8.0', '>=7.1 <8.0'], $tags->slice(1)->each(static fn (Crawler $tag): string => $tag->text()));
+        $this->assertCount(5, $tags);
+        $this->assertSame(['^5.0.2', '^7.0', '^8.0', '>=7.1 <8.0'], $tags->slice(1)->each(static fn (Crawler $tag): string => $tag->text()));
         $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E5.0.2', $tags->eq(1)->attr('href'));
-        $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E7.0%7C%5E8.0', $tags->eq(2)->attr('href'));
-        $this->assertStringContainsString('>=7.1 <8.0', (string) $tags->eq(3)->attr('aria-label'));
-        foreach ([1, 2, 3] as $versionTag) {
+        $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E7.0', $tags->eq(2)->attr('href'));
+        $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E8.0', $tags->eq(3)->attr('href'));
+        $this->assertStringContainsString('>=7.1 <8.0', (string) $tags->eq(4)->attr('aria-label'));
+        foreach ([1, 2, 3, 4] as $versionTag) {
             $this->assertSame('_blank', $tags->eq($versionTag)->attr('target'));
             $this->assertSame('noopener noreferrer', $tags->eq($versionTag)->attr('rel'));
             $this->assertSame('no-referrer', $tags->eq($versionTag)->attr('referrerpolicy'));
