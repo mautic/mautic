@@ -24,7 +24,7 @@ trait FormFieldTrait
     /**
      * @param bool $asTokens
      */
-    protected function getFormFields($formId, $asTokens = true): array
+    protected function getFormFields(int|string $formId, $asTokens = true): array
     {
         $fields   = $this->fieldModel->getSessionFields($formId);
         $viewOnly = $this->formModel->getCustomComponents()['viewOnlyFields'];

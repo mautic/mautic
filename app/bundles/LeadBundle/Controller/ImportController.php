@@ -145,7 +145,7 @@ final class ImportController extends AbstractStandardFormController
         $initEvent   = $this->dispatchImportOnInit();
         $object      = $initEvent->objectSingular;
         $fullPath    = $this->getFullCsvPath($object);
-        $import      = $this->importModel->getEntity($this->requestStack->getSession()->get('mautic.lead.import.id'));
+        $import      = $this->importModel->getEntity($this->requestStack->getSession()->get('mautic.'.$object.'.import.id'));
 
         if ($import && $import->getId()) {
             $import->setStatus($import::STOPPED)
@@ -174,9 +174,9 @@ final class ImportController extends AbstractStandardFormController
         $initEvent   = $this->dispatchImportOnInit();
         $object      = $initEvent->objectSingular;
         $fullPath    = $this->getFullCsvPath($object);
-        $import      = $this->importModel->getEntity($this->requestStack->getSession()->get('mautic.lead.import.id'));
+        $import      = $this->importModel->getEntity($this->requestStack->getSession()->get('mautic.'.$object.'.import.id'));
 
-        if ($import) {
+        if ($import && $import->getId()) {
             $import->setStatus($import::QUEUED);
             $this->importModel->saveEntity($import);
         }
@@ -191,7 +191,7 @@ final class ImportController extends AbstractStandardFormController
     {
         try {
             $initEvent = $this->dispatchImportOnInit();
-        } catch (AccessDeniedException $e) {
+        } catch (AccessDeniedException $accessDeniedException) {
             $this->throwAccessDenied();
         }
 
@@ -251,10 +251,10 @@ final class ImportController extends AbstractStandardFormController
                             'line_count_limit' => $this->getLineCountLimit(),
                         ]
                     );
-                } catch (LogicException $e) {
+                } catch (LogicException $accessDeniedException) {
                     $this->resetImport($object);
                     $this->removeImportFile($fullPath);
-                    $this->logger->log(LogLevel::INFO, "Import for file {$fullPath} failed with: {$e->getMessage()}.");
+                    $this->logger->log(LogLevel::INFO, "Import for file {$fullPath} failed with: {$accessDeniedException->getMessage()}.");
 
                     return $this->newAction($request, true);
                 }
@@ -367,8 +367,8 @@ final class ImportController extends AbstractStandardFormController
 
                                     return $this->newAction($request, true);
                                 }
-                            } catch (FileException $e) {
-                                if (str_contains($e->getMessage(), 'upload_max_filesize')) {
+                            } catch (FileException $accessDeniedException) {
+                                if (str_contains($accessDeniedException->getMessage(), 'upload_max_filesize')) {
                                     $errorMessage    = 'mautic.lead.import.filetoolarge';
                                     $errorParameters = [
                                         '%upload_max_filesize%' => ini_get('upload_max_filesize'),
@@ -542,7 +542,7 @@ final class ImportController extends AbstractStandardFormController
         return !$browserImportLimit && $this->getFormButton($form, ['buttons', 'save'])->isClicked();
     }
 
-    protected function getLineCountLimit()
+    protected function getLineCountLimit(): ?int
     {
         return $this->coreParametersHelper->get('background_import_if_more_rows_than', 0);
     }

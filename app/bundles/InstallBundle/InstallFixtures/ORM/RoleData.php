@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\InstallBundle\InstallFixtures\ORM;
 
 use Doctrine\Bundle\FixturesBundle\Fixture;
@@ -16,6 +18,9 @@ final class RoleData extends Fixture implements OrderedFixtureInterface, Fixture
     ) {
     }
 
+    /**
+     * @return array{string, string}
+     */
     public static function getGroups(): array
     {
         return ['group_install', 'group_mautic_install_data'];
@@ -30,7 +35,7 @@ final class RoleData extends Fixture implements OrderedFixtureInterface, Fixture
         $role = new Role();
         $role->setName($this->translator->trans('mautic.user.role.admin.name', [], 'fixtures'));
         $role->setDescription($this->translator->trans('mautic.user.role.admin.description', [], 'fixtures'));
-        $role->setIsAdmin(1);
+        $role->setIsAdmin(true);
         $manager->persist($role);
         $manager->flush();
 

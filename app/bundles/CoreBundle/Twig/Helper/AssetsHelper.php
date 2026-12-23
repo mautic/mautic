@@ -528,7 +528,7 @@ final class AssetsHelper
         }
 
         // Insert all link
-        return preg_replace_callback('/<(\d+)>/', function ($match) use (&$links): string {
+        return preg_replace_callback('/<(\d+)>/', function (array $match) use (&$links): string {
             return $links[(int) $match[1] - 1];
         }, $text);
     }

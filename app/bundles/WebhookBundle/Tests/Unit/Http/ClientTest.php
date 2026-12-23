@@ -92,4 +92,23 @@ final class ClientTest extends TestCase
 
         $this->assertEquals($response, $this->client->post($url, $payload, $secret));
     }
+
+    public function testPostWithoutSecretSendsEmptySignature(): void
+    {
+        $this->parametersMock->expects($this->atLeast(2))->method('get')
+            ->willReturnMap([
+                ['site_url', null, 'https://mautic.test'],
+                ['webhook_allowed_private_addresses', null, []],
+            ]);
+
+        $this->httpClientMock->expects($this->once())
+            ->method('sendRequest')
+            ->willReturnCallback(function (Request $request): Response {
+                $this->assertSame('', $request->getHeaderLine('Webhook-Signature'));
+
+                return new Response();
+            });
+
+        $this->client->post('https://8.8.8.8', ['payload']);
+    }
 }

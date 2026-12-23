@@ -295,7 +295,7 @@ final class SendEmailToContact
         }
     }
 
-    private function createContactStatEntry($email): void
+    private function createContactStatEntry(string $email): void
     {
         ++$this->statBatchCounter;
 
@@ -311,7 +311,7 @@ final class SendEmailToContact
     /**
      * Up sent counter for the given email ID.
      */
-    private function upEmailSentCount($emailId): void
+    private function upEmailSentCount(?int $emailId): void
     {
         // Up sent counts
         $this->emailSentCounts[$emailId] ??= 0;
@@ -328,7 +328,7 @@ final class SendEmailToContact
     }
 
     /**
-     * @return array<int, mixed>
+     * @return array{bool, array<mixed>}
      */
     private function queueTokenizedEmail(): array
     {

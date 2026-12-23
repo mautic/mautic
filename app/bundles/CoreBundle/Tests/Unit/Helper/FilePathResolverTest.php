@@ -106,7 +106,7 @@ final class FilePathResolverTest extends TestCase
             ->willReturn($extension);
 
         $this->expectException(FilePathException::class);
-        $this->expectExceptionMessage('Could not generate path');
+        $this->expectExceptionMessageIsOrContains('Could not generate path');
 
         $this->filePathResolver->getUniqueFileName($uploadDir, $this->fileMock);
     }
@@ -157,7 +157,7 @@ final class FilePathResolverTest extends TestCase
             ->willThrowException(new IOException(''));
 
         $this->expectException(FilePathException::class);
-        $this->expectExceptionMessage('Could not create directory');
+        $this->expectExceptionMessageIsOrContains('Could not create directory');
 
         $this->filePathResolver->createDirectory($directory);
     }

@@ -34,6 +34,22 @@ final class DeviceModel extends FormModel
         return $this->leadDeviceRepository;
     }
 
+    /**
+     * The devices lose their tracking ID, so Mautic stops recognising a browser that still holds one. The device rows
+     * and what was recorded with them before stay.
+     *
+     * @param string[] $trackingIds
+     */
+    public function forgetTrackingIds(array $trackingIds): void
+    {
+        foreach ($this->leadDeviceRepository->findByTrackingIds($trackingIds) as $device) {
+            $device->setTrackingId(null);
+            $this->em->persist($device);
+        }
+
+        $this->em->flush();
+    }
+
     public function getPermissionBase(): string
     {
         return 'lead:leads';

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\PluginBundle\Model;
 
 use Mautic\CoreBundle\Model\FormModel;
@@ -27,7 +29,7 @@ final class IntegrationEntityModel extends FormModel
         $this->integrationEntityRepository = $integrationEntityRepository;
     }
 
-    public function getSyncedRecords(IntegrationObject $integrationObject, $integrationName, $recordList, $internalEntityId = null): array
+    public function getSyncedRecords(IntegrationObject $integrationObject, string $integrationName, array|string $recordList, ?int $internalEntityId = null): array
     {
         if (!$formattedRecords = $this->formatListOfContacts($recordList)) {
             return [];
@@ -58,7 +60,7 @@ final class IntegrationEntityModel extends FormModel
         return '"'.$csList.'"';
     }
 
-    public function getMauticContactsById($mauticContactIds, $integrationName, $internalObject): array
+    public function getMauticContactsById(array|string $mauticContactIds, string $integrationName, string $internalObject): array
     {
         if (!$formattedRecords = $this->formatListOfContacts($mauticContactIds)) {
             return [];

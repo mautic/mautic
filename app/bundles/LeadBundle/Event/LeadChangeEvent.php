@@ -13,7 +13,7 @@ final class LeadChangeEvent extends Event
         private readonly Lead $oldLead,
         private readonly string $oldTrackingId,
         private readonly Lead $newLead,
-        private $newTrackingId,
+        private readonly ?string $newTrackingId,
     ) {
     }
 
@@ -32,10 +32,7 @@ final class LeadChangeEvent extends Event
         return $this->newLead;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getNewTrackingId()
+    public function getNewTrackingId(): ?string
     {
         return $this->newTrackingId;
     }

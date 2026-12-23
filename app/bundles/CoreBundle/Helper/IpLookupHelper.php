@@ -6,12 +6,31 @@ use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Entity\IpAddressRepository;
 use Mautic\CoreBundle\IpLookup\AbstractLookup;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
+use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 final class IpLookupHelper
 {
     private const string UNTRACKED_VISITOR = 'mautic_untracked_visitor';
+
+    /**
+     * Routes the tracking script calls: its page views and the contact lookup that follows a pixel. Anywhere else the same parameters are part of a link
+     * someone else wrote, so they say nothing about the visitor's browser.
+     */
+    private const array TRACKING_SCRIPT_ROUTES = ['mautic_page_tracker', 'mautic_page_tracker_cors', 'mautic_page_tracker_getcontact'];
+
+    /**
+     * Server keys that may hold the visitor's address when a proxy forwards the request, checked in this order.
+     */
+    private const array FORWARDED_IP_HOLDERS = [
+        'HTTP_CLIENT_IP',
+        'HTTP_X_FORWARDED_FOR',
+        'HTTP_X_FORWARDED',
+        'HTTP_X_CLUSTER_CLIENT_IP',
+        'HTTP_FORWARDED_FOR',
+        'HTTP_FORWARDED',
+    ];
 
     /**
      * @var array
@@ -33,10 +52,7 @@ final class IpLookupHelper
      */
     private $trackPrivateIPRanges;
 
-    /**
-     * @var string
-     */
-    private $realIp;
+    private ?string $realIp = null;
 
     private readonly CoreParametersHelper $coreParametersHelper;
 
@@ -66,53 +82,51 @@ final class IpLookupHelper
      */
     public function getIpAddressFromRequest()
     {
+        // 127.0.0.1 if everything else fails
+        return $this->findIpAddressInServer([...self::FORWARDED_IP_HOLDERS, 'REMOTE_ADDR']) ?? '127.0.0.1';
+    }
+
+    /**
+     * @param string[] $ipHolders
+     */
+    private function findIpAddressInServer(array $ipHolders): ?string
+    {
         $request = $this->getRequest();
 
-        if (null !== $request) {
-            $ipHolders = [
-                'HTTP_CLIENT_IP',
-                'HTTP_X_FORWARDED_FOR',
-                'HTTP_X_FORWARDED',
-                'HTTP_X_CLUSTER_CLIENT_IP',
-                'HTTP_FORWARDED_FOR',
-                'HTTP_FORWARDED',
-                'REMOTE_ADDR',
-            ];
+        if (null === $request) {
+            return null;
+        }
 
-            foreach ($ipHolders as $key) {
-                if ($request->server->get($key)) {
-                    $ip = trim($request->server->get($key));
+        foreach ($ipHolders as $key) {
+            if ($request->server->get($key)) {
+                $ip = trim($request->server->get($key));
 
-                    if (str_contains($ip, ',')) {
-                        $ip = $this->getClientIpFromProxyList($ip);
-                    }
+                if (str_contains($ip, ',')) {
+                    $ip = $this->getClientIpFromProxyList($ip);
+                }
 
-                    // Validate IP
-                    if (null !== $ip && $this->ipIsValid($ip)) {
-                        return $ip;
-                    }
+                // Validate IP
+                if (null !== $ip && $this->ipIsValid($ip)) {
+                    return $ip;
                 }
             }
         }
 
-        // if everything else fails
-        return '127.0.0.1';
+        return null;
     }
 
     /**
      * Get an IpAddress entity for current session or for passed in IP address.
      *
-     * @param string $ip
-     *
      * @return IpAddress
      */
-    public function getIpAddress($ip = null)
+    public function getIpAddress(mixed $ip = null)
     {
         $isIpAnonymizationEnabled = (bool) $this->coreParametersHelper->get('anonymize_ip');
 
         $ip ??= $this->getIpAddressFromRequest();
 
-        if (empty($ip) || !$this->ipIsValid($ip)) {
+        if (empty($ip) || !is_string($ip) || !$this->ipIsValid($ip)) {
             // assume local as the ip is empty
             $ip = '127.0.0.1';
         }
@@ -187,7 +201,7 @@ final class IpLookupHelper
     /**
      * Validates if an IP address if valid.
      */
-    public function ipIsValid($ip): string|bool
+    public function ipIsValid(string $ip): string|bool
     {
         $filterFlagNoPrivRange = $this->trackPrivateIPRanges ? 0 : FILTER_FLAG_NO_PRIV_RANGE;
 
@@ -206,7 +220,7 @@ final class IpLookupHelper
         self::$ipAddresses = [];
     }
 
-    private function getClientIpFromProxyList(string $ip)
+    private function getClientIpFromProxyList(string $ip): ?string
     {
         // Proxies are included
         $ips = explode(',', $ip);
@@ -232,10 +246,7 @@ final class IpLookupHelper
         return null;
     }
 
-    /**
-     * @return string
-     */
-    public function getRealIp()
+    public function getRealIp(): ?string
     {
         return $this->realIp;
     }
@@ -246,8 +257,9 @@ final class IpLookupHelper
      * Checks for privacy signals and bot indicators:
      * - HEAD requests (bots/monitoring tools)
      * - Prefetch/prerender requests (browser speculation)
-     * - Sec-GPC: 1 (Global Privacy Control - legally required by CCPA)
+     * - Sec-GPC: 1 (Global Privacy Control - an opt-out of sale/sharing under 11 CCR § 7025, a privacy preference everywhere)
      * - DNT: 1 (Do Not Track - user preference)
+     * - the same two signals reported by the tracking script as request parameters, on the tracking routes only
      * - Known bots (existing IP/User-Agent filtering)
      */
     public function isRequestTrackable(): bool
@@ -264,12 +276,11 @@ final class IpLookupHelper
         }
 
         // Skip prefetch requests (browser prefetching links)
-        $purpose = $request->headers->get('Purpose') ?? $request->headers->get('Sec-Purpose');
-        if ($purpose && in_array(strtolower($purpose), ['prefetch', 'prerender'], true)) {
+        if ($this->isPrefetch($request)) {
             return false;
         }
 
-        // Respect privacy signals - Global Privacy Control (legally required in California/CCPA)
+        // Respect privacy signals - Global Privacy Control (an opt-out of sale/sharing under 11 CCR § 7025)
         $secGpc = trim((string) ($request->headers->get('Sec-GPC') ?? $request->server->get('HTTP_SEC_GPC')));
         if ('1' === $secGpc) {
             return false;
@@ -281,8 +292,78 @@ final class IpLookupHelper
             return false;
         }
 
+        // The tracking script reports both signals as parameters too, which still arrive when a proxy drops the headers
+        if ($this->isSignalReportedByScript($request, 'global_privacy_control') || $this->isSignalReportedByScript($request, 'do_not_track')) {
+            return false;
+        }
+
         // Use existing IP/User-Agent based bot filtering
         return $this->isCurrentIpTrackable();
+    }
+
+    /**
+     * Whether the request may count toward aggregate analytics, which aren't linked to anyone.
+     * Unlike isRequestTrackable(), Do Not Track and Global Privacy Control don't stop it,
+     * but bots, excluded IP addresses and HEAD or prefetch requests do. The IP address isn't stored.
+     */
+    public function isRequestCountable(): bool
+    {
+        $request = $this->getRequest();
+
+        if (null === $request || $request->isMethod('HEAD') || $this->isPrefetch($request)) {
+            return false;
+        }
+
+        try {
+            // Unlike getIpAddressFromRequest(), forwarded headers only count from a trusted proxy, so a visitor
+            // can't send one to get past the exclusion list, and a private address is kept so it can be excluded
+            $clientAddress = $request->getClientIp();
+        } catch (ConflictingHeadersException) {
+            // A trusted proxy sent forwarded headers that disagree, so the visitor can't be told apart
+            return false;
+        }
+
+        if (null === $clientAddress) {
+            return false;
+        }
+
+        // A forwarded address that isRequestTrackable() found excluded stays excluded, so a proxy missing from the
+        // trusted proxies can't turn an excluded visitor into a counted one. The 127.0.0.1 fallback isn't an address
+        // the visitor sent, so it isn't checked.
+        $forwardedAddress = $this->findIpAddressInServer(self::FORWARDED_IP_HOLDERS);
+
+        foreach (array_unique(array_filter([$clientAddress, $forwardedAddress])) as $address) {
+            // Checked on an unsaved entity, so nothing about the visitor is stored
+            $ipAddress = new IpAddress($address);
+            $this->setDoNotTrackList($ipAddress, $address);
+
+            if (!$ipAddress->isTrackable()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function isPrefetch(Request $request): bool
+    {
+        return array_any([$request->headers->get('Purpose'), $request->headers->get('Sec-Purpose')], fn(?string $purpose): bool => null !== $purpose && [] !== array_intersect(array_map(trim(...), explode(';', strtolower($purpose))), ['prefetch', 'prerender']));
+    }
+
+    private function isBot(Request $request): bool
+    {
+        $userAgent = (string) $request->headers->get('User-Agent', '');
+        foreach ((array) $this->doNotTrackBots as $bot) {
+            if (str_contains($userAgent, $bot)) {
+                return true;
+            }
+        }
+
+        // second check for bots  https://github.com/matomo-org/device-detector
+        $deviceDetector = $this->deviceDetectorFactory->create($userAgent);
+        $deviceDetector->parse();
+
+        return $deviceDetector->isBot();
     }
 
     private function getRequest(): ?Request
@@ -308,6 +389,24 @@ final class IpLookupHelper
         return $ipAddress->isTrackable();
     }
 
+    private function isSignalReportedByScript(Request $request, string $parameter): bool
+    {
+        if (!in_array($request->attributes->get('_route'), self::TRACKING_SCRIPT_ROUTES, true)) {
+            return false;
+        }
+
+        // The signal counts from either place, so a false in the body can't hide a true in the query
+        foreach ([$request->request->all(), $request->query->all()] as $parameters) {
+            $value = $parameters[$parameter] ?? null;
+
+            if (is_scalar($value) && in_array(strtolower(trim((string) $value)), ['1', 'true'], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function setDoNotTrackList(IpAddress $ipAddress, string $ip): void
     {
         // Ensure the do not track list is inserted
@@ -327,23 +426,9 @@ final class IpLookupHelper
 
         $ipAddress->setDoNotTrackList($doNotTrack);
 
-        if ($ipAddress->isTrackable() && $request = $this->getRequest()) {
-            $userAgent = $request->headers->get('User-Agent', '');
-            foreach ($this->doNotTrackBots as $bot) {
-                if (str_contains($userAgent, $bot)) {
-                    $doNotTrack[] = $ip;
-                    $ipAddress->setDoNotTrackList($doNotTrack);
-                    break;
-                }
-            }
-
-            // second check for bots  https://github.com/matomo-org/device-detector
-            $deviceDetector = $this->deviceDetectorFactory->create($userAgent);
-            $deviceDetector->parse();
-            if ($deviceDetector->isBot()) {
-                $doNotTrack[] = $ip;
-                $ipAddress->setDoNotTrackList($doNotTrack);
-            }
+        if ($ipAddress->isTrackable() && ($request = $this->getRequest()) && $this->isBot($request)) {
+            $doNotTrack[] = $ip;
+            $ipAddress->setDoNotTrackList($doNotTrack);
         }
     }
 }

@@ -67,6 +67,23 @@ final class BuildJsSubscriberTest extends TestCase
         $this->assertStringContainsString("typeof events.focus_item !== 'undefined'", $js);
         $this->assertStringContainsString("MauticJS.insertScript(e[i]['js']);", $js);
         $this->assertStringContainsString('m.deliverPageEvent = function', $js);
+        $this->assertStringContainsString("m.dispatchEvent('mautic:tracking-enabled')", $js);
+        $this->assertStringContainsString('!m.trackingActivationDispatched', $js);
+        $this->assertStringContainsString('do_not_track: navigator.doNotTrack == 1', $js);
+        $this->assertStringContainsString('global_privacy_control: navigator.globalPrivacyControl === true', $js);
         $this->assertStringNotContainsString('MauticJS.serialize = function', $js);
+
+        $this->assertStringContainsString('detail.response.success && detail.response.events', $js, 'events are only taken from a page view that was tracked');
+        $this->assertStringContainsString('if (m.getPrivacySignalName(name) === signal) {', $js, 'a name the server reads as the signal can not follow the value of the browser');
+
+        // The browser's opt-out is applied again after the page's own parameters, so they can't turn it off
+        $pageParameters = strpos($js, 'params[attr] = event[2][attr];');
+        $this->assertNotFalse($pageParameters);
+        $browserSignals = strpos($js, 'keepBrowserSignal(browserSignals[signalIndex]);');
+        $this->assertNotFalse($browserSignals);
+        $this->assertGreaterThan($pageParameters, $browserSignals);
+        $this->assertLessThan(strrpos($js, 'm.deliverPageEvent(event, params);'), $browserSignals);
+        $this->assertStringContainsString('var browserSignals = m.getBrowserPrivacySignals();', $js, 'the page view reads the browser the same way the image on the page does');
+        $this->assertStringContainsString('params[signal] = true;', $js);
     }
 }

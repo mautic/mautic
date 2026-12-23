@@ -103,7 +103,7 @@ final class CampaignController extends AbstractStandardFormController
      */
     private array $modifiedEvents = [];
 
-    protected $sessionId;
+    protected int|string|null $sessionId = null;
 
     /**
      * @var list<array{command: string, label: string, suffix?: string, default?: bool, translate?: bool}>|null
@@ -467,7 +467,6 @@ final class CampaignController extends AbstractStandardFormController
     }
 
     /**
-     * @param string|int $objectId
      * @param int|null   $count
      */
     #[Route(
@@ -479,7 +478,7 @@ final class CampaignController extends AbstractStandardFormController
     public function contactsAction(
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
-        $objectId,
+        int|string $objectId,
         int $page = 1,
         $count = null,
         ?\DateTimeInterface $dateFrom = null,
@@ -775,7 +774,7 @@ final class CampaignController extends AbstractStandardFormController
      */
     protected function afterEntityClone($campaign, object $oldCampaign): array
     {
-        $tempId   = 'mautic_'.sha1(uniqid(mt_rand(), true));
+        $tempId   = 'mautic_'.sha1(uniqid((string) mt_rand(), true));
         $objectId = $oldCampaign->getId();
 
         // Get the events that need to be duplicated as well
@@ -1012,7 +1011,7 @@ final class CampaignController extends AbstractStandardFormController
         if ($objectId) {
             $sessionId = $objectId;
         } elseif ('new' === $action) {
-            $sessionId = 'mautic_'.sha1(uniqid(mt_rand(), true));
+            $sessionId = 'mautic_'.sha1(uniqid((string) mt_rand(), true));
             if ($this->requestStack->getCurrentRequest()->request->has('campaign')) {
                 $campaign  = $this->requestStack->getCurrentRequest()->request->all()['campaign'] ?? [];
                 $sessionId = $campaign['sessionId'] ?? $sessionId;
@@ -1158,10 +1157,13 @@ final class CampaignController extends AbstractStandardFormController
      */
     private function applyCampaignListFilters(array $currentFilters, array $categories, string $categoryFilterPrefix, array &$listFilters, array &$filter): array
     {
-        $joinLists = $joinForms = false;
+        $joinLists = false;
+        $joinForms = false;
 
         if ([] !== $currentFilters) {
-            $listAliases = $catIds = $formIds = [];
+            $listAliases = [];
+            $catIds = [];
+            $formIds = [];
 
             foreach ($currentFilters as $type => $typeFilters) {
                 $type = $type === $categoryFilterPrefix ? 'category' : $type;

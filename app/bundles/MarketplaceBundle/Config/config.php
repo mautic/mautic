@@ -10,5 +10,6 @@ return [
         Config::MARKETPLACE_ENABLED                => true,
         Config::MARKETPLACE_WEBSITE_URL            => 'https://marketplace.mautic.org',
         Config::MARKETPLACE_REGISTRY_URL           => 'https://marketplace.mautic.org',
+        Config::MARKETPLACE_MEDIA_URL              => 'https://marketplace-api.mautic.org/storage/v1/object/public',
     ],
 ];

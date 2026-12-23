@@ -16,7 +16,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Exception\InvalidContactFieldTokenException;
 use Mautic\LeadBundle\Validator\CustomFieldValidator;
 use Mautic\UserBundle\Hash\UserHash;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final readonly class SendEmailToUser
 {

@@ -13,14 +13,14 @@ use Symfony\Component\HttpKernel\Bundle\Bundle;
  */
 abstract class PluginBundleBaseStub extends Bundle
 {
-    public static function onPluginInstall(Plugin $plugin, $metadata = null, $installedSchema = null): void
+    public static function onPluginInstall(Plugin $plugin, ?array $metadata = null, ?Schema $installedSchema = null): void
     {
     }
 
     /**
      * Called by PluginController::reloadAction when the addon version does not match what's installed.
      */
-    public static function onPluginUpdate(Plugin $plugin, $metadata = null, ?Schema $installedSchema = null): void
+    public static function onPluginUpdate(Plugin $plugin, ?array $metadata = null, ?Schema $installedSchema = null): void
     {
     }
 }

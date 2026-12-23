@@ -72,4 +72,20 @@ final class MenuBuilderTest extends TestCase
         $this->assertInstanceOf(ItemInterface::class, $menuItem);
         $this->assertSame('https://mautic.org', $menuItem->getUri());
     }
+
+    public function testMenuIsNotSharedBetweenBuilders(): void
+    {
+        $this->dispatcher
+            ->expects($this->exactly(2))
+            ->method('dispatch')
+            ->willReturnCallback(static fn (MenuEvent $event): MenuEvent => $event);
+
+        $firstBuilder  = new MenuBuilder($this->factory, $this->matcher, $this->dispatcher, $this->menuHelper);
+        $secondBuilder = new MenuBuilder($this->factory, $this->matcher, $this->dispatcher, $this->menuHelper);
+
+        $firstMenu = $firstBuilder->__call('mainMenu', []);
+
+        $this->assertSame($firstMenu, $firstBuilder->__call('mainMenu', []));
+        $this->assertNotSame($firstMenu, $secondBuilder->__call('mainMenu', []));
+    }
 }

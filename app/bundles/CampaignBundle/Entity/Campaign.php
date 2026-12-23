@@ -74,7 +74,7 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     public const string ENTITY_NAME = 'campaign';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['campaign:read', 'campaign:write'])]
     #[ORM\Id]
@@ -345,7 +345,7 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
         return $this;
     }
 
-    public function addEvent($key, Event $event): static
+    public function addEvent(int|string $key, Event $event): static
     {
         if ($changes = $event->getChanges()) {
             $this->changes['events']['added'][$key] = [$key, $changes];

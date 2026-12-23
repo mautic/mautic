@@ -63,11 +63,6 @@ form[name="lead"] {
   .tabs-horizontal {
     margin-top: -1px;
   }
-  .tabs-left, .tabs-right {
-    li>a {
-      border-radius: 0;
-    }
-  }
 }
 
 //confirmation modal
@@ -633,6 +628,34 @@ code:hover > .copy-icon {
 @keyframes modal-fade {
   0% { opacity: 0; transform: scale(0.95); }
   100% { opacity: 1; transform: scale(1); }
+}
+
+.focus-implementation {
+  overflow: hidden;
+  outline: 1px solid var(--border-tile);
+}
+
+.focus-implementation__pictogram {
+  position: absolute;
+  inset-block-start: var(--layout-density-padding-inline-local);
+  inset-inline-end: var(--layout-density-padding-inline-local);
+  opacity: 0.08;
+  pointer-events: none;
+  transform: translate(15%, -15%);
+
+  svg {
+    stroke: var(--icon-interactive);
+    stroke-width: 2;
+  }
+}
+
+.focus-implementation__content {
+  position: relative;
+}
+
+.focus-implementation .code-snippet--single,
+.focus-implementation .code-snippet--single code {
+  inline-size: 100%;
 }
 
 .chart-no-data {

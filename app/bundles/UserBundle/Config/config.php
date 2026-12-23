@@ -40,7 +40,7 @@ return [
             ],
             'lightsaml_sp.login' => [
                 'path'       => '/saml/login',
-                'controller' => 'LightSaml\SpBundle\Controller\DefaultController::loginAction',
+                'controller' => \LightSaml\SpBundle\Controller\DefaultController::class . '::loginAction',
             ],
             'lightsaml_sp.login_check' => [
                 'path' => '/saml/login_check',
@@ -64,11 +64,11 @@ return [
         'public' => [
             'lightsaml_sp.metadata' => [
                 'path'       => '/saml/metadata.xml',
-                'controller' => 'LightSaml\SpBundle\Controller\DefaultController::metadataAction',
+                'controller' => \LightSaml\SpBundle\Controller\DefaultController::class . '::metadataAction',
             ],
             'lightsaml_sp.discovery' => [
                 'path'       => '/saml/discovery',
-                'controller' => 'LightSaml\SpBundle\Controller\DefaultController::discoveryAction',
+                'controller' => \LightSaml\SpBundle\Controller\DefaultController::class . '::discoveryAction',
             ],
         ],
     ],

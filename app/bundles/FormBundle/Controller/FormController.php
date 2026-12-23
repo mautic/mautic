@@ -248,13 +248,12 @@ class FormController extends CommonFormController
         $dateRangeValues = $request->query->all()['daterange'] ?? $request->request->all()['daterange'] ?? [];
         $action          = $this->generateUrl('mautic_form_action', ['objectAction' => 'view', 'objectId' => $objectId]);
         $dateRangeForm   = $this->formFactory->create(DateRangeType::class, $dateRangeValues, ['action' => $action]);
-        // Submission stats per time period
-        $timeStats = $this->submissionModel->getSubmissionsLineChartData(
+        // Submission stats per time period, from the recorded totals rather than the submission rows
+        $timeStats = $this->submissionModel->getSubmissionTotalsLineChartData(
             null,
             new \DateTime($dateRangeForm->get('date_from')->getData()),
             new \DateTime($dateRangeForm->get('date_to')->getData()),
-            null,
-            ['form_id' => $objectId]
+            $activeForm
         );
 
         // Only show actions and fields that still exist
@@ -285,6 +284,7 @@ class FormController extends CommonFormController
                 'viewParameters' => [
                     'activeForm'       => $activeForm,
                     'submissionCounts' => $submissionCounts,
+                    'submissionTotal'  => $this->submissionModel->getSubmissionTotal($activeForm),
                     'page'             => $page,
                     'logs'             => $logs,
                     'permissions'      => $permissions,
@@ -294,8 +294,8 @@ class FormController extends CommonFormController
                     'dateRangeForm'     => $dateRangeForm->createView(),
                     'activeFormActions' => $activeFormActions,
                     'activeFormFields'  => $activeFormFields,
-                    'formScript'        => htmlspecialchars($this->formModel->getFormScript($activeForm), ENT_QUOTES, 'UTF-8'),
-                    'formContent'       => htmlspecialchars($this->formModel->getContent($activeForm, false), ENT_QUOTES, 'UTF-8'),
+                    'formScript'        => $this->formModel->getFormScript($activeForm),
+                    'formContent'       => $this->formModel->getContent($activeForm, false),
                     'availableActions'  => $customComponents['actions'],
                 ],
                 'contentTemplate' => '@MauticForm/Form/details.html.twig',
@@ -325,7 +325,7 @@ class FormController extends CommonFormController
         // set the page we came from
         $page       = $request->getSession()->get('mautic.form.page', 1);
         $mauticform = $request->request->all()['mauticform'] ?? [];
-        $sessionId  = $mauticform['sessionId'] ?? 'mautic_'.sha1(uniqid(mt_rand(), true));
+        $sessionId  = $mauticform['sessionId'] ?? 'mautic_'.sha1(uniqid((string) mt_rand(), true));
 
         // set added/updated fields
         $modifiedFields = $session->get('mautic.form.'.$sessionId.'.fields.modified', []);
@@ -450,12 +450,15 @@ class FormController extends CommonFormController
         } else {
             // clear out existing fields in case the form was refreshed, browser closed, etc
             $this->clearSessionComponents($request, $sessionId);
-            $modifiedFields = $modifiedActions = $deletedActions = $deletedFields = [];
+            $modifiedFields = [];
+            $modifiedActions = [];
+            $deletedActions = [];
+            $deletedFields = [];
 
             $form->get('sessionId')->setData($sessionId);
 
             // add a submit button
-            $keyId = 'new'.hash('sha1', uniqid(mt_rand()));
+            $keyId = 'new'.hash('sha1', uniqid((string) mt_rand()));
             $field = new Field();
 
             $modifiedFields[$keyId]                    = $field->convertToArray();
@@ -523,7 +526,7 @@ class FormController extends CommonFormController
 
         if ($objectId instanceof Form) {
             $entity   = $objectId;
-            $objectId = 'mautic_'.sha1(uniqid(mt_rand(), true));
+            $objectId = 'mautic_'.sha1(uniqid((string) mt_rand(), true));
         } else {
             $entity = $this->formModel->getEntity($objectId);
 
@@ -752,7 +755,7 @@ class FormController extends CommonFormController
 
             if (!$id) {
                 // Cloned entity
-                $id = $field['id'] = $field['sessionId'] = $fieldMap[$fieldId] = 'new'.hash('sha1', uniqid(mt_rand()));
+                $id = $field['id'] = $field['sessionId'] = $fieldMap[$fieldId] = 'new'.hash('sha1', uniqid((string) mt_rand()));
                 if (isset($field['parent'])) {
                     $field['parent'] = $fieldMap[$field['parent']];
                 }
@@ -775,7 +778,7 @@ class FormController extends CommonFormController
 
         if (!$submitButton) { // means something deleted the submit button from the form
             // add a submit button
-            $keyId = 'new'.hash('sha1', uniqid(mt_rand()));
+            $keyId = 'new'.hash('sha1', uniqid((string) mt_rand()));
             $field = new Field();
 
             $modifiedFields[$keyId]                    = $field->convertToArray();
@@ -816,7 +819,7 @@ class FormController extends CommonFormController
 
             if (!$id) {
                 // Cloned entity so use a random Id instead
-                $action['id'] = $id = 'new'.hash('sha1', uniqid(mt_rand()));
+                $action['id'] = $id = 'new'.hash('sha1', uniqid((string) mt_rand()));
             }
             unset($action['form']);
 

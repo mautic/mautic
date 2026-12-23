@@ -325,9 +325,11 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param resource|null $handle
+     *
      * @throws \Exception
      */
-    public function exportResults(string $format, Report $report, ReportDataResult $reportDataResult, $handle = null, ?int $page = null): StreamedResponse|Response|null
+    public function exportResults(string $format, Report $report, ReportDataResult $reportDataResult, mixed $handle = null, ?int $page = null): StreamedResponse|Response|null
     {
         $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.InputHelper::alphanum($report->getName(), false, '-');
@@ -429,15 +431,18 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
 
         $paginate        = !empty($options['paginate']);
         $reportPage      = $options['reportPage'] ?? 1;
-        $data            = $graphs            = [];
+        $data            = [];
+        $graphs            = [];
         $reportGenerator = new ReportGenerator($this->dispatcher, $this->getConnection(), $entity, $this->channelListHelper, $formFactory);
 
         $selectedColumns = $entity->getColumns();
-        $totalResults    = $limit    = 0;
+        $totalResults    = 0;
+        $limit    = 0;
 
         // Prepare the query builder
         $tableDetails      = $this->getTableData($entity->getSource());
-        $dataColumns       = $dataAggregatorColumns = [];
+        $dataColumns       = [];
+        $dataAggregatorColumns = [];
         $aggregatorColumns = ($aggregators = $entity->getAggregators()) ? $aggregators : [];
 
         foreach ($aggregatorColumns as $aggregatorColumn) {

@@ -11,7 +11,7 @@ use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\TokenHelper;
 use Mautic\WebhookBundle\Event\WebhookRequestEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class CampaignHelper
 {
@@ -44,7 +44,7 @@ final class CampaignHelper
         $this->makeRequest(
             $webhookRequestEvent->getUrl(),
             $config['method'],
-            $config['timeout'],
+            (float) $config['timeout'],
             $webhookRequestEvent->getHeaders(),
             $webhookRequestEvent->getPayload()
         );
@@ -77,13 +77,12 @@ final class CampaignHelper
     }
 
     /**
-     * @param int                  $timeout
      * @param array<string, mixed> $headers
      *
      * @throws \InvalidArgumentException
      * @throws \OutOfRangeException
      */
-    private function makeRequest(string $url, string $method, $timeout, array $headers, array $payload): void
+    private function makeRequest(string $url, string $method, float $timeout, array $headers, array $payload): void
     {
         switch ($method) {
             case 'get':
@@ -106,7 +105,7 @@ final class CampaignHelper
                 } else {
                     $options[RequestOptions::FORM_PARAMS] = $payload;
                 }
-                $response = $this->client->request($method, $url, $options);
+                $response = $this->client->request(strtoupper($method), $url, $options);
                 break;
             case 'delete':
                 $response = $this->client->delete($url, [

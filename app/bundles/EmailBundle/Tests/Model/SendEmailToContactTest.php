@@ -829,7 +829,9 @@ final class SendEmailToContactTest extends TestCase
     #[TestDox('Test that sending an email with invalid Bcc address is handled')]
     public function testThatInvalidBccFailureIsHandled(): void
     {
-        defined('MAUTIC_ENV') || define('MAUTIC_ENV', 'test');
+        if (!defined('MAUTIC_ENV')) {
+            define('MAUTIC_ENV', 'test');
+        }
 
         /** @var MockObject&FromEmailHelper $fromEmailHelper */
         $fromEmailHelper = $this->createStub(FromEmailHelper::class);
@@ -907,7 +909,7 @@ final class SendEmailToContactTest extends TestCase
         $stat->setEmail($emailMock);
 
         $this->expectException(FailedToSendToContactException::class);
-        $this->expectExceptionMessage('Email "test@mautic.com; test@mautic.com" does not comply with addr-spec of RFC 2822.');
+        $this->expectExceptionMessageIsOrContains('Email "test@mautic.com; test@mautic.com" does not comply with addr-spec of RFC 5322.');
 
         // Send should trigger the FailedToSendToContactException
         $model->setContact($this->contacts[0])->send();

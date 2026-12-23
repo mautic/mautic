@@ -23,10 +23,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
          */
         private static $environment;
 
-        /**
-         * @var LoggerInterface
-         */
-        private $debugLogger;
+        private ?LoggerInterface $debugLogger = null;
 
         private ?bool $displayErrors = null;
 
@@ -84,12 +81,12 @@ namespace Mautic\CoreBundle\ErrorHandler {
             }
         }
 
-        public function getDebugLogger(): LoggerInterface
+        public function getDebugLogger(): ?LoggerInterface
         {
             return $this->debugLogger;
         }
 
-        public function setDebugLogger($logger): void
+        public function setDebugLogger(?LoggerInterface $logger): void
         {
             $this->debugLogger = $logger;
         }
@@ -110,7 +107,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
         /**
          * @throws \ErrorException
          */
-        public function handleError($level, $message, string $file = 'unknown', int $line = 0, array $context = []): bool
+        public function handleError(int $level, string $message, string $file = 'unknown', int $line = 0, array $context = []): bool
         {
             $errorReporting = ('dev' === self::$environment) ? -1 : error_reporting();
             if ($level & $errorReporting) {
@@ -144,7 +141,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
             return false;
         }
 
-        public function handleException($exception, bool $returnContent = false, bool $inTemplate = false): false|string
+        public function handleException(\Throwable $exception, bool $returnContent = false, bool $inTemplate = false): false|string
         {
             if (!$error = self::prepareExceptionForOutput($exception)) {
                 return false;
@@ -218,7 +215,7 @@ namespace Mautic\CoreBundle\ErrorHandler {
         /**
          * @return false|mixed[]
          */
-        public static function prepareExceptionForOutput($exception): false|array
+        public static function prepareExceptionForOutput(\Throwable|FlattenException $exception): false|array
         {
             $inline             = null;
             $logMessage         = null;
@@ -457,7 +454,9 @@ namespace Mautic\CoreBundle\ErrorHandler {
                 }
             }
 
-            defined('MAUTIC_OFFLINE') || define('MAUTIC_OFFLINE', 1);
+            if (!defined('MAUTIC_OFFLINE')) {
+                define('MAUTIC_OFFLINE', 1);
+            }
 
             try {
                 // Get the URLs base path
@@ -525,7 +524,7 @@ namespace {
     use Mautic\CoreBundle\ErrorHandler\ErrorHandler;
 
     if (!function_exists('debugIt')) {
-        function debug_it($log, ...$context): void
+        function debug_it(mixed $log, mixed ...$context): void
         {
             if ('dev' === MAUTIC_ENV) {
                 // Only allowing dev mode just in case uses accidentally left in code
@@ -538,7 +537,7 @@ namespace {
         }
 
         // Call this at each point of interest, passing a descriptive string
-        function prof_flag($str): void
+        function prof_flag(string $str): void
         {
             global $prof_timing, $prof_names;
             $prof_timing[] = microtime(true);

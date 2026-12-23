@@ -236,6 +236,17 @@ modal:
 pictogram: "Use for decorative illustrations, such as empty states, by name and size."
 ```
 
+### segmented-control
+
+Use to choose one option from a short list of mutually exclusive choices shown side by side. It renders a radio group, so keyboard and screen reader behavior match native radios.
+
+```yaml
+segmented-control:
+  size: "sm, md (default) or lg."
+  equalWidth: "true to give every option the same width."
+  draggable: "true (default) to enable the drag gesture on the control; false to disable it."
+```
+
 ### tile
 
 Use for a compact block of content with an optional button or click target. Tile is the main component to create a layer: place content inside a tile to add a new layer on top of the background.
