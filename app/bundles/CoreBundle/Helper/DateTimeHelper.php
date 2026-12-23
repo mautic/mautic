@@ -26,7 +26,7 @@ final class DateTimeHelper
     private \DateTimeZone $local;
 
     /**
-     * @var \DateTimeInterface
+     * @var \DateTime
      */
     private $datetime;
 

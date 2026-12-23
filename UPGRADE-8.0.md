@@ -2650,6 +2650,7 @@ Use the declaration from the "New type" column instead of the untyped one. For e
 | `Mautic\ReportBundle\Scheduler\BuilderInterface` | `build()` return | `Recurr\Rule` |
 | `Mautic\StatsBundle\Aggregate\Collection\DAO\StatDAO` | `addStat()` `$key`, `getStat()` `$key` | `int\|string` |
 | `Mautic\StatsBundle\Aggregate\Collection\StatCollection` | `addStatByDateTimeStringInUTC()` `$count` | `int\|string` |
+| `Mautic\StatsBundle\Event\AggregateStatRequestEvent` | `__construct()` `$fromDateTime`, `$toDateTime`; `getFromDateTime()`, `getToDateTime()` return | `DateTime` |
 | `Mautic\StatsBundle\Event\Options\FetchOptions` | `getOption()` `$default` | `mixed` |
 | `Mautic\UserBundle\Entity\RoleRepository` | `getUserCount()` `$roleIds` | `array\|int` |
 | `Mautic\UserBundle\Entity\UserRepository` | `setLastLogin()` `$user`, `setLastActive()` `$user` | `Mautic\UserBundle\Entity\User` |

@@ -59,7 +59,7 @@ final class ReportExportOptions
     }
 
     /**
-     * @param \DateTime $dateFrom
+     * @param \DateTimeInterface $dateFrom
      */
     public function setDateFrom($dateFrom): void
     {
@@ -75,7 +75,7 @@ final class ReportExportOptions
     }
 
     /**
-     * @param \DateTime $dateTo
+     * @param \DateTimeInterface $dateTo
      */
     public function setDateTo($dateTo): void
     {

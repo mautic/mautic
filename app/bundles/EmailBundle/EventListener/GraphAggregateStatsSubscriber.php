@@ -3,6 +3,7 @@
 namespace Mautic\EmailBundle\EventListener;
 
 use Mautic\EmailBundle\Helper\StatsCollectionHelper;
+use Mautic\EmailBundle\Stats\FetchOptions\EmailStatOptions;
 use Mautic\StatsBundle\Event\AggregateStatRequestEvent;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
@@ -22,11 +23,16 @@ final readonly class GraphAggregateStatsSubscriber
             return;
         }
 
+        $options = $event->getOptions();
+        if (!$options instanceof EmailStatOptions) {
+            return;
+        }
+
         $this->statsCollectionHelper->generateStats(
             $event->getStatName(),
             $event->getFromDateTime(),
             $event->getToDateTime(),
-            $event->getOptions(),
+            $options,
             $event->getStatCollection()
         );
 

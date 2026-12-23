@@ -85,12 +85,6 @@ parameters:
 			path: app/bundles/CoreBundle/Form/DataTransformer/SecondsConversionTransformer.php
 
 		-
-			message: '#^Method Mautic\\CoreBundle\\Helper\\DateTimeHelper\:\:getDateTime\(\) should return DateTime but returns DateTimeInterface\.$#'
-			identifier: return.type
-			count: 1
-			path: app/bundles/CoreBundle/Helper/DateTimeHelper.php
-
-		-
 			message: '#^Parameter \#2 \$value of function apache_setenv expects string, int given\.$#'
 			identifier: argument.type
 			count: 1
@@ -139,24 +133,6 @@ parameters:
 			path: app/bundles/EmailBundle/EventListener/DashboardSubscriber.php
 
 		-
-			message: '#^Parameter \#2 \$fromDateTime of method Mautic\\EmailBundle\\Helper\\StatsCollectionHelper\:\:generateStats\(\) expects DateTime, DateTimeInterface given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/EventListener/GraphAggregateStatsSubscriber.php
-
-		-
-			message: '#^Parameter \#3 \$toDateTime of method Mautic\\EmailBundle\\Helper\\StatsCollectionHelper\:\:generateStats\(\) expects DateTime, DateTimeInterface given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/EventListener/GraphAggregateStatsSubscriber.php
-
-		-
-			message: '#^Parameter \#4 \$options of method Mautic\\EmailBundle\\Helper\\StatsCollectionHelper\:\:generateStats\(\) expects Mautic\\EmailBundle\\Stats\\FetchOptions\\EmailStatOptions, Mautic\\StatsBundle\\Event\\Options\\FetchOptions given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/EventListener/GraphAggregateStatsSubscriber.php
-
-		-
 			message: '#^Parameter \#1 \$label of method Mautic\\CoreBundle\\Helper\\Chart\\BarChart\:\:setDataset\(\) expects string, null given\.$#'
 			identifier: argument.type
 			count: 1
@@ -197,12 +173,6 @@ parameters:
 			identifier: argument.type
 			count: 2
 			path: app/bundles/FormBundle/Model/SubmissionModel.php
-
-		-
-			message: '#^Method Mautic\\IntegrationsBundle\\Sync\\DAO\\Sync\\Order\\OrderDAO\:\:getSyncDateTime\(\) should return DateTime but returns DateTimeInterface\.$#'
-			identifier: return.type
-			count: 1
-			path: app/bundles/IntegrationsBundle/Sync/DAO/Sync/Order/OrderDAO.php
 
 		-
 			message: '#^Parameter \#2 \$objectId of method Mautic\\IntegrationsBundle\\Sync\\DAO\\Sync\\Report\\ReportDAO\:\:getObject\(\) expects int, string given\.$#'
@@ -311,12 +281,6 @@ parameters:
 			identifier: isset.variable
 			count: 1
 			path: app/bundles/ReportBundle/Controller/ReportController.php
-
-		-
-			message: '#^Parameter \#1 \$dateFrom of method Mautic\\ReportBundle\\Model\\ReportExportOptions\:\:setDateFrom\(\) expects DateTime, DateTimeInterface given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/ReportBundle/Model/ReportExporter.php
 
 		-
 			message: '#^Method Mautic\\SmsBundle\\Sms\\TransportInterface\:\:sendSms\(\) invoked with 3 parameters, 2 required\.$#'
