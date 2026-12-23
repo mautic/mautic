@@ -11,6 +11,7 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Exception\EmailArchiveDependencyException;
 use Mautic\EmailBundle\Exception\EmailArchiveException;
+use Mautic\EmailBundle\Exception\EmailArchiveStaleConfirmationException;
 
 final readonly class EmailArchiveService
 {
@@ -74,7 +75,7 @@ final readonly class EmailArchiveService
                 }
 
                 if ($archive && $email->getIsPublished() && EmailArchiveConfirmation::UNPUBLISH !== $confirmation) {
-                    throw new EmailArchiveException('Publishing changed; confirm automatic unpublication before archiving.');
+                    throw new EmailArchiveStaleConfirmationException('Publishing changed; confirm automatic unpublication before archiving.');
                 }
 
                 if ($archive && $this->campaignDependencyLookup->hasPublishedCampaignReference($emailId)) {
