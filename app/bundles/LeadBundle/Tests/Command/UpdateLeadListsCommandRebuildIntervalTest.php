@@ -12,11 +12,15 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Event\ListPreProcessListEvent;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\LockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
 
 final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCase
@@ -131,10 +135,7 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         $child = $this->createSegment('a-child', 1440, '-2 days', [$parent]);
         $this->em->flush();
 
-        $runDirectory = $this->getService(PathsHelper::class)->getSystemPath('cache').'/../run';
-        $this->getService(Filesystem::class)->mkdir($runDirectory);
-        $lockOfAnotherRun = new LockFactory(new FlockStore($runDirectory))->createLock(UpdateLeadListsCommand::SEGMENT_LOCK_KEY_PREFIX.$parent->getId());
-        $this->assertTrue($lockOfAnotherRun->acquire());
+        $lockOfAnotherRun = $this->lockInAnotherRun($parent);
 
         $this->assertSame([$child->getId()], $this->getRebuiltIds(['--only-due' => true]));
         $this->assertNull($this->reload($child)->getLastBuiltDate(), 'The child read a parent that was not complete, so it is not complete either.');
@@ -152,6 +153,54 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         yield 'parent without an interval' => [null, null];
         yield 'parent that is due' => [1440, '-2 days'];
         yield 'parent whose interval has not passed' => [1440, '-1 minute'];
+    }
+
+    #[DataProvider('excludedParentProvider')]
+    public function testASegmentThatReadsAnExcludedOneIsCompleteUnlessAnotherRunIsRebuildingIt(bool $isRebuiltByAnotherRun, bool $isChildComplete): void
+    {
+        $excludedParent = $this->createSegment('z-excluded-parent', null);
+        $excludedParent->setLastBuiltDate(new \DateTime('-1 day'));
+        $this->em->flush();
+        $child = $this->createSegment('a-child', 1440, '-2 days', [$excludedParent]);
+        $this->em->flush();
+
+        $lockOfAnotherRun = $isRebuiltByAnotherRun ? $this->lockInAnotherRun($excludedParent) : null;
+
+        $this->assertSame([$child->getId()], $this->getRebuiltIds(['--only-due' => true, '--exclude' => [$excludedParent->getId()]]));
+        $this->assertSame($isChildComplete, null !== $this->reload($child)->getLastBuiltDate());
+
+        $lockOfAnotherRun?->release();
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool}>
+     */
+    public static function excludedParentProvider(): iterable
+    {
+        yield 'parent that another run is rebuilding' => [true, false];
+        yield 'parent that no run is rebuilding' => [false, true];
+    }
+
+    #[DataProvider('bypassOptionProvider')]
+    public function testARunThatBypassesLockingRebuildsASegmentThatAnotherRunLocked(string $bypassOption): void
+    {
+        $segment = $this->createSegment('locked', null);
+        $this->em->flush();
+        $lockOfAnotherRun = $this->lockInAnotherRun($segment);
+
+        $this->assertSame([], $this->getRebuiltIds());
+        $this->assertSame([$segment->getId()], $this->getRebuiltIds([$bypassOption => true]));
+
+        $lockOfAnotherRun->release();
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function bypassOptionProvider(): iterable
+    {
+        yield 'bypass-locking' => ['--bypass-locking'];
+        yield 'force, its deprecated name' => ['--force'];
     }
 
     #[DataProvider('editProvider')]
@@ -230,6 +279,19 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
     }
 
     /**
+     * Takes the lock that another run holds while it rebuilds the segment.
+     */
+    private function lockInAnotherRun(LeadList $segment): LockInterface
+    {
+        $runDirectory = $this->getService(PathsHelper::class)->getSystemPath('cache').'/../run';
+        $this->getService(Filesystem::class)->mkdir($runDirectory);
+        $lock = new LockFactory(new FlockStore($runDirectory))->createLock(UpdateLeadListsCommand::SEGMENT_LOCK_KEY_PREFIX.$segment->getId());
+        $this->assertTrue($lock->acquire());
+
+        return $lock;
+    }
+
+    /**
      * Saves the segment through its form, with the given fields changed.
      *
      * @param array<string, string> $values
@@ -244,7 +306,8 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
     }
 
     /**
-     * Runs the command and reads from its output which segments it rebuilt, in order.
+     * Runs the command with its locks, which testSymfonyCommand() bypasses, and reads from its output which segments it
+     * rebuilt, in order.
      *
      * @param array<string, mixed> $options
      *
@@ -253,7 +316,9 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
     private function getRebuiltIds(array $options = []): array
     {
         $this->em->clear();
-        $commandTester = $this->testSymfonyCommand(UpdateLeadListsCommand::NAME, $options);
+        $application   = new Application($this->getService(KernelInterface::class));
+        $commandTester = new CommandTester($application->find(UpdateLeadListsCommand::NAME));
+        $commandTester->execute($options);
         $commandTester->assertCommandIsSuccessful();
         preg_match_all('/Rebuilding contacts for segment (\d+)/', $commandTester->getDisplay(), $matches);
 
