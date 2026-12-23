@@ -7,24 +7,6 @@ parameters:
 			path: app/bundles/ApiBundle/Controller/CommonApiController.php
 
 		-
-			message: '#^Method Mautic\\CampaignBundle\\Entity\\Event\:\:convertToDateTime\(\) should return DateTime\|null but returns mixed\.$#'
-			identifier: return.type
-			count: 1
-			path: app/bundles/CampaignBundle/Entity/Event.php
-
-		-
-			message: '#^Expression in empty\(\) is not falsy\.$#'
-			identifier: empty.expr
-			count: 1
-			path: app/bundles/CoreBundle/Controller/AbstractFormController.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Controller\\AbstractFormController\:\:isLocked\(\) should return array\|Symfony\\Component\\HttpFoundation\\JsonResponse\|Symfony\\Component\\HttpFoundation\\RedirectResponse but returns Symfony\\Component\\HttpFoundation\\Response\.$#'
-			identifier: return.type
-			count: 1
-			path: app/bundles/CoreBundle/Controller/AbstractFormController.php
-
-		-
 			message: '#^Parameter \#2 \$default of method Symfony\\Component\\HttpFoundation\\HeaderBag\:\:get\(\) expects string\|null, int given\.$#'
 			identifier: argument.type
 			count: 1
@@ -47,18 +29,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/CoreBundle/EventListener/DoctrineEventsSubscriber.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Form\\DataTransformer\\SecondsConversionTransformer\:\:reverseTransform\(\) should return string but returns int\.$#'
-			identifier: return.type
-			count: 1
-			path: app/bundles/CoreBundle/Form/DataTransformer/SecondsConversionTransformer.php
-
-		-
-			message: '#^Method Mautic\\CoreBundle\\Form\\DataTransformer\\SecondsConversionTransformer\:\:transform\(\) should return string but returns \(float\|int\)\.$#'
-			identifier: return.type
-			count: 1
-			path: app/bundles/CoreBundle/Form/DataTransformer/SecondsConversionTransformer.php
 
 		-
 			message: '#^Parameter \#2 \$value of function apache_setenv expects string, int given\.$#'
@@ -139,12 +109,6 @@ parameters:
 			path: app/bundles/SmsBundle/Sms/TransportChain.php
 
 		-
-			message: '#^Method Mautic\\UserBundle\\Event\\AuthenticationEvent\:\:getToken\(\) should return Mautic\\UserBundle\\Security\\Authentication\\Token\\PluginToken but returns Symfony\\Component\\Security\\Core\\Authentication\\Token\\TokenInterface\.$#'
-			identifier: return.type
-			count: 1
-			path: app/bundles/UserBundle/Event/AuthenticationEvent.php
-
-		-
 			message: '#^Property Mautic\\WebhookBundle\\Entity\\Webhook\:\:\$triggers is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1
@@ -155,12 +119,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/WebhookBundle/Model/WebhookModel.php
-
-		-
-			message: '#^Method MauticPlugin\\MauticCloudStorageBundle\\Integration\\AmazonS3Integration\:\:getAdapter\(\) should return Gaufrette\\Adapter\\AwsS3 but returns Gaufrette\\Adapter\.$#'
-			identifier: return.type
-			count: 1
-			path: plugins/MauticCloudStorageBundle/Integration/AmazonS3Integration.php
 
 		-
 			message: '#^Parameter \#2 \$subject of function preg_match expects string, array\<string\> given\.$#'

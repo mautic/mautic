@@ -3,6 +3,7 @@
 namespace MauticPlugin\MauticCloudStorageBundle\Integration;
 
 use Aws\S3\S3Client;
+use Gaufrette\Adapter;
 use Gaufrette\Adapter\AwsS3;
 use Gaufrette\Extras\Resolvable\ResolvableFilesystem;
 use Gaufrette\Extras\Resolvable\Resolver\AwsS3PublicUrlResolver;
@@ -86,10 +87,7 @@ final class AmazonS3Integration extends CloudStorageIntegration
         }
     }
 
-    /**
-     * @return AwsS3
-     */
-    public function getAdapter()
+    public function getAdapter(): Adapter
     {
         if (!$this->adapter || !$this->fileSystem instanceof ResolvableFilesystem) {
             $keys = $this->getDecryptedApiKeys();
