@@ -56,9 +56,9 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         new GetCollection(security: "is_granted('email:emails:viewown')"),
         new Post(security: "is_granted('email:emails:create')"),
         new Get(security: "is_granted('email:emails:viewown', object)"),
-        new Put(security: "is_granted('email:emails:editown', object)"),
-        new Patch(security: "is_granted('email:emails:editother', object)"),
-        new Delete(security: "is_granted('email:emails:deleteown', object)"),
+        new Put(security: "is_granted('email:emails:editown', object) and not object.isArchived()"),
+        new Patch(security: "is_granted('email:emails:editother', object) and not object.isArchived()"),
+        new Delete(security: "is_granted('email:emails:deleteown', object) and not object.isArchived()"),
     ],
     normalizationContext: [
         'groups'                  => ['email:read'],

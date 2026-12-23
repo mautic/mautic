@@ -6,6 +6,7 @@ namespace Mautic\EmailBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Tests\Functional\Fixtures\EmailFixturesHelper;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
@@ -108,6 +109,8 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
         $this->em->refresh($email);
         $this->assertNull($email->getArchivedAt());
 
+        $email = $this->em->find(Email::class, $email->getId());
+        self::assertInstanceOf(Email::class, $email);
         $email->setIsPublished(true);
         $this->em->persist($email);
         $this->em->flush();
@@ -124,6 +127,7 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
     {
         $email = (new EmailFixturesHelper($this->em))->createEmail('Read only archive', 'Read only archive', isPublished: false);
         $email->setArchivedAt(new \DateTimeImmutable());
+        $this->em->persist($email);
         $this->em->flush();
         $id = $email->getId();
 
@@ -131,6 +135,135 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
             $this->client->request(Request::METHOD_GET, $path);
             $this->assertResponseStatusCodeSame(403);
         }
+        $this->client->request(Request::METHOD_GET, "/s/emails/clone/{$id}");
+        $this->assertResponseStatusCodeSame(403);
+        $this->client->request(Request::METHOD_POST, "/s/emails/delete/{$id}");
+        $this->assertResponseStatusCodeSame(403);
+    }
+
+    public function testBulkArchivePreviewsAndRechecksWithPartialSuccess(): void
+    {
+        $published = (new EmailFixturesHelper($this->em))->createEmail('Bulk published', 'Bulk published', isPublished: true);
+        $unpublished = (new EmailFixturesHelper($this->em))->createEmail('Bulk unpublished', 'Bulk unpublished', isPublished: false);
+        $alreadyArchived = (new EmailFixturesHelper($this->em))->createEmail('Bulk archived', 'Bulk archived', isPublished: false);
+        $alreadyArchived->setArchivedAt(new \DateTimeImmutable());
+        $this->em->persist($alreadyArchived);
+        $this->em->flush();
+        $ids = json_encode([$published->getId(), $unpublished->getId(), $alreadyArchived->getId()], JSON_THROW_ON_ERROR);
+
+        $list = $this->client->request(Request::METHOD_GET, '/s/emails?search=');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $list->filter('[data-mautic-batch-archive]'));
+
+        $preview = $this->client->request(Request::METHOD_GET, '/s/emails/batchArchive?ids='.urlencode($ids));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('2 eligible, 1 blocked', $preview->text());
+        $this->assertStringContainsString('Will be unpublished before archiving', $preview->text());
+        $token = $preview->filter('input[name="_token"]')->attr('value');
+        $publishedIds = $preview->filter('input[name="published_ids"]')->attr('value');
+        $this->em->refresh($published);
+        $this->assertNull($published->getArchivedAt());
+
+        $this->client->request(Request::METHOD_POST, '/s/emails/batchArchive', [
+            'ids' => $ids, 'published_ids' => $publishedIds, 'confirmed' => 'yes', 'unpublish' => 'yes', '_token' => 'invalid',
+        ]);
+        $this->assertResponseStatusCodeSame(403);
+
+        $result = $this->client->request(Request::METHOD_POST, '/s/emails/batchArchive', [
+            'ids' => $ids, 'published_ids' => $publishedIds, 'confirmed' => 'yes', 'unpublish' => 'yes', '_token' => $token,
+        ]);
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $result->filter("#row_email_{$published->getId()}"));
+        $this->em->refresh($published);
+        $this->em->refresh($unpublished);
+        $this->assertTrue($published->isArchived());
+        $this->assertFalse($published->getIsPublished());
+        $this->assertTrue($unpublished->isArchived());
+    }
+
+    public function testArchivedEmailRejectsLegacyApiSendEditAndDelete(): void
+    {
+        $email = (new EmailFixturesHelper($this->em))->createEmail('Archived API guard', 'Archived API guard', isPublished: false);
+        $email->setArchivedAt(new \DateTimeImmutable());
+        $this->em->persist($email);
+        $this->em->flush();
+        $id = $email->getId();
+
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$id}/contact/1/send");
+        $this->assertResponseStatusCodeSame(403);
+        $this->client->request(Request::METHOD_PATCH, "/api/emails/{$id}/edit", ['subject' => 'Changed']);
+        $this->assertResponseStatusCodeSame(403);
+        $this->client->request(Request::METHOD_DELETE, "/api/emails/{$id}/delete");
+        $this->assertResponseStatusCodeSame(403);
+        $this->em->refresh($email);
+        $this->assertTrue($email->isArchived());
+    }
+
+    public function testArchivedEmailRejectsApiPlatformWrites(): void
+    {
+        $email = (new EmailFixturesHelper($this->em))->createEmail('Archived API v2 guard', 'Archived API v2 guard', isPublished: false);
+        $email->setArchivedAt(new \DateTimeImmutable());
+        $this->em->persist($email);
+        $this->em->flush();
+        $id = $email->getId();
+
+        $this->client->request(Request::METHOD_PATCH, "/api/v2/emails/{$id}", [], [], [
+            'CONTENT_TYPE' => 'application/merge-patch+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode(['name' => 'Changed'], JSON_THROW_ON_ERROR));
+        $this->assertResponseStatusCodeSame(403);
+        $this->client->request(Request::METHOD_PUT, "/api/v2/emails/{$id}", [], [], [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode(['name' => 'Changed'], JSON_THROW_ON_ERROR));
+        $this->assertResponseStatusCodeSame(403);
+        $this->client->request(Request::METHOD_DELETE, "/api/v2/emails/{$id}", [], [], [
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ]);
+        $this->assertResponseStatusCodeSame(403);
+        $this->em->refresh($email);
+        $this->assertSame('Archived API v2 guard', $email->getName());
+        $this->assertTrue($email->isArchived());
+    }
+
+    public function testBulkArchiveRejectsNewlyPublishedEmailAfterReview(): void
+    {
+        $email = (new EmailFixturesHelper($this->em))->createEmail('Bulk stale', 'Bulk stale', isPublished: false);
+        $this->em->flush();
+        $ids = json_encode([$email->getId()], JSON_THROW_ON_ERROR);
+        $preview = $this->client->request(Request::METHOD_GET, '/s/emails/batchArchive?ids='.urlencode($ids));
+        $this->assertResponseIsSuccessful();
+        $token = $preview->filter('input[name="_token"]')->attr('value');
+        $publishedIds = $preview->filter('input[name="published_ids"]')->attr('value');
+        $this->assertSame('[]', $publishedIds);
+
+        $email = $this->em->find(Email::class, $email->getId());
+        self::assertInstanceOf(Email::class, $email);
+        $email->setIsPublished(true);
+        $this->em->persist($email);
+        $this->em->flush();
+        $this->client->request(Request::METHOD_POST, '/s/emails/batchArchive', [
+            'ids' => $ids, 'published_ids' => $publishedIds, 'confirmed' => 'yes', '_token' => $token,
+        ]);
+        $this->assertResponseIsSuccessful();
+        $email = $this->em->find(Email::class, $email->getId());
+        self::assertInstanceOf(Email::class, $email);
+        $this->assertTrue($email->getIsPublished());
+        $this->assertNull($email->getArchivedAt());
+    }
+
+    public function testOperationalEmailLookupExcludesArchivedEmails(): void
+    {
+        $active = (new EmailFixturesHelper($this->em))->createEmail('Active lookup', 'Active lookup', isPublished: false);
+        $archived = (new EmailFixturesHelper($this->em))->createEmail('Archived lookup', 'Archived lookup', isPublished: false);
+        $archived->setArchivedAt(new \DateTimeImmutable());
+        $this->em->persist($archived);
+        $this->em->flush();
+
+        $repository = $this->getService(EmailRepository::class);
+        $ids = array_column($repository->getEmailList(viewOther: true), 'id');
+        $this->assertContains($active->getId(), $ids);
+        $this->assertNotContains($archived->getId(), $ids);
     }
 
     public function testArchiveActionsRequireArchivePermission(): void
@@ -157,5 +290,18 @@ final class EmailArchiveControllerFunctionalTest extends MauticMysqlTestCase
             'confirmed' => 'yes', 'confirmation' => 'standard', '_token' => 'invalid',
         ]);
         $this->assertResponseStatusCodeSame(403);
+
+        $ids = json_encode([$email->getId()], JSON_THROW_ON_ERROR);
+        $preview = $this->client->request(Request::METHOD_GET, '/s/emails/batchArchive?ids='.urlencode($ids));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('0 eligible, 1 blocked', $preview->text());
+        $this->assertStringNotContainsString('Restricted action', $preview->text());
+        $token = $preview->filter('input[name="_token"]')->attr('value');
+        $this->client->request(Request::METHOD_POST, '/s/emails/batchArchive', [
+            'ids' => $ids, 'confirmed' => 'yes', '_token' => $token,
+        ]);
+        $this->assertResponseIsSuccessful();
+        $this->em->refresh($email);
+        $this->assertNull($email->getArchivedAt());
     }
 }

@@ -426,6 +426,7 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
     {
         $q = $this->createQueryBuilder('e');
         $q->select('partial e.{id, subject, name, language}');
+        $q->andWhere($q->expr()->isNull('e.archivedAt'));
 
         if (!empty($search)) {
             if (is_array($search)) {

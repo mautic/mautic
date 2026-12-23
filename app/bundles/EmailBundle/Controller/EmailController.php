@@ -42,6 +42,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\Service\Attribute\Required;
@@ -353,6 +354,135 @@ final class EmailController extends AbstractStandardFormController
     public function restoreAction(Request $request, int $objectId): Response
     {
         return $this->archiveTransitionAction($request, $objectId, false);
+    }
+
+    public function batchArchiveAction(Request $request): Response
+    {
+        if (!$this->coreParametersHelper->get('email_archive_actions_enabled')) {
+            return $this->notFound();
+        }
+
+        $rawIds = Request::METHOD_POST === $request->getMethod() ? $request->request->get('ids', '') : $request->query->get('ids', '');
+        $decoded = json_decode((string) $rawIds, true);
+        if (!is_array($decoded) || [] === $decoded || count($decoded) > 100) {
+            throw new BadRequestHttpException('Select between one and 100 emails.');
+        }
+        $ids = [];
+        foreach ($decoded as $id) {
+            if ((!is_string($id) && !is_int($id)) || !ctype_digit((string) $id) || (int) $id < 1) {
+                throw new BadRequestHttpException('Invalid email selection.');
+            }
+            $ids[] = (int) $id;
+        }
+        $ids = array_values(array_unique($ids));
+        $encodedIds = json_encode($ids, JSON_THROW_ON_ERROR);
+
+        if (Request::METHOD_POST === $request->getMethod()) {
+            $decodedPublished = json_decode((string) $request->request->get('published_ids', '[]'), true);
+            if (!is_array($decodedPublished) || count($decodedPublished) > 100) {
+                throw new BadRequestHttpException('Invalid publication review.');
+            }
+            $publishedIds = [];
+            foreach ($decodedPublished as $publishedId) {
+                if ((!is_string($publishedId) && !is_int($publishedId)) || !ctype_digit((string) $publishedId) || !in_array((int) $publishedId, $ids, true)) {
+                    throw new BadRequestHttpException('Invalid publication review.');
+                }
+                $publishedIds[] = (int) $publishedId;
+            }
+            $publishedIds = array_values(array_unique($publishedIds));
+            $encodedPublishedIds = json_encode($publishedIds, JSON_THROW_ON_ERROR);
+            if ('yes' !== $request->request->get('confirmed')
+                || ([] !== $publishedIds && 'yes' !== $request->request->get('unpublish'))
+                || !$this->isCsrfTokenValid('email_batch_archive_'.hash('sha256', $encodedIds.'|'.$encodedPublishedIds), (string) $request->request->get('_token', ''))) {
+                $this->throwAccessDenied();
+            }
+
+            $flashes = [];
+            $archived = 0;
+            $blocked = 0;
+            foreach ($ids as $id) {
+                $email = $this->emailModel->getEntity($id);
+                if (!$email instanceof Email || !$this->security->hasEntityAccess('email:emails:viewown', 'email:emails:viewother', $email->getCreatedBy())
+                    || !$this->security->hasEntityAccess('email:archive:own', 'email:archive:other', $email->getCreatedBy())) {
+                    ++$blocked;
+                    $flashes[] = ['type' => 'error', 'msg' => 'mautic.email.archive.batch.restricted'];
+                    continue;
+                }
+                try {
+                    $confirmation = in_array($id, $publishedIds, true) ? EmailArchiveConfirmation::UNPUBLISH : EmailArchiveConfirmation::STANDARD;
+                    if ($this->emailArchiveService->archive($id, $confirmation)) {
+                        ++$archived;
+                        $flashes[] = ['type' => 'notice', 'msg' => 'mautic.email.archive.batch.item.success', 'msgVars' => ['%name%' => $email->getName()]];
+                    } else {
+                        $flashes[] = ['type' => 'notice', 'msg' => 'mautic.email.archive.batch.item.unchanged', 'msgVars' => ['%name%' => $email->getName()]];
+                    }
+                } catch (EmailArchiveStaleConfirmationException) {
+                    ++$blocked;
+                    $flashes[] = ['type' => 'error', 'msg' => 'mautic.email.archive.batch.item.stale', 'msgVars' => ['%name%' => $email->getName()]];
+                } catch (EmailArchiveDependencyException) {
+                    ++$blocked;
+                    $flashes[] = ['type' => 'error', 'msg' => 'mautic.email.archive.batch.item.blocked', 'msgVars' => ['%name%' => $email->getName()]];
+                } catch (\Throwable) {
+                    ++$blocked;
+                    $flashes[] = ['type' => 'error', 'msg' => 'mautic.email.archive.batch.item.failed', 'msgVars' => ['%name%' => $email->getName()]];
+                }
+            }
+            array_unshift($flashes, ['type' => $blocked ? 'error' : 'notice', 'msg' => 'mautic.email.archive.batch.summary', 'msgVars' => ['%archived%' => $archived, '%blocked%' => $blocked]]);
+            $search = $this->translator->trans('mautic.email.email.searchcommand.isarchived');
+            $request->attributes->set('search', $search);
+            $request->getSession()->set('mautic.email.filter', $search);
+
+            return $this->postActionRedirect([
+                'returnUrl' => $this->generateUrl('mautic_email_index', ['search' => $search]),
+                'viewParameters' => ['page' => 1, 'search' => $search],
+                'contentTemplate' => self::class.'::indexAction',
+                'passthroughVars' => ['activeLink' => '#mautic_email_index', 'mauticContent' => 'email', 'closeModal' => 1],
+                'flashes' => $flashes,
+            ]);
+        }
+
+        $eligible = [];
+        $blocked = [];
+        $publishedCount = 0;
+        $publishedIds = [];
+        foreach ($ids as $id) {
+            $email = $this->emailModel->getEntity($id);
+            if (!$email instanceof Email || !$this->security->hasEntityAccess('email:emails:viewown', 'email:emails:viewother', $email->getCreatedBy())
+                || !$this->security->hasEntityAccess('email:archive:own', 'email:archive:other', $email->getCreatedBy())) {
+                $blocked[] = ['name' => null, 'reason' => 'mautic.email.archive.batch.restricted'];
+                continue;
+            }
+            try {
+                if ($email->isArchived()) {
+                    $blocked[] = ['name' => $email->getName(), 'reason' => 'mautic.email.archive.batch.already_archived'];
+                    continue;
+                }
+                $required = $this->emailArchiveService->requiredArchiveConfirmation($id);
+                $eligible[] = ['name' => $email->getName(), 'published' => EmailArchiveConfirmation::UNPUBLISH === $required];
+                if (EmailArchiveConfirmation::UNPUBLISH === $required) {
+                    ++$publishedCount;
+                    $publishedIds[] = $id;
+                }
+            } catch (EmailArchiveDependencyException) {
+                $blocked[] = ['name' => $email->getName(), 'reason' => 'mautic.email.archive.blocked'];
+            } catch (EmailArchiveException) {
+                $blocked[] = ['name' => $email->getName(), 'reason' => 'mautic.email.archive.failed'];
+            }
+        }
+
+        return $this->delegateView([
+            'viewParameters' => [
+                'ids' => $encodedIds,
+                'publishedIds' => json_encode($publishedIds, JSON_THROW_ON_ERROR),
+                'csrfTokenId' => 'email_batch_archive_'.hash('sha256', $encodedIds.'|'.json_encode($publishedIds, JSON_THROW_ON_ERROR)),
+                'eligible' => $eligible,
+                'blocked' => $blocked,
+                'publishedCount' => $publishedCount,
+                'actionUrl' => $this->generateUrl('mautic_email_action', ['objectAction' => 'batchArchive']),
+                'reviewUrl' => $this->generateUrl('mautic_email_action', ['objectAction' => 'batchArchive', 'ids' => $encodedIds]),
+            ],
+            'contentTemplate' => '@MauticEmail/Email/batch_archive_confirmation.html.twig',
+        ]);
     }
 
     private function archiveTransitionAction(Request $request, int $objectId, bool $archive): Response
@@ -1112,6 +1242,9 @@ final class EmailController extends AbstractStandardFormController
     public function cloneAction(Request $request, EmailModel $model, ThemeHelper $themeHelper, $objectId): Response
     {
         $emailEntity  = $model->getEntity($objectId);
+        if ($emailEntity instanceof Email && $emailEntity->isArchived()) {
+            $this->throwAccessDenied();
+        }
         $entity       = null;
         if ($emailEntity) {
             $entity       = clone $emailEntity;
@@ -1391,6 +1524,8 @@ final class EmailController extends AbstractStandardFormController
                     'msg'     => 'mautic.email.error.notfound',
                     'msgVars' => ['%id%' => $objectId],
                 ];
+            } elseif ($entity->isArchived()) {
+                $this->throwAccessDenied();
             } elseif (!$this->security->hasEntityAccess(
                 'email:emails:deleteown',
                 'email:emails:deleteother',
@@ -1767,6 +1902,8 @@ final class EmailController extends AbstractStandardFormController
                         'msg'     => 'mautic.email.error.notfound',
                         'msgVars' => ['%id%' => $objectId],
                     ];
+                } elseif ($entity->isArchived()) {
+                    $flashes[] = $this->getAccessDeniedFlash();
                 } elseif (!$this->security->hasEntityAccess(
                     'email:emails:viewown',
                     'email:emails:viewother',
