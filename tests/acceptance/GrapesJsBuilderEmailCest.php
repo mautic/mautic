@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Codeception\Example;
 use Facebook\WebDriver\WebDriverKeys;
 use Page\Acceptance\EmailsPage;
 
@@ -84,16 +85,72 @@ JS
         $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
     }
 
+    /**
+     * @dataProvider listProvider
+     */
+    public function listDirectionFollowsItsContentWhileEditing(AcceptanceTester $I, Example $example): void
+    {
+        $I->amOnPage('/s/emails/new');
+        $I->waitForElementVisible(EmailsPage::SELECT_SEGMENT_EMAIL, AcceptanceTester::TIMEOUT);
+        $I->click(EmailsPage::SELECT_SEGMENT_EMAIL);
+        $I->waitForElementVisible(self::EMAIL_FORM, AcceptanceTester::TIMEOUT);
+
+        $this->openBuilder($I);
+        $this->startEditingCanvasText($I);
+        $I->click(sprintf('//button[contains(@class, "ck-button") and normalize-space(.)="%s"]', $example['button']));
+
+        $list = self::EDITABLE_CONTENT.' '.$example['tag'];
+        $I->pressKey(self::EDITABLE_CONTENT, 'First');
+        $I->see('First', $list);
+        $this->assertListDirection($I, $list, 'ltr');
+
+        $I->pressKey(self::EDITABLE_CONTENT, WebDriverKeys::ENTER, 'مرحبا');
+        $I->see('مرحبا', $list);
+        $this->assertListDirection($I, $list, 'rtl');
+        $I->switchToIFrame();
+
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+        $html = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
+        $I->assertStringContainsString('مرحبا', $html);
+        $I->assertStringNotContainsString('grapesjs-ckeditor-rtl-list', $html);
+        $I->assertStringNotContainsString('dir="rtl"', $html);
+    }
+
+    /**
+     * @return array<int, array{button: string, tag: string}>
+     */
+    private function listProvider(): array
+    {
+        return [
+            ['button' => 'Bulleted List', 'tag' => 'ul'],
+            ['button' => 'Numbered List', 'tag' => 'ol'],
+        ];
+    }
+
+    private function assertListDirection(AcceptanceTester $I, string $list, string $direction): void
+    {
+        $I->assertSame(
+            $direction,
+            $I->executeJS('return getComputedStyle(document.querySelector(arguments[0])).direction;', [$list])
+        );
+    }
+
     private function editCanvasText(AcceptanceTester $I): void
+    {
+        $this->startEditingCanvasText($I);
+        $I->pressKey(self::EDITABLE_CONTENT, self::EDITED_CONTENT);
+        $I->see(self::EDITED_CONTENT, self::EDITABLE_CONTENT);
+        $I->switchToIFrame();
+    }
+
+    private function startEditingCanvasText(AcceptanceTester $I): void
     {
         $this->waitForCanvasContent($I);
         $I->switchToIFrame('iframe.gjs-frame');
         $I->doubleClick('(//*[normalize-space(text()) and not(self::script) and not(self::style) and not(self::html) and not(self::head) and not(self::body)])[1]');
         $I->waitForElementVisible(self::EDITABLE_CONTENT, AcceptanceTester::TIMEOUT);
         $I->pressKey(self::EDITABLE_CONTENT, [WebDriverKeys::CONTROL, 'a']);
-        $I->pressKey(self::EDITABLE_CONTENT, self::EDITED_CONTENT);
-        $I->see(self::EDITED_CONTENT, self::EDITABLE_CONTENT);
-        $I->switchToIFrame();
     }
 
     private function openBuilder(AcceptanceTester $I): void
