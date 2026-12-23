@@ -83,13 +83,18 @@ final class CustomFieldHelper
             $type = OperatorOptions::IN_LAST;
         }
 
+        if ('time' === $type && null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($value))) {
+            return $normalizedTime;
+        }
+
         $dtHelper = $dateTimeHelper ?: new DateTimeHelper($value, null, 'local');
-        $dtHelper->setDateTime($value);
+        // Parse standalone dates and times in the configured local timezone.
+        $dtHelper->setDateTime($value, in_array($type, ['date', 'time'], true) ? null : DateTimeHelper::FORMAT_DB);
 
         return match ($type) {
             'datetime'               => $dtHelper->toUtcString('Y-m-d H:i:s'),
-            'date'                   => $dtHelper->toUtcString('Y-m-d'),
-            'time'                   => $dtHelper->toUtcString('H:i:s'),
+            'date'                   => $dtHelper->toLocalString('Y-m-d'),
+            'time'                   => $dtHelper->toLocalString('H:i:s'),
             OperatorOptions::IN_NEXT => $dtHelper->toUtcString('Y-m-d').' 23:59:59',
             OperatorOptions::IN_LAST => $dtHelper->toUtcString('Y-m-d').' 00:00:00',
             default                  => $value,

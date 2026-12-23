@@ -177,6 +177,8 @@ final class CustomFieldHelperTest extends TestCase
         $mockDateTimeHelper = $this->createMock(DateTimeHelper::class);
         $mockDateTimeHelper->method('toUtcString')
             ->willReturn('2023-05-20 00:00:00');
+        $mockDateTimeHelper->method('toLocalString')
+            ->willReturn('2023-05-20 00:00:00');
 
         $field  = ['type' => 'datetime'];
         $value  = 'now';
@@ -194,7 +196,56 @@ final class CustomFieldHelperTest extends TestCase
         $this->assertEquals('2023-05-20 00:00:00', $result, 'FieldValueTransformer was not able to transform time field properly');
     }
 
-    public function testFieldValueTransformerUsesTimezoneConversion(): void
+    public function testStandaloneClockTimeDoesNotUseDateTimeParsing(): void
+    {
+        $dateTimeHelper = $this->createMock(DateTimeHelper::class);
+        $dateTimeHelper->expects($this->never())->method('setDateTime');
+
+        $this->assertSame(
+            '02:30:00',
+            CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '02:30', null, $dateTimeHelper)
+        );
+    }
+
+    public function testBareDateAndTimeUseConfiguredTimezone(): void
+    {
+        $originalTimezone = date_default_timezone_get();
+        $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousLocalTimezone = $property->getValue();
+        date_default_timezone_set('UTC');
+        $property->setValue(null, 'America/New_York');
+        try {
+            $this->assertSame('2025-01-24', CustomFieldHelper::fieldValueTransfomer(['type' => 'date'], '2025-01-24'));
+            $this->assertSame('00:30:00', CustomFieldHelper::fieldValueTransfomer(['type' => 'time'], '00:30:00'));
+            $this->assertSame('2025-01-24 05:30:00', CustomFieldHelper::fieldValueTransfomer(['type' => 'datetime'], '2025-01-24 00:30:00'));
+        } finally {
+            $property->setValue(null, $previousLocalTimezone);
+            date_default_timezone_set($originalTimezone);
+        }
+    }
+
+    public function testNonDatabaseDatetimeInputRetainsDefaultTimezoneParsing(): void
+    {
+        $originalTimezone             = date_default_timezone_get();
+        $reflection                   = new \ReflectionClass(DateTimeHelper::class);
+        $property                     = $reflection->getProperty('defaultLocalTimezone');
+        $originalDefaultLocalTimezone = $property->getValue();
+
+        $property->setValue(null, 'Europe/Belgrade');
+        date_default_timezone_set('UTC');
+
+        try {
+            $this->assertSame(
+                '2025-07-24 09:00:00',
+                CustomFieldHelper::fieldValueTransfomer(['type' => 'datetime'], '2025-07-24T09:00')
+            );
+        } finally {
+            $property->setValue(null, $originalDefaultLocalTimezone);
+            date_default_timezone_set($originalTimezone);
+        }
+    }
+
+    public function testFieldValueTransformerKeepsDateAndTimeFieldsInLocalTimezone(): void
     {
         $originalTimezone             = date_default_timezone_get();
         $reflection                   = new \ReflectionClass(DateTimeHelper::class);
@@ -214,14 +265,17 @@ final class CustomFieldHelperTest extends TestCase
             $field  = ['type' => 'date'];
             $value  = '2025-01-24 00:30:00';
             $result = CustomFieldHelper::fieldValueTransfomer($field, $value);
-            $this->assertEquals('2025-01-23', $result, 'Date was not converted from Etc/GMT-2 to UTC correctly');
+            $this->assertEquals('2025-01-24', $result, 'Date was not kept in Etc/GMT-2 correctly');
+
+            $field  = ['type' => 'time'];
+            $value  = '2025-01-24 00:30:00';
+            $result = CustomFieldHelper::fieldValueTransfomer($field, $value);
+            $this->assertEquals('00:30:00', $result, 'Time was not kept in Etc/GMT-2 correctly');
 
             $field  = ['type' => 'date'];
             $value  = '2025-01-24';
             $result = CustomFieldHelper::fieldValueTransfomer($field, $value);
-            // Date strings without a time component are parsed using PHP's default timezone (UTC here),
-            // so the date remains unchanged.
-            $this->assertEquals('2025-01-24', $result, 'Date was not converted from Etc/GMT-2 to UTC correctly');
+            $this->assertEquals('2025-01-24', $result, 'Date was not kept in Etc/GMT-2 correctly');
 
             $field  = ['type' => 'date'];
             $value  = '2025-01-24';
