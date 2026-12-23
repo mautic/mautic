@@ -25,6 +25,7 @@
         <div class="panel-body">
             <div class="row">
                 {% for name in privacySignalSettings %}
+                {% if form.children[name] is defined %}
                 {% set child = form.children[name] %}
                 <div class="col-xs-12">
                     {{ form_row(child) }}
@@ -34,6 +35,7 @@
                         {{ ('mautic.core.config.form.' ~ name ~ '.warning')|trans }}
                     </div>
                 </div>
+                {% endif %}
                 {% endfor %}
             </div>
         </div>

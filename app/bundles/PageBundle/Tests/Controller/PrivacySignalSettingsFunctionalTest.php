@@ -66,7 +66,7 @@ final class PrivacySignalSettingsFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $response = json_decode((string) $this->client->getResponse()->getContent(), true);
-        $this->assertSame($contact->getId(), $response['id'], 'the contact is recognised');
+        $this->assertSame($contact->getId(), $response['id'], 'the contact is recognized');
         $this->assertNotEmpty($response['device_id']);
 
         $this->client->request(Request::METHOD_POST, '/mtc/event', ['page_url' => 'https://example.com/', self::SCRIPT_PARAMETERS[$turnedOff] => 'true'], [], ['REMOTE_ADDR' => '203.0.113.70']);
@@ -84,8 +84,8 @@ final class PrivacySignalSettingsFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $response = json_decode((string) $this->client->getResponse()->getContent(), true);
-        $this->assertNull($response['id'] ?? null, 'the contact is not recognised');
-        $this->assertNull($response['device_id'] ?? null, 'the device is not recognised');
+        $this->assertNull($response['id'] ?? null, 'the contact is not recognized');
+        $this->assertNull($response['device_id'] ?? null, 'the device is not recognized');
 
         $this->client->request(Request::METHOD_POST, '/mtc/event', ['page_url' => 'https://example.com/', self::SCRIPT_PARAMETERS[$stillOn] => 'true'], [], ['REMOTE_ADDR' => '203.0.113.71']);
         $this->assertResponseIsSuccessful();
@@ -111,7 +111,7 @@ final class PrivacySignalSettingsFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $response = json_decode((string) $this->client->getResponse()->getContent(), true);
-        $this->assertSame($contact->getId(), $response['id'], 'the contact is recognised when the setting of the signal is off');
+        $this->assertSame($contact->getId(), $response['id'], 'the contact is recognized when the setting of the signal is off');
         $this->assertNotEmpty($response['device_id']);
     }
 

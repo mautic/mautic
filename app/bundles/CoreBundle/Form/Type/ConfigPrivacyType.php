@@ -6,6 +6,8 @@ namespace Mautic\CoreBundle\Form\Type;
 
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormEvent;
+use Symfony\Component\Form\FormEvents;
 
 /**
  * @extends AbstractType<array<mixed>>
@@ -46,11 +48,32 @@ final class ConfigPrivacyType extends AbstractType
                     ],
                     // Respected unless an administrator turned it off, so a value that was never saved stays on Yes
                     'data'       => (bool) ($options['data'][$setting] ?? true),
-                    // The same when the form is posted without the field, so an empty value is never saved
-                    'empty_data' => '1',
                 ]
             );
         }
+
+        // The page always sends both settings. A post without one, or with an empty one, keeps what was stored,
+        // so an empty value is never saved: tracking would read it as No while this form shows Yes
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, static function (FormEvent $event) use ($options): void {
+            // Null when the post carries none of the settings of this page
+            $submitted = $event->getData() ?? [];
+            if (!is_array($submitted)) {
+                return;
+            }
+
+            foreach (self::PRIVACY_SIGNAL_SETTINGS as $setting) {
+                // A restricted setting has no field, and a value for it would be refused as an extra one
+                if (!$event->getForm()->has($setting)) {
+                    continue;
+                }
+
+                if (!isset($submitted[$setting]) || '' === $submitted[$setting]) {
+                    $submitted[$setting] = ($options['data'][$setting] ?? true) ? '1' : '0';
+                }
+            }
+
+            $event->setData($submitted);
+        });
     }
 
     public function getBlockPrefix(): string
