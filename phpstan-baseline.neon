@@ -1,70 +1,16 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Parameter \#2 \$default of method Symfony\\Component\\HttpFoundation\\HeaderBag\:\:get\(\) expects string\|null, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/Controller/ExceptionController.php
-
-		-
-			message: '#^Binary operation "\-" between 32 and string results in an error\.$#'
-			identifier: binaryOp.invalid
-			count: 1
-			path: app/bundles/CoreBundle/Entity/IpAddress.php
-
-		-
-			message: '#^Parameter \#2 \$array of function implode expects array\<string\>, array\<int, array\<int\>\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/Entity/IpAddressRepository.php
-
-		-
-			message: '#^Parameter \#2 \$allocationSize of class Doctrine\\ORM\\Id\\SequenceGenerator constructor expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/EventListener/DoctrineEventsSubscriber.php
-
-		-
-			message: '#^Parameter \#2 \$value of function apache_setenv expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/Helper/TrackingPixelHelper.php
-
-		-
 			message: '#^Do not fetch the "Mautic\\CoreBundle\\Entity\\FormEntity" repository by entity constant\. Inject the repository as a typed dependency instead, to make the dependency and its type explicit\.$#'
 			identifier: mautic.noGetRepository
 			count: 1
 			path: app/bundles/CoreBundle/Model/AbstractCommonModel.php
 
 		-
-			message: '#^Parameter \#3 \$isRead of method Mautic\\CoreBundle\\Model\\NotificationModel\:\:addNotification\(\) expects bool, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/Service/FlashBag.php
-
-		-
-			message: '#^Parameter \#2 \$maxUploadSizeMB of method Mautic\\CoreBundle\\Validator\\FileUploadValidator\:\:checkFileSize\(\) expects string, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/CoreBundle/Validator/FileUploadValidator.php
-
-		-
-			message: '#^Parameter \#1 \$limit of method Mautic\\EmailBundle\\Model\\EmailModel\:\:getUpcomingEmails\(\) expects int, float given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/EventListener/DashboardSubscriber.php
-
-		-
 			message: '#^Property Mautic\\LeadBundle\\Entity\\LeadField\:\:\$isUniqueIdentifier is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1
 			path: app/bundles/LeadBundle/Entity/LeadField.php
-
-		-
-			message: '#^Parameter \#3 \$y of method Mautic\\LeadBundle\\Segment\\Query\\Expression\\ExpressionBuilder\:\:func\(\) expects array\|string\|null, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/LeadBundle/Segment/Query/Filter/ForeignFuncFilterQueryBuilder.php
 
 		-
 			message: '#^Method Mautic\\SmsBundle\\Sms\\TransportInterface\:\:sendSms\(\) invoked with 3 parameters, 2 required\.$#'

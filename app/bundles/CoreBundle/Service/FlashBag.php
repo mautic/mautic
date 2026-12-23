@@ -65,7 +65,7 @@ final readonly class FlashBag
                 ?? $request->query->all()['mauticUserLastActive']
                 ?? $request->request->all()['mauticUserLastActive']
                 ?? 0;
-            $isRead     = $lastActive > 30 ? 0 : 1;
+            $isRead     = $lastActive <= 30;
 
             $this->notificationModel->addNotification($message, $level, $isRead, null, $iconClass);
         }

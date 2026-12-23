@@ -148,7 +148,7 @@ class IpAddress
                 [$range, $netmask]     = explode('/', $ip, 2);
                 $range_decimal         = ip2long($range);
                 $ip_decimal            = ip2long($this->ipAddress);
-                $wildcard_decimal      = 2 ** (32 - $netmask) - 1;
+                $wildcard_decimal      = 2 ** (32 - (int) $netmask) - 1;
                 $netmask_decimal       = ~$wildcard_decimal;
 
                 if (($ip_decimal & $netmask_decimal) === ($range_decimal & $netmask_decimal)) {
