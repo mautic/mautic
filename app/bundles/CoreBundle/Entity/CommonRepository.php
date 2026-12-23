@@ -154,7 +154,7 @@ abstract class CommonRepository extends ServiceEntityRepository
 
                 if ($v && $meta->hasAssociation($property)) {
                     $map = $meta->getAssociationMapping($property);
-                    $v   = $this->getEntityManager()->getRepository($map['targetEntity'])->find($v);
+                    $v   = $this->getEntityManager()->getRepository($map->targetEntity)->find($v);
                     if (empty($v)) {
                         throw new \Exception('Associate data not found');
                     }
@@ -295,7 +295,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * Gets the properties of an ORM entity.
      *
-     * @param string $entityClass
+     * @param class-string $entityClass
      */
     public function getBaseColumns($entityClass, bool $returnColumnNames = false): array
     {
