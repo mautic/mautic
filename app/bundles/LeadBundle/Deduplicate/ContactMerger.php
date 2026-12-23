@@ -68,6 +68,8 @@ class ContactMerger
     {
         $this->logger->debug('CONTACT: ID# '.$loser->getId().' will be merged into ID# '.$winner->getId());
 
+        $this->repo->lockContacts($winner, $loser);
+
         // Dispatch pre merge event
         $event = new LeadMergeEvent($winner, $loser);
         $this->dispatcher->dispatch($event, LeadEvents::LEAD_PRE_MERGE);
