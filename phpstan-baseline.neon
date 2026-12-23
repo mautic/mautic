@@ -217,12 +217,6 @@ parameters:
 			path: app/bundles/PageBundle/Model/VideoModel.php
 
 		-
-			message: '#^Dead catch \- InvalidArgumentException is never thrown in the try block\.$#'
-			identifier: catch.neverThrown
-			count: 1
-			path: app/bundles/PluginBundle/Controller/AuthController.php
-
-		-
 			message: '#^Parameter \#1 \$message of class Mautic\\PluginBundle\\Exception\\ApiErrorException constructor expects string, true given\.$#'
 			identifier: argument.type
 			count: 1
