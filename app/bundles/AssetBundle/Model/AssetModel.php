@@ -287,8 +287,8 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         $download->setIpAddress($ipAddress);
         $download->setReferer($request->server->get('HTTP_REFERER'));
 
-        // Dispatch event
-        if ($this->dispatcher->hasListeners(AssetEvents::ASSET_ON_LOAD)) {
+        // An emailed attachment is recorded as a system entry but is not a download by the contact
+        if (empty($systemEntry) && $this->dispatcher->hasListeners(AssetEvents::ASSET_ON_LOAD)) {
             $event = new AssetLoadEvent($download, $isUnique);
             $this->dispatcher->dispatch($event, AssetEvents::ASSET_ON_LOAD);
         }

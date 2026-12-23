@@ -13,6 +13,9 @@ use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
  * AssetModel::trackDownload() only linked the asset outside the system-entry path, so rows
  * written when an asset was delivered as an email attachment were persisted with a null
  * asset_id. Those orphans break the contact timeline once Asset::getSlug() is reached.
+ *
+ * Best effort: email_assets_xref holds an email's current attachments, not those it had when
+ * it was sent.
  */
 final class Version20260917150000 extends PreUpAssertionMigration
 {
@@ -23,7 +26,7 @@ final class Version20260917150000 extends PreUpAssertionMigration
         $this->skipAssertion(
             fn (Schema $schema): bool => 0 === (int) $this->connection->fetchOne(
                 sprintf(
-                    'SELECT COUNT(*) FROM %s WHERE asset_id IS NULL AND email_id IS NOT NULL',
+                    "SELECT COUNT(*) FROM %s WHERE asset_id IS NULL AND source = 'email' AND source_id = email_id",
                     $this->getPrefixedTableName()
                 )
             ),
@@ -49,7 +52,8 @@ final class Version20260917150000 extends PreUpAssertionMigration
             ) single_asset ON single_asset.email_id = d.email_id
                SET d.asset_id = single_asset.asset_id
              WHERE d.asset_id IS NULL
-               AND d.email_id IS NOT NULL
+               AND d.source = 'email'
+               AND d.source_id = d.email_id
             SQL);
     }
 

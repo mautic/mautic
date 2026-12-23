@@ -20,6 +20,7 @@ use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
@@ -343,77 +344,57 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Regression test: a system-entry tracked download (e.g. recorded when an email
-     * with an asset attachment is sent) must still link to the asset on the Download
-     * row. Previously setAsset() was inside the `empty($systemEntry)` guard, so
-     * emailed-asset tracking persisted rows with asset_id = NULL — orphans which then
-     * crashed the contact timeline once Asset::getSlug() was added in 7.1.0.
+     * Regression test: recording an emailed asset (MailHelper::createAssetDownloadEntries())
+     * must link the Download to the asset, but is not a download by the contact, so it must
+     * not count as one or trigger the point and campaign listeners.
      */
     public function testTrackDownloadLinksAssetForSystemEntry(): void
     {
         $asset = new Asset();
         $lead  = new Lead();
+        $email = new Email();
 
         $this->ipLookupHelper->method('isRequestTrackable')->willReturn(true);
+        $this->ipLookupHelper->method('getIpAddress')->willReturn(new IpAddress('127.0.0.1'));
 
-        $request          = $this->createMock(Request::class);
-        $serverBag        = $this->createMock(ServerBag::class);
-        $request->server  = $serverBag;
+        $this->entityManager->expects($this->exactly(2))
+            ->method('getReference')
+            ->willReturnMap([
+                [Lead::class, 12, $lead],
+                [Email::class, 34, $email],
+            ]);
 
-        $serverBag->expects($this->once())
-            ->method('get')
-            ->with('HTTP_REFERER')
-            ->willReturn('http://localhost');
+        $this->assetRepository->expects($this->never())->method('upDownloadCount');
 
-        // System-entry path consults only utm_* params (5 calls); the user-triggered
-        // 'ct' lookup is skipped because that block is gated on empty($systemEntry).
-        $request->expects($this->exactly(5))
-            ->method('get')
-            ->willReturnCallback(function (...$parameters): null {
-                $this->assertContains($parameters[0], ['utm_campaign', 'utm_content', 'utm_medium', 'utm_source', 'utm_term']);
-
-                return null;
-            });
-
-        $ipAddress = new IpAddress('127.0.0.1');
-        $this->ipLookupHelper->expects($this->exactly(2))
-            ->method('getIpAddress')
-            ->willReturn($ipAddress);
-
-        $this->eventDispatcher->expects($this->once())
-            ->method('hasListeners')
-            ->with(AssetEvents::ASSET_ON_LOAD)
-            ->willReturn(false);
-
-        // Per-asset download counter must NOT bump for system-entry tracking;
-        // emailed-attachment tracking should not inflate the public download stat.
-        $this->entityManager->expects($this->never())
-            ->method('getRepository');
+        $this->eventDispatcher->method('hasListeners')->willReturn(true);
+        $this->eventDispatcher->expects($this->never())->method('dispatch');
 
         /** @var ?Download $persisted */
         $persisted = null;
         $this->entityManager->expects($this->once())
             ->method('persist')
-            ->with($this->callback(function ($downloadPersist) use (&$persisted): true {
-                $persisted = $downloadPersist;
-
-                $this->assertInstanceOf(Download::class, $downloadPersist);
+            ->with($this->callback(function ($download) use (&$persisted): true {
+                $this->assertInstanceOf(Download::class, $download);
+                $persisted = $download;
 
                 return true;
             }));
         $this->entityManager->expects($this->once())->method('flush');
-        $this->entityManager->expects($this->once())
-            ->method('detach')
-            ->with($this->callback(function ($downloadDetach) use (&$persisted): true {
-                $this->assertSame($downloadDetach, $persisted);
 
-                return true;
-            }));
+        // The payload MailHelper::queueAssetDownloadEntry() builds
+        $this->assetModel->trackDownload($asset, new Request(), 200, [
+            'lead'        => 12,
+            'email'       => 34,
+            'source'      => ['email', 34],
+            'tracking_id' => 'email-stat-hash',
+        ]);
 
-        $this->assetModel->trackDownload($asset, $request, 200, ['lead' => $lead]);
-
-        $this->assertSame($asset, $persisted->getAsset(), 'Download row must link to the asset even on the system-entry path.');
+        $this->assertSame($asset, $persisted->getAsset());
         $this->assertSame($lead, $persisted->getLead());
+        $this->assertSame($email, $persisted->getEmail());
+        $this->assertSame('email', $persisted->getSource());
+        $this->assertSame(34, $persisted->getSourceId());
+        $this->assertSame('email-stat-hash', $persisted->getTrackingId());
     }
 
     #[DataProvider('getEntityBySlugsProvider')]
