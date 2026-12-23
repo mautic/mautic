@@ -16,6 +16,7 @@ use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
+use Symfony\Component\Lock\Store\NullStore;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsCommand(
@@ -116,7 +117,8 @@ final class UpdateLeadListsCommand extends ModeratedCommand
             return Command::SUCCESS;
         }
 
-        $this->segmentLockFactory    = $this->createLockFactory((string) $input->getOption('lock_mode'));
+        $isLockingBypassed           = $input->getOption('bypass-locking') || $input->getOption('force');
+        $this->segmentLockFactory    = $isLockingBypassed ? new LockFactory(new NullStore()) : $this->createLockFactory((string) $input->getOption('lock_mode'));
         $this->segmentIdsOfOtherRuns = [];
 
         if ($enableTimeMeasurement) {
@@ -229,8 +231,8 @@ final class UpdateLeadListsCommand extends ModeratedCommand
                 foreach ($filter['filter'] ?? [] as $dependentListId) {
                     $dependentListId = (int) $dependentListId;
 
-                    // Skip if already rebuilt or in exclude list
-                    if (in_array($dependentListId, $rebuiltLists) || in_array($dependentListId, $excludeSegments)) {
+                    // Skip if already rebuilt
+                    if (in_array($dependentListId, $rebuiltLists)) {
                         continue;
                     }
 
@@ -250,7 +252,7 @@ final class UpdateLeadListsCommand extends ModeratedCommand
                         continue; // Skip if the dependent segment doesn't exist - it may have been deleted
                     }
 
-                    if (!$dependentLeadList->isRebuildDue(new \DateTime())) {
+                    if (in_array($dependentListId, $excludeSegments) || !$dependentLeadList->isRebuildDue(new \DateTime())) {
                         $this->acquireRebuildLock($dependentLeadList)?->release();
                         continue;
                     }
