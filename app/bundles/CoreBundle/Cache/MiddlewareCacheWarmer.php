@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Cache;
 
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\CacheWarmer\CacheWarmerInterface;
 
 final class MiddlewareCacheWarmer implements CacheWarmerInterface
@@ -27,7 +28,7 @@ final class MiddlewareCacheWarmer implements CacheWarmerInterface
     public function warmUp(string $cacheDirectory, ?string $buildDir = null): array
     {
         $this->cacheFile = sprintf('%s/middlewares.cache.php', $cacheDirectory);
-        $this->createCacheFile($cacheDirectory);
+        $this->createCacheFile();
 
         return [];
     }
@@ -37,7 +38,7 @@ final class MiddlewareCacheWarmer implements CacheWarmerInterface
         return false;
     }
 
-    private function createCacheFile(string $cacheDirectory): void
+    private function createCacheFile(): void
     {
         $middlewarsDir = __DIR__.'/../../../middlewares';
 
@@ -47,14 +48,6 @@ final class MiddlewareCacheWarmer implements CacheWarmerInterface
 
         if (file_exists($envDir)) {
             $this->loadFromDirectory($envDir, $this->env);
-        }
-
-        if (file_exists($this->cacheFile)) {
-            unlink($this->cacheFile);
-        }
-
-        if (false === file_exists($cacheDirectory)) {
-            mkdir($cacheDirectory, 0777, true);
         }
 
         $data  = [];
@@ -67,7 +60,7 @@ final class MiddlewareCacheWarmer implements CacheWarmerInterface
 
         $content = sprintf('<?php return %s;', var_export($data, true));
 
-        file_put_contents($this->cacheFile, $content);
+        (new Filesystem())->dumpFile($this->cacheFile, $content);
     }
 
     private function loadFromDirectory(string $directory, ?string $env = null): void
