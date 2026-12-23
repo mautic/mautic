@@ -163,8 +163,7 @@ final class ConfigPrivacySubscriberTest extends MauticMysqlTestCase
 
         $saved = $this->getConfigParameters();
         $this->assertFalse((bool) $saved[$open], 'the other setting is saved');
-        $this->assertNotSame(false, $saved[$restricted] ?? true, 'the restricted setting is not turned off');
-        $this->assertNotSame('', $saved[$restricted] ?? true);
+        $this->assertTrue((bool) ($saved[$restricted] ?? true), 'the restricted setting is not turned off');
     }
 
     /**
