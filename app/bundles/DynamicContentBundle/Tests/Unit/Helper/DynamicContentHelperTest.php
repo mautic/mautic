@@ -11,9 +11,12 @@ use Mautic\DynamicContentBundle\Event\ContactFiltersEvaluateEvent;
 use Mautic\DynamicContentBundle\Helper\DynamicContentHelper;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Model\LeadModel;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
@@ -35,6 +38,11 @@ final class DynamicContentHelperTest extends TestCase
      */
     private MockObject $leadModel;
 
+    /**
+     * @var Stub&LeadListRepository
+     */
+    private Stub $segmentRepository;
+
     private DynamicContentHelper $helper;
 
     protected function setUp(): void
@@ -42,11 +50,13 @@ final class DynamicContentHelperTest extends TestCase
         $this->mockModel           = $this->createMock(DynamicContentModel::class);
         $this->mockDispatcher      = $this->createMock(EventDispatcher::class);
         $this->leadModel           = $this->createMock(LeadModel::class);
+        $this->segmentRepository   = $this->createStub(LeadListRepository::class);
         $this->helper              = new DynamicContentHelper(
             $this->mockModel,
             $this->createStub(RealTimeExecutioner::class),
             $this->mockDispatcher,
             $this->leadModel,
+            $this->segmentRepository,
         );
     }
 
@@ -271,5 +281,41 @@ final class DynamicContentHelperTest extends TestCase
         $this->mockDispatcher->expects($this->never())->method('dispatch');
 
         $this->assertSame('', $this->helper->getDynamicContentSlotForLead($slotName, $contact));
+    }
+
+    #[DataProvider('segmentFilterCombinationProvider')]
+    public function testGetDynamicContentSlotForLeadCombinesSegmentFilterWithOtherFilters(bool $segmentFirst, string $glue, bool $inSegment, bool $cityMatches, bool $expectedMatch): void
+    {
+        $slotName = 'test';
+        $contact  = new Lead();
+        $contact->setFields(['id' => 123, 'city' => $cityMatches ? 'Berlin' : 'Paris']);
+
+        $segmentFilter = ['field' => 'leadlist', 'type' => 'leadlist', 'operator' => 'in', 'filter' => [7]];
+        $cityFilter    = ['field' => 'city', 'type' => 'text', 'operator' => '=', 'filter' => 'Berlin'];
+        [$first, $second] = $segmentFirst ? [$segmentFilter, $cityFilter] : [$cityFilter, $segmentFilter];
+
+        $slot = new DynamicContent();
+        $slot->setName($slotName);
+        $slot->setIsCampaignBased(false);
+        $slot->setFilters([['glue' => 'and'] + $first, ['glue' => $glue] + $second]);
+        $slot->setContent('<p>test</p>');
+
+        $this->mockModel->method('getEntities')->willReturn([$slot]);
+        $this->mockModel->method('getTranslatedEntity')->willReturn([$slot, $slot]);
+        $this->mockDispatcher->method('hasListeners')->willReturn(false);
+        $this->mockDispatcher->method('dispatch')->willReturnArgument(0);
+        $this->segmentRepository->method('isContactInSegments')->willReturn($inSegment);
+
+        $this->assertSame($expectedMatch ? '<p>test</p>' : '', $this->helper->getDynamicContentSlotForLead($slotName, $contact));
+    }
+
+    /**
+     * @return iterable<string, array{bool, string, bool, bool, bool}>
+     */
+    public static function segmentFilterCombinationProvider(): iterable
+    {
+        yield 'segment and city, in segment, same city' => [true, 'and', true, true, true];
+        yield 'city and segment, not in segment, same city' => [false, 'and', false, true, false];
+        yield 'segment or city, in segment, other city' => [true, 'or', true, false, true];
     }
 }

@@ -879,6 +879,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
     `Mautic\CoreBundle\Model\FormModel::togglePublishStatus()` no longer calls `dispatchEvent('pre_unpublish', ...)`. A plugin model override handling that action silently stops running; override `togglePublishStatus()` instead and run that logic before calling the parent, as `ListModel` does. Guard it with `if ($entity->isPublished(false))`, so it runs only when unpublishing; this matches the `expired`, `pending` and `published` statuses the removed action was limited to.
 
+- Class `Mautic\LeadBundle\EventListener\DynamicContentSubscriber` removed. Segment membership filters of dynamic web content are now evaluated together with the other filters by `Mautic\EmailBundle\EventListener\MatchFilterForLeadTrait`, as for dynamic email content. `Mautic\DynamicContentBundle\Helper\DynamicContentHelper` takes `Mautic\LeadBundle\Entity\LeadListRepository` as a new constructor argument.
+
 ## Changed code
 
 - The tracking script now sends `global_privacy_control` next to `do_not_track`, and Mautic doesn't track a page view that carries either of them as `1` or `true` on `/mtc/event`, `/mtracking.gif` or `/mtc`. Until now the `do_not_track` value was only stored with the page hit. A site that sets `do_not_track: true` itself in `mt('send', 'pageview', {...})` will see those page views skipped, so remove the parameter if they should still be tracked.
