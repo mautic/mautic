@@ -13,11 +13,11 @@ final class AbTestPropertiesType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $options = ['label' => false];
+        $propertiesOptions = ['label' => false];
         if (isset($options['formTypeOptions'])) {
-            $options = array_merge($options, $options['formTypeOptions']);
+            $propertiesOptions = array_merge($propertiesOptions, $options['formTypeOptions']);
         }
-        $builder->add('properties', $options['formType'], $options);
+        $builder->add('properties', $options['formType'], $propertiesOptions);
     }
 
     public function configureOptions(OptionsResolver $resolver): void
