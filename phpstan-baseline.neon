@@ -217,18 +217,6 @@ parameters:
 			path: app/bundles/LeadBundle/Controller/ListController.php
 
 		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\Company\:\:__set\(\) with return type void returns \$this\(Mautic\\LeadBundle\\Entity\\Company\) but should not return anything\.$#'
-			identifier: return.void
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Company.php
-
-		-
-			message: '#^Method Mautic\\LeadBundle\\Entity\\Lead\:\:__set\(\) with return type void returns \$this\(Mautic\\LeadBundle\\Entity\\Lead\) but should not return anything\.$#'
-			identifier: return.void
-			count: 1
-			path: app/bundles/LeadBundle/Entity/Lead.php
-
-		-
 			message: '#^Property Mautic\\LeadBundle\\Entity\\LeadField\:\:\$isUniqueIdentifier is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1

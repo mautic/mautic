@@ -31,12 +31,9 @@ trait CustomFieldEntityTrait
         return $this->getFieldValue(strtolower($name));
     }
 
-    /**
-     * @return $this
-     */
     public function __set(string $name, mixed $value)
     {
-        return $this->addUpdatedField(strtolower($name), $value);
+        $this->addUpdatedField(strtolower($name), $value);
     }
 
     /**
