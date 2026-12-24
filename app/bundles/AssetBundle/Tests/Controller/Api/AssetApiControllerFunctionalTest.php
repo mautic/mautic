@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\AssetBundle\Tests\Controller\Api;
 
+use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Tests\RemoteFileServerTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -193,6 +194,47 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertFalse(json_decode((string) $this->client->getResponse()->getContent(), true)['asset']['trackDownloads']);
 
         unlink($assetsPath.'/put.txt');
+    }
+
+    /**
+     * @param array<string, int|null> $sent
+     */
+    #[DataProvider('dataDisallowAfterAnUpdate')]
+    public function testUpdateChangesDisallowOnlyWhenItIsSent(string $method, int $stored, array $sent, ?bool $expected): void
+    {
+        $assetsPath = $this->client->getKernel()->getContainer()->getParameter('mautic.upload_dir');
+        file_put_contents($assetsPath.'/disallow.txt', 'test');
+
+        $payload = [
+            'file'            => 'disallow.txt',
+            'storageLocation' => 'local',
+            'title'           => 'disallow',
+            'language'        => 'en',
+        ];
+        $this->client->request('POST', 'api/assets/new', $payload + ['disallow' => $stored]);
+        $this->assertResponseStatusCodeSame(201, (string) $this->client->getResponse()->getContent());
+        $asset = json_decode((string) $this->client->getResponse()->getContent(), true)['asset'];
+
+        // JSON, because a form encoded request can't carry a null.
+        $this->client->jsonRequest($method, sprintf('/api/assets/%d/edit', $asset['id']), $sent + $payload);
+        $this->assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+
+        $this->em->clear();
+        $this->assertSame($expected, $this->em->find(Asset::class, $asset['id'])->getDisallow());
+
+        unlink($assetsPath.'/disallow.txt');
+    }
+
+    /**
+     * @return iterable<string, array{string, int, array<string, int|null>, bool|null}>
+     */
+    public static function dataDisallowAfterAnUpdate(): iterable
+    {
+        yield 'PUT without it keeps yes' => ['PUT', 1, [], true];
+        yield 'PUT without it keeps no' => ['PUT', 0, [], false];
+        yield 'PUT with no' => ['PUT', 1, ['disallow' => 0], false];
+        yield 'PUT with an explicit null' => ['PUT', 1, ['disallow' => null], null];
+        yield 'PATCH without it keeps yes' => ['PATCH', 1, [], true];
     }
 
     public function testNewAssetFollowsTheGlobalDownloadTrackingSetting(): void
