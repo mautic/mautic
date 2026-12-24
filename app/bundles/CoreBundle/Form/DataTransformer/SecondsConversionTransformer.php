@@ -7,7 +7,7 @@ namespace Mautic\CoreBundle\Form\DataTransformer;
 use Symfony\Component\Form\DataTransformerInterface;
 
 /**
- * @implements DataTransformerInterface<int, float|int>
+ * @implements DataTransformerInterface<int, float|int|string>
  */
 final readonly class SecondsConversionTransformer implements DataTransformerInterface
 {
