@@ -31,6 +31,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Csrf\CsrfToken;
 
 final class ConfigController extends AbstractFormController
 {
@@ -100,6 +101,12 @@ final class ConfigController extends AbstractFormController
         // Submit the form
         $form->handleRequest($request);
 
+        // Nothing is dispatched or saved for a request without a submitted form or with an invalid CSRF token,
+        // even when an unpublished configuration may otherwise be saved with errors
+        if (!$form->isSubmitted() || $this->hasCsrfError($form)) {
+            return $this->showForm($request, $form, $formExtension);
+        }
+
         $configEvent = new KeysSaveEvent($this->integrationConfiguration, $oldApiKeys);
         $this->dispatcher->dispatch($configEvent);
 
@@ -149,6 +156,20 @@ final class ConfigController extends AbstractFormController
 
         // Otherwise close the modal
         return $this->closeForm($request);
+    }
+
+    /**
+     * @param FormInterface<mixed> $form
+     */
+    private function hasCsrfError(FormInterface $form): bool
+    {
+        foreach ($form->getErrors() as $error) {
+            if ($error->getCause() instanceof CsrfToken) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -224,7 +245,12 @@ final class ConfigController extends AbstractFormController
                     'mauticContent' => 'integrationsConfig',
                     'route'         => false,
                     'pluginVersion' => $version,
-                    ...($saved ? ['name' => $this->integrationConfiguration->getName(), 'enabled' => $this->integrationConfiguration->isPublished()] : []),
+                    // a saved change may add or remove menu items, as Twilio does with Text Messages
+                    ...($saved ? [
+                        'name'    => $this->integrationConfiguration->getName(),
+                        'enabled' => $this->integrationConfiguration->isPublished(),
+                        'sidebar' => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
+                    ] : []),
                 ],
             ]
         );
@@ -240,6 +266,7 @@ final class ConfigController extends AbstractFormController
             'name'          => $this->integrationConfiguration->getName(),
             'mauticContent' => 'integrationsConfig',
             'flashes'       => $this->getFlashContent(),
+            'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
         ];
 
         if ($this->integrationObject instanceof ConfigFormAuthorizeButtonInterface) {

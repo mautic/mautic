@@ -44,7 +44,7 @@ final class PluginControllerTest extends MauticMysqlTestCase
         $form       = $crawler->filter('form')->form();
 
         $form->setValues([
-            'integration_details' => [
+            'integration_config' => [
                 'isPublished' => 0,
                 'apiKeys'     => [
                     'username' => 'valid_username',
@@ -64,7 +64,7 @@ final class PluginControllerTest extends MauticMysqlTestCase
         $form       = $crawler->filter('form')->form();
 
         $form->setValues([
-            'integration_details' => [
+            'integration_config' => [
                 'isPublished' => 1,
                 'apiKeys'     => [
                     'username' => '',
@@ -74,16 +74,17 @@ final class PluginControllerTest extends MauticMysqlTestCase
         ]);
 
         $crawler     = $this->client->submit($form);
-        $this->assertStringContainsString('A value is required.', $crawler->filter('#integration_details_apiKeys div')->html());
+        $this->assertStringContainsString('A value is required.', $crawler->filter('#integration_config_apiKeys_username')->ancestors()->first()->html());
+        $this->assertStringNotContainsString('A value is required.', $crawler->filter('#integration_config_apiKeys_password')->ancestors()->first()->html());
     }
 
     public function testApplyingValidConfigReturnsSavedIntegrationState(): void
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins/config/Twilio');
-        $form    = $crawler->selectButton('integration_details[buttons][apply]')->form();
+        $form    = $crawler->selectButton('integration_config[buttons][apply]')->form();
 
         $form->setValues([
-            'integration_details' => [
+            'integration_config' => [
                 'isPublished' => 1,
                 'apiKeys'     => [
                     'username' => 'valid_username',
@@ -109,10 +110,10 @@ final class PluginControllerTest extends MauticMysqlTestCase
     public function testApplyingInvalidConfigDoesNotReturnIntegrationState(): void
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/plugins/config/Twilio');
-        $form    = $crawler->selectButton('integration_details[buttons][apply]')->form();
+        $form    = $crawler->selectButton('integration_config[buttons][apply]')->form();
 
         $form->setValues([
-            'integration_details' => [
+            'integration_config' => [
                 'isPublished' => 1,
                 'apiKeys'     => [
                     'username' => '',
@@ -128,7 +129,7 @@ final class PluginControllerTest extends MauticMysqlTestCase
         $this->assertArrayNotHasKey('name', $data);
         $this->assertArrayNotHasKey('enabled', $data);
         $this->assertArrayNotHasKey('closeModal', $data);
-        $this->assertStringContainsString('integration_details[apiKeys][username]', (string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('integration_config[apiKeys][username]', (string) $this->client->getResponse()->getContent());
 
         $this->em->clear();
         $integration = $this->getContainer()->get(\Mautic\PluginBundle\Entity\IntegrationRepository::class)->findOneBy(['name' => 'Twilio']);
