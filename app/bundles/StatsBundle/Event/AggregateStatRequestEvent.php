@@ -12,8 +12,8 @@ final class AggregateStatRequestEvent extends Event
 
     public function __construct(
         private readonly string $statName,
-        private readonly \DateTimeInterface $fromDateTime,
-        private readonly \DateTimeInterface $toDateTime,
+        private readonly \DateTime $fromDateTime,
+        private readonly \DateTime $toDateTime,
         private readonly FetchOptions $options,
     ) {
         $this->statCollection = new StatCollection();
@@ -32,12 +32,12 @@ final class AggregateStatRequestEvent extends Event
         return $this->statName;
     }
 
-    public function getFromDateTime(): \DateTimeInterface
+    public function getFromDateTime(): \DateTime
     {
         return $this->fromDateTime;
     }
 
-    public function getToDateTime(): \DateTimeInterface
+    public function getToDateTime(): \DateTime
     {
         return $this->toDateTime;
     }

@@ -261,9 +261,6 @@ final class OrderDAO
         return array_keys($this->identifiedObjects[$object]);
     }
 
-    /**
-     * @return \DateTime
-     */
     public function getSyncDateTime(): \DateTimeInterface
     {
         return $this->syncDateTime;
