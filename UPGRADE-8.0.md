@@ -880,6 +880,8 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
     `Mautic\CoreBundle\Model\FormModel::togglePublishStatus()` no longer calls `dispatchEvent('pre_unpublish', ...)`. A plugin model override handling that action silently stops running; override `togglePublishStatus()` instead and run that logic before calling the parent, as `ListModel` does. Guard it with `if ($entity->isPublished(false))`, so it runs only when unpublishing; this matches the `expired`, `pending` and `published` statuses the removed action was limited to.
 
+- Translation keys `marketplace.vendor`, `marketplace.favers` and `marketplace.average.rating` were removed with the vendor, stars and rating columns of the Marketplace package list. Mautic no longer uses these keys. Plugins or themes that rely on them must provide their own translations.
+
 ## Changed code
 
 - The tracking script now sends `global_privacy_control` next to `do_not_track`, and Mautic doesn't track a page view that carries either of them as `1` or `true` on `/mtc/event`, `/mtracking.gif` or `/mtc`. Until now the `do_not_track` value was only stored with the page hit. A site that sets `do_not_track: true` itself in `mt('send', 'pageview', {...})` will see those page views skipped, so remove the parameter if they should still be tracked.

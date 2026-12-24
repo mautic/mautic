@@ -17,7 +17,7 @@ final class ListControllerTest extends MauticMysqlTestCase
 {
     use ClientMockTrait;
 
-    public function testMarketplaceListTable(): void
+    public function testMarketplaceListsAvailablePackages(): void
     {
         $handlerStack = $this->getClientMockHandler();
         $handlerStack->append(
@@ -36,8 +36,96 @@ final class ListControllerTest extends MauticMysqlTestCase
             'Mautic Do Not Contact Extras Bundle',
         ], array_map(
             trim(...),
-            $crawler->filter('#marketplace-packages-table .package-name a')->extract(['_text'])
+            $crawler->filter('#marketplace-packages h3')->extract(['_text'])
         ));
+    }
+
+    #[DataProvider('catalogArtwork')]
+    public function testMarketplaceUsesRegistryCatalogArtwork(?string $banner, string $expected): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/list.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['results'][0]['displayname'] = 'Saelos for Mautic';
+        $payload['results'][0]['headline']    = 'Manage your leads';
+        $payload['results'][0]['banner_url']  = $banner;
+        $this->getClientMockHandler()->append(new Response(SymfonyResponse::HTTP_OK, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace');
+
+        $this->assertResponseIsSuccessful();
+        $package = $crawler->filter('a[href$="/mautic/mautic-saelos-bundle"]')->first();
+        $this->assertSame('/s/marketplace/detail/mautic/mautic-saelos-bundle', $package->attr('href'));
+        $this->assertStringContainsString('Saelos for Mautic', $package->text());
+        $this->assertStringContainsString('Manage your leads', $package->text());
+        $this->assertStringEndsWith($expected, explode('?', (string) $package->filter('img')->attr('src'), 2)[0]);
+    }
+
+    public static function catalogArtwork(): iterable
+    {
+        $image = 'https://marketplace-api.mautic.org/storage/v1/object/public/package-media/mautic/saelos.png';
+        yield 'registry path' => ['package-media/mautic/saelos.png', $image];
+        yield 'registry URL' => [$image, $image];
+        yield 'external host' => ['https://example.com/saelos.png', '/app/assets/images/placeholder-image.png'];
+        yield 'missing artwork' => [null, '/app/assets/images/placeholder-image.png'];
+    }
+
+    public function testCardsShowPlainCopyAndEmptyRating(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/list.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['results'][0]['headline']       = '## **Manage** your [leads](https://example.com)';
+        $payload['results'][0]['type']           = 'unexpected-type';
+        $payload['results'][0]['displayname']    = ['unexpected'];
+        $payload['results'][1]['average_rating'] = 4.5;
+        $this->getClientMockHandler()->append(new Response(SymfonyResponse::HTTP_OK, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('Manage your leads', trim($crawler->filter('#marketplace-packages .card__copy')->eq(0)->text()));
+        $this->assertStringContainsString('No ratings yet', $crawler->filter('#marketplace-packages .card__metadata')->eq(0)->text());
+        $this->assertSame('Other', $crawler->filter('#marketplace-package-type-1')->text());
+        $this->assertStringContainsString('4.5', $crawler->filter('#marketplace-packages .card__metadata')->eq(1)->text());
+    }
+
+    public function testCardsFallBackToDescriptionWhenHeadlineRendersEmpty(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/list.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['results'][0]['headline']    = '<br>';
+        $payload['results'][0]['description'] = 'Fallback copy';
+        $this->getClientMockHandler()->append(new Response(SymfonyResponse::HTTP_OK, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('Fallback copy', trim($crawler->filter('#marketplace-packages .card__copy')->eq(0)->text()));
+    }
+
+    public function testCardsEscapeMarkupDecodedFromPackageCopy(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/list.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['results'][0]['headline'] = '&lt;img src=x onerror=alert(1)&gt;';
+        $this->getClientMockHandler()->append(new Response(SymfonyResponse::HTTP_OK, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace');
+        $content = (string) $this->client->getResponse()->getContent();
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('<img src=x onerror=alert(1)>', trim($crawler->filter('#marketplace-packages .card__copy')->eq(0)->text()));
+        $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $content);
+        $this->assertStringNotContainsString('<img src=x onerror=alert(1)>', $content);
+    }
+
+    public function testDownloadCountsRoundDownToOneDecimal(): void
+    {
+        $payload = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/list.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['results'][0]['downloads'] = 1500;
+        $payload['results'][1]['downloads'] = 1999;
+        $this->getClientMockHandler()->append(new Response(SymfonyResponse::HTTP_OK, [], json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        $crawler = $this->client->request('GET', '/s/marketplace');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('1.5k', $crawler->filter('#marketplace-packages .card__metadata')->eq(0)->text());
+        $this->assertStringContainsString('1.9k', $crawler->filter('#marketplace-packages .card__metadata')->eq(1)->text());
     }
 
     public function testMarketplaceListWithSearchQuery(): void
@@ -142,7 +230,7 @@ final class ListControllerTest extends MauticMysqlTestCase
 
         $crawler = $this->client->request('GET', '/s/marketplace', ['search' => '']);
         $this->assertResponseIsSuccessful();
-        $this->assertCount(6, $crawler->filter('#marketplace-packages-table .package-name a'));
+        $this->assertCount(6, $crawler->filter('#marketplace-packages a[data-toggle="ajax"]'));
         $this->assertSame('', $crawler->filter('#list-search')->attr('value'));
         $this->assertCount(0, $this->getClientMockHandler());
     }
@@ -168,8 +256,8 @@ final class ListControllerTest extends MauticMysqlTestCase
      */
     private function assertPackageRows(Crawler $crawler, array $names, array $types): void
     {
-        $this->assertSame($names, array_map(trim(...), $crawler->filter('#marketplace-packages-table .package-name a')->extract(['_text'])));
-        $this->assertSame($types, array_map(trim(...), $crawler->filter('#marketplace-packages-table .package-type')->extract(['_text'])));
+        $this->assertSame($names, array_map(trim(...), $crawler->filter('#marketplace-packages h3')->extract(['_text'])));
+        $this->assertSame($types, array_map(trim(...), $crawler->filter('#marketplace-packages .label')->extract(['_text'])));
     }
 
     public function testFilterSurvivesReturningFromDetailAndCanBeCleared(): void
@@ -209,7 +297,7 @@ final class ListControllerTest extends MauticMysqlTestCase
         parse_str($handler->getLastRequest()->getUri()->getQuery(), $query);
         $this->assertArrayNotHasKey('type', $query);
         $this->assertArrayNotHasKey('query', $query);
-        $this->assertCount(6, $crawler->filter('#marketplace-packages-table .package-name a'));
+        $this->assertCount(6, $crawler->filter('#marketplace-packages a[data-toggle="ajax"]'));
         $this->assertCount(0, $handler);
     }
 
@@ -246,7 +334,7 @@ final class ListControllerTest extends MauticMysqlTestCase
             $crawler = $this->client->request('GET', '/s/marketplace', $parameters);
             $this->assertResponseIsSuccessful();
             $this->assertSame('', $crawler->filter('#list-search')->attr('value'));
-            $this->assertCount(6, $crawler->filter('#marketplace-packages-table .package-name a'));
+            $this->assertCount(6, $crawler->filter('#marketplace-packages a[data-toggle="ajax"]'));
         }
 
         $this->assertCount(0, $this->getClientMockHandler());
@@ -264,6 +352,7 @@ final class ListControllerTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
 
         // Verify no packages are displayed when API returns no results
-        $this->assertSame([], $crawler->filter('#marketplace-packages-table .package-name a')->extract(['_text']));
+        $this->assertCount(0, $crawler->filter('#marketplace-packages'));
+        $this->assertStringContainsString('There are no packages available', $crawler->text());
     }
 }
