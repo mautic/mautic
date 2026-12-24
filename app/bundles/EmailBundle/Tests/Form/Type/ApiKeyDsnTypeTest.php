@@ -119,6 +119,18 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
         $this->assertSame($this->nativeDsn($scheme, 'NEW_KEY'), $form->getData());
     }
 
+    #[DataProvider('transportChanges')]
+    public function testAnInheritedUserIsNotAReplacementApiKey(string $previous, string $scheme): void
+    {
+        $form             = $this->createDsnForm($previous);
+        $values           = $this->inputValues($form);
+        $values['scheme'] = $scheme;
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame($this->nativeDsn($scheme, 'future+api' === $scheme ? 'alice' : 'OLD_PASSWORD'), $form->getData());
+    }
+
     public static function transportChanges(): iterable
     {
         foreach (['smtp://alice:OLD_PASSWORD@default?region=eu', 'ses+api://alice:OLD_PASSWORD@default?region=eu'] as $previous) {
@@ -277,7 +289,10 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
 
 final readonly class CredentialShapeTransportFactory implements TransportFactoryInterface
 {
-    public function __construct(private string $scheme, private string $mode)
+    public function __construct(
+        private string $scheme,
+        private string $mode
+    )
     {
     }
 

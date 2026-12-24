@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Tests\Mailer\Transport;
 
 use Mautic\EmailBundle\Mailer\Transport\TransportFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Mailer\Exception\ExceptionInterface;
 use Symfony\Component\Mailer\Exception\IncompleteDsnException;
 use Symfony\Component\Mailer\Transport as SymfonyTransportFactory;
 use Symfony\Component\Mailer\Transport\Dsn;
@@ -118,6 +120,27 @@ final class TransportFactoryTest extends TestCase
         $this->expectException(IncompleteDsnException::class);
         $this->expectExceptionMessage('User is not set');
         $transport->fromString('failover(future+api://:KEY@default future+api://OTHER@default)');
+    }
+
+    #[DataProvider('malformedDsns')]
+    public function testCredentialFallbackDoesNotAcceptTrailingContent(string $dsn): void
+    {
+        $factory   = new CapturingTransportFactory('future+api', requiresUser: true);
+        $transport = new TransportFactory(new SymfonyTransportFactory([$factory]));
+
+        $this->expectException(ExceptionInterface::class);
+        $transport->fromStringForValidation($dsn);
+    }
+
+    /**
+     * @return iterable<array{string}>
+     */
+    public static function malformedDsns(): iterable
+    {
+        yield ['future+api://:KEY@default unexpected'];
+        yield ['future+api://:KEY@default)'];
+        yield ['future+api://:KEY@default '];
+        yield ['future+api://KEY@default unexpected'];
     }
 
     public function testPasswordOnlyApiDsnForValidationUsesTheFallback(): void

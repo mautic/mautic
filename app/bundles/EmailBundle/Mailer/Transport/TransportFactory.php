@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Mailer\Transport;
 
 use Mautic\CoreBundle\Helper\Dsn\Dsn as MauticDsn;
-use Symfony\Component\Mailer\Exception\ExceptionInterface;
 use Symfony\Component\Mailer\Exception\IncompleteDsnException;
 use Symfony\Component\Mailer\Exception\UnsupportedSchemeException;
 use Symfony\Component\Mailer\Transport as SymfonyTransportFactory;
@@ -67,7 +66,7 @@ class TransportFactory
             return null;
         } catch (IncompleteDsnException) {
             // Inspect the installed factory's credential requirements, not provider names.
-        } catch (ExceptionInterface|\TypeError) {
+        } catch (\Throwable) {
             // A third-party factory may type-check missing credentials before reporting
             // an incomplete DSN. Failed probes cannot establish a single-key contract.
             return null;
@@ -84,7 +83,7 @@ class TransportFactory
                 $accepted[] = $candidate;
             } catch (IncompleteDsnException) {
                 // A transport requiring both user and password must keep both unchanged.
-            } catch (ExceptionInterface|\TypeError) {
+            } catch (\Throwable) {
                 return null;
             }
         }
@@ -102,6 +101,12 @@ class TransportFactory
         try {
             return $this->transportFactory->fromString($dsn);
         } catch (IncompleteDsnException $exception) {
+            // Symfony stops a simple DSN at these delimiters before checking for
+            // missing credentials. A retry must not rebuild trailing garbage as a host.
+            if (strcspn($dsn, ' )') !== strlen($dsn)) {
+                throw $exception;
+            }
+
             try {
                 $parsed = MauticDsn::fromString($dsn);
             } catch (\InvalidArgumentException) {

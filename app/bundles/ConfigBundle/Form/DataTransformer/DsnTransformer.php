@@ -95,7 +95,7 @@ final readonly class DsnTransformer implements DataTransformerInterface
 
             // An explicitly entered API key replaces the masked saved key. Ordinary
             // user/password transports still restore the saved password as before.
-            $dsn = (null === $previousDsn->getUser() || $previousDsn->getScheme() !== $dsn->getScheme()) && null !== $dsn->getUser() && null !== $userInput && null === $userInput->getUser() && null !== $userInput->getPassword()
+            $dsn = (null === $previousDsn->getUser() || $previousDsn->getScheme() !== $dsn->getScheme()) && null !== $dsn->getUser() && $dsn->getUser() !== $previousDsn->getUser() && null !== $userInput && null === $userInput->getUser() && null !== $userInput->getPassword()
                 ? $userOnly
                 : $dsn->setPassword($previousDsn->getPassword());
         }

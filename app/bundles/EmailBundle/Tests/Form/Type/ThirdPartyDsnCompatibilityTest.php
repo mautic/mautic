@@ -93,6 +93,9 @@ final class ThirdPartyDsnCompatibilityTest extends TypeTestCase
         yield 'password without user' => ['typed+api://:secret@default', false];
         yield 'empty credentials' => ['typed+api://default', false];
         yield 'unknown transport' => ['unknown+api://user:secret@default', false];
+        foreach (['runtime', 'invalid_argument', 'value'] as $error) {
+            yield $error.' during probing' => ['typed+api://user:secret@default?probe_failure='.$error, true];
+        }
     }
 }
 
@@ -103,6 +106,13 @@ final class TypedCredentialTransportFactory implements TransportFactoryInterface
 {
     public function create(Dsn $dsn): TransportInterface
     {
+        if ($dsn->getOption('probe_failure') && (null === $dsn->getUser() || null === $dsn->getPassword())) {
+            throw match ($dsn->getOption('probe_failure')) {
+                'runtime'          => new \RuntimeException('Incomplete probe.'),
+                'invalid_argument' => new \InvalidArgumentException('Incomplete probe.'),
+                default            => new \ValueError('Incomplete probe.'),
+            };
+        }
         if ($dsn->getOption('typed_user') && '' === $this->requireString($dsn->getUser())) {
             throw new IncompleteDsnException('A user is required.');
         }
