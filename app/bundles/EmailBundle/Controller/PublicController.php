@@ -165,6 +165,10 @@ final class PublicController extends CommonFormController
         $stat      = $this->emailModel->getEmailStatus($idHash);
         $themeName = null;
 
+        if ('unsubscribe' === $action && $request->isMethod(Request::METHOD_POST) && 'One-Click' === $request->request->get('List-Unsubscribe')) {
+            return $this->oneClickUnsubscribe($this->emailModel, $stat, $stat?->getEmailAddress(), $secretHash);
+        }
+
         if ($stat && $email = $stat->getEmail()) {
             $themeName = $email->getTemplate();
             if ('mautic_code_mode' === $themeName) {
