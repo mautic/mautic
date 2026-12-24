@@ -104,10 +104,10 @@ final readonly class Calculator
      *
      * @throws \Exception
      */
-    public function getSumsByWeek($labelFormat = 'Y-W'): StatDAO
+    public function getSumsByWeek($labelFormat = 'o-W'): StatDAO
     {
         $statDAO   = new StatDAO();
-        $yesterday = $this->fromDateTime ? $this->fromDateTime->format('Y-W') : null;
+        $yesterday = $this->fromDateTime ? $this->fromDateTime->format('o-W') : null;
 
         foreach ($this->statsDAO->getWeeks() as $today => $stats) {
             CalculatorHelper::fillInMissingWeeks($statDAO, $yesterday, $today, $labelFormat);
@@ -120,12 +120,12 @@ final readonly class Calculator
             $yesterday = $today;
         }
 
-        $yesterday = (new \DateTime(CalculatorHelper::getWeekDateString($yesterday)))->modify('+1 week')->format('Y-W');
+        $yesterday = (new \DateTime(CalculatorHelper::getWeekDateString($yesterday)))->modify('+1 week')->format('o-W');
 
         if ($this->toDateTime) {
             /** @var \DateTime $tomorrow */
             $tomorrow = clone $this->toDateTime;
-            CalculatorHelper::fillInMissingWeeks($statDAO, $yesterday, $tomorrow->modify('+1 week')->format('Y-W'), $labelFormat);
+            CalculatorHelper::fillInMissingWeeks($statDAO, $yesterday, $tomorrow->modify('+1 week')->format('o-W'), $labelFormat);
         }
 
         return $statDAO;
