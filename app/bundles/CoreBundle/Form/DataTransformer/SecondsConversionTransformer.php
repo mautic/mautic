@@ -7,7 +7,7 @@ namespace Mautic\CoreBundle\Form\DataTransformer;
 use Symfony\Component\Form\DataTransformerInterface;
 
 /**
- * @implements DataTransformerInterface<string, string>
+ * @implements DataTransformerInterface<int, float|int|string>
  */
 final readonly class SecondsConversionTransformer implements DataTransformerInterface
 {
@@ -19,9 +19,7 @@ final readonly class SecondsConversionTransformer implements DataTransformerInte
     /**
      * Converts to format.
      *
-     * @param string|null $value
-     *
-     * @return string
+     * @return int
      */
     public function reverseTransform(mixed $value): mixed
     {
@@ -41,9 +39,7 @@ final readonly class SecondsConversionTransformer implements DataTransformerInte
     /**
      * Converts to seconds.
      *
-     * @param string $value
-     *
-     * @return string
+     * @return float|int
      */
     public function transform(mixed $value): mixed
     {
