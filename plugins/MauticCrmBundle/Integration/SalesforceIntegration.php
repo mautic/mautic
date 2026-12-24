@@ -1921,6 +1921,10 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                     $reference = explode('-', $item['referenceId']);
                     if (3 === count($reference)) {
                         [$contactId, $object, $integrationEntityId] = $reference;
+                        // without a local mapping, the last part holds the Salesforce campaign ID
+                        if (str_starts_with($object, 'CampaignMember')) {
+                            $integrationEntityId = null;
+                        }
                     } elseif (4 === count($reference)) {
                         [$contactId, $object, $integrationEntityId, $campaignId] = $reference;
                     } else {
