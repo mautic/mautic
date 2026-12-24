@@ -424,8 +424,9 @@ final class PublicController extends AbstractFormController
             return $notSuccessResponse;
         }
 
-        // A visitor Mautic doesn't track isn't looked up, and gets nothing back that would let the script recognise them again
-        if (!$ipLookupHelper->isRequestTrackable()) {
+        // A visitor Mautic doesn't track isn't looked up, and gets nothing back that would let the script recognise them again.
+        // That includes a contact who turned tracking off and was identified by the request itself.
+        if (!$ipLookupHelper->isRequestTrackable() || $ipLookupHelper->isVisitorUntracked()) {
             return new JsonResponse(self::NO_IDENTIFIERS + ['events' => []]);
         }
 
@@ -476,6 +477,7 @@ final class PublicController extends AbstractFormController
         LoggerInterface $logger,
         RedirectModel $redirectModel,
         PageModel $pageModel,
+        ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
         string $redirectId,
     ): RedirectResponse {
         $logger->debug('Attempting to load redirect with tracking_id of: '.$redirectId);
@@ -539,7 +541,11 @@ final class PublicController extends AbstractFormController
                     $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
                 }
 
-                if ($lead) {
+                if ($lead && !$contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+                    // A contact who turned tracking off is handled like a visitor Mautic doesn't track: none of their
+                    // data goes into a URL for another site
+                    $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
+                } elseif ($lead) {
                     try {
                         $emailId = (int) (ClickthroughHelper::decodeArrayFromUrl($ct)['email'] ?? null);
                     } catch (InvalidDecodedStringException) {

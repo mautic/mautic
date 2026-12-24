@@ -38,6 +38,7 @@ final class ContactRequestHelper
         private readonly ContactMerger $contactMerger,
         private readonly StatRepository $statRepository,
         private readonly BotRatioHelper $botRatioHelper,
+        private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ) {
     }
 
@@ -74,7 +75,17 @@ final class ContactRequestHelper
         $this->queryFields    = $queryFields;
 
         try {
-            $foundContact         = $this->getContactFromUrl();
+            $foundContact = $this->getContactFromUrl();
+
+            if (!$this->contactTrackingPreferenceHelper->allowsActivityTracking($foundContact)) {
+                // A link or a field value still tells who the contact is, so the caller can leave them alone.
+                // Nothing of the request is written to their profile: no IP address, field value or tag, and the
+                // visitor counts as untracked for whatever else handles the request.
+                $this->ipLookupHelper->markVisitorAsUntracked();
+
+                return $foundContact;
+            }
+
             $this->trackedContact = $foundContact;
             $this->contactTracker->setTrackedContact($this->trackedContact);
         } catch (ContactNotFoundException) {

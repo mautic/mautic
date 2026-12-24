@@ -258,24 +258,25 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * Unique clicks and hits are counted by distinct tracking ID, so two clicks of the same contact need the same value.
+     * A click is still counted for the link, but not as unique: nothing is kept that tells two clicks of the contact apart.
      */
-    public function testHitsOfAContactWhoTurnedTrackingOffShareOneValueThatLeadsToNoDevice(): void
+    public function testClicksOfAContactWhoTurnedTrackingOffAreCountedWithoutAHit(): void
     {
         $contact = $this->createContactWithTrackedDevice(false);
 
         $this->clickEmailLink($contact);
+        // A later click, after the cookie that keeps the page behind the link from tracking the visitor has run out
+        $this->client->getCookieJar()->clear();
         $this->client->request(Request::METHOD_GET, $this->client->getRequest()->getRequestUri());
 
-        $trackingIds = array_map(
-            static fn (Hit $hit): string => (string) $hit->getTrackingId(),
-            $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->findBy(['lead' => $contact])
-        );
-        $this->assertCount(2, $trackingIds, 'both clicks are still recorded');
-        $this->assertCount(1, array_unique($trackingIds), 'and count as one unique click');
-        $this->assertNotSame(self::TRACKING_ID, $trackingIds[0]);
-        $this->assertNotInstanceOf(LeadDevice::class, $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadDeviceRepository::class)->findOneBy(['trackingId' => $trackingIds[0]]));
-        $this->assertSame([], $this->getTrackingCookiesWritten(), 'the value is never sent to the browser');
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->count([]), 'no click is recorded as a hit');
+        $this->assertSame([], $this->getTrackingCookiesWritten());
+
+        $this->em->clear();
+        $redirect = $this->getContainer()->get(\Mautic\PageBundle\Entity\RedirectRepository::class)->findOneBy(['redirectId' => 'optedoutcontactredirect']);
+        $this->assertInstanceOf(Redirect::class, $redirect);
+        $this->assertSame(2, $redirect->getHits(), 'both clicks are counted');
+        $this->assertSame(0, $redirect->getUniqueHits());
     }
 
     #[DataProvider('endpointProvider')]
@@ -300,19 +301,18 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
         $this->assertSame([], $this->getTrackingCookiesWritten());
     }
 
-    public function testEmailLinkStoresNoTrackingIdForAContactWhoTurnedTrackingOff(): void
+    public function testEmailLinkStoresNoDeviceForAContactWhoTurnedTrackingOff(): void
     {
         $contact = $this->createContact(false);
 
         $this->clickEmailLink($contact);
 
         $this->assertResponseStatusCodeSame(302);
-        $this->assertSame(1, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->count(['lead' => $contact]), 'the click is still recorded');
-
-        $this->assertNoDeviceHasATrackingId($contact);
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->count(['lead' => $contact]), 'the click is not recorded for the contact');
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadDeviceRepository::class)->count(['lead' => $contact]), 'and their browser is not stored as a device');
     }
 
-    public function testAssetLinkStoresNoTrackingIdForAContactWhoTurnedTrackingOff(): void
+    public function testAssetLinkCountsTheDownloadOfAContactWhoTurnedTrackingOffWithoutRecordingIt(): void
     {
         $contact = $this->createContact(false);
 
@@ -332,14 +332,14 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
 
         $this->assertResponseStatusCodeSame(302);
         $this->assertSame([], $this->getTrackingCookiesWritten());
-        $this->assertSame(1, $this->getContainer()->get(\Mautic\AssetBundle\Entity\DownloadRepository::class)->count(['lead' => $contact]), 'the download is still recorded');
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\AssetBundle\Entity\DownloadRepository::class)->count([]), 'the download is not recorded');
 
         $this->em->clear();
         $asset = $this->getContainer()->get(\Mautic\AssetBundle\Entity\AssetRepository::class)->find($asset->getId());
         $this->assertInstanceOf(Asset::class, $asset);
         $this->assertSame(1, $asset->getDownloadCount());
         $this->assertSame(0, $asset->getUniqueDownloadCount(), 'without an identifier the download does not count as unique');
-        $this->assertNoDeviceHasATrackingId($contact);
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadDeviceRepository::class)->count(['lead' => $contact]), 'and their browser is not stored as a device');
     }
 
     public function testAnEarlierVisitorsActivityIsNotMovedToAContactWhoTurnedTrackingOff(): void
@@ -460,15 +460,6 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
 
         $this->client->followRedirects(false);
         $this->client->request(Request::METHOD_GET, sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $ct));
-    }
-
-    private function assertNoDeviceHasATrackingId(Lead $contact): void
-    {
-        $devices = $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadDeviceRepository::class)->findBy(['lead' => $contact]);
-        $this->assertNotEmpty($devices);
-        foreach ($devices as $device) {
-            $this->assertNull($device->getTrackingId(), 'the device gets no new tracking ID');
-        }
     }
 
     /**

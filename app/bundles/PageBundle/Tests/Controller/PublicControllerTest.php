@@ -292,6 +292,7 @@ final class PublicControllerTest extends TestCase
             $this->logger,
             $this->redirectModel,
             $this->pageModel,
+            $this->createTrackingPreferenceHelper(),
             $redirectId
         );
 
@@ -362,6 +363,7 @@ final class PublicControllerTest extends TestCase
             $this->logger,
             $this->redirectModel,
             $this->pageModel,
+            $this->createTrackingPreferenceHelper(),
             $redirectId
         );
         $this->assertSame($targetUrl, $response->getTargetUrl());
@@ -410,6 +412,7 @@ final class PublicControllerTest extends TestCase
             $logger,
             $this->redirectModel,
             $this->pageModel,
+            $this->createTrackingPreferenceHelper(),
             $redirectId
         );
 

@@ -42,7 +42,6 @@ use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
-use Mautic\LeadBundle\Tracker\UntrackedTrackingId;
 use Mautic\MessengerBundle\Message\PageHitNotification;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\HitRepository;
@@ -416,11 +415,34 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         if (null == $lead) {
             $lead = $this->contactRequestHelper->getContactFromQuery($query);
 
-            $this->identifyCompanyOfContact($query, $lead);
+            // The request of a contact who turned tracking off puts them into no company and changes none
+            if (!$lead instanceof Lead || $this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+                $this->identifyCompanyOfContact($query, $lead);
+            }
         }
 
         if (!$lead || !$lead->getId()) {
-            // Lead came from a non-trackable IP so ignore
+            // Lead came from a non-trackable IP so ignore. A browser that is only known to belong to a contact who
+            // turned tracking off still has its click on a tracked link counted, with nothing that links it to them.
+            if ($page instanceof Redirect && $this->ipLookupHelper->isVisitorUntracked()) {
+                $this->countUntrackedClick($page, is_array($query['ct'] ?? null) ? $query['ct'] : []);
+            }
+
+            return false;
+        }
+
+        if (!$this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+            // Nothing a contact who turned tracking off does is recorded on their profile: no hit, and with no hit
+            // no points, campaign decision or webhook either. A click on a tracked link is still counted, with
+            // nothing that links it to them.
+            $this->ipLookupHelper->markVisitorAsUntracked();
+            // No hit ID is kept either, it would link their next page view to an earlier one
+            $this->cookieHelper->deleteCookie('mautic_referer_id', sameSite: Cookie::SAMESITE_NONE);
+
+            if ($page instanceof Redirect) {
+                $this->countUntrackedClick($page, is_array($query['ct'] ?? null) ? $query['ct'] : []);
+            }
+
             return false;
         }
 
@@ -434,21 +456,14 @@ final class PageModel extends FormModel implements GlobalSearchInterface
 
         $trackedDevice = $this->deviceTracker->createDeviceFromUserAgent($lead, $userAgent);
 
-        // The device of a contact who turned tracking off has no tracking ID, so the hit gets a value that leads to no device
-        // but stays the same for the contact, which keeps counts of unique hits right
-        $hit->setTrackingId($this->limitString(
-            $trackedDevice->getTrackingId() ?? UntrackedTrackingId::forContact($lead, (string) $this->coreParametersHelper->get('secret_key'))
-        ));
+        $hit->setTrackingId($this->limitString($trackedDevice->getTrackingId()));
         $hit->setDeviceStat($trackedDevice);
 
         // Persist first so the message carries a valid hit ID for async processing.
         $this->em->persist($hit);
         $this->em->flush();
 
-        if (false === $this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
-            // A contact who turned tracking off keeps no hit ID, which would link their next page view to an earlier one
-            $this->cookieHelper->deleteCookie('mautic_referer_id', sameSite: Cookie::SAMESITE_NONE);
-        } elseif ($hit->getId()) {
+        if ($hit->getId()) {
             $this->cookieHelper->setCookie(
                 name: 'mautic_referer_id',
                 value: $hit->getId(),
