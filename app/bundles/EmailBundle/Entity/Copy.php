@@ -47,7 +47,7 @@ class Copy
     }
 
     /**
-     * @return int
+     * @return string
      */
     public function getId()
     {
