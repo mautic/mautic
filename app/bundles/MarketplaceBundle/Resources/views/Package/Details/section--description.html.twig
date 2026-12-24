@@ -1,0 +1,29 @@
+{% set detailed_description = latestVersion.extra.detailed_description|default('') %}
+{% set expected_outcomes = latestVersion.extra.expected_outcomes|default('') %}
+{% set description = detailed_description|marketplace_markdown|purify ?: packageDetail.packageBase.description|marketplace_markdown|purify %}
+{% set outcomes = expected_outcomes|marketplace_markdown|purify %}
+{% if description or outcomes %}
+<section class="detail-header mt-80">
+    {% set contentBlockChild %}
+        {% if description %}
+            <div class="marketplace-detail__description type-body-02">{{ description|raw }}</div>
+        {% endif %}
+        {% if outcomes %}
+            <section class="marketplace-detail__description type-body-02 mt-32">
+                <h3>{{ 'marketplace.package.outcomes'|trans }}</h3>
+                {{ outcomes|raw }}
+            </section>
+        {% endif %}
+    {% endset %}
+
+    <div class="row">
+        <div class="col-xs-12 col-sm-12 col-md-7">
+            {% include '@MauticCore/Components/content-block.html.twig' with {
+                heading: 'marketplace.package.description',
+                childContainer: contentBlockChild,
+                hasBorder: true
+            } %}
+        </div>
+    </div>
+</section>
+{% endif %}
