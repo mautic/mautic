@@ -1921,6 +1921,10 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                     $reference = explode('-', $item['referenceId']);
                     if (3 === count($reference)) {
                         [$contactId, $object, $integrationEntityId] = $reference;
+                        // without a local mapping, the last part holds the Salesforce campaign ID
+                        if (str_starts_with($object, 'CampaignMember')) {
+                            $integrationEntityId = null;
+                        }
                     } elseif (4 === count($reference)) {
                         [$contactId, $object, $integrationEntityId, $campaignId] = $reference;
                     } else {
@@ -1941,7 +1945,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                     $this->logIntegrationError($exception);
                     $integrationEntity = null;
                     if ($integrationEntityId && 'CampaignMember' !== $object) {
-                        $integrationEntity = $this->integrationEntityModel->getEntityByIdAndSetSyncDate($integrationEntityId, new DateTime());
+                        $integrationEntity = $this->integrationEntityModel->getEntityByIdAndSetSyncDate((int) $integrationEntityId, new DateTime());
                     } elseif (isset($campaignId)) {
                         $integrationEntity = $this->integrationEntityModel->getEntityByIdAndSetSyncDate($campaignId, $this->getLastSyncDate());
                     } elseif ($contactId) {
@@ -1983,7 +1987,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                 } elseif (204 === $item['httpStatusCode']) {
                     // Record was updated
                     if ($integrationEntityId) {
-                        $integrationEntity = $this->integrationEntityModel->getEntityByIdAndSetSyncDate($integrationEntityId, $this->getLastSyncDate());
+                        $integrationEntity = $this->integrationEntityModel->getEntityByIdAndSetSyncDate((int) $integrationEntityId, $this->getLastSyncDate());
                         if ($integrationEntity instanceof IntegrationEntity) {
                             if (isset($this->salesforceIdMapping[$contactId])) {
                                 $integrationEntity->setIntegrationEntityId($this->salesforceIdMapping[$contactId]);
@@ -2023,7 +2027,7 @@ final class SalesforceIntegration extends CrmAbstractIntegration
                     ++$totalErrored;
 
                     if ($integrationEntityId) {
-                        $integrationEntity = $this->integrationEntityModel->getEntityByIdAndSetSyncDate($integrationEntityId, $this->getLastSyncDate());
+                        $integrationEntity = $this->integrationEntityModel->getEntityByIdAndSetSyncDate((int) $integrationEntityId, $this->getLastSyncDate());
                         if ($integrationEntity instanceof IntegrationEntity) {
                             if (isset($this->salesforceIdMapping[$contactId])) {
                                 $integrationEntity->setIntegrationEntityId($this->salesforceIdMapping[$contactId]);
