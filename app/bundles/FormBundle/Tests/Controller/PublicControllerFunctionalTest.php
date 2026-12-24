@@ -40,6 +40,25 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString('/mautic-tracking.js', $content);
     }
 
+    public function testFormPreviewRejectsSourceMapRequests(): void
+    {
+        $this->client->request(Request::METHOD_GET, '/form/generate.js.map?id=17');
+
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+    }
+
+    public function testFormPreviewAcceptsNumericPathId(): void
+    {
+        $form = $this->createForm();
+        $form->setIsPublished(true);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, '/form/'.$form->getId());
+
+        self::assertResponseIsSuccessful();
+        $this->assertSelectorExists('#mauticform_wrapper_companylookuptest');
+    }
+
     public function testLookupActionWithNoLookupFormField(): void
     {
         $this->makeRequest(['string' => 'Company']);
