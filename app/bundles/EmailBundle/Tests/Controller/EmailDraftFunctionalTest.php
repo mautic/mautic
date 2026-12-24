@@ -7,6 +7,7 @@ namespace Mautic\EmailBundle\Tests\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailDraft;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 
 final class EmailDraftFunctionalTest extends MauticMysqlTestCase
@@ -98,6 +99,36 @@ final class EmailDraftFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_POST, "/s/emails/delete/{$email->getId()}");
         $emailDraft = $this->em->getRepository(EmailDraft::class)->findOneBy(['email' => $email]);
         $this->assertNotInstanceOf(EmailDraft::class, $emailDraft);
+    }
+
+    /**
+     * The HTML box follows the template of the draft being edited, not the template of the live email.
+     */
+    #[DataProvider('draftTemplateProvider')]
+    public function testEditFormShowsCustomHtmlForCodeModeDraft(string $liveTemplate, string $draftTemplate, bool $isCustomHtmlShown): void
+    {
+        $email = $this->createNewEmail($liveTemplate);
+        $draft = new EmailDraft($email, 'Test html Draft', $draftTemplate);
+        $email->setDraft($draft);
+        $this->em->persist($draft);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/edit/{$email->getId()}");
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('#custom-html-row'));
+        $this->assertCount($isCustomHtmlShown ? 0 : 1, $crawler->filter('#custom-html-row.hidden'));
+    }
+
+    /**
+     * Live and draft templates, each pair with whether the HTML box is shown for it.
+     *
+     * @return iterable<string, array{string, string, bool}> the live template, the draft template, and whether the HTML box is shown
+     */
+    public static function draftTemplateProvider(): iterable
+    {
+        yield 'code mode draft of a theme email' => ['blank', 'mautic_code_mode', true];
+        yield 'theme draft of a code mode email' => ['mautic_code_mode', 'blank', false];
     }
 
     private function applyDraft(Email $email): void

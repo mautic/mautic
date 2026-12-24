@@ -38,6 +38,16 @@ final class PluginControllerTest extends MauticMysqlTestCase
         $this->assertSame(array_values(array_diff($originalOrder, ['Gmail', 'Twilio'])), $crawler->filter('section[data-integration-group="other"] [data-integration-name]')->each($cardName));
     }
 
+    public function testManagePluginsIgnoresUnknownPluginFilter(): void
+    {
+        $this->testSymfonyCommand('mautic:plugins:install');
+        $this->client->request(Request::METHOD_GET, '/s/plugins?plugin=999999');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorExists('#integrationCards [data-integration-name]');
+        $this->assertSelectorNotExists('#integrationFilter option[selected]');
+    }
+
     public function testConfigurePluginSuccessValidation(): void
     {
         $crawler    = $this->client->request(Request::METHOD_GET, '/s/plugins/config/Twilio');

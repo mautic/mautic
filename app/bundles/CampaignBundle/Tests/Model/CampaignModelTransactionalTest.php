@@ -22,6 +22,7 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Model\FormModel;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -70,6 +71,7 @@ final class CampaignModelTransactionalTest extends TestCase
                 $this->createStub(LeadEventLogRepository::class),
                 $this->createStub(StatRepository::class),
                 $this->createStub(FormRepository::class),
+                $this->createStub(TagRepository::class),
             ])
             ->onlyMethods(['saveEntity'])
             ->getMock();
