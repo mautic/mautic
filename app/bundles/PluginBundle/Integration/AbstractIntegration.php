@@ -1060,7 +1060,8 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
      * @param array<string, mixed> $settings
      * @param mixed[]              $parameters
      *
-     * @throws ApiErrorException if OAuth2 state does not match
+     * @throws ApiErrorException        if OAuth2 state does not match
+     * @throws \InvalidArgumentException if the access token URL is malformed
      */
     public function authCallback(array $settings = [], array $parameters = []): false|string|array
     {

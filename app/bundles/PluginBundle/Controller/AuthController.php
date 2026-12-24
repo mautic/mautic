@@ -45,8 +45,8 @@ final class AuthController extends AbstractFormController
 
         try {
             $error = $integrationObject->authCallback();
-        } catch (ApiErrorException $apiErrorException) {
-            $session->set('mautic.integration.postauth.message', [$apiErrorException->getMessage(), [], 'error']);
+        } catch (ApiErrorException|\InvalidArgumentException $exception) {
+            $session->set('mautic.integration.postauth.message', [$exception->getMessage(), [], 'error']);
             $redirectUrl = $this->generateUrl('mautic_integration_auth_postauth', ['integration' => $integration]);
             if ($isAjax) {
                 return new JsonResponse(['url' => $redirectUrl]);
