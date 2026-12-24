@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Mautic\PluginBundle\Tests\Controller;
 
-use Mautic\CoreBundle\Helper\EncryptionHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\PluginBundle\Entity\Integration;
-use Mautic\PluginBundle\Entity\IntegrationRepository;
+use Mautic\PluginBundle\Helper\IntegrationHelper;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Symfony\Component\HttpFoundation\Request;
 
 final class AuthControllerTest extends MauticMysqlTestCase
@@ -59,11 +59,13 @@ final class AuthControllerTest extends MauticMysqlTestCase
      */
     private function setIntegrationKeys(string $name, array $keys): void
     {
-        $integration = $this->getService(IntegrationRepository::class)->findOneBy(['name' => $name]);
-        $this->assertInstanceOf(Integration::class, $integration);
+        $integrationObject = $this->getService(IntegrationHelper::class)->getIntegrationObject($name);
+        $this->assertInstanceOf(AbstractIntegration::class, $integrationObject);
 
-        $encryptionHelper = $this->getService(EncryptionHelper::class);
-        $integration->setApiKeys(array_map($encryptionHelper->encrypt(...), $keys));
-        $this->em->flush();
+        $settings = $integrationObject->getIntegrationSettings();
+        $this->assertInstanceOf(Integration::class, $settings);
+
+        $integrationObject->encryptAndSetApiKeys($keys, $settings);
+        $integrationObject->persistIntegrationSettings();
     }
 }
