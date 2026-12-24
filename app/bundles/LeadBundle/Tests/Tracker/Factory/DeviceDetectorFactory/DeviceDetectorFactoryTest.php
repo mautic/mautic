@@ -20,6 +20,8 @@ final class DeviceDetectorFactoryTest extends TestCase
 
     private const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 
+    private const GOOGLEBOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+
     private TraceableTagAwareAdapter $cacheAdapter;
 
     private DeviceDetectorFactory $factory;
@@ -37,7 +39,7 @@ final class DeviceDetectorFactoryTest extends TestCase
         $this->factory = new DeviceDetectorFactory(new CacheProvider($coreParametersHelper, $container));
     }
 
-    public function testTheSameUserAgentIsParsedOnce(): void
+    public function testTheSameUserAgentReadsNoRuleListAgain(): void
     {
         $first = $this->parse(self::IPHONE);
         $this->assertNotEmpty($this->cacheAdapter->getCalls());
@@ -65,17 +67,22 @@ final class DeviceDetectorFactoryTest extends TestCase
         $this->assertSame('smartphone', $detector->getDeviceName());
     }
 
-    public function testAChangeToOneDetectorDoesNotReachTheNext(): void
+    public function testTheOptionsOfOneDetectorDoNotReachTheNext(): void
     {
-        $changed = $this->parse(self::CHROME);
-        $changed->setUserAgent(self::IPHONE);
-        $changed->parse();
-        $this->assertSame('smartphone', $changed->getDeviceName());
+        $withoutBotDetection = $this->factory->create(self::GOOGLEBOT);
+        $withoutBotDetection->skipBotDetection();
+        $withoutBotDetection->parse();
+        $this->assertFalse($withoutBotDetection->isBot());
 
-        $next = $this->parse(self::CHROME);
+        $withoutBotDetails = $this->factory->create(self::GOOGLEBOT);
+        $withoutBotDetails->discardBotInformation();
+        $withoutBotDetails->parse();
+        $this->assertSame([true], $withoutBotDetails->getBot());
 
-        $this->assertSame(self::CHROME, $next->getUserAgent());
-        $this->assertSame('desktop', $next->getDeviceName());
+        $next = $this->parse(self::GOOGLEBOT);
+
+        $this->assertTrue($next->isBot());
+        $this->assertSame('Googlebot', $next->getBot()['name']);
     }
 
     private function parse(string $userAgent): DeviceDetector
