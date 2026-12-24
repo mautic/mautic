@@ -164,6 +164,11 @@ parameters:
                 - app/bundles/CoreBundle/Tests/Functional/DependencyInjection/AbstractContainerSmokeTestCase.php
                 - app/bundles/CoreBundle/Tests/Functional/RouteMapTest.php
                 - app/bundles/CoreBundle/Tests/Functional/Service/LocalFileAdapterServiceTest.php
+                - app/bundles/MessengerBundle/Tests/Retry/FailedTransportRetryStrategyTest.php
+
+        -
+            identifier: symfonyContainer.serviceNotFound
+            path: app/bundles/MessengerBundle/Tests/Retry/FailedTransportRetryStrategyTest.php
 
         # shared pre/post events, Campaign same-string collisions and TOKEN_REPLACEMENT reuse block single-argument dispatch here
         -

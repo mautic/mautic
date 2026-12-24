@@ -10,6 +10,8 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Validator\Constraints\GreaterThanOrEqual;
+use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Constraints\Range;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ConfigType extends AbstractType
@@ -111,6 +113,22 @@ final class ConfigType extends AbstractType
                     'class' => 'form-control',
                 ],
                 'constraints' => $this->greaterThanOrEqualConstraint(0),
+            ]
+        );
+
+        $builder->add(
+            'messenger_retry_strategy_jitter',
+            NumberType::class,
+            [
+                'scale'      => 2,
+                'label'      => 'mautic.messenger.config.retry_strategy.jitter',
+                'label_attr' => ['class' => 'form-label'],
+                'required'   => false,
+                'attr'       => [
+                    'class'   => 'form-control',
+                    'tooltip' => 'mautic.messenger.config.retry_strategy.jitter.tooltip',
+                ],
+                'constraints' => [new NotBlank(), new Range(min: 0, max: 1)],
             ]
         );
     }
