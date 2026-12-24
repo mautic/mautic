@@ -20,6 +20,10 @@ final class IpLookupHelper
      */
     private const array TRACKING_SCRIPT_ROUTES = ['mautic_page_tracker', 'mautic_page_tracker_cors', 'mautic_page_tracker_getcontact'];
 
+    private const string RESPECT_GLOBAL_PRIVACY_CONTROL = 'respect_global_privacy_control';
+
+    private const string RESPECT_DO_NOT_TRACK = 'respect_do_not_track';
+
     /**
      * Server keys that may hold the visitor's address when a proxy forwards the request, checked in this order.
      */
@@ -260,6 +264,7 @@ final class IpLookupHelper
      * - Sec-GPC: 1 (Global Privacy Control - an opt-out of sale/sharing under 11 CCR § 7025, a privacy preference everywhere)
      * - DNT: 1 (Do Not Track - user preference)
      * - the same two signals reported by the tracking script as request parameters, on the tracking routes only
+     * - each of the two signals can be turned off in the Privacy Centre, and then neither its header nor its parameter stops tracking
      * - Known bots (existing IP/User-Agent filtering)
      */
     public function isRequestTrackable(): bool
@@ -280,21 +285,21 @@ final class IpLookupHelper
             return false;
         }
 
-        // Respect privacy signals - Global Privacy Control (an opt-out of sale/sharing under 11 CCR § 7025)
-        $secGpc = trim((string) ($request->headers->get('Sec-GPC') ?? $request->server->get('HTTP_SEC_GPC')));
-        if ('1' === $secGpc) {
-            return false;
+        // Respect privacy signals - Global Privacy Control (an opt-out of sale/sharing under 11 CCR § 7025).
+        // The tracking script reports the signal as a parameter too, which still arrives when a proxy drops the header
+        if ($this->isSignalRespected(self::RESPECT_GLOBAL_PRIVACY_CONTROL)) {
+            $secGpc = trim((string) ($request->headers->get('Sec-GPC') ?? $request->server->get('HTTP_SEC_GPC')));
+            if ('1' === $secGpc || $this->isSignalReportedByScript($request, 'global_privacy_control')) {
+                return false;
+            }
         }
 
-        // Respect Do Not Track header
-        $dnt = trim((string) ($request->headers->get('DNT') ?? $request->server->get('HTTP_DNT')));
-        if ('1' === $dnt) {
-            return false;
-        }
-
-        // The tracking script reports both signals as parameters too, which still arrive when a proxy drops the headers
-        if ($this->isSignalReportedByScript($request, 'global_privacy_control') || $this->isSignalReportedByScript($request, 'do_not_track')) {
-            return false;
+        // Respect Do Not Track, from the header or reported by the tracking script
+        if ($this->isSignalRespected(self::RESPECT_DO_NOT_TRACK)) {
+            $dnt = trim((string) ($request->headers->get('DNT') ?? $request->server->get('HTTP_DNT')));
+            if ('1' === $dnt || $this->isSignalReportedByScript($request, 'do_not_track')) {
+                return false;
+            }
         }
 
         // Use existing IP/User-Agent based bot filtering
@@ -369,6 +374,16 @@ final class IpLookupHelper
     private function getRequest(): ?Request
     {
         return $this->requestStack->getCurrentRequest();
+    }
+
+    /**
+     * Both signals stop tracking unless an administrator turned that off, so a setting that was never saved keeps them respected.
+     */
+    private function isSignalRespected(string $setting): bool
+    {
+        $respected = $this->coreParametersHelper->get($setting);
+
+        return null === $respected || (bool) $respected;
     }
 
     /**

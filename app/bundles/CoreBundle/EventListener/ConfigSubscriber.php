@@ -25,6 +25,7 @@ final readonly class ConfigSubscriber
         unset($coreParams['theme']);
         unset($coreParams['theme_import_allowed_extensions']);
         unset($coreParams['gravatar_enabled']);
+        unset($coreParams['respect_global_privacy_control'], $coreParams['respect_do_not_track']);
         $event->addForm([
             'bundle'     => 'CoreBundle',
             'formType'   => ConfigType::class,
