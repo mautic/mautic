@@ -208,7 +208,7 @@ final class PointModel extends CommonFormModel implements GlobalSearchInterface,
                     if (is_object($callback[0])) {
                         $object = $callback[0];
                     }
-                } elseif (str_contains($callback, '::')) {
+                } elseif (is_string($callback) && str_contains($callback, '::')) {
                     $parts      = explode('::', $callback);
                     $reflection = new \ReflectionMethod($parts[0], $parts[1]);
                 } else {
