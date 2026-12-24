@@ -79,18 +79,6 @@ parameters:
 			path: app/bundles/CoreBundle/Helper/TrackingPixelHelper.php
 
 		-
-			message: '#^Dead catch \- Exception is never thrown in the try block\.$#'
-			identifier: catch.neverThrown
-			count: 1
-			path: app/bundles/CoreBundle/Helper/UpdateHelper.php
-
-		-
-			message: '#^Dead catch \- GuzzleHttp\\Exception\\RequestException is never thrown in the try block\.$#'
-			identifier: catch.neverThrown
-			count: 1
-			path: app/bundles/CoreBundle/Helper/UpdateHelper.php
-
-		-
 			message: '#^Do not fetch the "Mautic\\CoreBundle\\Entity\\FormEntity" repository by entity constant\. Inject the repository as a typed dependency instead, to make the dependency and its type explicit\.$#'
 			identifier: mautic.noGetRepository
 			count: 1
@@ -193,18 +181,6 @@ parameters:
 			path: app/bundles/LeadBundle/Model/LeadModel.php
 
 		-
-			message: '#^Dead catch \- Mautic\\LeadBundle\\Segment\\Exception\\FieldNotFoundException is never thrown in the try block\.$#'
-			identifier: catch.neverThrown
-			count: 1
-			path: app/bundles/LeadBundle/Model/ListModel.php
-
-		-
-			message: '#^Dead catch \- Mautic\\LeadBundle\\Segment\\Exception\\SegmentNotFoundException is never thrown in the try block\.$#'
-			identifier: catch.neverThrown
-			count: 1
-			path: app/bundles/LeadBundle/Model/ListModel.php
-
-		-
 			message: '#^Parameter \#3 \$y of method Mautic\\LeadBundle\\Segment\\Query\\Expression\\ExpressionBuilder\:\:func\(\) expects array\|string\|null, int given\.$#'
 			identifier: argument.type
 			count: 1
@@ -227,12 +203,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/PageBundle/Model/VideoModel.php
-
-		-
-			message: '#^Dead catch \- InvalidArgumentException is never thrown in the try block\.$#'
-			identifier: catch.neverThrown
-			count: 1
-			path: app/bundles/PluginBundle/Controller/AuthController.php
 
 		-
 			message: '#^Parameter \#1 \$message of class Mautic\\PluginBundle\\Exception\\ApiErrorException constructor expects string, true given\.$#'

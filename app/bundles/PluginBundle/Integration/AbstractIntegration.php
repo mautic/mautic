@@ -1060,7 +1060,8 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
      * @param array<string, mixed> $settings
      * @param mixed[]              $parameters
      *
-     * @throws ApiErrorException if OAuth2 state does not match
+     * @throws ApiErrorException        if OAuth2 state does not match
+     * @throws \InvalidArgumentException if the access token URL is malformed
      */
     public function authCallback(array $settings = [], array $parameters = []): false|string|array
     {
@@ -1068,9 +1069,10 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
 
         switch ($authType) {
             case 'oauth2':
-                if ($this->requestStack->getCurrentRequest()?->hasSession()) {
-                    $state      = $this->requestStack->getSession()->get($this->getName().'_csrf_token', false);
-                    $givenState = ($this->request->isXmlHttpRequest()) ? $this->request->request->get('state') : $this->request->attributes->all()['state'] ?? $this->request->query->all()['state'] ?? $this->request->request->all()['state'] ?? null;
+                $request = $this->requestStack->getCurrentRequest();
+                if ($request?->hasSession()) {
+                    $state      = $request->getSession()->get($this->getName().'_csrf_token', false);
+                    $givenState = ($request->isXmlHttpRequest()) ? $request->request->get('state') : $request->attributes->all()['state'] ?? $request->query->all()['state'] ?? $request->request->all()['state'] ?? null;
 
                     if ($state && $state !== $givenState) {
                         $this->requestStack->getSession()->remove($this->getName().'_csrf_token');

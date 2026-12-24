@@ -40,7 +40,6 @@ use Mautic\LeadBundle\Form\Type\ListType;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Segment\ContactSegmentService;
 use Mautic\LeadBundle\Segment\Exception\FieldNotFoundException;
-use Mautic\LeadBundle\Segment\Exception\SegmentNotFoundException;
 use Mautic\LeadBundle\Segment\Exception\TableNotFoundException;
 use Mautic\LeadBundle\Segment\Stat\ChartQuery\SegmentContactsLineChartQuery;
 use Mautic\LeadBundle\Segment\Stat\SegmentChartQueryFactory;
@@ -354,9 +353,6 @@ class ListModel extends FormModel implements GlobalSearchInterface
             $newLeadsCount = $this->leadSegmentService->getNewLeadListLeadsCount($leadList, $batchLimiters);
         } catch (FieldNotFoundException) {
             // A field from filter does not exist anymore. Do not rebuild.
-            return 0;
-        } catch (SegmentNotFoundException) {
-            // A segment from filter does not exist anymore. Do not rebuild.
             return 0;
         } catch (TableNotFoundException $e) {
             // Invalid filter table, filter definition is not well asset or it is deleted.  Do not rebuild but log.
