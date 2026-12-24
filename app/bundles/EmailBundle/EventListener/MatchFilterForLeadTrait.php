@@ -272,10 +272,6 @@ trait MatchFilterForLeadTrait
     }
 
     /**
-     * Duplicate method. Needs refactoring.
-     *
-     * @see \Mautic\LeadBundle\EventListener\DynamicContentSubscriber::isContactSegmentRelationshipValid
-     *
      * @param string $operator   empty, !empty, in, !in
      * @param int[]  $segmentIds
      */
