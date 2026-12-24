@@ -21,7 +21,7 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
     private array $transports = []; // @phpstan-ignore-line
 
     /**
-     * @var array<mixed, array<string, array<string, mixed[]>>>
+     * @var array<int, array<string, array<string, mixed>>>
      */
     private array $metadatas  = [];
 
@@ -87,7 +87,7 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
     }
 
     /**
-     * @return array<mixed, array<string, array<string, mixed[]>>>
+     * @return array<int, array<string, array<string, mixed>>>
      */
     public function getMetadatas(): array
     {

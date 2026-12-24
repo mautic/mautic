@@ -882,6 +882,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 
 ## Changed code
 
+- `Mautic\EmailBundle\Model\SendEmailToContact` no longer drops contacts that share an email address when a tokenized (API) transport is used. Before, only the last of these contacts in a batch received the email, but all got a "sent" stat. Now each contact receives its own email, as with SMTP. Installations with shared addresses send more emails and make more transport calls.
 - The tracking script now sends `global_privacy_control` next to `do_not_track`, and Mautic doesn't track a page view that carries either of them as `1` or `true` on `/mtc/event`, `/mtracking.gif` or `/mtc`. Until now the `do_not_track` value was only stored with the page hit. A site that sets `do_not_track: true` itself in `mt('send', 'pageview', {...})` will see those page views skipped, so remove the parameter if they should still be tracked.
 - `bin/console mautic:install` now exits with code `1` when installation requirements are not met. It also checks them when started from a later step.
 - `geoip2/geoip2` was updated from version 2 to 3. Plugins that read GeoIP2 records directly can no longer use the `raw` property of models or the `record` property of records; use the typed readonly properties or `jsonSerialize()`.

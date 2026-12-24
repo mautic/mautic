@@ -671,6 +671,161 @@ final class SendEmailToContactTest extends TestCase
         $this->assertCount(1, $errorMessages);
     }
 
+    public function testContactsSharingAnEmailAddressAreSentInSeparateBatches(): void
+    {
+        $email = $this->createEmailForBatchTest('Subject');
+
+        $transport = new BatchTransport(false, 10);
+        $model     = new SendEmailToContact($this->createMailHelperWithStatPerContact($transport, $email), $this->statHelper, $this->dncModel, $this->translator);
+        $model->setEmail($email);
+
+        foreach ($this->getContactsSharingAnEmailAddress() as $contact) {
+            $model->setContact($contact)->send();
+        }
+
+        $model->finalFlush();
+
+        $leadIdsPerBatch = array_map(
+            fn (array $metadata): array => array_map(fn (array $contact) => $contact['leadId'], $metadata),
+            $transport->getMetadatas()
+        );
+
+        // The batch is sent before an address is queued a second time
+        $this->assertSame(
+            [
+                ['shared@somewhere.com' => 1],
+                ['shared@somewhere.com' => 2, 'other@somewhere.com' => 3],
+            ],
+            $leadIdsPerBatch
+        );
+        $this->assertSame([], $model->getFailedContacts());
+        $this->assertSame(3, $model->getSentCounts()[1]);
+    }
+
+    public function testEmailAddressesThatDifferOnlyInCaseAreSentInSeparateBatches(): void
+    {
+        $email = $this->createEmailForBatchTest('Subject');
+
+        $transport = new BatchTransport(false, 10);
+        $model     = new SendEmailToContact($this->createMailHelperWithStatPerContact($transport, $email), $this->statHelper, $this->dncModel, $this->translator);
+        $model->setEmail($email);
+
+        $contacts = [
+            ['id' => 1, 'email' => 'Shared@somewhere.com', 'firstname' => 'Contact', 'lastname' => '1'],
+            ['id' => 2, 'email' => 'shared@somewhere.com', 'firstname' => 'Contact', 'lastname' => '2'],
+        ];
+
+        foreach ($contacts as $contact) {
+            $model->setContact($contact)->send();
+        }
+
+        $model->finalFlush();
+
+        $this->assertSame(
+            [['Shared@somewhere.com'], ['shared@somewhere.com']],
+            array_map(array_keys(...), $transport->getMetadatas())
+        );
+    }
+
+    public function testFailedBatchFailsTheContactInItWhenContactsShareAnEmailAddress(): void
+    {
+        // The subject must be empty for the first send to fail
+        $email = $this->createEmailForBatchTest('');
+
+        $transport = new BatchTransport(true, 10);
+        $model     = new SendEmailToContact($this->createMailHelperWithStatPerContact($transport, $email), $this->statHelper, $this->dncModel, $this->translator);
+        $model->setEmail($email);
+
+        foreach ($this->getContactsSharingAnEmailAddress() as $contact) {
+            try {
+                $model->setContact($contact)->send();
+            } catch (FailedToSendToContactException) {
+            }
+        }
+
+        $model->finalFlush();
+
+        // Only the batch with contact 1 failed, contacts 2 and 3 were sent
+        $this->assertSame([1 => 'shared@somewhere.com'], $model->getFailedContacts());
+        $this->assertSame(2, $model->getSentCounts()[1]);
+    }
+
+    /**
+     * @return array<array<string,int|string>>
+     */
+    private function getContactsSharingAnEmailAddress(): array
+    {
+        return [
+            ['id' => 1, 'email' => 'shared@somewhere.com', 'firstname' => 'Contact', 'lastname' => '1'],
+            ['id' => 2, 'email' => 'shared@somewhere.com', 'firstname' => 'Contact', 'lastname' => '2'],
+            ['id' => 3, 'email' => 'other@somewhere.com', 'firstname' => 'Contact', 'lastname' => '3'],
+        ];
+    }
+
+    private function createEmailForBatchTest(string $subject): Email
+    {
+        $email = new Email();
+        $email->setId(1);
+        $email->setFromAddress('test@mautic.com');
+        $email->setSubject($subject);
+        $email->setCustomHtml('<html>{unsubscribe_url}</html>');
+
+        return $email;
+    }
+
+    /**
+     * Creates a MailHelper that sends to the transport and creates a stat for the current contact.
+     */
+    private function createMailHelperWithStatPerContact(BatchTransport $transport, Email $email): MailHelper
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap([['mailer_from_email', null, 'nobody@nowhere.com'], ['secret_key', null, 'secret']]);
+        $this->fromEmaiHelper->method('getFromAddressConsideringOwner')->willReturn(new AddressDTO('someone@somewhere.com'));
+
+        /** @var MockObject&MailHelper $mailHelper */
+        $mailHelper = $this->getMockBuilder(MailHelper::class)
+            ->setConstructorArgs([
+                new Mailer($transport),
+                $this->fromEmaiHelper,
+                $this->coreParametersHelper,
+                $this->mailbox,
+                $this->loggerMock,
+                $this->mailHashHelper,
+                $this->createStub(Router::class),
+                $this->twig,
+                $this->createStub(ThemeHelper::class),
+                $this->pathsHelper,
+                $this->dispatcher,
+                new RequestStack(),
+                $this->createStub(EntityManagerInterface::class),
+                $this->assetModel,
+                $this->trackableModel,
+                $this->redirectModel,
+                $this->sMimeHelper,
+                $this->emailStatModel,
+                $this->createStub(CopyRepository::class),
+            ])
+            ->onlyMethods(['createEmailStat'])
+            ->getMock();
+
+        $mailHelper->method('createEmailStat')
+            ->willReturnCallback(
+                function () use ($email, $mailHelper): Stat {
+                    $lead = new Lead();
+                    $lead->setId((int) $mailHelper->getLead()['id']);
+
+                    $stat = new Stat();
+                    $stat->setEmail($email);
+                    $stat->setLead($lead);
+
+                    return $stat;
+                }
+            );
+
+        $mailHelper->enableQueue();
+
+        return $mailHelper;
+    }
+
     #[TestDox('Test that sending an email with invalid Bcc address is handled')]
     public function testThatInvalidBccFailureIsHandled(): void
     {
