@@ -58,6 +58,7 @@
                     {% endif %}
                     {% if item.isGlobal %}<i title="{{ 'mautic.lead.list.form.isglobal'|trans|e('html_attr') }}" class="ri-group-2-fill fs-14"></i>{% endif %}
                     {% if item.getFilters() is not empty %}<i title="{{ 'mautic.core.filters'|trans|e('html_attr') }}" class="ri-fw ri-filter-2-fill fs-14"></i>{% endif %}
+                    {% if item.rebuildIntervalMinutes %}<span size="sm" class="label label-gray">{{ 'mautic.lead.list.rebuild_interval.short'|trans({'%minutes%': item.rebuildIntervalMinutes}) }}</span>{% endif %}
                     {% if hoursSinceLastBuilt >= segmentRebuildWarningThreshold %}
                         <label class="form-label" data-bs-toggle="tooltip"
                                data-bs-container="body" data-bs-placement="top" title=""

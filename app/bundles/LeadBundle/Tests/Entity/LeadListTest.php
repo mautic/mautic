@@ -265,4 +265,119 @@ final class LeadListTest extends TestCase
             'The first filter glue must be "and".'
         );
     }
+
+    public function testSetRebuildIntervalMinutesRecordsTheChange(): void
+    {
+        $segment = new LeadList();
+        $segment->setRebuildIntervalMinutes(null);
+        $this->assertSame([], $segment->getChanges());
+
+        $segment->setRebuildIntervalMinutes(30);
+        $this->assertSame(30, $segment->getRebuildIntervalMinutes());
+        $this->assertSame(['rebuildIntervalMinutes' => [null, 30]], $segment->getChanges());
+    }
+
+    public function testCloneKeepsTheRebuildIntervalAndForgetsTheLastRebuildStart(): void
+    {
+        $segment = new LeadList();
+        $segment->setRebuildIntervalMinutes(30);
+        $segment->setLastRebuildStartDate(new \DateTime());
+
+        $clone = clone $segment;
+
+        $this->assertSame(30, $clone->getRebuildIntervalMinutes());
+        $this->assertNull($clone->getLastRebuildStartDate());
+    }
+
+    #[DataProvider('rebuildDueDataProvider')]
+    public function testIsRebuildDue(?int $intervalMinutes, ?string $lastStart, ?string $lastBuilt, bool $isDue): void
+    {
+        $segment = new LeadList();
+        $segment->setRebuildIntervalMinutes($intervalMinutes);
+        $segment->setLastRebuildStartDate($lastStart ? new \DateTime($lastStart) : null);
+        $segment->setLastBuiltDate($lastBuilt ? new \DateTime($lastBuilt) : null);
+
+        $this->assertSame($isDue, $segment->isRebuildDue(new \DateTime('2026-01-01 12:00:30')));
+    }
+
+    /**
+     * @return iterable<string, array{?int, ?string, ?string, bool}>
+     */
+    public static function rebuildDueDataProvider(): iterable
+    {
+        yield 'no interval' => [null, '2026-01-01 12:00:00', '2026-01-01 12:00:10', true];
+        yield 'rebuild never started' => [30, null, null, true];
+        yield 'one minute before the interval' => [30, '2026-01-01 11:31:00', '2026-01-01 11:31:10', false];
+        yield 'interval passed' => [30, '2026-01-01 11:30:00', '2026-01-01 11:30:10', true];
+        yield 'interval passed in clock minutes, some seconds short' => [30, '2026-01-01 11:30:59', '2026-01-01 11:31:10', true];
+        yield 'counted from the start of a long rebuild, not from its end' => [30, '2026-01-01 11:30:00', '2026-01-01 11:50:00', true];
+        yield 'unfinished rebuild before the shortest interval' => [1440, '2026-01-01 11:46:00', null, false];
+        yield 'unfinished rebuild after the shortest interval' => [1440, '2026-01-01 11:45:00', null, true];
+        yield 'unfinished rebuild after a finished one, before the shortest interval' => [1440, '2026-01-01 11:46:00', '2025-12-31 11:46:00', false];
+        yield 'unfinished rebuild after a finished one, after the shortest interval' => [1440, '2026-01-01 11:45:00', '2025-12-31 11:45:00', true];
+        yield 'rebuild finished in the second it started' => [1440, '2026-01-01 11:45:00', '2026-01-01 11:45:00', false];
+    }
+
+    public function testOnlyChangedFiltersMakeTheRebuildDue(): void
+    {
+        $filter  = ['object' => 'lead', 'glue' => 'and', 'field' => 'city', 'type' => 'text', 'operator' => '=', 'properties' => ['filter' => 'Prague']];
+        $segment = new LeadList();
+        $segment->setFilters([$filter]);
+        $segment->setRebuildIntervalMinutes(1440);
+        $segment->setLastRebuildStartDate(new \DateTime('2026-01-01 12:00:00'));
+        $segment->setLastBuiltDate(new \DateTime('2026-01-01 12:00:10'));
+        $now = new \DateTime('2026-01-01 12:01:00');
+
+        $segment->setFilters([$filter]);
+        $segment->setName('New name');
+        $this->assertFalse($segment->isRebuildDue($now));
+
+        $filter['properties']['filter'] = 'Brno';
+        $segment->setFilters([$filter]);
+        $this->assertTrue($segment->isRebuildDue($now));
+    }
+
+    #[DataProvider('slowUnfinishedRebuildProvider')]
+    public function testAnUnfinishedRebuildOfASlowSegmentWaitsLonger(int $intervalMinutes, string $now, bool $isDue): void
+    {
+        $segment = new LeadList();
+        $segment->setRebuildIntervalMinutes($intervalMinutes);
+        $segment->setLastRebuildStartDate(new \DateTime('2026-01-01 00:00:00'));
+        $segment->setLastBuiltTime(1200.0);
+
+        $this->assertSame($isDue, $segment->isRebuildDue(new \DateTime($now)));
+    }
+
+    /**
+     * @return iterable<string, array{int, string, bool}>
+     */
+    public static function slowUnfinishedRebuildProvider(): iterable
+    {
+        yield 'before ten times the last build time' => [1440, '2026-01-01 03:19:00', false];
+        yield 'after ten times the last build time' => [1440, '2026-01-01 03:20:00', true];
+        yield 'before an interval that is shorter than that' => [120, '2026-01-01 01:59:00', false];
+        yield 'after an interval that is shorter than that' => [120, '2026-01-01 02:00:00', true];
+    }
+
+    #[DataProvider('lastRebuildProvider')]
+    public function testIsLastRebuildFinished(?string $lastStart, ?string $lastBuilt, bool $isFinished): void
+    {
+        $segment = new LeadList();
+        $segment->setLastRebuildStartDate($lastStart ? new \DateTime($lastStart) : null);
+        $segment->setLastBuiltDate($lastBuilt ? new \DateTime($lastBuilt) : null);
+
+        $this->assertSame($isFinished, $segment->isLastRebuildFinished());
+    }
+
+    /**
+     * @return iterable<string, array{?string, ?string, bool}>
+     */
+    public static function lastRebuildProvider(): iterable
+    {
+        yield 'no start stored' => [null, null, true];
+        yield 'built after the start' => ['2026-01-01 12:00:00', '2026-01-01 12:05:00', true];
+        yield 'built in the second of the start' => ['2026-01-01 12:00:00', '2026-01-01 12:00:00', true];
+        yield 'built before the start' => ['2026-01-01 12:00:00', '2025-12-31 12:00:00', false];
+        yield 'never built' => ['2026-01-01 12:00:00', null, false];
+    }
 }

@@ -111,6 +111,12 @@
                         <table class="table table-hover mb-0">
                             <tbody>
                             {{ include('@MauticCore/Helper/details.html.twig', {'entity': list}) }}
+                            {% if list.rebuildIntervalMinutes %}
+                            <tr>
+                                <td width="20%"><span class="fw-bold textTitle">{{ 'mautic.lead.list.rebuild_interval'|trans }}</span></td>
+                                <td>{{ 'mautic.lead.list.rebuild_interval.every'|trans({'%minutes%': list.rebuildIntervalMinutes}) }}</td>
+                            </tr>
+                            {% endif %}
                             {% if list.lastBuiltTime %}
                             <tr>
                                 <td width="20%"><span class="fw-bold textTitle">{{ 'mautic.lead.list.last_built_time'|trans }}</span></td>
