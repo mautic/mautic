@@ -13,12 +13,6 @@ parameters:
 			path: app/bundles/CampaignBundle/Entity/Event.php
 
 		-
-			message: '#^Cannot assign offset ''label'' to string\.$#'
-			identifier: offsetAssign.dimType
-			count: 1
-			path: app/bundles/ChannelBundle/Helper/ChannelListHelper.php
-
-		-
 			message: '#^Expression in empty\(\) is not falsy\.$#'
 			identifier: empty.expr
 			count: 1
@@ -133,28 +127,10 @@ parameters:
 			path: app/bundles/LeadBundle/Segment/Query/Filter/ForeignFuncFilterQueryBuilder.php
 
 		-
-			message: '#^Offset ''formType'' does not exist on array\{label\: false\}\.$#'
-			identifier: offsetAccess.notFound
-			count: 1
-			path: app/bundles/PageBundle/Form/Type/AbTestPropertiesType.php
-
-		-
-			message: '#^Offset ''formTypeOptions'' on array\{label\: false\} in isset\(\) does not exist\.$#'
-			identifier: isset.offset
-			count: 1
-			path: app/bundles/PageBundle/Form/Type/AbTestPropertiesType.php
-
-		-
 			message: '#^Parameter \#1 \$code of method Mautic\\PageBundle\\Entity\\VideoHit\:\:setCode\(\) expects int, string given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/bundles/PageBundle/Model/VideoModel.php
-
-		-
-			message: '#^Variable \$totalPages in isset\(\) always exists and is not nullable\.$#'
-			identifier: isset.variable
-			count: 1
-			path: app/bundles/ReportBundle/Controller/ReportController.php
 
 		-
 			message: '#^Method Mautic\\SmsBundle\\Sms\\TransportInterface\:\:sendSms\(\) invoked with 3 parameters, 2 required\.$#'

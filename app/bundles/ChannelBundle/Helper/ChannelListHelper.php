@@ -14,7 +14,7 @@ final class ChannelListHelper
     private array $channels = [];
 
     /**
-     * @var array<string,string[]>
+     * @var array<string,array<string,array<string,mixed>>>
      */
     private array $featureChannels = [];
 
