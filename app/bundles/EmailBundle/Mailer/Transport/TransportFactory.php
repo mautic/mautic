@@ -67,7 +67,9 @@ class TransportFactory
             return null;
         } catch (IncompleteDsnException) {
             // Inspect the installed factory's credential requirements, not provider names.
-        } catch (ExceptionInterface) {
+        } catch (ExceptionInterface|\TypeError) {
+            // A third-party factory may type-check missing credentials before reporting
+            // an incomplete DSN. Failed probes cannot establish a single-key contract.
             return null;
         }
 
@@ -82,7 +84,7 @@ class TransportFactory
                 $accepted[] = $candidate;
             } catch (IncompleteDsnException) {
                 // A transport requiring both user and password must keep both unchanged.
-            } catch (ExceptionInterface) {
+            } catch (ExceptionInterface|\TypeError) {
                 return null;
             }
         }
