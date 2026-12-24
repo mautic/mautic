@@ -2153,7 +2153,7 @@ abstract class AbstractIntegration implements UnifiedIntegrationInterface
     }
 
     /**
-     * @param bool|Exception $error
+     * @param false|string|Exception $error
      *
      * @return int Number ignored due to being duplicates
      *
