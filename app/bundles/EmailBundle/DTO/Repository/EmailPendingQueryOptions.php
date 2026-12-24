@@ -36,6 +36,8 @@ final class EmailPendingQueryOptions
 
     private bool $segmentMembershipViaJoin = false;
 
+    private bool $sendToDnc = false;
+
     public function __construct(
         private readonly int $emailId
     )
@@ -177,6 +179,16 @@ final class EmailPendingQueryOptions
     public function setSegmentMembershipViaJoin(bool $segmentMembershipViaJoin): self
     {
         return $this->copy('segmentMembershipViaJoin', $segmentMembershipViaJoin);
+    }
+
+    public function getSendToDnc(): bool
+    {
+        return $this->sendToDnc;
+    }
+
+    public function setSendToDnc(bool $sendToDnc): self
+    {
+        return $this->copy('sendToDnc', $sendToDnc);
     }
 
     private function copy(string $property, mixed $value): self
