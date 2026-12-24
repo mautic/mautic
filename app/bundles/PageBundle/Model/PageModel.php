@@ -6,6 +6,7 @@ use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\ORM\EntityManagerInterface;
 use GuzzleHttp\Psr7\Query;
 use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Entity\VariantEntityInterface;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
@@ -747,6 +748,32 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         if (null !== $channel && null !== $channelId) {
             $this->trackableRepository->upHitCount($redirect->getId(), $channel, $channelId);
         }
+    }
+
+    /**
+     * Whether the email bot check takes the click for one a mail scanner made. The address is checked on an unsaved
+     * entity, so nothing about the visitor is stored.
+     *
+     * @param array<string, mixed> $clickthrough
+     */
+    public function isClickByEmailBot(array $clickthrough, Request $request): bool
+    {
+        $trackingHash = $clickthrough['stat'] ?? null;
+        if (!is_string($trackingHash) || '' === $trackingHash || !array_key_exists('email', $clickthrough)) {
+            return false;
+        }
+
+        $stat = $this->statRepository->findOneBy(['trackingHash' => $trackingHash]);
+        if (!$stat instanceof Stat) {
+            return false;
+        }
+
+        return $this->botRatioHelper->isHitByBot(
+            $stat,
+            new \DateTime(),
+            new IpAddress((string) $request->getClientIp()),
+            (string) $request->server->get('HTTP_USER_AGENT')
+        );
     }
 
     /**

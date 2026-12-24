@@ -36,6 +36,15 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
 
     protected $useCleanupRollback = false;
 
+    protected function setUp(): void
+    {
+        if (str_contains($this->name(), 'MailScanner')) {
+            $this->configParams['bot_helper_blocked_ip_addresses'] = ['203.0.113.99'];
+        }
+
+        parent::setUp();
+    }
+
     /**
      * @return iterable<string, array{bool}>
      */
@@ -87,6 +96,11 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(0, $pageHits(), 'so no points, campaign decision or webhook follows from it');
         $this->assertSame(0, $redirect->getUniqueHits(), 'without an identifier the click does not count as unique');
         $this->assertStringNotContainsString('no-activity', $target, 'their data is not passed on to the other site');
+
+        // A second click right away comes with the cookie of the first one, and nobody is looked up for it
+        $this->client->request(Request::METHOD_GET, $this->client->getRequest()->getRequestUri());
+        $this->assertResponseStatusCodeSame(302);
+        $this->assertSame('https://example.com/?who=', (string) $this->client->getResponse()->headers->get('Location'), 'the token is not left in the address');
         $this->assertCount(0, $contact->getIpAddresses(), 'their IP address is not stored');
         $this->assertNull($contact->getLastActive());
         $this->assertSame(0, $this->getContainer()->get(LeadDeviceRepository::class)->count(['lead' => $contact]), 'and their browser is not stored as a device');
@@ -237,6 +251,55 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * The browser still holds a device ID of a contact who turned tracking off, and the link names another contact.
+     */
+    public function testTrackingScriptStillAnswersAContactWhoAllowsTrackingOnABrowserAnotherContactUsed(): void
+    {
+        $optedOut = $this->createContact(false);
+        $this->createDevice($optedOut, 'noactivitystaledevice1');
+        $this->client->getCookieJar()->set(new Cookie('mautic_device_id', 'noactivitystaledevice1'));
+
+        $tracked = new Lead();
+        $tracked->setEmail('still-tracked@example.com');
+        $this->em->persist($tracked);
+        $this->em->flush();
+
+        $this->client->request(
+            Request::METHOD_POST,
+            '/mtc/event',
+            ['page_url' => 'https://example.com/', 'ct' => $this->createClickthrough($tracked)]
+        );
+        $this->assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame($tracked->getId(), $response['id']);
+        $this->assertNotEmpty($response['device_id']);
+        $this->assertNotSame('noactivitystaledevice1', $response['device_id']);
+    }
+
+    /**
+     * The first click is taken for a mail scanner's. The next one comes with its cookie and must not be counted either.
+     */
+    public function testClickThatFollowsOneOfAMailScannerIsNotCounted(): void
+    {
+        $contact  = $this->createContact(true);
+        $redirect = $this->createRedirect('https://example.com/');
+        $uri      = sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $this->createClickthrough($contact, 1));
+
+        $this->client->followRedirects(false);
+        foreach ([1, 2] as $click) {
+            $this->client->request(Request::METHOD_GET, $uri, [], [], ['REMOTE_ADDR' => '203.0.113.99']);
+            $this->assertResponseStatusCodeSame(302);
+        }
+
+        $this->em->clear();
+        $redirect = $this->getContainer()->get(RedirectRepository::class)->find($redirect->getId());
+        $this->assertInstanceOf(Redirect::class, $redirect);
+        $this->assertSame(0, $redirect->getHits());
+        $this->assertSame(0, $this->getContainer()->get(HitRepository::class)->count([]));
+    }
+
+    /**
      * @return \Closure(): int how many page hits listeners were told about, which is what points, campaigns and webhooks act on
      */
     private function countPageHitEvents(): \Closure
@@ -307,7 +370,7 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         return $redirect;
     }
 
-    private function createClickthrough(Lead $contact): string
+    private function createClickthrough(Lead $contact, ?int $emailId = null): string
     {
         $stat = new Stat();
         $stat->setTrackingHash('noactivitystat000000001');
@@ -319,7 +382,7 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
 
         return ClickthroughHelper::encodeArrayForUrl([
             'source' => [],
-            'email'  => null,
+            'email'  => $emailId,
             'stat'   => $stat->getTrackingHash(),
             'lead'   => $contact->getId(),
         ]);
