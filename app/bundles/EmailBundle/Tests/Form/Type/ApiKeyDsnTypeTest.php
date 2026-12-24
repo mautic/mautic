@@ -291,9 +291,8 @@ final readonly class CredentialShapeTransportFactory implements TransportFactory
 {
     public function __construct(
         private string $scheme,
-        private string $mode
-    )
-    {
+        private string $mode,
+    ) {
     }
 
     public function supports(Dsn $dsn): bool
