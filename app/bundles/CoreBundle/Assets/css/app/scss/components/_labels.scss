@@ -44,6 +44,10 @@
       text-decoration: none;
       cursor: pointer;
     }
+    &:focus-visible {
+      outline: 2px var(--outline-style) var(--focus);
+      outline-offset: -2px;
+    }
   }
 
   // Empty labels collapse automatically (not available in IE8)
