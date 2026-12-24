@@ -82,6 +82,9 @@ final class ThirdPartyDsnCompatibilityTest extends TypeTestCase
         return $values;
     }
 
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
     public static function credentialPairs(): iterable
     {
         yield 'full pair, no anonymous type error' => ['typed+api://user:secret@default', true];
@@ -100,19 +103,22 @@ final class TypedCredentialTransportFactory implements TransportFactoryInterface
 {
     public function create(Dsn $dsn): TransportInterface
     {
-        if ($dsn->getOption('typed_user')) {
-            $this->requireString($dsn->getUser());
+        if ($dsn->getOption('typed_user') && '' === $this->requireString($dsn->getUser())) {
+            throw new IncompleteDsnException('A user is required.');
         }
         if (null === $dsn->getUser()) {
             throw new IncompleteDsnException('A user is required.');
         }
-        $this->requireString($dsn->getPassword());
+        if ('' === $this->requireString($dsn->getPassword())) {
+            throw new IncompleteDsnException('A password is required.');
+        }
 
         return new NullTransport();
     }
 
-    private function requireString(string $credential): void
+    private function requireString(string $credential): string
     {
+        return trim($credential);
     }
 
     public function supports(Dsn $dsn): bool
