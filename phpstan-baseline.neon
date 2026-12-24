@@ -7,12 +7,6 @@ parameters:
 			path: app/bundles/ApiBundle/Controller/CommonApiController.php
 
 		-
-			message: '#^Unable to resolve the template type TEntity in call to method Mautic\\ApiBundle\\Helper\\BatchIdToEntityHelper\:\:orderByOriginalKey\(\)$#'
-			identifier: argument.templateType
-			count: 1
-			path: app/bundles/ApiBundle/Controller/FetchCommonApiController.php
-
-		-
 			message: '#^Parameter \#1 \$batchLimit of class Mautic\\CampaignBundle\\Executioner\\ContactFinder\\Limiter\\ContactLimiter constructor expects int, null given\.$#'
 			identifier: argument.type
 			count: 1
@@ -47,12 +41,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/bundles/CoreBundle/Controller/ExceptionController.php
-
-		-
-			message: '#^Unable to resolve the template type T in call to method Doctrine\\ORM\\EntityManagerInterface\:\:getRepository\(\)$#'
-			identifier: argument.templateType
-			count: 2
-			path: app/bundles/CoreBundle/Entity/CommonRepository.php
 
 		-
 			message: '#^Binary operation "\-" between 32 and string results in an error\.$#'
