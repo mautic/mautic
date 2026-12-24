@@ -44,11 +44,15 @@ final class DsnValidator extends ConstraintValidator
         }
 
         try {
-            $this->transportFactory->fromDsnObject($dsn);
+            $this->transportFactory->fromStringForValidation($value);
         } catch (UnsupportedSchemeException $e) {
             $this->context->addViolation($e->getMessage() ?: 'mautic.email.dsn.unsupported_scheme');
         } catch (ExceptionInterface $e) {
             $this->context->addViolation($e->getMessage() ?: 'mautic.email.dsn.invalid_dsn');
+        } catch (\TypeError) {
+            // Invalid credentials must remain invalid even when a third-party factory
+            // fails its own type check. Do not expose its exception or DSN in the form.
+            $this->context->addViolation('mautic.email.dsn.invalid_dsn');
         }
     }
 }
