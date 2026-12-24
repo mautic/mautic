@@ -4,6 +4,7 @@ namespace Mautic\CoreBundle\Controller;
 
 use Symfony\Component\Form\Form;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\Form\FormRenderer;
 use Symfony\Component\Form\FormView;
 use Twig\Environment;
 
@@ -27,7 +28,7 @@ trait FormThemeTrait
                 $fieldView = $formView[$name];
                 if ($theme = $field->getConfig()->getOption('default_theme')) {
                     $fieldThemes[] = $theme;
-                    $twig->get('form')->setTheme($fieldView, $theme);
+                    $twig->getRuntime(FormRenderer::class)->setTheme($fieldView, $theme);
                 }
 
                 if ($field->count()) {
@@ -41,7 +42,7 @@ trait FormThemeTrait
         $themes = (array) $themes;
         $themes = array_values(array_unique(array_merge($themes, $fieldThemes)));
 
-        $twig->get('form')->setTheme($formView, $themes);
+        $twig->getRuntime(FormRenderer::class)->setTheme($formView, $themes);
 
         return $formView;
     }
