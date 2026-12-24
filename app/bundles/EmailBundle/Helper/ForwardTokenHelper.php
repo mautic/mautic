@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mautic\EmailBundle\Helper;
+
+/**
+ * The copy of an email that recipients pass on only exists for an email that offers it with one of these tokens.
+ */
+final class ForwardTokenHelper
+{
+    public const array TOKENS = ['{forward_text}', '{forward_url}'];
+
+    /**
+     * Space between the links of a footer. Possessive, like the rest of the search, so content that only looks like
+     * a link or a separator is read once instead of again from every position.
+     */
+    private const string SPACE = '(?:\s|&nbsp;)*+';
+
+    /**
+     * Links that only make sense for the person the email was sent to. The text of a link stops at the next link.
+     */
+    private const string RECIPIENT_LINK = '<a\b(?>[^<>]*?(?<![\w-])href\s*+=\s*+)["\']\s*+\{(?:unsubscribe_url|dnc_url|resubscribe_url)\}\s*+["\'][^<>]*+>(?>[^<]+|<(?!\/?a\b))*+<\/a>';
+
+    /**
+     * The bar that footers put between their links, on its own or wrapped in a span.
+     */
+    private const string BAR = '(?:<span\b[^<>]*+>'.self::SPACE.'\|'.self::SPACE.'<\/span>|\|)';
+
+    public static function isOfferedIn(?string ...$contents): bool
+    {
+        foreach ($contents as $content) {
+            foreach (self::TOKENS as $token) {
+                if (null !== $content && str_contains($content, $token)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whoever gets the copy has nothing to unsubscribe from, so a link built around one of the recipient's own URLs
+     * is left out with its text, instead of staying as a link that leads nowhere. One separator next to the link
+     * goes with it, so the links that stay don't end up with two bars between them.
+     */
+    public static function removeRecipientLinks(string $content): string
+    {
+        $separator = self::SPACE.self::BAR.self::SPACE;
+        // A separator before the link is only looked for where its space starts
+        $pattern   = '/(?<!\s)(?<!&nbsp;)'.$separator.self::RECIPIENT_LINK.'|'.self::RECIPIENT_LINK.'(?:'.$separator.')?/is';
+
+        // The tokens of these links are emptied for the copy as well, so the content is safe to show as it is
+        return preg_replace($pattern, '', $content) ?? $content;
+    }
+}

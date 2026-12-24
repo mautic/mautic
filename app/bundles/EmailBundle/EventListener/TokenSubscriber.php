@@ -6,6 +6,7 @@ use Mautic\CoreBundle\Event\TokenReplacementEvent;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Event\EmailDisplayEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
+use Mautic\EmailBundle\Helper\ForwardTokenHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Helper\PrimaryCompanyHelper;
@@ -60,6 +61,7 @@ final readonly class TokenSubscriber
                     'lead'           => null,
                     'dynamicContent' => $dynamicContentAsArray,
                     'idHash'         => $event->getIdHash(),
+                    'forwardedCopy'  => $event->isForwardedCopy(),
                 ],
                 $email,
                 $event->isInternalSend()
@@ -87,19 +89,29 @@ final readonly class TokenSubscriber
 
         if ($lead instanceof Lead) {
             $lead = $this->primaryCompanyHelper->getProfileFieldsWithPrimaryCompany($lead);
-        } else {
+        } elseif (is_array($lead) && isset($lead['id'])) {
             $lead = $this->primaryCompanyHelper->mergePrimaryCompanyWithProfileFields($lead['id'], $lead);
+        } else {
+            // No contact, such as an internal send or a forwarded copy: the default content is used
+            $lead = null;
         }
+
+        $forwardedCopy = !empty($clickthrough['forwardedCopy']);
 
         foreach ($tokenData as $data) {
             // Default content
             $filterContent = $data['content'];
 
-            foreach ($data['filters'] as $filter) {
+            foreach (null === $lead ? [] : $data['filters'] as $filter) {
                 if ($this->matchFilterForLead($filter['filters'], $lead)) {
                     $filterContent = $filter['content'];
                     break;
                 }
+            }
+
+            if ($forwardedCopy) {
+                // The slot is put into the copy after the rest of it was cleaned, so its own links go here
+                $filterContent = ForwardTokenHelper::removeRecipientLinks($filterContent);
             }
 
             // Replace lead tokens in dynamic content (but no recurrence on dynamic content to avoid infinite loop)
@@ -109,15 +121,17 @@ final readonly class TokenSubscriber
                     'content' => $filterContent,
                     'email'   => $event->getPassthrough(),
                     'idHash'  => !empty($clickthrough['idHash']) ? $clickthrough['idHash'] : null,
-                    'tokens'  => $tokens,
-                    'lead'    => $lead,
+                    'tokens'        => $tokens,
+                    'lead'          => $lead,
+                    'forwardedCopy' => $forwardedCopy,
                 ],
                 true
             );
 
             $this->dispatcher->dispatch($emailSendEvent);
 
-            $untokenizedContent = $emailSendEvent->getContent(!$event->isInternalSend());
+            // The copy counts as an internal send, but nothing replaces the tokens of its slots later on
+            $untokenizedContent = $emailSendEvent->getContent($forwardedCopy || !$event->isInternalSend());
 
             $event->addToken('{dynamiccontent="'.$data['tokenName'].'"}', $untokenizedContent);
         }

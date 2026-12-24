@@ -2258,6 +2258,7 @@ After upgrading, clear the application cache and run `bin/console mautic:plugins
 - Methods that implicitly returned `null` (a bare `return;` or no return at the end) now return `null` explicitly and declare a native return type:
     - `Mautic\PluginBundle\Integration\AbstractIntegration::getMauticLead()` and its override in `MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration` now return `?Mautic\LeadBundle\Entity\Lead`. A plugin integration that overrides `getMauticLead()` must declare `: ?Lead` (or the narrower `: Lead`), otherwise PHP fails with a fatal incompatible-declaration error. Callers must handle `null`.
     - `Mautic\ReportBundle\Model\ReportModel::exportResults()` now returns `StreamedResponse|Response|null` - `null` when a `$handle` is passed and the results are written to it. It also types `$format` as `string` and `$page` as `?int`; pass the page number as an integer.
+- `Mautic\EmailBundle\Event\EmailDisplayEvent` (`EmailEvents::EMAIL_ON_DISPLAY` before 8.0) can now run for the copy of an email that a recipient passes on, a public page with no contact. For that copy `getLead()` returns `null` and the new `EmailSendEvent::isForwardedCopy()` returns `true`, so a listener that reads the contact must handle a missing one. `Mautic\CoreBundle\Event\TokenReplacementEvent` carries the same flag in its clickthrough as `forwardedCopy` when the dynamic content of that copy is built.
 
 ### Native parameter and return types for plugin extension points
 
