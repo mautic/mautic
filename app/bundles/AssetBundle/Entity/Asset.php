@@ -1026,7 +1026,7 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
         return $this->disallow;
     }
 
-    public function setDisallow(bool $disallow): void
+    public function setDisallow(?bool $disallow): void
     {
         $this->disallow = $disallow;
     }

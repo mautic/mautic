@@ -2673,6 +2673,8 @@ Use the declaration from the "New type" column instead of the untyped one. For e
 
 These setters now take `?bool`: `Mautic\CampaignBundle\Entity\LeadEventLog::setNonActionPathTaken()`, `Mautic\EmailBundle\Entity\Email::setUseOwnerAsMailer()` / `setPublicPreview()`, `Mautic\FormBundle\Entity\Field::setShowLabel()` / `setShowWhenValueExists()` / `setAlwaysDisplay()`, and `Mautic\LeadBundle\Entity\CompanyLead::setPrimary()`. Pass `true`, `false` or `null`. Non-boolean scalars can be coerced by callers without strict types, but are rejected by callers using `declare(strict_types=1)`.
 
+`Mautic\AssetBundle\Entity\Asset::setDisallow()` now takes `?bool $disallow` too. Plugin overrides of it must accept `?bool` (an untyped parameter remains valid); narrowing the parameter to `bool` causes an incompatible-signature error.
+
 The following classes are final; update callers rather than overrides:
 
 - `Mautic\UserBundle\Model\RoleModel::setRolePermissions()` requires `?array $rawPermissions`. Arrays and `null` remain valid; other values are rejected.
