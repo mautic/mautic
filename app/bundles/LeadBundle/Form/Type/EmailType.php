@@ -133,7 +133,8 @@ final class EmailType extends AbstractType
                     'class'    => 'form-control',
                     'onchange' => 'Mautic.getLeadEmailContent(this)',
                 ],
-                'multiple' => false,
+                'multiple'   => false,
+                'email_type' => null,
             ]
         );
 
