@@ -103,19 +103,7 @@ parameters:
 			path: app/bundles/EmailBundle/EventListener/DashboardSubscriber.php
 
 		-
-			message: '#^Parameter \#2 \$dateFrom of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/Model/EmailModel.php
-
-		-
 			message: '#^Parameter \#2 \$emailId of method Mautic\\EmailBundle\\Entity\\StatRepository\:\:getUniqueClickedLinksPerContactAndEmail\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/bundles/EmailBundle/Model/EmailModel.php
-
-		-
-			message: '#^Parameter \#3 \$dateTo of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/bundles/EmailBundle/Model/EmailModel.php
@@ -125,18 +113,6 @@ parameters:
 			identifier: property.unusedType
 			count: 1
 			path: app/bundles/EmailBundle/Stat/Reference.php
-
-		-
-			message: '#^Parameter \#2 \$dateFrom of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/FormBundle/Model/SubmissionModel.php
-
-		-
-			message: '#^Parameter \#3 \$dateTo of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/FormBundle/Model/SubmissionModel.php
 
 		-
 			message: '#^Parameter \#2 \$objectId of method Mautic\\IntegrationsBundle\\Sync\\DAO\\Sync\\Report\\ReportDAO\:\:getObject\(\) expects int, string given\.$#'
@@ -149,18 +125,6 @@ parameters:
 			identifier: property.onlyWritten
 			count: 1
 			path: app/bundles/LeadBundle/Entity/LeadField.php
-
-		-
-			message: '#^Parameter \#2 \$dateFrom of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/LeadBundle/Model/LeadModel.php
-
-		-
-			message: '#^Parameter \#3 \$dateTo of class Mautic\\CoreBundle\\Helper\\Chart\\ChartQuery constructor expects DateTime, string\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/bundles/LeadBundle/Model/LeadModel.php
 
 		-
 			message: '#^Parameter \#3 \$y of method Mautic\\LeadBundle\\Segment\\Query\\Expression\\ExpressionBuilder\:\:func\(\) expects array\|string\|null, int given\.$#'
