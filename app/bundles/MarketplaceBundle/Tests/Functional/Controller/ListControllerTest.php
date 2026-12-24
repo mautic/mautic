@@ -12,6 +12,7 @@ use Psr\Http\Message\RequestInterface;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ListControllerTest extends MauticMysqlTestCase
 {
@@ -233,6 +234,31 @@ final class ListControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertSame($search, $crawler->filter('#list-search')->attr('value'));
         $this->assertCount(0, $this->getClientMockHandler());
+    }
+
+    public function testCatalogBannerIsNotPartOfTheAjaxResults(): void
+    {
+        $body = file_get_contents(__DIR__.'/../../ApiResponse/list.json');
+        $this->getClientMockHandler()->append(
+            new Response(SymfonyResponse::HTTP_OK, [], $body),
+            new Response(SymfonyResponse::HTTP_OK, [], $body),
+        );
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/marketplace');
+
+        $this->assertResponseIsSuccessful();
+        $banner = $crawler->filter('section[aria-labelledby="marketplace-catalog-heading"]');
+        $this->assertCount(1, $banner);
+        $translator = self::getContainer()->get(TranslatorInterface::class);
+        $this->assertSame($translator->trans('mautic.marketplace.browse.heading'), trim($banner->filter('#marketplace-catalog-heading')->text()));
+        $bannerSrc = (string) $banner->filter('img')->attr('src');
+        $this->assertStringContainsString('app/bundles/MarketplaceBundle/Assets/img/mautinaut.jpeg', $bannerSrc);
+        $this->assertStringNotContainsString('marketplace.mautic.org', $bannerSrc);
+
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/marketplace', ['tmpl' => 'list']);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString('marketplace-catalog-heading', (string) $this->client->getResponse()->getContent());
     }
 
     public function testArraySearchDoesNotBreakSubsequentVisits(): void
