@@ -6,11 +6,13 @@ namespace Mautic\LeadBundle\Tests\Tracker\Service\DeviceTrackingService;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Helper\CookieHelper;
+use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\RandomHelper\RandomHelperInterface;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
 use Mautic\LeadBundle\Entity\LeadDeviceRepository;
+use Mautic\LeadBundle\Tests\Helper\ContactTrackingPreferenceHelperTrait;
 use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingService;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -22,6 +24,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[AllowMockObjectsWithoutExpectations]
 final class DeviceTrackingServiceTest extends TestCase
 {
+    use ContactTrackingPreferenceHelperTrait;
+
     /**
      * @var MockObject&CookieHelper
      */
@@ -76,6 +80,7 @@ final class DeviceTrackingServiceTest extends TestCase
             ->with('mautic_device_id', null)
             ->willReturn($trackingId);
         $leadDeviceMock = new LeadDevice();
+        $leadDeviceMock->setLead(new Lead());
 
         $this->security->expects($this->once())
             ->method('isAnonymous')
@@ -119,6 +124,7 @@ final class DeviceTrackingServiceTest extends TestCase
     {
         $trackingId     = 'randomTrackingId';
         $leadDeviceMock = new LeadDevice();
+        $leadDeviceMock->setLead(new Lead());
         $requestMock    = $this->createStub(Request::class);
 
         $this->requestStackMock->expects($this->once())
@@ -147,6 +153,7 @@ final class DeviceTrackingServiceTest extends TestCase
         $trackingId     = 'randomTrackingId';
         $requestMock    = new Request(['mautic_device_id' => $trackingId]);
         $leadDeviceMock = new LeadDevice();
+        $leadDeviceMock->setLead(new Lead());
 
         $this->requestStackMock->expects($this->once())
             ->method('getCurrentRequest')
@@ -206,6 +213,7 @@ final class DeviceTrackingServiceTest extends TestCase
         $leadDeviceMock        = new LeadDevice();
         $trackingId            = 'randomTrackingId';
         $trackedLeadDeviceMock = new LeadDevice();
+        $trackedLeadDeviceMock->setLead(new Lead());
 
         $requestMock = $this->createStub(Request::class);
         $this->requestStackMock->expects($this->once())
@@ -239,6 +247,7 @@ final class DeviceTrackingServiceTest extends TestCase
         $leadDeviceMock           = new LeadDevice();
         $leadDeviceMock->setLead(new Lead());
         $trackedLeadDeviceMock    = new LeadDevice();
+        $trackedLeadDeviceMock->setLead(new Lead());
         $requestMock              = $this->createStub(Request::class);
         $trackingId               = 'randomTrackingId';
         $uniqueTrackingIdentifier = '1234567890abcdefghij123';
@@ -359,7 +368,33 @@ final class DeviceTrackingServiceTest extends TestCase
         $this->getDeviceTrackingService()->getTrackedDevice();
     }
 
-    private function getDeviceTrackingService(): DeviceTrackingService
+    public function testADeviceTrackedEarlierInTheRequestIsReplacedForAContactWhoTurnedTrackingOff(): void
+    {
+        $contactWhoTurnedTrackingOff = $this->createStub(Lead::class);
+        $contactWhoTurnedTrackingOff->method('getId')->willReturn(5);
+
+        $earlierDevice = new LeadDevice();
+        $earlierDevice->setLead(new Lead());
+
+        $device = new LeadDevice();
+        $device->setLead($contactWhoTurnedTrackingOff);
+
+        $this->security->method('isAnonymous')->willReturn(true);
+        $this->requestStackMock->method('getCurrentRequest')->willReturn(new Request());
+        $this->randomHelperMock->method('generate')->willReturn('1234567890abcdefghij123');
+
+        $service = $this->getDeviceTrackingService($contactWhoTurnedTrackingOff);
+        $service->trackCurrentDevice($earlierDevice, true);
+        $this->assertSame($earlierDevice, $service->getTrackedDevice());
+
+        $service->trackCurrentDevice($device, true);
+
+        $this->assertSame($device, $service->getTrackedDevice(), 'the earlier device is not taken for this contact');
+        $this->assertNull($device->getTrackingId());
+        $this->assertSame('1234567890abcdefghij123', $earlierDevice->getTrackingId(), 'the earlier device keeps its own tracking ID');
+    }
+
+    private function getDeviceTrackingService(?Lead $contactWhoTurnedTrackingOff = null): DeviceTrackingService
     {
         return new DeviceTrackingService(
             $this->cookieHelperMock,
@@ -367,7 +402,9 @@ final class DeviceTrackingServiceTest extends TestCase
             $this->leadDeviceRepositoryMock,
             $this->randomHelperMock,
             $this->requestStackMock,
-            $this->security
+            $this->security,
+            $this->createTrackingPreferenceHelper($contactWhoTurnedTrackingOff),
+            $this->createStub(IpLookupHelper::class)
         );
     }
 }
