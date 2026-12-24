@@ -63,8 +63,8 @@ final readonly class FileUploadValidator
     }
 
     /**
-     * @param int    $fileSize
-     * @param string $maxUploadSizeMB Max file size in MB
+     * @param int              $fileSize
+     * @param int|float|string $maxUploadSizeMB Max file size in MB
      *
      * @throws FileInvalidException
      */

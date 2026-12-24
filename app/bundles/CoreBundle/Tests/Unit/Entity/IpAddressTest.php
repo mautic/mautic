@@ -48,6 +48,23 @@ final class IpAddressTest extends TestCase
         $this->assertTrue($ipAddress->isTrackable());
     }
 
+    public function testInvalidNetmaskIsSkipped(): void
+    {
+        $ipAddress = new IpAddress();
+        $ipAddress->setDoNotTrackList(
+            [
+                '10.0.0.0/',
+                '10.0.0.0/abc',
+            ]
+        );
+
+        $ipAddress->setIpAddress('10.0.0.1');
+        $this->assertTrue($ipAddress->isTrackable());
+
+        $ipAddress->setIpAddress('192.168.0.1');
+        $this->assertTrue($ipAddress->isTrackable());
+    }
+
     public function testIpWildcard(): void
     {
         $ipAddress = new IpAddress();

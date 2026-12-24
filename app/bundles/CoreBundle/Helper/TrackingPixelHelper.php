@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\CoreBundle\Helper;
 
 use Symfony\Component\HttpFoundation\Request;
@@ -27,7 +29,7 @@ final class TrackingPixelHelper
 
         // turn off gzip compression
         if (function_exists('apache_setenv')) {
-            apache_setenv('no-gzip', 1);
+            apache_setenv('no-gzip', '1');
         }
 
         ini_set('zlib.output_compression', '0');
