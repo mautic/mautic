@@ -11,6 +11,19 @@ use Symfony\Component\HttpKernel\KernelInterface;
 
 final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
 {
+    protected function setUp(): void
+    {
+        if ('testTranslationsAreSavedPerLanguage' === $this->name()) {
+            $this->configParams['locale'] = 'pt_BR';
+        }
+        if ('testReorderingOtherLanguagesPreservesTheLegacyFallback' === $this->name()) {
+            $this->configParams['locale']           = 'en_US';
+            $this->configParams['unsubscribe_text'] = 'Existing fallback';
+        }
+
+        parent::setUp();
+    }
+
     public function testValuesAreEscapedProperly(): void
     {
         $data = [
@@ -68,6 +81,91 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($data['user'], $form['config[emailconfig][mailer_dsn][user]']->getValue());
         $this->assertSame('🔒', $form['config[emailconfig][mailer_dsn][password]']->getValue());
         $this->assertSame($data['type'], $form['config[emailconfig][mailer_dsn][options][list][0][value]']->getValue());
+    }
+
+    public function testTranslationsAreSavedPerLanguage(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/emailconfig');
+        $this->assertResponseIsSuccessful();
+
+        $form   = $crawler->selectButton('config[buttons][save]')->form();
+        $values = $form->getPhpValues();
+
+        $currentList = $values['config']['emailconfig']['unsubscribe_text_translations']['list'];
+        $this->assertCount(1, $currentList);
+        $this->assertSame('pt_BR', $currentList[0]['label']);
+        $this->assertStringContainsString('Unsubscribe</a>', (string) $currentList[0]['value']);
+
+        $values['config']['emailconfig']['unsubscribe_text_translations']['list'] = [
+            ['label' => 'pt_BR', 'value' => '<a href="|URL|">Descadastrar</a>'],
+            ['label' => 'es', 'value' => '<a href="|URL|">Darse de baja</a>'],
+            ['label' => 'en_US', 'value' => '<a href="|URL|">Unsubscribe</a>'],
+        ];
+        $values['config']['emailconfig']['default_signature_text_translations']['list'] = [
+            ['label' => 'en_US', 'value' => "Best regards,\n|FROM_NAME|"],
+            ['label' => 'pt_BR', 'value' => '0'],
+        ];
+
+        $this->client->request($form->getMethod(), $form->getUri(), $values);
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame(
+            ['pt_BR' => '<a href="|URL|">Descadastrar</a>', 'es' => '<a href="|URL|">Darse de baja</a>', 'en_US' => '<a href="|URL|">Unsubscribe</a>'],
+            $this->getConfigParameters()['unsubscribe_text_translations']
+        );
+        $this->assertSame('<a href="|URL|">Descadastrar</a>', $this->getConfigParameters()['unsubscribe_text'] ?? null);
+        $this->assertSame(['en_US' => "Best regards,\n|FROM_NAME|", 'pt_BR' => '0'], $this->getConfigParameters()['default_signature_text_translations']);
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/emailconfig');
+        $this->assertResponseIsSuccessful();
+
+        $form = $crawler->selectButton('config[buttons][save]')->form();
+        $this->assertSame('es', $form['config[emailconfig][unsubscribe_text_translations][list][1][label]']->getValue());
+        $this->assertSame('<a href="|URL|">Darse de baja</a>', $form['config[emailconfig][unsubscribe_text_translations][list][1][value]']->getValue());
+        $this->assertSame('0', $form['config[emailconfig][default_signature_text_translations][list][1][value]']->getValue());
+    }
+
+    public function testReorderingOtherLanguagesPreservesTheLegacyFallback(): void
+    {
+        $rows = [
+            ['label' => 'es', 'value' => 'Darse de baja'],
+            ['label' => 'pt_BR', 'value' => 'Descadastrar'],
+        ];
+
+        foreach ([$rows, array_reverse($rows)] as $order) {
+            $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/emailconfig');
+            self::assertResponseIsSuccessful();
+            $form   = $crawler->selectButton('config[buttons][save]')->form();
+            $values = $form->getPhpValues();
+            $values['config']['emailconfig']['unsubscribe_text_translations']['list'] = $order;
+
+            $this->client->request($form->getMethod(), $form->getUri(), $values);
+            self::assertResponseIsSuccessful();
+            $parameters = $this->getConfigParameters();
+            $this->assertSame(array_column($order, 'value', 'label'), $parameters['unsubscribe_text_translations']);
+            $this->assertSame('Existing fallback', $parameters['unsubscribe_text']);
+        }
+    }
+
+    public function testDuplicateTranslationLanguagesAreRejected(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/emailconfig');
+        $this->assertResponseIsSuccessful();
+
+        $form   = $crawler->selectButton('config[buttons][save]')->form();
+        $values = $form->getPhpValues();
+        $values['config']['emailconfig']['unsubscribe_text_translations']['list'] = [
+            ['label' => 'pt_BR', 'value' => 'Descadastrar'],
+            ['label' => 'pt_BR', 'value' => 'Cancelar'],
+        ];
+
+        $this->client->request($form->getMethod(), $form->getUri(), $values);
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('Each language can only be added once.', (string) $this->client->getResponse()->getContent());
+
+        $saved = $this->getConfigParameters()['unsubscribe_text_translations'] ?? [];
+        $this->assertNotContains('Descadastrar', $saved);
+        $this->assertNotContains('Cancelar', $saved);
     }
 
     /**
