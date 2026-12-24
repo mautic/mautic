@@ -358,18 +358,23 @@ final class IntegrationHelper
         if ($find) {
             // regex to find a match
             return [
-                'twitter'  => "/twitter.com\/(.*?)($|\/)/",
+                'twitter' => [
+                    '~^(?:https?://)?(?:www\.)?x\.com/([^/?#]+)~i',
+                    '~^(?:https?://)?(?:(?:www|mobile)\.)?twitter\.com/([^/?#]+)~i',
+                ],
                 'facebook' => [
                     "/facebook.com\/(.*?)($|\/)/",
                     "/fb.me\/(.*?)($|\/)/",
                 ],
                 'linkedin'  => "/linkedin.com\/in\/(.*?)($|\/)/",
                 'instagram' => "/instagram.com\/(.*?)($|\/)/",
+                'tiktok'    => '~^(?:https?://)?(?:www\.)?tiktok\.com/@([^/?#]+)~i',
                 'pinterest' => "/pinterest.com\/(.*?)($|\/)/",
                 'klout'     => "/klout.com\/(.*?)($|\/)/",
                 'youtube'   => [
-                    "/youtube.com\/user\/(.*?)($|\/)/",
-                    "/youtu.be\/user\/(.*?)($|\/)/",
+                    '~^(?:https?://)?(?:(?:www|m)\.)?youtube\.com/@([^/?#]+)~i',
+                    '~^(?:https?://)?(?:(?:www|m)\.)?youtube\.com/user/([^/?#]+)~i',
+                    '~^(?:https?://)?(?:www\.)?youtu\.be/user/([^/?#]+)~i',
                 ],
                 'flickr' => "/flickr.com\/photos\/(.*?)($|\/)/",
                 'skype'  => "/skype:(.*?)($|\?)/",
@@ -378,13 +383,14 @@ final class IntegrationHelper
 
         // populate placeholder
         return [
-            'twitter'    => 'https://twitter.com/%handle%',
+            'twitter'    => 'https://x.com/%handle%',
             'facebook'   => 'https://facebook.com/%handle%',
             'linkedin'   => 'https://linkedin.com/in/%handle%',
             'instagram'  => 'https://instagram.com/%handle%',
+            'tiktok'     => 'https://tiktok.com/@%handle%',
             'pinterest'  => 'https://pinterest.com/%handle%',
             'klout'      => 'https://klout.com/%handle%',
-            'youtube'    => 'https://youtube.com/user/%handle%',
+            'youtube'    => 'https://youtube.com/@%handle%',
             'flickr'     => 'https://flickr.com/photos/%handle%',
             'skype'      => 'skype:%handle%?call',
         ];

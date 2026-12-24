@@ -9,7 +9,7 @@
 
 ### Social media integrations
 
-`MauticSocialBundle` and the bundled `mautic/plugin-social` package have been removed. This removes the Facebook, Twitter/X, Instagram and Foursquare integrations, Social Monitoring, tweets, the `twitter.tweet` campaign action and the `plugin.loginSocial` form field. CRM integrations in `MauticCrmBundle` are unaffected, as are contact social-profile fields and social links in emails.
+`MauticSocialBundle` and the bundled `mautic/plugin-social` package have been removed. This removes the Facebook, Twitter/X, Instagram and Foursquare integrations, Social Monitoring, tweets, the `twitter.tweet` campaign action and the `plugin.loginSocial` form field. CRM integrations in `MauticCrmBundle` and social links in emails are unaffected. Contact social-profile field changes are described below.
 
 Before upgrading:
 
@@ -19,6 +19,12 @@ Before upgrading:
 - For Composer-managed installations, remove any explicit `mautic/plugin-social` requirement from the project's `composer.json` as part of the upgrade.
 
 After upgrading, clear the application cache and run `bin/console mautic:plugins:reload` to mark the removed plugin as missing. Existing integration settings and social tables are retained; this removal does not delete historical data or automatically rewrite campaigns and forms.
+
+### Default contact social fields
+
+The `googleplus`, `foursquare` and `skype` contact fields are removed, including their stored values. Back up or export these values before upgrading. This also applies to custom fields with the same aliases that are indistinguishable from the defaults. The migration stops if a removed field has a custom label, a different type or group, or if a segment filters on it. Export or rename repurposed fields, remove affected segment filters, and remap form fields linked to these aliases before upgrading. Existing `tiktok` and `youtube` fields must have the expected text type and social group.
+
+The Twitter field is displayed as X, but its `twitter` alias remains unchanged. TikTok and YouTube become default contact fields. Plugins calling `Mautic\PluginBundle\Helper\IntegrationHelper::getSocialProfileUrlRegex(true)` must handle the `twitter` entry as an array of patterns rather than a single regex string; iterate over the patterns to support both `x.com` and legacy `twitter.com` URLs.
 
 ### Other removed code
 
