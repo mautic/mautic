@@ -14,6 +14,7 @@ use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\ChannelBundle\Entity\MessageQueue;
 use Mautic\ChannelBundle\Model\MessageQueueModel;
+use Mautic\CoreBundle\Exception\RecordCanNotUnpublishException;
 use Mautic\CoreBundle\Helper\ArrayHelper;
 use Mautic\CoreBundle\Helper\Chart\BarChart;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
@@ -97,6 +98,18 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     public static function getName(): string
     {
         return 'email.email';
+    }
+
+    /**
+     * @param Email $entity
+     */
+    public function togglePublishStatus(object $entity): bool
+    {
+        if ($entity instanceof Email && $entity->isArchived()) {
+            throw new RecordCanNotUnpublishException('Restore this email before publishing it.');
+        }
+
+        return parent::togglePublishStatus($entity);
     }
 
     /**

@@ -42,7 +42,21 @@
 {% set customButtons = [] %}
 
 {% if not isEmbedded %}
-    {% if 'list' == emailType and not email.isEnableAbTest() %}
+    {% if archiveActionsEnabled and securityHasEntityAccess(permissions['email:archive:own'], permissions['email:archive:other'], email.getCreatedBy()) %}
+        {% set archiveButton = {
+            'attr': {
+                'class': 'btn btn-tertiary btn-nospin',
+                'data-toggle': 'ajaxmodal',
+                'data-target': '#MauticSharedModal',
+                'data-header': (email.isArchived() ? 'mautic.email.archive.restore.title' : (email.getIsPublished() ? 'mautic.email.archive.published.title' : 'mautic.email.archive.unpublished.title'))|trans,
+                'href': path('mautic_email_action', {'objectAction': email.isArchived() ? 'restore' : 'archive', 'objectId': email.getId(), 'return': 'detail'}),
+            },
+            'iconClass': email.isArchived() ? 'ri-inbox-unarchive-line' : 'ri-inbox-archive-line',
+            'btnText': (email.isArchived() ? 'mautic.email.archive.restore' : 'mautic.email.archive.archive')|trans,
+        } %}
+        {% set customButtons = customButtons|merge([archiveButton]) %}
+    {% endif %}
+    {% if not email.isArchived() and 'list' == emailType and not email.isEnableAbTest() %}
         {% set sendButton = {
             'attr'      : {
                 'data-toggle' : 'ajax',
@@ -59,7 +73,7 @@
 
         {% set customButtons = customButtons|merge([sendButton]) %}
     {% endif %}
-    {% if 'list' == emailType and not email.isEnableAbTest() %}
+    {% if not email.isArchived() and 'list' == emailType and not email.isEnableAbTest() %}
         {% set scheduleButton = {
             'attr' : {
                 'class'       : 'btn btn-tertiary btn-nospin',
@@ -87,7 +101,9 @@
         'iconClass' : 'ri-mail-send-line',
         'btnText'   : 'mautic.email.send.example',
     } %}
-    {% set customButtons = customButtons|merge([sendExampleButton]) %}
+    {% if not email.isArchived() %}
+        {% set customButtons = customButtons|merge([sendExampleButton]) %}
+    {% endif %}
     {% set heatmapButton = {
         'attr' : {
             'class'       : 'btn btn-tertiary btn-nospin',
@@ -102,7 +118,7 @@
     } %}
     {% set customButtons = customButtons|merge([heatmapButton]) %}
 
-    {% if permissions['email:emails:create']
+    {% if not email.isArchived() and permissions['email:emails:create']
         and not email.isTranslation(true)
         and not email.isVariant(true)
         and (email.hasTranslations() or email.hasVariants())
@@ -136,11 +152,27 @@
 
 {% block publishStatus %}
     {% if not isEmbedded %}
-    {{- include('@MauticCore/Helper/publishstatus_badge.html.twig', {
-        'entity': email,
-        'status': email.getPublishUp() is not null ? 'sending' : 'available',
-        'sendingStatus': email.getSendingStatus(),
-    }) -}}
+    {% if email.isArchived() %}
+        {% include '@MauticCore/Helper/_tag.html.twig' with { tags: [
+            {
+                color: 'warm-gray',
+                icon: 'ri-inbox-archive-line',
+                label: 'mautic.email.archive.archived',
+                attributes: {
+                    title: 'mautic.email.archive.archived_on'|trans({'%date%': dateToFullConcat(email.getArchivedAt())}),
+                    'data-bs-toggle': 'tooltip',
+                    'data-bs-placement': 'top',
+                    tabindex: 0
+                }
+            }
+        ] } %}
+    {% else %}
+        {{- include('@MauticCore/Helper/publishstatus_badge.html.twig', {
+            'entity': email,
+            'status': email.getPublishUp() is not null ? 'sending' : 'available',
+            'sendingStatus': email.getSendingStatus(),
+        }) -}}
+    {% endif %}
     <div class="label__divider"></div>
 
         {% include '@MauticCore/Helper/_tag.html.twig' with { tags: [
@@ -227,13 +259,13 @@
         {{- include('@MauticCore/Helper/page_actions.html.twig', {
             'item'            : email,
             'templateButtons' : {
-                'edit' : securityHasEntityAccess(
+                'edit' : not email.isArchived() and securityHasEntityAccess(
                     permissions['email:emails:editown'],
                     permissions['email:emails:editother'],
                     email.getCreatedBy(),
                 ),
-                'clone'  : permissions['email:emails:create'],
-                'delete' : securityHasEntityAccess(
+                'clone'  : permissions['email:emails:create'] and not email.isArchived(),
+                'delete' : not email.isArchived() and securityHasEntityAccess(
                     permissions['email:emails:deleteown'],
                     permissions['email:emails:deleteother'],
                     email.getCreatedBy()

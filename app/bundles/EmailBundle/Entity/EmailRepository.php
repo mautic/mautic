@@ -426,6 +426,7 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
     {
         $q = $this->createQueryBuilder('e');
         $q->select('partial e.{id, subject, name, language}');
+        $q->andWhere($q->expr()->isNull('e.archivedAt'));
 
         if (!empty($search)) {
             if (is_array($search)) {
@@ -642,6 +643,10 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
         $parameters      = [];
 
         switch ($command) {
+            case $this->translator->trans('mautic.email.email.searchcommand.isarchived'):
+            case $this->translator->trans('mautic.email.email.searchcommand.isarchived', [], null, 'en_US'):
+                $expr = $queryBuilder->expr()->isNotNull('e.archivedAt');
+                break;
             case $this->translator->trans('mautic.email.email.searchcommand.isexpired'):
             case $this->translator->trans('mautic.email.email.searchcommand.isexpired', [], null, 'en_US'):
                 $expr = sprintf(
@@ -728,6 +733,7 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
             'mautic.email.email.searchcommand.subject',
             'mautic.email.email.searchcommand.isexpired',
             'mautic.email.email.searchcommand.ispending',
+            'mautic.email.email.searchcommand.isarchived',
             'mautic.core.searchcommand.category',
             'mautic.core.searchcommand.lang',
             'mautic.email.email.searchcommand.triggered',

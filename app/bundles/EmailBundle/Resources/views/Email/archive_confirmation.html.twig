@@ -1,0 +1,23 @@
+{% if error is defined %}
+    <p class="alert alert-danger" role="alert">{{ error|trans }}</p>
+    <div class="bottom-form-buttons">
+        <button id="email-archive-close" type="button" class="btn btn-secondary btn-dnd btn-nospin" data-bs-dismiss="modal">{{ 'mautic.core.close'|trans }}</button>
+    </div>
+{% else %}
+    <form name="email_archive_confirmation" method="post" action="{{ actionUrl }}" data-toggle="ajax">
+        {% if operation == 'restore' %}
+            <p>{{ 'mautic.email.archive.restore.message'|trans }}</p>
+        {% elseif confirmation == 'unpublish' %}
+            <p>{{ 'mautic.email.archive.published.message'|trans }}</p>
+        {% else %}
+            <p>{{ 'mautic.email.archive.unpublished.message'|trans }}</p>
+        {% endif %}
+        <input type="hidden" name="confirmation" value="{{ confirmation }}">
+        <input type="hidden" name="confirmed" value="yes">
+        <input type="hidden" name="_token" value="{{ csrf_token('email_' ~ operation ~ '_' ~ objectId ~ '_' ~ confirmation) }}">
+        <div class="bottom-form-buttons">
+            <button id="email-archive-no-{{ objectId }}" type="button" class="btn btn-secondary btn-dnd btn-nospin" data-bs-dismiss="modal">{{ 'mautic.core.form.no'|trans }}</button>
+            <button id="email-archive-yes-{{ objectId }}" type="submit" class="btn btn-primary">{{ 'mautic.core.form.yes'|trans }}</button>
+        </div>
+    </form>
+{% endif %}

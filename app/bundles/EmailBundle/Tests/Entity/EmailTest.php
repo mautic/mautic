@@ -10,6 +10,117 @@ use PHPUnit\Framework\TestCase;
 
 final class EmailTest extends TestCase
 {
+    public function testArchiveTimestampDefaultsToNullAndDerivesState(): void
+    {
+        $email = new Email();
+
+        $this->assertNull($email->getArchivedAt());
+        $this->assertFalse($email->isArchived());
+
+        $email->setIsPublished(false);
+        $archivedAt = new \DateTimeImmutable('2026-12-22 08:00:00', new \DateTimeZone('UTC'));
+        $this->assertSame($email, $email->setArchivedAt($archivedAt));
+        $this->assertSame($archivedAt, $email->getArchivedAt());
+        $this->assertTrue($email->isArchived());
+        $this->assertFalse($email->getIsPublished());
+
+        $email->setArchivedAt(null);
+        $this->assertFalse($email->isArchived());
+    }
+
+    public function testPublishedEmailCannotBeArchived(): void
+    {
+        $email = new Email();
+        $email->setIsPublished(true);
+        $changes = $email->getChanges();
+
+        try {
+            $email->setArchivedAt(new \DateTimeImmutable());
+            $this->fail('A published email must not receive an archive timestamp.');
+        } catch (\LogicException) {
+            $this->assertNull($email->getArchivedAt());
+            $this->assertTrue($email->getIsPublished());
+            $this->assertSame($changes, $email->getChanges());
+        }
+    }
+
+    public function testPendingEmailWithStoredPublicationTrueCannotBeArchived(): void
+    {
+        $email = new Email();
+        $email->setPublishUp(new \DateTime('+1 day'));
+
+        $this->assertTrue($email->getIsPublished());
+        $this->assertFalse($email->isPublished());
+        $this->expectException(\LogicException::class);
+
+        $email->setArchivedAt(new \DateTimeImmutable());
+    }
+
+    public function testArchivedEmailCannotBePublished(): void
+    {
+        $email = new Email();
+        $email->setIsPublished(false);
+        $archivedAt = new \DateTimeImmutable('2026-12-22 08:00:00', new \DateTimeZone('UTC'));
+        $email->setArchivedAt($archivedAt);
+        $changes = $email->getChanges();
+
+        try {
+            $email->setIsPublished(true);
+            $this->fail('An archived email must not be published.');
+        } catch (\LogicException) {
+            $this->assertSame($archivedAt, $email->getArchivedAt());
+            $this->assertFalse($email->getIsPublished());
+            $this->assertSame($changes, $email->getChanges());
+        }
+    }
+
+    public function testClearingArchiveTimestampAllowsLaterPublication(): void
+    {
+        $email = new Email();
+        $email->setIsPublished(false);
+        $email->setArchivedAt(new \DateTimeImmutable());
+
+        $email->setArchivedAt(null);
+        $email->setIsPublished(true);
+
+        $this->assertFalse($email->isArchived());
+        $this->assertTrue($email->getIsPublished());
+    }
+
+    public function testArchiveTimestampChangeIsTracked(): void
+    {
+        $email = new Email();
+        $email->setIsPublished(false);
+        $archivedAt = new \DateTimeImmutable('2026-12-22 08:00:00', new \DateTimeZone('UTC'));
+
+        $email->setArchivedAt($archivedAt);
+        $this->assertSame([null, $archivedAt->format(\DateTimeInterface::ATOM)], $email->getChanges()['archivedAt']);
+
+        $email->setArchivedAt(null);
+        $this->assertSame([$archivedAt->format(\DateTimeInterface::ATOM), null], $email->getChanges()['archivedAt']);
+    }
+
+    public function testArchiveTimestampDoesNotChangeExistingPublicationBehavior(): void
+    {
+        $email = new Email();
+        $email->setIsPublished(true);
+        $this->assertTrue($email->getIsPublished());
+        $email->setIsPublished(false);
+        $this->assertFalse($email->getIsPublished());
+    }
+
+    public function testCloneDoesNotInheritArchiveTimestamp(): void
+    {
+        $email = new Email();
+        $email->setIsPublished(false);
+        $email->setArchivedAt(new \DateTimeImmutable());
+
+        $clone = clone $email;
+
+        $this->assertFalse($clone->isArchived());
+        $this->assertNull($clone->getArchivedAt());
+    }
+
     public function testCloneResetPublishDates(): void
     {
         $email = new Email();
