@@ -2,6 +2,7 @@
 
 namespace Mautic\PageBundle\Model;
 
+use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\ORM\EntityManagerInterface;
 use GuzzleHttp\Psr7\Query;
 use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
@@ -425,7 +426,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
             // Lead came from a non-trackable IP so ignore. A browser that is only known to belong to a contact who
             // turned tracking off still has its click on a tracked link counted, with nothing that links it to them.
             if ($page instanceof Redirect && $this->ipLookupHelper->isVisitorUntracked()) {
-                $this->countUntrackedClick($page, is_array($query['ct'] ?? null) ? $query['ct'] : []);
+                $this->countClickOfUntrackedContact($page, $query);
             }
 
             return false;
@@ -440,7 +441,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
             $this->cookieHelper->deleteCookie('mautic_referer_id', sameSite: Cookie::SAMESITE_NONE);
 
             if ($page instanceof Redirect) {
-                $this->countUntrackedClick($page, is_array($query['ct'] ?? null) ? $query['ct'] : []);
+                $this->countClickOfUntrackedContact($page, $query);
             }
 
             return false;
@@ -707,6 +708,19 @@ final class PageModel extends FormModel implements GlobalSearchInterface
                     );
                 }
             }
+        }
+    }
+
+    /**
+     * @param array<mixed> $query
+     */
+    private function countClickOfUntrackedContact(Redirect $redirect, array $query): void
+    {
+        try {
+            $this->countUntrackedClick($redirect, is_array($query['ct'] ?? null) ? $query['ct'] : []);
+        } catch (DBALException $e) {
+            // A count that couldn't be written mustn't keep the visitor from the link
+            $this->logger->error('Could not count an untracked click: '.$e->getMessage(), ['exception' => $e]);
         }
     }
 

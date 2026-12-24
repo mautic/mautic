@@ -83,6 +83,11 @@ final class ContactRequestHelper
                 // visitor counts as untracked for whatever else handles the request.
                 $this->ipLookupHelper->markVisitorAsUntracked();
 
+                // What is already saved for them is still read, so a page can show in their language
+                if ($foundContact->getId() && [] === $foundContact->getFields()) {
+                    $foundContact = $this->leadModel->getEntity($foundContact->getId()) ?? $foundContact;
+                }
+
                 return $foundContact;
             }
 

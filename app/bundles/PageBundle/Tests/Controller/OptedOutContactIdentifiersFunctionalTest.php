@@ -265,8 +265,7 @@ final class OptedOutContactIdentifiersFunctionalTest extends MauticMysqlTestCase
         $contact = $this->createContactWithTrackedDevice(false);
 
         $this->clickEmailLink($contact);
-        // A later click, after the cookie that keeps the page behind the link from tracking the visitor has run out
-        $this->client->getCookieJar()->clear();
+        // The second click comes right away, with the cookie that keeps the page behind the link from tracking the visitor
         $this->client->request(Request::METHOD_GET, $this->client->getRequest()->getRequestUri());
 
         $this->assertSame(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->count([]), 'no click is recorded as a hit');

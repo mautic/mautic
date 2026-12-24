@@ -217,6 +217,25 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(0, $this->getContainer()->get(HitRepository::class)->count([]), 'and not recorded as a hit');
     }
 
+    public function testLandingPageStillShowsInTheLanguageOfAContactWhoTurnedTrackingOff(): void
+    {
+        $contact = $this->createContact(false);
+        $contact->addUpdatedField('preferred_locale', 'fr');
+        $this->getContainer()->get(LeadRepository::class)->saveEntity($contact);
+
+        $english = $this->createPage('no-activity-english', 'en', 'The page in English');
+        $this->createPage('no-activity-french', 'fr', 'La page en français', $english);
+        $clickthrough = $this->createClickthrough($contact);
+        $this->em->clear();
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/no-activity-english', ['ct' => $clickthrough]);
+
+        $this->assertResponseStatusCodeSame(302);
+        $this->assertStringContainsString('no-activity-french', (string) $this->client->getResponse()->headers->get('Location'));
+        $this->assertSame(0, $this->getContainer()->get(HitRepository::class)->count([]), 'and the visit is still not recorded');
+    }
+
     /**
      * @return \Closure(): int how many page hits listeners were told about, which is what points, campaigns and webhooks act on
      */
@@ -256,6 +275,25 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($contact);
         $this->em->persist($device);
         $this->em->flush();
+    }
+
+    private function createPage(string $alias, string $language, string $content, ?Page $translationOf = null): Page
+    {
+        $page = new Page();
+        if ($translationOf instanceof Page) {
+            $translationOf->addTranslationChild($page);
+            $page->setTranslationParent($translationOf);
+        }
+        $page->setIsPublished(true);
+        $page->setTitle($alias);
+        $page->setAlias($alias);
+        $page->setTemplate('blank');
+        $page->setCustomHtml($content);
+        $page->setLanguage($language);
+        $this->em->persist($page);
+        $this->em->flush();
+
+        return $page;
     }
 
     private function createRedirect(string $url): Redirect

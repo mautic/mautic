@@ -76,7 +76,7 @@ abstract class PageTestAbstract extends TestCase
         $this->mockTrackingId = hash('sha1', uniqid((string) mt_rand(), true));
     }
 
-    protected function getPageModel(bool $transliterationEnabled = true, bool $validatePageHitRequiredData = true): PageModel
+    protected function getPageModel(bool $transliterationEnabled = true, bool $validatePageHitRequiredData = true, ?RedirectRepository $redirectRepository = null, ?Lead $contactWhoTurnedTrackingOff = null): PageModel
     {
         $this->router = $this->createMock(UrlGeneratorInterface::class);
 
@@ -124,6 +124,10 @@ abstract class PageTestAbstract extends TestCase
                 if ('validate_page_hit_required_data' === $parameter) {
                     return $validatePageHitRequiredData;
                 }
+
+                if ('aggregate_analytics' === $parameter) {
+                    return true;
+                }
             });
         $validatorMock               = $this->createMock(ValidatorInterface::class);
 
@@ -156,12 +160,12 @@ abstract class PageTestAbstract extends TestCase
             $this->createStub(HitRepository::class), // $hitRepository
             $this->createStub(EmailRepository::class), // $emailRepository
             $this->createStub(UtmTagRepository::class), // $utmTagRepository
-            $this->createStub(RedirectRepository::class),
+            $redirectRepository ?? $this->createStub(RedirectRepository::class),
             $this->createStub(TrackableRepository::class),
             $this->createStub(LeadRepository::class),
             $this->createStub(CompanyLeadRepository::class),
             new AggregateAnalyticsHelper($coreParametersHelper),
-            $this->createTrackingPreferenceHelper(),
+            $this->createTrackingPreferenceHelper($contactWhoTurnedTrackingOff),
         );
     }
 

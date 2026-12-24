@@ -572,8 +572,10 @@ final class PublicController extends AbstractFormController
         }
 
         // A click from a message is still counted, with nothing that links it to the visitor. A clickthrough
-        // that doesn't decode counts as no clickthrough.
-        if (!$isClickTrackable && $isEmailTrackable && [] !== $clickthrough) {
+        // that doesn't decode counts as no clickthrough. So is a click that follows one Mautic didn't track,
+        // which the cookie of that earlier click keeps from being looked at any further.
+        $isClickUntracked = !$isClickTrackable || $request->cookies->get('Blocked-Tracking');
+        if ($isClickUntracked && $isEmailTrackable && [] !== $clickthrough) {
             try {
                 $pageModel->countUntrackedClick($redirect, $clickthrough);
             } catch (DBALException $e) {
