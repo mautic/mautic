@@ -146,6 +146,10 @@ class IpAddress
                 // has a netmask range
                 // https://gist.github.com/tott/7684443
                 [$range, $netmask]     = explode('/', $ip, 2);
+                if (!is_numeric($netmask)) {
+                    continue;
+                }
+
                 $range_decimal         = ip2long($range);
                 $ip_decimal            = ip2long($this->ipAddress);
                 $wildcard_decimal      = 2 ** (32 - (int) $netmask) - 1;
