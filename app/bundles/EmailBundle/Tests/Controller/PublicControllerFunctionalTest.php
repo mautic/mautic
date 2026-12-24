@@ -12,6 +12,7 @@ use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Event\TransportWebhookEvent;
 use Mautic\EmailBundle\Helper\MailHashHelper;
+use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
@@ -804,6 +805,95 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString('mautic.email.address.does.not.match.link', strip_tags($crawler->html()));
         $this->assertStringContainsString('Confirm your email address', strip_tags($crawler->html()));
         $this->assertStringNotContainsString('We are sorry to see you go!', strip_tags($crawler->html()));
+    }
+
+    /**
+     * The {unsubscribe_url} token leads to the validation page, and a batch email has that address in its List-Unsubscribe header.
+     */
+    public function testOneClickUnsubscribeOnTheAddressOfTheUnsubscribeToken(): void
+    {
+        $contact = $this->createLead();
+        $stat    = $this->getStat(null, $contact);
+        $this->em->flush();
+
+        $unsubscribeUrl = (string) self::getContainer()->get(EmailModel::class)->dispatchEmailSendEvent(
+            $stat->getEmail(),
+            ['id' => $contact->getId(), 'email' => $contact->getEmail()],
+            $stat->getTrackingHash()
+        )->getTokens()['{unsubscribe_url}'];
+        $this->assertStringContainsString('/email/validate/unsubscribe/', $unsubscribeUrl);
+
+        $this->client->request(Request::METHOD_POST, $unsubscribeUrl, ['List-Unsubscribe' => 'One-Click']);
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('Unsubscribed', $this->client->getResponse()->getContent());
+
+        $doNotContacts = $this->em->getRepository(DoNotContact::class)->findBy(['lead' => $contact->getId()]);
+        $this->assertCount(1, $doNotContacts);
+        $this->assertSame(DoNotContact::UNSUBSCRIBED, $doNotContacts[0]->getReason());
+        $this->assertSame('email', $doNotContacts[0]->getChannel());
+    }
+
+    public function testOneClickUnsubscribeOnTheValidationPageWithWrongSecretHashIsForbidden(): void
+    {
+        $contact = $this->createLead();
+        $stat    = $this->getStat(null, $contact);
+        $this->em->flush();
+
+        $this->client->request(
+            Request::METHOD_POST,
+            '/email/validate/unsubscribe/'.$this->getSecretHash('other@mautic.tld').'/'.$stat->getTrackingHash(),
+            ['List-Unsubscribe' => 'One-Click']
+        );
+
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+        $this->assertSame(0, $this->em->getRepository(DoNotContact::class)->count(['lead' => $contact->getId()]));
+    }
+
+    public function testOneClickUnsubscribeOnTheValidationPageWithoutStatIsNotFound(): void
+    {
+        $contact = $this->createLead();
+        $this->em->flush();
+
+        $this->client->request(
+            Request::METHOD_POST,
+            '/email/validate/unsubscribe/'.$this->getSecretHash($contact->getEmail()).'/non-existing-tracking-hash',
+            ['List-Unsubscribe' => 'One-Click']
+        );
+
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        $this->assertSame(0, $this->em->getRepository(DoNotContact::class)->count(['lead' => $contact->getId()]));
+    }
+
+    /**
+     * @param array<string, string> $parameters
+     */
+    #[DataProvider('requestsThatAreNotAOneClickUnsubscribe')]
+    public function testValidationPageStillAsksForTheEmailAddress(string $method, string $action, array $parameters): void
+    {
+        $contact = $this->createLead();
+        $stat    = $this->getStat(null, $contact);
+        $this->em->flush();
+
+        $this->client->request(
+            $method,
+            '/email/validate/'.$action.'/'.$this->getSecretHash($stat->getEmailAddress()).'/'.$stat->getTrackingHash(),
+            $parameters
+        );
+
+        self::assertResponseIsSuccessful();
+        $this->assertStringContainsString('Confirm your email address', strip_tags((string) $this->client->getResponse()->getContent()));
+        $this->assertSame(0, $this->em->getRepository(DoNotContact::class)->count(['lead' => $contact->getId()]));
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2: array<string, string>}>
+     */
+    public static function requestsThatAreNotAOneClickUnsubscribe(): iterable
+    {
+        yield 'link opened with the one-click parameter' => [Request::METHOD_GET, 'unsubscribe', ['List-Unsubscribe' => 'One-Click']];
+        yield 'POST without the one-click parameter' => [Request::METHOD_POST, 'unsubscribe', []];
+        yield 'one-click POST to resubscribe' => [Request::METHOD_POST, 'resubscribe', ['List-Unsubscribe' => 'One-Click']];
     }
 
     public function testLegacyResubscribeLinkRedirectsToValidateEmailForm(): void
