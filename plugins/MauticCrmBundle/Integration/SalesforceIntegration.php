@@ -140,8 +140,10 @@ class SalesforceIntegration extends CrmAbstractIntegration
 
     /**
      * Adds the PKCE challenge, which Salesforce can require when logging in through the org's own domain.
+     *
+     * @return string
      */
-    public function getAuthLoginUrl(): string
+    public function getAuthLoginUrl()
     {
         $url = parent::getAuthLoginUrl();
 
