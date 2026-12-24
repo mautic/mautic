@@ -11,7 +11,6 @@ use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping\ClassMetadata;
-use Doctrine\ORM\Mapping\MappingException;
 use Doctrine\ORM\Proxy\DefaultProxyClassNameResolver;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\Query\Expr;
@@ -134,42 +133,6 @@ abstract class CommonRepository extends ServiceEntityRepository
         }
 
         return $args;
-    }
-
-    /**
-     * @param class-string $className
-     *
-     * @throws MappingException
-     * @throws \Exception
-     */
-    public function createFromArray(string $className, array &$data): object
-    {
-        $entity        = new $className();
-        $meta          = $this->getEntityManager()->getClassMetadata($className);
-        $ormProperties = $this->getBaseColumns($className, true);
-
-        foreach ($ormProperties as $property => $dbCol) {
-            if (isset($data[$dbCol])) {
-                $v = $data[$dbCol];
-
-                if ($v && $meta->hasAssociation($property)) {
-                    $map = $meta->getAssociationMapping($property);
-                    $v   = $this->getEntityManager()->getRepository($map->targetEntity)->find($v);
-                    if (empty($v)) {
-                        throw new \Exception('Associate data not found');
-                    }
-                }
-
-                $method = 'set'.ucfirst($property);
-                if (method_exists($entity, $method)) {
-                    $entity->{$method}($v);
-                }
-
-                unset($data[$dbCol]);
-            }
-        }
-
-        return $entity;
     }
 
     /**
