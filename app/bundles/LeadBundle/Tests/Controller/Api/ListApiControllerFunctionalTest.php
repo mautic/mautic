@@ -555,6 +555,38 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($expectedErrorMessage, $response['errors'][0]['message']);
     }
 
+    public function testEditRejectsSegmentsThatUseEachOther(): void
+    {
+        $editedSegment = $this->saveSegment('Edited segment', 'edited-segment');
+        $otherSegment  = $this->saveSegment('Other segment', 'other-segment', $this->createSegmentFilters($editedSegment));
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_PATCH, "/api/segments/{$editedSegment->getId()}/edit", ['filters' => $this->createSegmentFilters($otherSegment)]);
+        $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+
+        $response             = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $expectedErrorMessage = 'filters: '.$this->translator->trans('mautic.core.segment.circular_dependency_exists', [], 'validators');
+        $this->assertSame($expectedErrorMessage, $response['errors'][0]['message']);
+    }
+
+    public function testBatchEditRejectsSegmentsThatUseEachOther(): void
+    {
+        $firstSegment  = $this->saveSegment('First segment', 'first-segment');
+        $secondSegment = $this->saveSegment('Second segment', 'second-segment');
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_PATCH, '/api/segments/batch/edit', [
+            ['id' => $firstSegment->getId(), 'filters' => $this->createSegmentFilters($secondSegment)],
+            ['id' => $secondSegment->getId(), 'filters' => $this->createSegmentFilters($firstSegment)],
+        ]);
+        $this->assertResponseIsSuccessful();
+
+        $response             = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $expectedErrorMessage = 'filters: '.$this->translator->trans('mautic.core.segment.circular_dependency_exists', [], 'validators');
+        $this->assertSame([Response::HTTP_OK, Response::HTTP_BAD_REQUEST], $response['statusCodes']);
+        $this->assertSame($expectedErrorMessage, $response['errors'][1]['message']);
+    }
+
     public function testSegmentWithCategory(): void
     {
         $categoryPayload = [
@@ -944,6 +976,23 @@ final class ListApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->listModel->saveEntity($segment);
 
         return $segment;
+    }
+
+    /**
+     * Returns filters that include the contacts of another segment.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function createSegmentFilters(LeadList $usedSegment): array
+    {
+        return [[
+            'glue'       => 'and',
+            'field'      => 'leadlist',
+            'object'     => 'lead',
+            'type'       => 'leadlist',
+            'operator'   => 'in',
+            'properties' => ['filter' => [$usedSegment->getId()]],
+        ]];
     }
 
     private function createCompanyWithDateCustomField(string $name, ?string $operator = null): Company
