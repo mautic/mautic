@@ -116,4 +116,41 @@ final class FileUploadValidatorTest extends TestCase
 
         $fileUploadValidator->validate($fileSize, $extension, $maxUploadSizeMB, $allowedExtensions, $extensionErrorMsg, $sizeErrorMsg);
     }
+
+    #[TestDox('Zip mimetype is accepted for zip-based formats like xlsx')]
+    public function testZipMimeTypeAcceptedForZipBasedExtension(): void
+    {
+        $translatorMock = $this->createMock(TranslatorInterface::class);
+        $translatorMock->expects($this->never())
+            ->method('trans');
+
+        $fileUploadValidator = new FileUploadValidator($translatorMock);
+
+        // Magic-bytes detection reports OOXML/ODF/EPUB containers as zip.
+        $fileUploadValidator->checkMimeType('application/zip', ['xlsx', 'docx', 'pdf'], extension: 'xlsx');
+        $fileUploadValidator->checkMimeType('application/zip', ['xlsx', 'docx', 'pdf'], extension: 'docx');
+        $fileUploadValidator->checkMimeTypesMatchExtension(['application/zip'], 'pptx');
+    }
+
+    #[TestDox('Zip mimetype is still rejected for plain zip and other extensions')]
+    public function testZipMimeTypeRejectedForOtherExtensions(): void
+    {
+        $translatorMock = $this->createMock(TranslatorInterface::class);
+        $translatorMock->method('trans')
+            ->willReturn('Invalid mimetype');
+
+        $fileUploadValidator = new FileUploadValidator($translatorMock);
+
+        foreach ([null, 'zip', 'pdf'] as $extension) {
+            try {
+                $fileUploadValidator->checkMimeType('application/zip', ['xlsx', 'docx', 'pdf'], extension: $extension);
+                $this->fail('Expected FileInvalidException for extension '.var_export($extension, true));
+            } catch (FileInvalidException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->expectException(FileInvalidException::class);
+        $fileUploadValidator->checkMimeTypesMatchExtension(['application/zip'], 'pdf');
+    }
 }
