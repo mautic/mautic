@@ -40,6 +40,8 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
     {
         if (str_contains($this->name(), 'MailScanner')) {
             $this->configParams['bot_helper_blocked_ip_addresses'] = ['203.0.113.99'];
+            // The blocked address alone is enough, so the test doesn't depend on how fast the clicks follow the email
+            $this->configParams['bot_helper_bot_ratio_threshold']  = 0.3;
         }
 
         parent::setUp();
@@ -278,17 +280,30 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * The first click is taken for a mail scanner's. The next one comes with its cookie and must not be counted either.
+     * @return iterable<string, array{array<string, string>}>
      */
-    public function testClickThatFollowsOneOfAMailScannerIsNotCounted(): void
+    public static function mailScannerProvider(): iterable
+    {
+        yield 'reaches Mautic directly' => [['REMOTE_ADDR' => '203.0.113.99']];
+        yield 'reaches Mautic through a proxy' => [['REMOTE_ADDR' => '198.51.100.7', 'HTTP_X_FORWARDED_FOR' => '203.0.113.99']];
+    }
+
+    /**
+     * The first click is taken for a mail scanner's. The next one comes with its cookie and must not be counted either.
+     *
+     * @param array<string, string> $server
+     */
+    #[DataProvider('mailScannerProvider')]
+    public function testClickThatFollowsOneOfAMailScannerIsNotCounted(array $server): void
     {
         $contact  = $this->createContact(true);
         $redirect = $this->createRedirect('https://example.com/');
-        $uri      = sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $this->createClickthrough($contact, 1));
+        // Sent long enough ago that only the address tells the scanner apart
+        $uri      = sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $this->createClickthrough($contact, 1, new \DateTime('-1 hour')));
 
         $this->client->followRedirects(false);
         foreach ([1, 2] as $click) {
-            $this->client->request(Request::METHOD_GET, $uri, [], [], ['REMOTE_ADDR' => '203.0.113.99']);
+            $this->client->request(Request::METHOD_GET, $uri, [], [], $server);
             $this->assertResponseStatusCodeSame(302);
         }
 
@@ -370,11 +385,11 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         return $redirect;
     }
 
-    private function createClickthrough(Lead $contact, ?int $emailId = null): string
+    private function createClickthrough(Lead $contact, ?int $emailId = null, ?\DateTime $dateSent = null): string
     {
         $stat = new Stat();
         $stat->setTrackingHash('noactivitystat000000001');
-        $stat->setDateSent(new \DateTime());
+        $stat->setDateSent($dateSent ?? new \DateTime());
         $stat->setEmailAddress((string) $contact->getEmail());
         $stat->setLead($contact);
         $this->em->persist($stat);

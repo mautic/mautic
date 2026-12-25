@@ -771,7 +771,8 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         return $this->botRatioHelper->isHitByBot(
             $stat,
             new \DateTime(),
-            new IpAddress((string) $request->getClientIp()),
+            // The same address the first click was checked with, which is the visitor's own behind a proxy too
+            new IpAddress((string) $this->ipLookupHelper->getIpAddressFromRequest()),
             (string) $request->server->get('HTTP_USER_AGENT')
         );
     }
