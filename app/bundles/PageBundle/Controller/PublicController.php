@@ -434,8 +434,10 @@ final class PublicController extends AbstractFormController
             return $notSuccessResponse;
         }
 
-        // Neither does a contact who turned tracking off, even when a link identified them
-        if (!$contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+        // Neither does a contact who turned tracking off, even when a link identified them. An unsaved contact stands in
+        // for them, while a saved one who allows tracking is still answered when the browser held a device ID of theirs.
+        $standsInForUntrackedContact = $ipLookupHelper->isVisitorUntracked() && !$lead->getId();
+        if ($standsInForUntrackedContact || !$contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
             return new JsonResponse(self::NO_IDENTIFIERS + ['events' => []]);
         }
 
@@ -476,6 +478,7 @@ final class PublicController extends AbstractFormController
         LoggerInterface $logger,
         RedirectModel $redirectModel,
         PageModel $pageModel,
+        ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
         string $redirectId,
     ): RedirectResponse {
         $logger->debug('Attempting to load redirect with tracking_id of: '.$redirectId);
@@ -539,7 +542,7 @@ final class PublicController extends AbstractFormController
                     $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
                 }
 
-                if ($lead) {
+                if ($lead && $contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
                     try {
                         $emailId = (int) (ClickthroughHelper::decodeArrayFromUrl($ct)['email'] ?? null);
                     } catch (InvalidDecodedStringException) {
@@ -549,6 +552,11 @@ final class PublicController extends AbstractFormController
                     $urlEvent = new UrlTokenReplaceEvent($url, $lead, $emailId ?: null);
                     $this->dispatcher->dispatch($urlEvent);
                     $url = $urlEvent->getContent();
+                } else {
+                    // A contact who turned tracking off is handled like a visitor Mautic doesn't track: none of their
+                    // data goes into a URL for another site. Neither does a click nobody was looked up for, like one
+                    // that comes right after an untracked one.
+                    $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
                 }
             } else {
                 // No contact data goes into a URL for another site, so contact tokens fall back to their default or to nothing
@@ -566,8 +574,12 @@ final class PublicController extends AbstractFormController
         }
 
         // A click from a message is still counted, with nothing that links it to the visitor. A clickthrough
-        // that doesn't decode counts as no clickthrough.
-        if (!$isClickTrackable && $isEmailTrackable && [] !== $clickthrough) {
+        // that doesn't decode counts as no clickthrough. So is a click that follows one Mautic didn't track,
+        // which the cookie of that earlier click keeps from being looked at any further.
+        $followsUntrackedClick = $isClickTrackable && $request->cookies->get('Blocked-Tracking');
+        // Nothing was checked for that click yet, so what the email bot check keeps out isn't counted here either
+        $isClickUntracked = !$isClickTrackable || ($followsUntrackedClick && !$pageModel->isClickByEmailBot($clickthrough, $request));
+        if ($isClickUntracked && $isEmailTrackable && [] !== $clickthrough) {
             try {
                 $pageModel->countUntrackedClick($redirect, $clickthrough);
             } catch (DBALException $e) {

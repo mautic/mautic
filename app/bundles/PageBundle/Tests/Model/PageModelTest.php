@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\PageBundle\Tests\Model;
 
+use Doctrine\DBAL\Exception\InvalidArgumentException as DBALInvalidArgumentException;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\Redirect;
+use Mautic\PageBundle\Entity\RedirectRepository;
 use Mautic\PageBundle\Tests\PageTestAbstract;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\HttpFoundation\Request;
@@ -198,6 +200,31 @@ final class PageModelTest extends PageTestAbstract
 
         $result = $pageModel->hitPage($redirect, new Request());
         $this->assertFalse($result);
+    }
+
+    /**
+     * The visitor must still get to the link when the count of their click can't be written.
+     */
+    public function testClickOfAContactWhoTurnedTrackingOffSurvivesACountThatCanNotBeWritten(): void
+    {
+        $contact = new Lead();
+        $contact->setId(789);
+
+        $redirectRepository = $this->createMock(RedirectRepository::class);
+        $redirectRepository->expects($this->once())
+            ->method('upHitCount')
+            ->willThrowException(new DBALInvalidArgumentException('The count could not be written'));
+
+        $pageModel = $this->getPageModel(true, true, $redirectRepository, $contact);
+
+        $this->security->method('isAnonymous')->willReturn(true);
+        $this->ipLookupHelper->method('getIpAddress')->willReturn(new IpAddress());
+        $this->ipLookupHelper->method('isRequestCountable')->willReturn(true);
+
+        $redirect = $this->createStub(Redirect::class);
+        $redirect->method('getId')->willReturn(5);
+
+        $this->assertFalse($pageModel->hitPage($redirect, new Request(), 200, $contact, ['ct' => ['lead' => 789]]));
     }
 
     /**

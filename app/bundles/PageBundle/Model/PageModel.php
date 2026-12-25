@@ -2,9 +2,11 @@
 
 namespace Mautic\PageBundle\Model;
 
+use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\ORM\EntityManagerInterface;
 use GuzzleHttp\Psr7\Query;
 use Mautic\CoreBundle\Doctrine\Query\QueryBuilder;
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Entity\VariantEntityInterface;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
@@ -42,7 +44,6 @@ use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
-use Mautic\LeadBundle\Tracker\UntrackedTrackingId;
 use Mautic\MessengerBundle\Message\PageHitNotification;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\HitRepository;
@@ -416,11 +417,34 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         if (null == $lead) {
             $lead = $this->contactRequestHelper->getContactFromQuery($query);
 
-            $this->identifyCompanyOfContact($query, $lead);
+            // The request of a contact who turned tracking off puts them into no company and changes none
+            if (!$lead instanceof Lead || $this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+                $this->identifyCompanyOfContact($query, $lead);
+            }
         }
 
         if (!$lead || !$lead->getId()) {
-            // Lead came from a non-trackable IP so ignore
+            // Lead came from a non-trackable IP so ignore. A browser that is only known to belong to a contact who
+            // turned tracking off still has its click on a tracked link counted, with nothing that links it to them.
+            if ($page instanceof Redirect && $this->ipLookupHelper->isVisitorUntracked()) {
+                $this->countClickOfUntrackedContact($page, $query);
+            }
+
+            return false;
+        }
+
+        if (!$this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+            // Nothing a contact who turned tracking off does is recorded on their profile: no hit, and with no hit
+            // no points, campaign decision or webhook either. A click on a tracked link is still counted, with
+            // nothing that links it to them.
+            $this->ipLookupHelper->markVisitorAsUntracked();
+            // No hit ID is kept either, it would link their next page view to an earlier one
+            $this->cookieHelper->deleteCookie('mautic_referer_id', sameSite: Cookie::SAMESITE_NONE);
+
+            if ($page instanceof Redirect) {
+                $this->countClickOfUntrackedContact($page, $query);
+            }
+
             return false;
         }
 
@@ -434,21 +458,14 @@ final class PageModel extends FormModel implements GlobalSearchInterface
 
         $trackedDevice = $this->deviceTracker->createDeviceFromUserAgent($lead, $userAgent);
 
-        // The device of a contact who turned tracking off has no tracking ID, so the hit gets a value that leads to no device
-        // but stays the same for the contact, which keeps counts of unique hits right
-        $hit->setTrackingId($this->limitString(
-            $trackedDevice->getTrackingId() ?? UntrackedTrackingId::forContact($lead, (string) $this->coreParametersHelper->get('secret_key'))
-        ));
+        $hit->setTrackingId($this->limitString($trackedDevice->getTrackingId()));
         $hit->setDeviceStat($trackedDevice);
 
         // Persist first so the message carries a valid hit ID for async processing.
         $this->em->persist($hit);
         $this->em->flush();
 
-        if (false === $this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
-            // A contact who turned tracking off keeps no hit ID, which would link their next page view to an earlier one
-            $this->cookieHelper->deleteCookie('mautic_referer_id', sameSite: Cookie::SAMESITE_NONE);
-        } elseif ($hit->getId()) {
+        if ($hit->getId()) {
             $this->cookieHelper->setCookie(
                 name: 'mautic_referer_id',
                 value: $hit->getId(),
@@ -696,6 +713,19 @@ final class PageModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param array<mixed> $query
+     */
+    private function countClickOfUntrackedContact(Redirect $redirect, array $query): void
+    {
+        try {
+            $this->countUntrackedClick($redirect, is_array($query['ct'] ?? null) ? $query['ct'] : []);
+        } catch (DBALException $e) {
+            // A count that couldn't be written mustn't keep the visitor from the link
+            $this->logger->error('Could not count an untracked click: '.$e->getMessage(), ['exception' => $e]);
+        }
+    }
+
+    /**
      * Counts a click on a tracked link from a visitor Mautic doesn't track, with nothing that links it to them.
      * Without an identifier it can't count as unique. Bots, excluded addresses and prefetches aren't counted.
      *
@@ -718,6 +748,33 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         if (null !== $channel && null !== $channelId) {
             $this->trackableRepository->upHitCount($redirect->getId(), $channel, $channelId);
         }
+    }
+
+    /**
+     * Whether the email bot check takes the click for one a mail scanner made. The address is checked on an unsaved
+     * entity, so nothing about the visitor is stored.
+     *
+     * @param array<string, mixed> $clickthrough
+     */
+    public function isClickByEmailBot(array $clickthrough, Request $request): bool
+    {
+        $trackingHash = $clickthrough['stat'] ?? null;
+        if (!is_string($trackingHash) || '' === $trackingHash || !array_key_exists('email', $clickthrough)) {
+            return false;
+        }
+
+        $stat = $this->statRepository->findOneBy(['trackingHash' => $trackingHash]);
+        if (!$stat instanceof Stat) {
+            return false;
+        }
+
+        return $this->botRatioHelper->isHitByBot(
+            $stat,
+            new \DateTime(),
+            // The same address the first click was checked with, which is the visitor's own behind a proxy too
+            new IpAddress((string) $this->ipLookupHelper->getIpAddressFromRequest()),
+            (string) $request->server->get('HTTP_USER_AGENT')
+        );
     }
 
     /**

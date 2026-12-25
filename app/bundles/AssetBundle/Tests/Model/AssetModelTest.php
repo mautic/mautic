@@ -26,6 +26,7 @@ use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\LeadBundle\Tests\Helper\ContactTrackingPreferenceHelperTrait;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactory;
 use Mautic\LeadBundle\Tracker\Service\DeviceCreatorService\DeviceCreatorService;
@@ -46,6 +47,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class AssetModelTest extends TestCase
 {
+    use ContactTrackingPreferenceHelperTrait;
+
     private AssetModel $assetModel;
 
     private CoreParametersHelper&MockObject $coreParametersHelper;
@@ -130,7 +133,7 @@ final class AssetModelTest extends TestCase
             $this->createStub(DownloadRepository::class),
             $this->createStub(CategoryRepository::class),
         );
-        $this->assetModel->autowireAssetModel(new AggregateAnalyticsHelper($this->coreParametersHelper));
+        $this->assetModel->autowireAssetModel(new AggregateAnalyticsHelper($this->coreParametersHelper), $this->createTrackingPreferenceHelper());
     }
 
     public function testPostSaveEventKeepsChangesReadInPreSaveEvent(): void
