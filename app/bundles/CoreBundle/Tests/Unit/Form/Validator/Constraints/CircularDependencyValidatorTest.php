@@ -10,8 +10,7 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\ListModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Validator\Context\ExecutionContext;
 
 final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
@@ -20,7 +19,7 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
 
     private MockObject&ExecutionContext $context;
 
-    private Request $request;
+    private MockObject&FormInterface $form;
 
     private CircularDependencyValidator $validator;
 
@@ -30,29 +29,30 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
 
         $this->mockListModel = $this->createMock(ListModel::class);
         $this->context       = $this->createMock(ExecutionContext::class);
-        $requestStack        = $this->createMock(RequestStack::class);
-        $this->request       = new Request();
+        $this->form          = $this->createMock(FormInterface::class);
 
-        $requestStack->expects($this->once())
-            ->method('getCurrentRequest')
-            ->willReturn($this->request);
+        $this->context->method('getRoot')
+            ->willReturn($this->form);
 
-        $this->validator = new CircularDependencyValidator($this->mockListModel, $requestStack);
+        $this->validator = new CircularDependencyValidator($this->mockListModel);
         $this->validator->initialize($this->context);
     }
 
     /**
-     * Checks that the validator won't break if the segment ID is not present in the request.
+     * Checks that a new segment is valid. It has no ID yet, so no other segment can use it.
      */
-    public function testIfSegmentIdIsNotInTheRequest(): void
+    public function testNewSegmentIsValid(): void
     {
+        $this->form->method('getData')
+            ->willReturn(new LeadList());
+
+        $this->mockListModel->method('getEntity')
+            ->willReturn(new LeadList());
+
         $this->context->expects($this->never())
             ->method('addViolation');
 
-        $this->mockListModel->expects($this->never())
-            ->method('getEntity');
-
-        $this->validator->validate([], new CircularDependency());
+        $this->validator->validate([['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => [1]]]], new CircularDependency());
     }
 
     /**
@@ -141,7 +141,8 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
                 ->method('addViolation');
         }
 
-        $this->request->request->add(['_route_params' => ['objectId' => $currentSegmentId]]);
+        $this->form->method('getData')
+            ->willReturn($entities[$currentSegmentId]);
 
         return $this->validator;
     }
