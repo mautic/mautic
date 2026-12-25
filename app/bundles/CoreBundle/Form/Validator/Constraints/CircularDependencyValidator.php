@@ -10,8 +10,7 @@ use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 
 /**
- * Throws an exception if the field alias is equal some segment filter keyword.
- * It would cause odd behavior with segment filters otherwise.
+ * Adds a violation if the filters of a segment use that same segment, directly or through other segments.
  */
 final class CircularDependencyValidator extends ConstraintValidator
 {
