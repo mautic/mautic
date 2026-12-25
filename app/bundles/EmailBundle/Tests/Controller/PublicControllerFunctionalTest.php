@@ -829,6 +829,17 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Confirm your email address', $crawler->html());
     }
 
+    public function testLegacyUnsubscribeLinkRedirectsToValidateEmailForm(): void
+    {
+        $stat = $this->getStat(null, $this->createLead());
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/email/unsubscribe/'.$stat->getTrackingHash());
+
+        $this->assertStringContainsString('Confirm your email address', $crawler->html());
+        $this->assertCount(0, $stat->getLead()->getDoNotContact());
+    }
+
     public function testValidateEmailFormRedirectsToResubscribeWithValidEmail(): void
     {
         $stat       = $this->getStat();
