@@ -4,6 +4,7 @@ namespace Mautic\CampaignBundle\Executioner\Logger;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
@@ -14,7 +15,10 @@ use Mautic\CampaignBundle\Model\SummaryModel;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository as ContactRepository;
 use Mautic\LeadBundle\Tracker\ContactTracker;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 class EventLogger
 {
@@ -39,6 +43,9 @@ class EventLogger
         private readonly LeadRepository $leadRepository,
         private readonly SummaryModel $summaryModel,
         private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly ContactRepository $contactRepository,
+        #[Autowire(service: 'monolog.logger.mautic')]
+        private readonly LoggerInterface $logger,
     ) {
         $this->persistQueue = new ArrayCollection();
         $this->logs         = new ArrayCollection();
@@ -124,7 +131,7 @@ class EventLogger
         }
 
         foreach ($collection as $log) {
-            $this->leadEventLogRepository->upsert($log);
+            $this->saveLogIfContactExists($log);
         }
 
         if ($this->coreParametersHelper->get('campaign_use_summary')) {
@@ -211,22 +218,49 @@ class EventLogger
         $this->lastUsedCampaignIdToFetchRotation = $campaignId;
     }
 
+    /**
+     * Saves a log and returns whether it was saved. A log whose contact was deleted in the meantime is left out, any other error is thrown.
+     */
+    private function saveLogIfContactExists(LeadEventLog $log): bool
+    {
+        try {
+            $this->leadEventLogRepository->upsert($log);
+
+            return true;
+        } catch (ForeignKeyConstraintViolationException $missingRowError) {
+            $contactId = $log->getLead()->getId();
+
+            if ($this->contactRepository->exists((string) $contactId)) {
+                throw $missingRowError;
+            }
+
+            $this->logger->notice(sprintf('CAMPAIGN: Contact ID# %d was deleted, so its log for event ID# %d is not saved', $contactId, $log->getEvent()->getId()));
+
+            return false;
+        }
+    }
+
     private function persistPendingAndInsertIntoLogStack(): void
     {
         if (!$this->persistQueue->count()) {
             return;
         }
 
-        foreach ($this->persistQueue as $log) {
-            $this->leadEventLogRepository->upsert($log);
-        }
-
-        // Push them into the logs ArrayCollection to be used later.
-        foreach ($this->persistQueue as $log) {
-            $this->logs->set($log->getId(), $log);
-        }
-
+        $queuedLogs = clone $this->persistQueue;
         $this->persistQueue->clear();
+
+        try {
+            foreach ($queuedLogs as $log) {
+                if ($this->saveLogIfContactExists($log)) {
+                    // Push it into the logs ArrayCollection to be used later.
+                    $this->logs->set($log->getId(), $log);
+                }
+            }
+        } catch (\Throwable $error) {
+            $this->logs->clear();
+
+            throw $error;
+        }
     }
 
     public function getSummaryModel(): SummaryModel
