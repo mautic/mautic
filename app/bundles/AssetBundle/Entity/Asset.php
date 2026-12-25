@@ -1367,7 +1367,8 @@ class Asset extends FormEntity implements UuidInterface
         }
 
         $ch = $this->buildRemoteCurl();
-        curl_setopt($ch, CURLOPT_RANGE, '0-1023');
+        // Office packages can put the first xl/, word/ or ppt/ entry after several KB of metadata.
+        curl_setopt($ch, CURLOPT_RANGE, '0-16383');
 
         $chunk = curl_exec($ch);
 
@@ -1375,9 +1376,36 @@ class Asset extends FormEntity implements UuidInterface
             return '';
         }
 
-        $mimeType = (string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($chunk);
+        $finfo    = new \finfo(FILEINFO_MIME_TYPE);
+        $mimeType = (string) $finfo->buffer($chunk);
+
+        // Older libmagic versions inspect only four ZIP entries. When the manifest comes
+        // first, retry from the relationships entry so the fifth entry is visible too.
+        if (in_array($mimeType, ['application/octet-stream', 'application/zip'], true)
+            && str_starts_with($chunk, "PK\x03\x04")
+            && '[Content_Types].xml' === substr($chunk, 30, 19)) {
+            $mimeType = $this->detectOfficeMimeType($chunk, $finfo) ?? $mimeType;
+        }
 
         return $this->extractMimeType($mimeType);
+    }
+
+    private function detectOfficeMimeType(string $chunk, \finfo $finfo): ?string
+    {
+        // A ZIP local header is 30 bytes followed by the filename, extra field and compressed data.
+        $header = unpack('Vsize/x4/vnameLength/vextraLength', $chunk, 18);
+        if (!$header || 19 !== $header['nameLength']) {
+            return null;
+        }
+
+        $offset = 30 + $header['nameLength'] + $header['extraLength'] + $header['size'];
+        if ("PK\x03\x04" !== substr($chunk, $offset, 4) || '_rels/.rels' !== substr($chunk, $offset + 30, 11)) {
+            return null;
+        }
+
+        $candidate = (string) $finfo->buffer(substr($chunk, $offset, 16384));
+
+        return str_starts_with($candidate, 'application/vnd.openxmlformats-officedocument.') ? $candidate : null;
     }
 
     private function extractMimeType(string $mimeType): string
