@@ -2,9 +2,10 @@
 
 namespace Mautic\CoreBundle\Form\Validator\Constraints;
 
+use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Segment\OperatorOptions;
-use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 
@@ -16,7 +17,6 @@ final class CircularDependencyValidator extends ConstraintValidator
 {
     public function __construct(
         private readonly ListModel $model,
-        private readonly RequestStack $requestStack,
     ) {
     }
 
@@ -27,29 +27,21 @@ final class CircularDependencyValidator extends ConstraintValidator
     {
         $dependentSegmentIds = $this->flatten(array_map(fn ($id): array => $this->reduceToSegmentIds($this->model->getEntity($id)->getFilters()), $this->reduceToSegmentIds($filters)));
 
-        try {
-            $segmentId = $this->getSegmentIdFromRequest();
-            if (in_array($segmentId, $dependentSegmentIds)) {
-                $this->context->addViolation($constraint->message);
-            }
-        } catch (\UnexpectedValueException) {
-            // Segment ID is not in the request. May be new segment.
+        $segmentId = $this->getSegmentIdFromForm();
+        if (null !== $segmentId && in_array($segmentId, $dependentSegmentIds)) {
+            $this->context->addViolation($constraint->message);
         }
     }
 
     /**
-     * @throws \UnexpectedValueException
+     * Returns null for a new segment. No other segment can use it yet, so it cannot be part of a circle.
      */
-    private function getSegmentIdFromRequest(): int
+    private function getSegmentIdFromForm(): ?int
     {
-        $request     = $this->requestStack->getCurrentRequest();
-        $routeParams = $request->request->all()['_route_params'] ?? [];
+        $form    = $this->context->getRoot();
+        $segment = $form instanceof FormInterface ? $form->getData() : null;
 
-        if (empty($routeParams['objectId'])) {
-            throw new \UnexpectedValueException('Segment ID is missing in the request');
-        }
-
-        return (int) $routeParams['objectId'];
+        return $segment instanceof LeadList ? $segment->getId() : null;
     }
 
     private function reduceToSegmentIds(array $filters): array
