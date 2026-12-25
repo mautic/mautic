@@ -71,8 +71,15 @@ final class UploadValidator extends ConstraintValidator
                 ->addViolation();
         }
 
+        // The magic-bytes check only sees the first bytes of the remote
+        // file, so zip-based formats (docx/xlsx/pptx, ODF, EPUB) are
+        // reported as application/zip there. Pass the extension from the
+        // remote URL so those formats can still be recognised, while a
+        // plain .zip URL remains rejected unless zip is allowed.
+        $extension = $this->parseExtension(parse_url((string) $asset->getRemotePath(), PHP_URL_PATH) ?: null);
+
         $this->validateMimeType($asset->getRemoteMimeTypeFromHeader())
-            && $this->validateMimeType($asset->getRemoteMimeTypeFromMagicBytes());
+            && $this->validateMimeType($asset->getRemoteMimeTypeFromMagicBytes(), $extension);
     }
 
     private function parseExtension(?string $fileName): ?string
@@ -119,7 +126,7 @@ final class UploadValidator extends ConstraintValidator
         return $this->coreParametersHelper->get('allowed_extensions');
     }
 
-    private function validateMimeType(string $mimeType): bool
+    private function validateMimeType(string $mimeType, ?string $extension = null): bool
     {
         if (!$mimeType) {
             $this->context->buildViolation('mautic.asset.asset.error.remote.mimetype.not.resolved')
@@ -130,7 +137,7 @@ final class UploadValidator extends ConstraintValidator
         }
 
         try {
-            $this->fileUploadValidator->checkMimeType($mimeType, $this->getAllowedExtensions());
+            $this->fileUploadValidator->checkMimeType($mimeType, $this->getAllowedExtensions(), extension: $extension);
 
             return true;
         } catch (FileInvalidException $fileInvalidException) {
