@@ -229,6 +229,19 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertCount(0, $dncCollection);
     }
 
+    public function testOneClickUnsubscribeWithoutSecretHashIsBadRequest(): void
+    {
+        $lead = $this->createLead();
+        $stat = $this->getStat(null, $lead);
+        $this->em->flush();
+        $this->client->request('POST', "/email/unsubscribe/{$stat->getTrackingHash()}", [
+            'List-Unsubscribe' => 'One-Click',
+        ]);
+        $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $dncCollection = $stat->getLead()->getDoNotContact();
+        $this->assertCount(0, $dncCollection);
+    }
+
     public function testHeadRequestWithNoShowContactPreferences(): void
     {
         $lead = $this->createLead();
@@ -814,6 +827,17 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, '/email/resubscribe/'.$stat->getTrackingHash());
 
         $this->assertStringContainsString('Confirm your email address', $crawler->html());
+    }
+
+    public function testLegacyUnsubscribeLinkRedirectsToValidateEmailForm(): void
+    {
+        $stat = $this->getStat(null, $this->createLead());
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/email/unsubscribe/'.$stat->getTrackingHash());
+
+        $this->assertStringContainsString('Confirm your email address', $crawler->html());
+        $this->assertCount(0, $stat->getLead()->getDoNotContact());
     }
 
     public function testValidateEmailFormRedirectsToResubscribeWithValidEmail(): void
