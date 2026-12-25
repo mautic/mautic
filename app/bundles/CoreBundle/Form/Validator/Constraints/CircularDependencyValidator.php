@@ -25,7 +25,7 @@ final class CircularDependencyValidator extends ConstraintValidator
      */
     public function validate($filters, Constraint $constraint): void
     {
-        $dependentSegmentIds = $this->flatten(array_map(fn ($id): array => $this->reduceToSegmentIds($this->model->getEntity($id)->getFilters()), $this->reduceToSegmentIds($filters)));
+        $dependentSegmentIds = $this->getDependentSegmentIds($filters);
 
         $segmentId = $this->getSegmentIdFromForm();
         if (null !== $segmentId && in_array($segmentId, $dependentSegmentIds)) {
@@ -61,5 +61,32 @@ final class CircularDependencyValidator extends ConstraintValidator
     private function flatten(array $array): array
     {
         return array_unique(array_reduce($array, array_merge(...), []));
+    }
+
+    /**
+     * Returns the IDs of the segments that the filters use, directly or through other segments.
+     *
+     * @param array<int, array<string, mixed>> $filters
+     *
+     * @return int[]
+     */
+    private function getDependentSegmentIds(array $filters): array
+    {
+        $dependentSegmentIds = [];
+        $segmentIdsToRead    = $this->reduceToSegmentIds($filters);
+
+        while ([] !== $segmentIdsToRead) {
+            $segmentId = (int) array_pop($segmentIdsToRead);
+
+            if (in_array($segmentId, $dependentSegmentIds, true)) {
+                continue;
+            }
+
+            $dependentSegmentIds[] = $segmentId;
+            $segmentFilters        = $this->model->getEntity($segmentId)?->getFilters() ?? [];
+            $segmentIdsToRead      = array_merge($segmentIdsToRead, $this->reduceToSegmentIds($segmentFilters));
+        }
+
+        return $dependentSegmentIds;
     }
 }
