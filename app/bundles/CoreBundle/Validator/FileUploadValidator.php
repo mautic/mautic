@@ -85,13 +85,25 @@ final readonly class FileUploadValidator
     }
 
     /**
-     * @param string[] $allowedExtensions
+     * @param string[]    $allowedExtensions
+     * @param string|null $extension         Extension of the file being checked, when known.
+     *                                       It lets a generic zip mimetype match the
+     *                                       zip-based formats (OOXML, ODF, EPUB) whose
+     *                                       containers are often detected as plain zip,
+     *                                       without allowing plain zip files in general.
      *
      * @throws FileInvalidException
      */
-    public function checkMimeType(string $mimeType, array $allowedExtensions, string $messageId = 'mautic.asset.asset.error.invalid.mimetype'): void
+    public function checkMimeType(string $mimeType, array $allowedExtensions, string $messageId = 'mautic.asset.asset.error.invalid.mimetype', ?string $extension = null): void
     {
         $allowedExtensions = array_map(strtolower(...), $allowedExtensions);
+
+        if (null !== $extension
+            && $this->isZipContainerMimeType($mimeType, strtolower($extension))
+            && in_array(strtolower($extension), $allowedExtensions, true)) {
+            return;
+        }
+
         $extensions        = $this->getExtensionsByMimeType($mimeType);
 
         foreach ($extensions as $extension) {
@@ -136,9 +148,26 @@ final readonly class FileUploadValidator
 
     private function isMimeTypeAllowed(string $mimeType, string $extension): bool
     {
+        if ($this->isZipContainerMimeType($mimeType, $extension)) {
+            return true;
+        }
+
         $extensions = $this->getExtensionsByMimeType($mimeType);
 
         return !$extensions || in_array($extension, $extensions, true);
+    }
+
+    /**
+     * Office Open XML, OpenDocument and EPUB files are zip containers, so
+     * magic-bytes detection (especially on a truncated remote download)
+     * frequently reports them as application/zip instead of their specific
+     * mimetype. The extension still has to be one of those formats, so a
+     * plain .zip file does not become allowed by this.
+     */
+    private function isZipContainerMimeType(string $mimeType, string $extension): bool
+    {
+        return in_array(strtolower($mimeType), ['application/zip', 'application/x-zip', 'application/x-zip-compressed'], true)
+            && in_array($extension, ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'epub'], true);
     }
 
     /**
