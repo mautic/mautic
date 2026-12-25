@@ -146,9 +146,7 @@ final readonly class NativeTypeForArrayOrIterableDocblockRule implements Rule
         }
 
         if ($functionLike instanceof Function_) {
-            return null !== $functionLike->namespacedName
-                ? $functionLike->namespacedName->toString()
-                : $functionLike->name->toString();
+            return $functionLike->namespacedName?->toString() ?? $functionLike->name->toString();
         }
 
         return null;

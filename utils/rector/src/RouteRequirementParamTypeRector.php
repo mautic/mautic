@@ -14,6 +14,7 @@ use PhpParser\Node\NullableType;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\ClassMethod;
+use PHPStan\Reflection\ClassReflection;
 use Rector\PHPStan\ScopeFetcher;
 use Rector\Rector\AbstractRector;
 use Symfony\Component\Routing\Attribute\Route;
@@ -156,12 +157,6 @@ final class RouteRequirementParamTypeRector extends AbstractRector
 
         $methodName = $this->getName($classMethod);
 
-        foreach ([...$classReflection->getParents(), ...$classReflection->getInterfaces()] as $ancestorReflection) {
-            if ($ancestorReflection->hasNativeMethod($methodName)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any([...$classReflection->getParents(), ...$classReflection->getInterfaces()], fn(ClassReflection $ancestorReflection): bool => $ancestorReflection->hasNativeMethod($methodName));
     }
 }

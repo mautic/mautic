@@ -11,7 +11,7 @@ return RectorConfig::configure()
         __DIR__.'/app/bundles',
         __DIR__.'/plugins',
         __DIR__.'/app/middlewares',
-        // __DIR__.'/utils',
+        __DIR__.'/utils',
     ])
     ->withPreparedSets(
         deadCode: true,
