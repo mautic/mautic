@@ -131,7 +131,7 @@ class EventLogger
         }
 
         foreach ($collection as $log) {
-            $this->leadEventLogRepository->upsert($log);
+            $this->saveLogIfContactExists($log);
         }
 
         if ($this->coreParametersHelper->get('campaign_use_summary')) {
