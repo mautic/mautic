@@ -85,6 +85,11 @@ class Bounce implements ProcessorInterface
             }
         }
 
+        if (!$bounce->isFinal() && !$stat?->isFailed()) {
+            // A soft bounce is only recorded, until it has been repeated often enough to count as a failure
+            return true;
+        }
+
         $comments = $this->translator->trans('mautic.email.bounce.reason.'.$bounce->getRuleCategory());
         foreach ($contacts as $contact) {
             $this->doNotContact->addDncForContact($contact->getId(), $channel, \Mautic\LeadBundle\Entity\DoNotContact::BOUNCED, $comments);
