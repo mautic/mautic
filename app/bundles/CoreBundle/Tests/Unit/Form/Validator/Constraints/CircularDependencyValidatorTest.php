@@ -256,4 +256,46 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
             ],
         ];
     }
+
+    /**
+     * Checks that segment 1 gets the violation only if its filters lead back to it.
+     *
+     * @param array<int, int[]> $usedSegmentIds the IDs of the segments that each segment uses
+     */
+    #[DataProvider('circularFiltersProvider')]
+    public function testViolationOnlyForCircularFilters(bool $isCircular, array $usedSegmentIds): void
+    {
+        $segments = [];
+        foreach ($usedSegmentIds as $segmentId => $usedIds) {
+            $segment = $this->createMock(LeadList::class);
+            $segment->method('getId')
+                ->willReturn($segmentId);
+            $segment->method('getFilters')
+                ->willReturn([['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => $usedIds]]]);
+            $segments[$segmentId] = $segment;
+        }
+
+        $this->form->method('getData')
+            ->willReturn($segments[1]);
+
+        $this->mockListModel->method('getEntity')
+            ->willReturnCallback(fn ($id): ?LeadList => $segments[$id] ?? null);
+
+        $this->context->expects($isCircular ? $this->once() : $this->never())
+            ->method('addViolation')
+            ->with('mautic.core.segment.circular_dependency_exists');
+
+        $this->validator->validate($segments[1]->getFilters(), new CircularDependency(message: 'mautic.core.segment.circular_dependency_exists'));
+    }
+
+    /**
+     * @return \Generator<string, array{bool, array<int, int[]>}>
+     */
+    public static function circularFiltersProvider(): \Generator
+    {
+        yield 'segment 1 uses itself' => [true, [1 => [1]]];
+        yield 'segment 1 uses 2, which uses 3, which uses 1' => [true, [1 => [2], 2 => [3], 3 => [1]]];
+        yield 'segment 1 uses 2, while 2 and 3 use each other' => [false, [1 => [2], 2 => [3], 3 => [2]]];
+        yield 'segment 1 uses 2, which uses a deleted segment' => [false, [1 => [2], 2 => [3]]];
+    }
 }
