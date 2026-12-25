@@ -51,7 +51,7 @@ final class StatHelperTest extends TestCase
             // Delete it
             try {
                 $reference = $statHelper->getStat($emailAddress);
-                $this->assertEquals($reference->getLeadId(), $counter * 10);
+                $this->assertSame($reference->getLeadId(), $counter * 10);
                 $statHelper->markForDeletion($reference);
             } catch (StatNotFoundException) {
                 $this->fail("Stat not found for {$emailAddress}");
