@@ -86,11 +86,9 @@ final class TwilioTransport implements TransportInterface, MMSTransportInterface
     }
 
     /**
-     * @return string
-     *
      * @throws NumberParseException
      */
-    private function sanitizeNumber(string $number)
+    private function sanitizeNumber(string $number): string
     {
         $util   = PhoneNumberUtil::getInstance();
         $parsed = $util->parse($number, 'US');
