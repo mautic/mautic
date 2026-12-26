@@ -120,6 +120,8 @@ final class ResumeStuckCampaignCommand extends Command
             return $this->processEvents($campaignId, $batchLimit, $contactLimiter, $isDryRun, $output);
         } catch (SignalCaughtException) {
             return ExitCode::TERMINATED;
+        } finally {
+            $this->eventExecutioner->persistSummaries();
         }
     }
 

@@ -91,6 +91,7 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
             if ($this->progressBar) {
                 $this->progressBar->finish();
             }
+            $this->executioner->persistSummaries();
         }
 
         return $this->counter;
@@ -140,28 +141,32 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
 
         // Organize the logs by event ID
         $organized = $this->organizeByEvent($logs);
-        foreach ($organized as $organizedLogs) {
-            /** @var Event $event */
-            $event = $organizedLogs->first()->getEvent();
+        try {
+            foreach ($organized as $organizedLogs) {
+                /** @var Event $event */
+                $event = $organizedLogs->first()->getEvent();
 
-            $event = $this->handlePossibleEventRedirection($event, $organizedLogs);
+                $event = $this->handlePossibleEventRedirection($event, $organizedLogs);
 
-            // Validate that the schedule is still appropriate
-            $this->validateSchedule($organizedLogs, $now, true);
+                // Validate that the schedule is still appropriate
+                $this->validateSchedule($organizedLogs, $now, true);
 
-            // Check that the campaign is published with up/down dates
-            if ($event->getCampaign()->isPublished() && !$organizedLogs->isEmpty()) {
-                try {
-                    // Hydrate contacts with custom field data
-                    $this->scheduledContactFinder->hydrateContacts($organizedLogs);
+                // Check that the campaign is published with up/down dates
+                if ($event->getCampaign()->isPublished() && !$organizedLogs->isEmpty()) {
+                    try {
+                        // Hydrate contacts with custom field data
+                        $this->scheduledContactFinder->hydrateContacts($organizedLogs);
 
-                    $this->executioner->executeLogs($event, $organizedLogs, $this->counter);
-                } catch (NoContactsFoundException) {
-                    // All of the events were rescheduled
+                        $this->executioner->executeLogs($event, $organizedLogs, $this->counter);
+                    } catch (NoContactsFoundException) {
+                        // All of the events were rescheduled
+                    }
                 }
-            }
 
-            $this->progressBar->advance($organizedLogs->count());
+                $this->progressBar->advance($organizedLogs->count());
+            }
+        } finally {
+            $this->executioner->persistSummaries();
         }
 
         $this->progressBar->finish();
