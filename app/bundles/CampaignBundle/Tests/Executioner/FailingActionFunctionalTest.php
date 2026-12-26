@@ -42,25 +42,26 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
     private Event $nextAction;
 
     /**
-     * @return iterable<string, array{array{string, string}, \Throwable, bool}>
+     * @return iterable<string, array{array{string, string}, \Throwable, bool, bool}>
      */
     public static function provideErrors(): iterable
     {
-        yield 'exception, one by one' => [self::ONE_BY_ONE, new \RuntimeException('Made up'), true];
-        yield 'PHP error, one by one, without delay' => [self::ONE_BY_ONE, new \TypeError('Made up'), false];
-        yield 'exception, in a group' => [self::IN_A_GROUP, new \RuntimeException('Made up'), true];
-        yield 'PHP error, in a group, without delay' => [self::IN_A_GROUP, new \TypeError('Made up'), false];
+        yield 'exception, one by one' => [self::ONE_BY_ONE, new \RuntimeException('Made up'), true, false];
+        yield 'PHP error, one by one, without delay' => [self::ONE_BY_ONE, new \TypeError('Made up'), false, false];
+        yield 'exception, in a group' => [self::IN_A_GROUP, new \RuntimeException('Made up'), true, false];
+        yield 'PHP error, in a group, without delay' => [self::IN_A_GROUP, new \TypeError('Made up'), false, false];
+        yield 'exception, in a group that passes at the end' => [self::IN_A_GROUP, new \RuntimeException('Made up'), true, true];
     }
 
     /**
      * @param array{string, string} $actionType
      */
     #[DataProvider('provideErrors')]
-    public function testErrorFailsOnlyItsContact(array $actionType, \Throwable $error, bool $isScheduled): void
+    public function testErrorFailsOnlyItsContact(array $actionType, \Throwable $error, bool $isScheduled, bool $isPassedAtTheEnd): void
     {
         [$type, $eventName] = $actionType;
         $this->createCampaignWithContacts($type, $isScheduled);
-        $this->failForOneContact($eventName, $error, false);
+        $this->failForOneContact($eventName, $error, false, $isPassedAtTheEnd);
 
         $this->runCampaign();
 
@@ -69,44 +70,49 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
             'failing' => 'retried later: Made up',
             'after'   => 'done, next action done',
         ], $this->getSteps());
-        $this->assertSame(1, $this->numberOfCalls['before']);
+        $this->assertSame($isPassedAtTheEnd ? 2 : 1, $this->numberOfCalls['before']);
         $this->assertSame(1, $this->numberOfCalls['after']);
     }
 
     /**
-     * @return iterable<string, array{array{string, string}, bool}>
+     * @return iterable<string, array{array{string, string}, bool, bool, array<int, array<string, string>>, array<string, int>}>
      */
     public static function provideActionTypes(): iterable
     {
-        yield 'one by one' => [self::ONE_BY_ONE, true];
-        yield 'one by one, without delay' => [self::ONE_BY_ONE, false];
-        yield 'in a group' => [self::IN_A_GROUP, true];
-        yield 'in a group, without delay' => [self::IN_A_GROUP, false];
+        $failingIsFound = ['before' => 'done, next action due', 'failing' => 'retried later: Made up', 'after' => 'due'];
+        $groupIsLeft    = ['before' => 'due', 'failing' => 'due', 'after' => 'due'];
+        $restIsLeft     = ['before' => 'done, next action due', 'failing' => 'due', 'after' => 'due'];
+
+        foreach (['' => true, ', without delay' => false] as $delay => $isScheduled) {
+            yield 'one by one'.$delay => [self::ONE_BY_ONE, $isScheduled, false, [$failingIsFound], ['before' => 1, 'failing' => 1, 'after' => 1]];
+            yield 'in a group'.$delay => [self::IN_A_GROUP, $isScheduled, false, [$restIsLeft, $failingIsFound], ['before' => 1, 'failing' => 2, 'after' => 1]];
+            yield 'in a group that passes at the end'.$delay => [self::IN_A_GROUP, $isScheduled, true, [$groupIsLeft, $failingIsFound], ['before' => 2, 'failing' => 2, 'after' => 1]];
+        }
     }
 
     /**
-     * @param array{string, string} $actionType
+     * @param array{string, string}             $actionType
+     * @param array<int, array<string, string>> $stepsAfterStoppedRuns
+     * @param array<string, int>                $expectedNumberOfCalls
      */
     #[DataProvider('provideActionTypes')]
-    public function testNextRunGoesOnAfterErrorThatClosesEntityManager(array $actionType, bool $isScheduled): void
+    public function testNextRunGoesOnAfterErrorThatClosesEntityManager(array $actionType, bool $isScheduled, bool $isPassedAtTheEnd, array $stepsAfterStoppedRuns, array $expectedNumberOfCalls): void
     {
         [$type, $eventName] = $actionType;
         $this->createCampaignWithContacts($type, $isScheduled);
-        $this->failForOneContact($eventName, new \RuntimeException('Made up'), true);
+        $this->failForOneContact($eventName, new \RuntimeException('Made up'), true, $isPassedAtTheEnd);
 
-        try {
-            $this->runCampaign();
-            $this->fail('The run must stop.');
-        } catch (EntityManagerClosed) {
+        foreach ($stepsAfterStoppedRuns as $expectedSteps) {
+            try {
+                $this->runCampaign();
+                $this->fail('The run must stop.');
+            } catch (EntityManagerClosed) {
+            }
+
+            $this->assertSame($expectedSteps, $this->getSteps());
+            self::getContainer()->get(ManagerRegistry::class)->resetManager();
         }
 
-        $this->assertSame([
-            'before'  => 'done, next action due',
-            'failing' => 'retried later: Made up',
-            'after'   => 'due',
-        ], $this->getSteps());
-
-        self::getContainer()->get(ManagerRegistry::class)->resetManager();
         $this->runCampaign();
 
         $this->assertSame([
@@ -114,7 +120,7 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
             'failing' => 'retried later: Made up',
             'after'   => 'done, next action done',
         ], $this->getSteps());
-        $this->assertSame(['before' => 1, 'failing' => 1, 'after' => 1], $this->numberOfCalls);
+        $this->assertSame($expectedNumberOfCalls, $this->numberOfCalls);
     }
 
     private function createCampaignWithContacts(string $actionType, bool $isScheduled): void
@@ -172,9 +178,9 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
         return $action;
     }
 
-    private function failForOneContact(string $eventName, \Throwable $error, bool $closeEntityManager): void
+    private function failForOneContact(string $eventName, \Throwable $error, bool $closeEntityManager, bool $isPassedAtTheEnd): void
     {
-        self::getContainer()->get(EventDispatcherInterface::class)->addListener($eventName, function (object $event) use ($error, $closeEntityManager): void {
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener($eventName, function (object $event) use ($error, $closeEntityManager, $isPassedAtTheEnd): void {
             $logs = $event instanceof PendingEvent ? $event->getPending() : [$event->getLogEntry()];
             foreach ($logs as $log) {
                 if ($log->getEvent()->getId() !== $this->action->getId()) {
@@ -191,12 +197,13 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
                     throw $error;
                 }
 
-                if ($event instanceof PendingEvent) {
+                if ($event instanceof PendingEvent && !$isPassedAtTheEnd) {
                     $event->pass($log);
                 }
             }
 
             if ($event instanceof PendingEvent) {
+                $event->passRemaining();
                 $event->stopPropagation();
             }
         }, 9999);
