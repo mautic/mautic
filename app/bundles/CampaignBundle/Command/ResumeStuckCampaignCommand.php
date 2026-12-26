@@ -43,7 +43,9 @@ final class ResumeStuckCampaignCommand extends Command
     private const MAX_ALLOWED_RECORDS_EACH_PROCESS = 500;
 
     /**
-     * A step that was due later than this may still be in the hands of a run in progress.
+     * A step that was due later than this stays locked, in case a run is in progress after all.
+     *
+     * It is no proof that the run was killed, as a run that is behind locks steps that were due long ago.
      */
     private const LOCKED_STEPS_DUE_BEFORE          = '-1 hour';
 
@@ -73,6 +75,12 @@ final class ResumeStuckCampaignCommand extends Command
                 null,
                 InputOption::VALUE_NONE,
                 'Find next events without executing them.'
+            )
+            ->addOption(
+                '--unlock-scheduled',
+                null,
+                InputOption::VALUE_NONE,
+                'Also unlock the scheduled events that a killed mautic:campaigns:trigger left locked, so that the next one executes them again. Use it only while no run of this campaign is in progress.'
             )
             ->addOption(
                 '--min-contact-id',
@@ -124,7 +132,9 @@ final class ResumeStuckCampaignCommand extends Command
                 return Command::FAILURE;
             }
 
-            $this->unlockStepsOfKilledRuns($campaignId, $batchLimit, $contactLimiter, $isDryRun, $output);
+            if ($input->getOption('unlock-scheduled')) {
+                $this->unlockStepsOfKilledRuns($campaignId, $batchLimit, $contactLimiter, $isDryRun, $output);
+            }
 
             return $this->processEvents($campaignId, $batchLimit, $contactLimiter, $isDryRun, $output);
         } catch (SignalCaughtException) {
