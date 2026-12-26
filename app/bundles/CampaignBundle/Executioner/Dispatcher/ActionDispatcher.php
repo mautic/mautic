@@ -21,6 +21,11 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final readonly class ActionDispatcher
 {
+    /**
+     * Metadata key of a log that the next run executes without the other contacts, to find the one with the error.
+     */
+    private const EXECUTE_ALONE = 'executeAlone';
+
     public function __construct(
         private EventDispatcherInterface $dispatcher,
         private LoggerInterface $logger,
@@ -73,34 +78,37 @@ final readonly class ActionDispatcher
     /**
      * When a listener throws, the contacts without a result are tried again one by one, so that only the contact with the error fails.
      *
-     * A database error closes the entity manager and nobody else can be executed. Then the first contact without a result fails, because listeners go through the contacts in this order.
+     * A database error closes the entity manager and nobody else can be executed. Then the next run executes them one by one.
      */
     private function dispatchBatchEvent(ActionAccessor $config, PendingEvent $pendingEvent, string $eventName): void
     {
-        try {
-            $this->dispatcher->dispatch($pendingEvent, $eventName);
+        if (!$this->hasLogToExecuteAlone($pendingEvent)) {
+            try {
+                $this->dispatcher->dispatch($pendingEvent, $eventName);
 
-            return;
-        } catch (\Throwable $error) {
-            $this->logger->warning('CAMPAIGN: Action ID '.$pendingEvent->getEvent()->getId().' stopped before all its contacts had a result - '.$error->getMessage());
-        }
-
-        $unprocessedLogs = $this->getUnprocessedLogs($pendingEvent);
-        if ($unprocessedLogs->isEmpty()) {
-            return;
-        }
-
-        if (!$this->entityManager->isOpen() || 1 === $unprocessedLogs->count()) {
-            $this->failWithError($pendingEvent, $unprocessedLogs->first(), $error);
-
-            return;
-        }
-
-        foreach ($unprocessedLogs as $log) {
-            if (!$this->entityManager->isOpen()) {
                 return;
+            } catch (\Throwable $error) {
+                $this->logger->warning('CAMPAIGN: Action ID '.$pendingEvent->getEvent()->getId().' stopped before all its contacts had a result - '.$error->getMessage());
             }
 
+            $unprocessedLogs = $this->getUnprocessedLogs($pendingEvent);
+            if (1 === $unprocessedLogs->count()) {
+                $this->failWithError($pendingEvent, $unprocessedLogs->first(), $error);
+
+                return;
+            }
+        }
+
+        foreach ($this->getUnprocessedLogs($pendingEvent) as $log) {
+            if (!$this->entityManager->isOpen()) {
+                $log->appendToMetadata([self::EXECUTE_ALONE => true]);
+
+                continue;
+            }
+
+            $metadata = $log->getMetadata();
+            unset($metadata[self::EXECUTE_ALONE]);
+            $log->setMetadata($metadata);
             $contactEvent = new PendingEvent($config, $pendingEvent->getEvent(), new ArrayCollection([$log->getId() => $log]));
 
             try {
@@ -119,6 +127,13 @@ final readonly class ActionDispatcher
                 $pendingEvent->getFailures()->set($logId, $failedLog);
             }
         }
+    }
+
+    private function hasLogToExecuteAlone(PendingEvent $pendingEvent): bool
+    {
+        return $pendingEvent->getPending()->exists(
+            static fn (int|string $key, LeadEventLog $log): bool => !empty($log->getMetadata()[self::EXECUTE_ALONE])
+        );
     }
 
     private function failWithError(PendingEvent $pendingEvent, LeadEventLog $log, \Throwable $error): void
