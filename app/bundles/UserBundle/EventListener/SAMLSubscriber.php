@@ -37,8 +37,8 @@ final readonly class SAMLSubscriber implements EventSubscriberInterface
 
         $request = $event->getRequest();
         $route   = (string) $request->attributes->get('_route');
-        $url     = $request->getRequestUri();
-        if (!str_contains($route, 'lightsaml') && !str_contains($url, '/saml/')) {
+        $path    = $request->getPathInfo();
+        if (!str_contains($route, 'lightsaml') && !str_contains($path, '/saml/')) {
             return;
         }
 
