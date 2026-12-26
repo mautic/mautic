@@ -74,7 +74,7 @@ class ConditionExecutioner implements EventInterface
                     $log->getLead()->getId(),
                     $error->getMessage(),
                 ));
-                $failedLogs->add($log);
+                $failedLogs->set($log->getId(), $log);
                 continue;
             }
 
