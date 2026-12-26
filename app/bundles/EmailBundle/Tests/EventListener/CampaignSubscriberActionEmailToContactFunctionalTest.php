@@ -4,11 +4,21 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\EventListener;
 
+use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
+use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
+use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Event\EmailSendEvent;
+use Mautic\EmailBundle\Mailer\Message\MauticMessage;
+use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Mime\Address;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticMysqlTestCase
@@ -65,6 +75,155 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
             ['%contact%' => $leadC->getPrimaryIdentifier(), '%category%' => $category->getId()]
         );
         $this->assertSame($unsubscribedLog, $metaData[$leadC->getId()], 'here 2');
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideSendingModes(): iterable
+    {
+        yield 'one message for each contact' => [false];
+        yield 'one message for four contacts' => [true];
+    }
+
+    #[DataProvider('provideSendingModes')]
+    public function testErrorForOneContactDoesNotRepeatTheEmailToTheOthers(bool $isSentInBatches): void
+    {
+        $batchTransport            = $isSentInBatches ? $this->useBatchTransport() : null;
+        [$campaign, $contactNames] = $this->createCampaignWithEmailAction();
+        $failingContactId          = null;
+        $numberOfPreparedEmails    = 0;
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_ON_SEND, static function (EmailSendEvent $event) use (&$failingContactId, &$numberOfPreparedEmails): void {
+            $contactId = (int) $event->getLead()['id'];
+            if (3 === ++$numberOfPreparedEmails) {
+                $failingContactId = $contactId;
+            }
+
+            if ($contactId === $failingContactId) {
+                throw new \RuntimeException('Made up');
+            }
+        }, 9999);
+
+        $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+
+        $this->assertIsInt($failingContactId);
+        $this->assertOnlyTheseContactsAreRetried([$failingContactId], $contactNames, $batchTransport);
+    }
+
+    /**
+     * @return iterable<string, array{int, int}>
+     */
+    public static function provideFailingBatches(): iterable
+    {
+        yield 'first batch' => [1, 4];
+        yield 'last batch' => [2, 3];
+    }
+
+    #[DataProvider('provideFailingBatches')]
+    public function testErrorForOneBatchDoesNotRepeatTheEmailToTheOthers(int $failingBatch, int $numberOfContactsInBatch): void
+    {
+        $batchTransport            = $this->useBatchTransport();
+        [$campaign, $contactNames] = $this->createCampaignWithEmailAction();
+        $numberOfBatches           = 0;
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_PRE_SEND, static function () use (&$numberOfBatches, $failingBatch): void {
+            if ($failingBatch === ++$numberOfBatches) {
+                throw new \RuntimeException('Made up');
+            }
+        });
+
+        $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+
+        $contactIdsWithoutEmail = array_keys($this->getNamesInEmails($contactNames, $batchTransport), [], true);
+        $this->assertCount($numberOfContactsInBatch, $contactIdsWithoutEmail);
+        $this->assertOnlyTheseContactsAreRetried($contactIdsWithoutEmail, $contactNames, $batchTransport);
+    }
+
+    private function useBatchTransport(): BatchTransport
+    {
+        $batchTransport = new BatchTransport();
+        self::getContainer()->set('mailer.mailer', new Mailer($batchTransport));
+
+        return $batchTransport;
+    }
+
+    /**
+     * @return array{Campaign, array<int, string>} the campaign and the first names of its contacts by contact ID
+     */
+    private function createCampaignWithEmailAction(): array
+    {
+        $campaign = $this->createCampaign('Campaign');
+        $email    = $this->createEmail('Email');
+        $email->setEmailType('template');
+        $email->setCustomHtml('<html><body>Hello {contactfield=firstname}</body></html>');
+        $this->em->flush();
+        $this->createEvent('Send', $campaign, 'email.send', 'action', ['email' => $email->getId()]);
+
+        $contactNames = [];
+        foreach (['Anna', 'Bea', 'Carl', 'Dora', 'Eric', 'Fay', 'Gus'] as $name) {
+            $contact = $this->createLead($name, '', $name.'@example.com');
+            $this->addContactToCampaign($contact, $campaign);
+            $this->em->flush();
+            $contactNames[$contact->getId()] = $name;
+        }
+        $this->em->clear();
+
+        return [$campaign, $contactNames];
+    }
+
+    /**
+     * Every other contact must have got the email once, with their own name in it.
+     *
+     * @param int[]              $retriedContactIds
+     * @param array<int, string> $contactNames
+     */
+    private function assertOnlyTheseContactsAreRetried(array $retriedContactIds, array $contactNames, ?BatchTransport $batchTransport): void
+    {
+        $expectedNames = array_map(static fn (string $name): array => [$name], $contactNames);
+        $this->assertSame(array_replace($expectedNames, array_fill_keys($retriedContactIds, [])), $this->getNamesInEmails($contactNames, $batchTransport));
+
+        $retryReasons = [];
+        foreach (self::getContainer()->get(LeadEventLogRepository::class)->findBy(['isScheduled' => true], ['lead' => 'ASC']) as $log) {
+            $retryReasons[$log->getLead()->getId()] = $log->getMetadata()['reason'];
+        }
+        $this->assertSame(array_fill_keys($retriedContactIds, 'Made up'), $retryReasons);
+        $this->assertCount(count($contactNames) - count($retriedContactIds), $this->em->getRepository(Stat::class)->findAll());
+    }
+
+    /**
+     * @param array<int, string> $contactNames
+     *
+     * @return array<int, string[]> the first name in each email that a contact got, by contact ID
+     */
+    private function getNamesInEmails(array $contactNames, ?BatchTransport $batchTransport): array
+    {
+        return array_map(
+            fn (string $name): array => $this->getNamesInEmailsTo($name.'@example.com', $batchTransport),
+            $contactNames
+        );
+    }
+
+    /**
+     * @return string[] the first name in each email to this address
+     */
+    private function getNamesInEmailsTo(string $address, ?BatchTransport $batchTransport): array
+    {
+        if ($batchTransport) {
+            return array_map(
+                static fn (array $contact): string => $contact['tokens']['{contactfield=firstname}'],
+                array_column($batchTransport->getMetadatas(), $address)
+            );
+        }
+
+        $names = [];
+        foreach ($this->getMailerMessages() as $message) {
+            $this->assertInstanceOf(MauticMessage::class, $message);
+            if (in_array($address, array_map(static fn (Address $recipient): string => $recipient->getAddress(), $message->getTo()), true)) {
+                preg_match('/Hello (\w+)/', $message->getHtmlBody(), $matches);
+                $names[] = $matches[1] ?? '';
+            }
+        }
+
+        return $names;
     }
 
     private function createEmailWithCategory(string $name, Category $category): Email
