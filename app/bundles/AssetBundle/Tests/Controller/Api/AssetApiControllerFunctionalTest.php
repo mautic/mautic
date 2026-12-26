@@ -14,13 +14,22 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
 
     private const LOCAL_IMAGE_PLACEHOLDER = '@local-image@';
 
+    private const LOCAL_SITE_IMAGE_PLACEHOLDER = '@local-site-image@';
+
     private const LOCAL_HTML_PLACEHOLDER = '@local-html@';
+
+    /**
+     * Stands for a .txt file with PHP code, because the local web server would run a .php file.
+     */
+    private const LOCAL_PHP_PLACEHOLDER = '@local-php@';
+
+    private const LOCAL_MISSING_FILE_PLACEHOLDER = '@local-missing-file@';
 
     protected function setUp(): void
     {
         $this->configParams['allowed_extensions']      = ['txt', 'csv', 'jpg', 'jpeg', 'png', 'pdf'];
         $this->configParams['validate_remote_domains'] = false;
-        $this->configParams['site_url']                = 'https://raw.githubusercontent.com';
+        $this->configParams['site_url']                = 'https://localhost';
 
         if ('testNewAssetLeftWithoutTrackDownloadsFollowsAGlobalNo' === $this->name()) {
             $this->configParams['track_asset_downloads'] = false;
@@ -62,17 +71,20 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
     public static function dataCreateNewRemoteAssetWithInvalidFile(): iterable
     {
         yield 'Malformed URL' => ['file:///etc/passwd', 'remotePath: The remote should be a valid URL.'];
-        yield 'URL returning 404' => ['https://www.google.com/non-existent-path', 'asset: The mimetype of the remote file could not be resolved. Make sure you entered a valid remote URL.'];
+        yield 'URL returning 404' => [self::LOCAL_MISSING_FILE_PLACEHOLDER, 'asset: The mimetype of the remote file could not be resolved. Make sure you entered a valid remote URL.'];
         yield 'Not allowed html MIME type' => [self::LOCAL_HTML_PLACEHOLDER, 'asset: Upload failed as the file mimetype text\/html'];
-        yield 'Not allowed php MIME type' => ['https://raw.githubusercontent.com/mautic/mautic/7.x/index.php', 'asset: Upload failed as the file mimetype text\/x-php'];
+        yield 'Not allowed php MIME type' => [self::LOCAL_PHP_PLACEHOLDER, 'asset: Upload failed as the file mimetype text\/x-php'];
     }
 
     #[DataProvider('dataCreateNewRemoteAssetWithInvalidFile')]
     public function testCreateNewRemoteAssetWithInvalidFile(string $file, string $expectedError): void
     {
-        if (self::LOCAL_HTML_PLACEHOLDER === $file) {
-            $file = $this->serveRemoteFile('page.html');
-        }
+        $file = match ($file) {
+            self::LOCAL_HTML_PLACEHOLDER         => $this->serveRemoteFile('page.html'),
+            self::LOCAL_PHP_PLACEHOLDER          => $this->serveRemoteFile('script.txt'),
+            self::LOCAL_MISSING_FILE_PLACEHOLDER => $this->serveRemoteFile('missing.txt'),
+            default                              => $file,
+        };
 
         $payload = [
             'file'            => $file,
@@ -93,7 +105,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
     {
         yield 'Not in allowed domains' => ['https://some-domain.com/foo.jpg', false];
         yield 'Is in allowed domains' => [self::LOCAL_IMAGE_PLACEHOLDER, true];
-        yield 'Using site URL' => ['https://raw.githubusercontent.com/mautic/mautic/7.x/.github/readme_logo.png', true];
+        yield 'Using site URL' => [self::LOCAL_SITE_IMAGE_PLACEHOLDER, true];
     }
 
     #[DataProvider('dataCreateNewRemoteAssetWithValidateRemoteDomainsEnabled')]
@@ -103,6 +115,8 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
 
         if (self::LOCAL_IMAGE_PLACEHOLDER === $file) {
             $file = $this->serveRemoteFile('image.jpg').'?hmac=SoX9UoHhN8HyklRA4A3vcCWJMVtiBXUg0W4ljWTor7s';
+        } elseif (self::LOCAL_SITE_IMAGE_PLACEHOLDER === $file) {
+            $file = str_replace('127.0.0.1', 'localhost', $this->serveRemoteFile('image.jpg'));
         }
 
         $payload = [
