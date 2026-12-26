@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Executioner;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
+use Mautic\CampaignBundle\Event\ScheduledBatchEvent;
 use Mautic\CampaignBundle\Executioner\EventExecutioner;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
@@ -154,6 +156,11 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
         };
         $this->eventDispatcher->addListener(LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION, $listener, 9999);
 
+        $scheduledLogIds = [];
+        $this->eventDispatcher->addListener(CampaignEvents::ON_EVENT_SCHEDULED_BATCH, static function (ScheduledBatchEvent $event) use ($failingContact, &$scheduledLogIds): void {
+            $scheduledLogIds[] = $event->findLogByContactId($failingContact->getId())->getId();
+        });
+
         $contacts = new ArrayCollection();
         $logs     = new ArrayCollection();
         foreach ([$firstContact, $failingContact, $lastContact] as $contact) {
@@ -184,6 +191,7 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
         $this->assertGreaterThanOrEqual($earliestRetry, $failedLog->getTriggerDate());
         $this->assertLessThanOrEqual($latestRetry, $failedLog->getTriggerDate());
         $this->assertSame(OptimisticLockInterface::INITIAL_VERSION, $failedLog->getVersion());
+        $this->assertSame([$failedLog->getId()], array_unique($scheduledLogIds), 'Listeners should find the failed log by its contact.');
 
         $this->eventDispatcher->removeListener(LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION, $listener);
         $this->eventExecutioner->executeLogs($condition, new ArrayCollection([$failedLog]));
