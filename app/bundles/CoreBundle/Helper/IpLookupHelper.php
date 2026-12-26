@@ -155,7 +155,16 @@ class IpLookupHelper implements ResetInterface
         }
 
         // Queued public requests must not turn untrusted forwarding headers into visitor identity.
-        $ip = $request->getClientIp();
+        // Console workers do not run TrustMiddleware, so scope the saved proxy configuration here.
+        $trustedProxies   = Request::getTrustedProxies();
+        $trustedHeaderSet = Request::getTrustedHeaderSet();
+
+        try {
+            Request::setTrustedProxies((array) $this->coreParametersHelper->get('trusted_proxies', []), $trustedHeaderSet);
+            $ip = $request->getClientIp();
+        } finally {
+            Request::setTrustedProxies($trustedProxies, $trustedHeaderSet);
+        }
 
         return null !== $ip && $this->ipIsValid($ip) ? $ip : '127.0.0.1';
     }

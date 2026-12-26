@@ -563,7 +563,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($helper->isRequestTrackable());
     }
 
-    #[DataProvider('provideRequestScopes')]
+    #[DataProvider('provideProxyTrust')]
     public function testQueuedRequestOnlyAcceptsForwardedIdentityFromATrustedProxy(bool $trusted): void
     {
         $request = new Request([], [], [], [], [], [
@@ -574,15 +574,21 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $repository->expects($this->never())->method('__call');
         $repository->expects($this->never())->method('saveEntity');
         $parameters = $this->createStub(CoreParametersHelper::class);
-        $parameters->method('get')->willReturnMap([['do_not_track_ips', null, ['81.2.69.142']]]);
+        $parameters->method('get')->willReturnMap([
+            ['do_not_track_ips', null, ['81.2.69.142']],
+            ['trusted_proxies', [], $trusted ? ['81.2.69.142'] : []],
+        ]);
         $helper           = $this->getIpHelper(mockCoreParametersHelper: $parameters, mockRepository: $repository);
         $trustedProxies   = Request::getTrustedProxies();
         $trustedHeaderSet = Request::getTrustedHeaderSet();
 
         try {
-            Request::setTrustedProxies($trusted ? ['81.2.69.142'] : [], Request::HEADER_X_FORWARDED_FOR);
+            // A console worker does not run the HTTP TrustMiddleware.
+            Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR);
             $this->assertSame($trusted, $helper->isRequestTrackableForRequest($request, false));
             $this->assertSame($trusted ? '73.77.245.52' : '81.2.69.142', $helper->getUnstoredIpAddressForRequest($request)->getIpAddress());
+            $this->assertSame([], Request::getTrustedProxies());
+            $this->assertSame(Request::HEADER_X_FORWARDED_FOR, Request::getTrustedHeaderSet());
         } finally {
             Request::setTrustedProxies($trustedProxies, $trustedHeaderSet);
         }
@@ -597,13 +603,17 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         ]);
         $repository = $this->createMock(IpAddressRepository::class);
         $repository->expects($this->never())->method('saveEntity');
-        $helper           = $this->getIpHelper(mockRepository: $repository);
+        $parameters = $this->createStub(CoreParametersHelper::class);
+        $parameters->method('get')->willReturnMap([['trusted_proxies', [], ['81.2.69.142']]]);
+        $helper           = $this->getIpHelper(mockCoreParametersHelper: $parameters, mockRepository: $repository);
         $trustedProxies   = Request::getTrustedProxies();
         $trustedHeaderSet = Request::getTrustedHeaderSet();
 
         try {
-            Request::setTrustedProxies(['81.2.69.142'], Request::HEADER_X_FORWARDED_FOR | Request::HEADER_FORWARDED);
+            Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR | Request::HEADER_FORWARDED);
             $this->assertFalse($helper->isRequestTrackableForRequest($request, false));
+            $this->assertSame([], Request::getTrustedProxies());
+            $this->assertSame(Request::HEADER_X_FORWARDED_FOR | Request::HEADER_FORWARDED, Request::getTrustedHeaderSet());
         } finally {
             Request::setTrustedProxies($trustedProxies, $trustedHeaderSet);
         }
@@ -634,6 +644,15 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
     {
         yield 'anonymized' => [true];
         yield 'real address' => [false];
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideProxyTrust(): iterable
+    {
+        yield 'untrusted peer' => [false];
+        yield 'configured proxy' => [true];
     }
 
     private function getIpHelper(?Request $request = null, ?CoreParametersHelper $mockCoreParametersHelper = null, ?IpAddressRepository $mockRepository = null): IpLookupHelper
