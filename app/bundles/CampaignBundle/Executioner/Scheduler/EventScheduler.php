@@ -120,10 +120,12 @@ class EventScheduler
             return;
         }
 
+        $rescheduledLogs = new ArrayCollection();
         foreach ($logs as $log) {
             try {
                 $this->rescheduleLogs(new ArrayCollection([$log]), \DateTime::createFromInterface($this->getRescheduleDate($log)));
                 $this->optimisticLockService->resetVersion($log);
+                $rescheduledLogs->add($log);
             } catch (IntervalNotConfiguredException) {
                 // Do not reschedule if an interval was not configured.
             }
@@ -133,7 +135,7 @@ class EventScheduler
         $event  = $logs->first()->getEvent();
         $config = $this->collector->getEventConfig($event);
 
-        $this->dispatchBatchScheduledEvent($config, $event, $logs, true);
+        $this->dispatchBatchScheduledEvent($config, $event, $rescheduledLogs, true);
     }
 
     /**
