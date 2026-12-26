@@ -10,10 +10,12 @@ use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
 use Mautic\CampaignBundle\Executioner\EventExecutioner;
+use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Traits\LoggerTrait;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\LeadEvents;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class EventExecutionerLockTest extends MauticMysqlTestCase
@@ -119,6 +121,72 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
         )), 'There should not be any warning log regarding skipped logs.');
     }
 
+    /**
+     * @return iterable<string, array{\Throwable, bool}> the error, and whether the condition had been scheduled before
+     */
+    public static function provideConditionErrors(): iterable
+    {
+        yield 'exception in an immediate condition' => [new \RuntimeException('Made up exception'), false];
+        yield 'exception in a scheduled condition'  => [new \RuntimeException('Made up exception'), true];
+        yield 'PHP error in an immediate condition' => [new \TypeError('Made up PHP error'), false];
+        yield 'PHP error in a scheduled condition'  => [new \TypeError('Made up PHP error'), true];
+    }
+
+    #[DataProvider('provideConditionErrors')]
+    public function testConditionErrorOfOneContactDoesNotStopTheOthers(\Throwable $error, bool $isScheduled): void
+    {
+        $campaign  = $this->createCampaign();
+        $condition = $this->createConditionEvent($campaign);
+        $action    = $this->createEvent($campaign);
+        $action->setParent($condition);
+        $action->setDecisionPath('yes');
+        $action->setTriggerMode(Event::TRIGGER_MODE_IMMEDIATE);
+        $condition->addChild($action);
+        $firstContact   = $this->createContact(5);
+        $failingContact = $this->createContact(5);
+        $lastContact    = $this->createContact(5);
+        $this->em->flush();
+
+        $listener = static function (CampaignExecutionEvent $event) use ($failingContact, $error): void { // @phpstan-ignore parameter.deprecatedClass
+            if ($event->getLead() === $failingContact) {
+                throw $error;
+            }
+        };
+        $this->eventDispatcher->addListener(LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION, $listener, 9999);
+
+        $contacts = new ArrayCollection();
+        $logs     = new ArrayCollection();
+        foreach ([$firstContact, $failingContact, $lastContact] as $contact) {
+            $contacts->set($contact->getId(), $contact);
+            if ($isScheduled) {
+                $logs->add($this->createScheduledLog($condition, $contact));
+            }
+        }
+
+        if ($isScheduled) {
+            $this->em->flush();
+            $this->eventExecutioner->executeLogs($condition, $logs);
+        } else {
+            $this->eventExecutioner->executeForContacts($condition, $contacts);
+        }
+
+        $this->assertSame(5 + self::ADD_POINTS, $firstContact->getPoints(), 'The contact before the failing one should go on.');
+        $this->assertSame(5, $failingContact->getPoints(), 'The failing contact should wait.');
+        $this->assertSame(5 + self::ADD_POINTS, $lastContact->getPoints(), 'The contact after the failing one should go on.');
+        $this->assertTrue($this->testHandler->hasErrorThatContains($error->getMessage()));
+
+        $failedLog = $this->em->getRepository(LeadEventLog::class)->findOneBy(['event' => $condition->getId(), 'lead' => $failingContact->getId()]);
+        $this->assertInstanceOf(LeadEventLog::class, $failedLog);
+        $this->em->refresh($failedLog);
+        $this->assertTrue($failedLog->getIsScheduled());
+        $this->assertGreaterThan(new \DateTime('+50 minutes'), $failedLog->getTriggerDate());
+        $this->assertSame(OptimisticLockInterface::INITIAL_VERSION, $failedLog->getVersion());
+
+        $this->eventDispatcher->removeListener(LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION, $listener);
+        $this->eventExecutioner->executeLogs($condition, new ArrayCollection([$failedLog]));
+        $this->assertSame(5 + self::ADD_POINTS, $failingContact->getPoints(), 'The failing contact should go on once the error is gone.');
+    }
+
     private function createCampaign(): Campaign
     {
         $campaign = new Campaign();
@@ -158,12 +226,26 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
         return $event;
     }
 
-    private function createContact(): Lead
+    private function createContact(int $points = 0): Lead
     {
         $contact = new Lead();
+        $contact->setPoints($points);
         $this->em->persist($contact);
 
         return $contact;
+    }
+
+    private function createScheduledLog(Event $event, Lead $contact): LeadEventLog
+    {
+        $log = new LeadEventLog();
+        $log->setEvent($event);
+        $log->setCampaign($event->getCampaign());
+        $log->setLead($contact);
+        $log->setDateTriggered(new \DateTime('-1 day'));
+        $log->setTriggerDate(new \DateTime('-1 hour'));
+        $this->em->persist($log);
+
+        return $log;
     }
 
     private function makeEventExecutionFail(): callable
