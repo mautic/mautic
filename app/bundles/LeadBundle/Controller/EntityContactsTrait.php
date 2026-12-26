@@ -10,6 +10,9 @@ use Symfony\Component\HttpFoundation\Request;
 trait EntityContactsTrait
 {
     /**
+     * Without filters, the contacts are counted in the join table alone, and they are sorted by its contact column.
+     * The database reads both from one index of that table, so a list of many contacts opens fast.
+     *
      * @param string|int              $entityId
      * @param int                     $page
      * @param string[]|string         $permission
