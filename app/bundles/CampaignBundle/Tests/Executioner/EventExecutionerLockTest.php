@@ -163,12 +163,14 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
             }
         }
 
+        $earliestRetry = new \DateTime('@'.strtotime('+1 hour'));
         if ($isScheduled) {
             $this->em->flush();
             $this->eventExecutioner->executeLogs($condition, $logs);
         } else {
             $this->eventExecutioner->executeForContacts($condition, $contacts);
         }
+        $latestRetry = new \DateTime('+1 hour');
 
         $this->assertSame(5 + self::ADD_POINTS, $firstContact->getPoints(), 'The contact before the failing one should go on.');
         $this->assertSame(5, $failingContact->getPoints(), 'The failing contact should wait.');
@@ -179,7 +181,8 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
         $this->assertInstanceOf(LeadEventLog::class, $failedLog);
         $this->em->refresh($failedLog);
         $this->assertTrue($failedLog->getIsScheduled());
-        $this->assertGreaterThan(new \DateTime('+50 minutes'), $failedLog->getTriggerDate());
+        $this->assertGreaterThanOrEqual($earliestRetry, $failedLog->getTriggerDate());
+        $this->assertLessThanOrEqual($latestRetry, $failedLog->getTriggerDate());
         $this->assertSame(OptimisticLockInterface::INITIAL_VERSION, $failedLog->getVersion());
 
         $this->eventDispatcher->removeListener(LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION, $listener);
