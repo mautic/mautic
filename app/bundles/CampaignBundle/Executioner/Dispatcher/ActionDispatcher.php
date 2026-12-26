@@ -3,6 +3,7 @@
 namespace Mautic\CampaignBundle\Executioner\Dispatcher;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
@@ -25,6 +26,7 @@ final readonly class ActionDispatcher
         private LoggerInterface $logger,
         private EventScheduler $scheduler,
         private LegacyEventDispatcher $legacyDispatcher,
+        private EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -40,7 +42,8 @@ final readonly class ActionDispatcher
 
         // this if statement can be removed when legacy dispatcher is removed
         if ($customEvent = $config->getBatchEventName()) {
-            $this->dispatcher->dispatch($pendingEvent, $customEvent);
+            $this->dispatchBatchEvent($config, $pendingEvent, $customEvent);
+            $this->leaveUnprocessedLogsToNextRun($logs, $pendingEvent);
 
             $success = $pendingEvent->getSuccessful();
             $failed  = $pendingEvent->getFailures();
@@ -62,8 +65,99 @@ final readonly class ActionDispatcher
         // Execute BC eventName or callback. Or support case where the listener has been converted to batchEventName but still wants to execute
         // eventName for BC support for plugins that could be listening to it's own custom event.
         $this->legacyDispatcher->dispatchCustomEvent($config, $logs, $customEvent, $pendingEvent);
+        $this->leaveUnprocessedLogsToNextRun($logs, $pendingEvent);
 
         return $pendingEvent;
+    }
+
+    /**
+     * When a listener throws, the contacts without a result are tried again one by one, so that only the contact with the error fails.
+     *
+     * A database error closes the entity manager and nobody else can be executed. Then the first contact without a result fails, because listeners go through the contacts in this order.
+     */
+    private function dispatchBatchEvent(ActionAccessor $config, PendingEvent $pendingEvent, string $eventName): void
+    {
+        try {
+            $this->dispatcher->dispatch($pendingEvent, $eventName);
+
+            return;
+        } catch (\Throwable $error) {
+            $this->logger->warning('CAMPAIGN: Action ID '.$pendingEvent->getEvent()->getId().' stopped before all its contacts had a result - '.$error->getMessage());
+        }
+
+        $unprocessedLogs = $this->getUnprocessedLogs($pendingEvent);
+        if ($unprocessedLogs->isEmpty()) {
+            return;
+        }
+
+        if (!$this->entityManager->isOpen() || 1 === $unprocessedLogs->count()) {
+            $this->failWithError($pendingEvent, $unprocessedLogs->first(), $error);
+
+            return;
+        }
+
+        foreach ($unprocessedLogs as $log) {
+            if (!$this->entityManager->isOpen()) {
+                return;
+            }
+
+            $contactEvent = new PendingEvent($config, $pendingEvent->getEvent(), new ArrayCollection([$log->getId() => $log]));
+
+            try {
+                $this->dispatcher->dispatch($contactEvent, $eventName);
+            } catch (\Throwable $error) {
+                if ($contactEvent->getSuccessful()->isEmpty()) {
+                    $this->failWithError($contactEvent, $log, $error);
+                }
+            }
+
+            foreach ($contactEvent->getSuccessful() as $logId => $successfulLog) {
+                $pendingEvent->getSuccessful()->set($logId, $successfulLog);
+            }
+
+            foreach ($contactEvent->getFailures() as $logId => $failedLog) {
+                $pendingEvent->getFailures()->set($logId, $failedLog);
+            }
+        }
+    }
+
+    private function failWithError(PendingEvent $pendingEvent, LeadEventLog $log, \Throwable $error): void
+    {
+        $this->logger->error(sprintf(
+            'CAMPAIGN: Error executing action ID %s for contact ID %s - %s',
+            $log->getEvent()->getId(),
+            $log->getLead()->getId(),
+            $error->getMessage(),
+        ));
+
+        $pendingEvent->fail($log, $error->getMessage());
+    }
+
+    /**
+     * Nothing more can be executed once the entity manager is closed, so the contacts without a result wait for the next run.
+     */
+    private function leaveUnprocessedLogsToNextRun(ArrayCollection $logs, PendingEvent $pendingEvent): void
+    {
+        if ($this->entityManager->isOpen()) {
+            return;
+        }
+
+        $unprocessedLogs = $this->getUnprocessedLogs($pendingEvent);
+        $this->scheduler->rescheduleForNextRun($unprocessedLogs);
+
+        foreach ($unprocessedLogs as $log) {
+            $logs->removeElement($log);
+        }
+    }
+
+    /**
+     * @return ArrayCollection<int, LeadEventLog>
+     */
+    private function getUnprocessedLogs(PendingEvent $pendingEvent): ArrayCollection
+    {
+        return $pendingEvent->getPending()->filter(
+            static fn (LeadEventLog $log): bool => !$pendingEvent->getSuccessful()->contains($log) && !$pendingEvent->getFailures()->contains($log)
+        );
     }
 
     private function dispatchExecutedEvent(AbstractEventAccessor $config, Event $event, ArrayCollection $logs): void
