@@ -10,8 +10,7 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\ListModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Validator\Context\ExecutionContext;
 
 final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
@@ -20,7 +19,7 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
 
     private MockObject&ExecutionContext $context;
 
-    private Request $request;
+    private MockObject&FormInterface $form;
 
     private CircularDependencyValidator $validator;
 
@@ -30,29 +29,30 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
 
         $this->mockListModel = $this->createMock(ListModel::class);
         $this->context       = $this->createMock(ExecutionContext::class);
-        $requestStack        = $this->createMock(RequestStack::class);
-        $this->request       = new Request();
+        $this->form          = $this->createMock(FormInterface::class);
 
-        $requestStack->expects($this->once())
-            ->method('getCurrentRequest')
-            ->willReturn($this->request);
+        $this->context->method('getRoot')
+            ->willReturn($this->form);
 
-        $this->validator = new CircularDependencyValidator($this->mockListModel, $requestStack);
+        $this->validator = new CircularDependencyValidator($this->mockListModel);
         $this->validator->initialize($this->context);
     }
 
     /**
-     * Checks that the validator won't break if the segment ID is not present in the request.
+     * Checks that a new segment is valid. It has no ID yet, so no other segment can use it.
      */
-    public function testIfSegmentIdIsNotInTheRequest(): void
+    public function testNewSegmentIsValid(): void
     {
+        $this->form->method('getData')
+            ->willReturn(new LeadList());
+
+        $this->mockListModel->method('getEntity')
+            ->willReturn(new LeadList());
+
         $this->context->expects($this->never())
             ->method('addViolation');
 
-        $this->mockListModel->expects($this->never())
-            ->method('getEntity');
-
-        $this->validator->validate([], new CircularDependency());
+        $this->validator->validate([['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => [1]]]], new CircularDependency());
     }
 
     /**
@@ -141,7 +141,8 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
                 ->method('addViolation');
         }
 
-        $this->request->request->add(['_route_params' => ['objectId' => $currentSegmentId]]);
+        $this->form->method('getData')
+            ->willReturn($entities[$currentSegmentId]);
 
         return $this->validator;
     }
@@ -254,5 +255,47 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
                 ],
             ],
         ];
+    }
+
+    /**
+     * Checks that segment 1 gets the violation only if its filters lead back to it.
+     *
+     * @param array<int, int[]> $usedSegmentIds the IDs of the segments that each segment uses
+     */
+    #[DataProvider('circularFiltersProvider')]
+    public function testViolationOnlyForCircularFilters(bool $isCircular, array $usedSegmentIds): void
+    {
+        $segments = [];
+        foreach ($usedSegmentIds as $segmentId => $usedIds) {
+            $segment = $this->createMock(LeadList::class);
+            $segment->method('getId')
+                ->willReturn($segmentId);
+            $segment->method('getFilters')
+                ->willReturn([['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => $usedIds]]]);
+            $segments[$segmentId] = $segment;
+        }
+
+        $this->form->method('getData')
+            ->willReturn($segments[1]);
+
+        $this->mockListModel->method('getEntity')
+            ->willReturnCallback(fn ($id): ?LeadList => $segments[$id] ?? null);
+
+        $this->context->expects($isCircular ? $this->once() : $this->never())
+            ->method('addViolation')
+            ->with('mautic.core.segment.circular_dependency_exists');
+
+        $this->validator->validate($segments[1]->getFilters(), new CircularDependency(message: 'mautic.core.segment.circular_dependency_exists'));
+    }
+
+    /**
+     * @return \Generator<string, array{bool, array<int, int[]>}>
+     */
+    public static function circularFiltersProvider(): \Generator
+    {
+        yield 'segment 1 uses itself' => [true, [1 => [1]]];
+        yield 'segment 1 uses 2, which uses 3, which uses 1' => [true, [1 => [2], 2 => [3], 3 => [1]]];
+        yield 'segment 1 uses 2, while 2 and 3 use each other' => [false, [1 => [2], 2 => [3], 3 => [2]]];
+        yield 'segment 1 uses 2, which uses a deleted segment' => [false, [1 => [2], 2 => [3]]];
     }
 }

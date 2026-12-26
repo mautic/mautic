@@ -2,21 +2,20 @@
 
 namespace Mautic\CoreBundle\Form\Validator\Constraints;
 
+use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Segment\OperatorOptions;
-use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 
 /**
- * Throws an exception if the field alias is equal some segment filter keyword.
- * It would cause odd behavior with segment filters otherwise.
+ * Adds a violation if the filters of a segment use that same segment, directly or through other segments.
  */
 final class CircularDependencyValidator extends ConstraintValidator
 {
     public function __construct(
         private readonly ListModel $model,
-        private readonly RequestStack $requestStack,
     ) {
     }
 
@@ -25,31 +24,23 @@ final class CircularDependencyValidator extends ConstraintValidator
      */
     public function validate($filters, Constraint $constraint): void
     {
-        $dependentSegmentIds = $this->flatten(array_map(fn ($id): array => $this->reduceToSegmentIds($this->model->getEntity($id)->getFilters()), $this->reduceToSegmentIds($filters)));
+        $dependentSegmentIds = $this->getDependentSegmentIds($filters);
 
-        try {
-            $segmentId = $this->getSegmentIdFromRequest();
-            if (in_array($segmentId, $dependentSegmentIds)) {
-                $this->context->addViolation($constraint->message);
-            }
-        } catch (\UnexpectedValueException) {
-            // Segment ID is not in the request. May be new segment.
+        $segmentId = $this->getSegmentIdFromForm();
+        if (null !== $segmentId && in_array($segmentId, $dependentSegmentIds)) {
+            $this->context->addViolation($constraint->message);
         }
     }
 
     /**
-     * @throws \UnexpectedValueException
+     * Returns null for a new segment. No other segment can use it yet, so it cannot be part of a circle.
      */
-    private function getSegmentIdFromRequest(): int
+    private function getSegmentIdFromForm(): ?int
     {
-        $request     = $this->requestStack->getCurrentRequest();
-        $routeParams = $request->request->all()['_route_params'] ?? [];
+        $form    = $this->context->getRoot();
+        $segment = $form instanceof FormInterface ? $form->getData() : null;
 
-        if (empty($routeParams['objectId'])) {
-            throw new \UnexpectedValueException('Segment ID is missing in the request');
-        }
-
-        return (int) $routeParams['objectId'];
+        return $segment instanceof LeadList ? $segment->getId() : null;
     }
 
     private function reduceToSegmentIds(array $filters): array
@@ -69,5 +60,32 @@ final class CircularDependencyValidator extends ConstraintValidator
     private function flatten(array $array): array
     {
         return array_unique(array_reduce($array, array_merge(...), []));
+    }
+
+    /**
+     * Returns the IDs of the segments that the filters use, directly or through other segments.
+     *
+     * @param array<int, array<string, mixed>> $filters
+     *
+     * @return int[]
+     */
+    private function getDependentSegmentIds(array $filters): array
+    {
+        $dependentSegmentIds = [];
+        $segmentIdsToRead    = $this->reduceToSegmentIds($filters);
+
+        while ([] !== $segmentIdsToRead) {
+            $segmentId = (int) array_pop($segmentIdsToRead);
+
+            if (in_array($segmentId, $dependentSegmentIds, true)) {
+                continue;
+            }
+
+            $dependentSegmentIds[] = $segmentId;
+            $segmentFilters        = $this->model->getEntity($segmentId)?->getFilters() ?? [];
+            $segmentIdsToRead      = array_merge($segmentIdsToRead, $this->reduceToSegmentIds($segmentFilters));
+        }
+
+        return $dependentSegmentIds;
     }
 }
