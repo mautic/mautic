@@ -3,6 +3,8 @@
 namespace Mautic\CampaignBundle\Executioner;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\EntityManagerClosed;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\FailedLeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
@@ -38,6 +40,7 @@ class EventExecutioner
         private readonly EventScheduler $scheduler,
         private readonly RemovedContactTracker $removedContactTracker,
         private readonly OptimisticLockServiceInterface $optimisticLockService,
+        private readonly EntityManagerInterface $entityManager,
     ) {
         // Be sure that all events are compared using the exact same \DateTime
         $this->executionDate = new \DateTime();
@@ -101,6 +104,20 @@ class EventExecutioner
     }
 
     /**
+     * Ends a run after a database error, because nothing more can be saved. The actions that were left are due for the next run.
+     *
+     * @throws EntityManagerClosed
+     */
+    public function throwExceptionIfEntityManagerIsClosed(): void
+    {
+        if (!$this->entityManager->isOpen()) {
+            throw EntityManagerClosed::create();
+        }
+    }
+
+    /**
+     * Actions wait for the next run when an earlier error closed the entity manager.
+     *
      * @throws Dispatcher\Exception\LogNotProcessedException
      * @throws Dispatcher\Exception\LogPassedAndFailedException
      * @throws Exception\CannotProcessEventException
@@ -126,9 +143,15 @@ class EventExecutioner
 
         switch ($event->getEventType()) {
             case Event::TYPE_ACTION:
+                if (!$this->entityManager->isOpen()) {
+                    $this->scheduler->rescheduleForNextRun($logs);
+
+                    return;
+                }
+
                 try {
                     $evaluatedContacts = $this->actionExecutioner->execute($config, $logs);
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
                     $this->logger->error('CAMPAIGN: Error executing action ID '.$event->getId().' - '.$e->getMessage());
 
                     // reset version for failed jobs and reschedule it in raceCondition
