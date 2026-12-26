@@ -403,7 +403,7 @@ final class EventSchedulerTest extends \PHPUnit\Framework\TestCase
         $this->dispatcher->expects($this->exactly(2))
             ->method('dispatch')
             ->willReturnCallback(function (ScheduledBatchEvent $scheduledEvent) use ($logWithWaitTime): ScheduledBatchEvent {
-                $this->assertSame([$logWithWaitTime], $scheduledEvent->getScheduled()->getValues());
+                $this->assertSame([43 => $logWithWaitTime], $scheduledEvent->getScheduled()->toArray());
 
                 return $scheduledEvent;
             });
@@ -421,6 +421,6 @@ final class EventSchedulerTest extends \PHPUnit\Framework\TestCase
             $this->createStub(PublishStateService::class)
         );
 
-        $scheduler->rescheduleFailures(new ArrayCollection([$logWithoutWaitTime, $logWithWaitTime]));
+        $scheduler->rescheduleFailures(new ArrayCollection([42 => $logWithoutWaitTime, 43 => $logWithWaitTime]));
     }
 }
