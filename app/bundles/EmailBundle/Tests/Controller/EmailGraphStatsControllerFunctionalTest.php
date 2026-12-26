@@ -8,7 +8,12 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\StatsBundle\StatEvents;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 final class EmailGraphStatsControllerFunctionalTest extends MauticMysqlTestCase
 {
@@ -20,6 +25,35 @@ final class EmailGraphStatsControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->client->request(Request::METHOD_GET, "/s/emails-graph-stats/{$email->getId()}/0/2022-08-21/2022-09-21");
         self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * Opens a real PHP session, because the session storage of the tests never locks. This needs a process without output.
+     */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testSessionIsNotLockedWhileTheStatsAreCounted(): void
+    {
+        $email           = $this->createAndPersistEmail('Email A');
+        $eventDispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $sessionStatuses = [];
+        $eventDispatcher->addListener(KernelEvents::CONTROLLER, static function (): void {
+            session_start();
+        });
+        $eventDispatcher->addListener(
+            StatEvents::AGGREGATE_STAT_REQUEST,
+            static function () use (&$sessionStatuses): void {
+                $sessionStatuses[] = session_status();
+            },
+            1
+        );
+
+        $this->client->request(Request::METHOD_GET, "/s/emails-graph-stats/{$email->getId()}/0/2022-08-21/2022-09-21");
+
+        self::assertResponseIsSuccessful();
+        $this->assertNotEmpty($sessionStatuses, 'The stats should be counted');
+        $this->assertNotContains(PHP_SESSION_ACTIVE, $sessionStatuses);
+        $this->assertSame('Aug 21, 2022', $this->client->getRequest()->getSession()->get('mautic.daterange.form.from'));
     }
 
     public function testSegmentViewAction(): void
