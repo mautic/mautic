@@ -454,10 +454,18 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             return;
         }
 
-        $ipAddress    = $this->ipLookupHelper->getIpAddressForRequest($request, $checkDeviceDetector);
+        // A queued visitor address must not be stored or enriched until the final bot decision.
+        // Live requests retain the existing plugin lookup behavior.
+        $ipAddress = $activeRequest
+            ? $this->ipLookupHelper->getIpAddressForRequest($request, $checkDeviceDetector)
+            : $this->ipLookupHelper->getUnstoredIpAddressForRequest($request);
         $readDateTime = new DateTimeHelper($hitDateTime);
         if ($this->botRatioHelper->isHitByBot($stat, $readDateTime->getDateTime(), $ipAddress, $userAgent)) {
             return;
+        }
+
+        if (!$activeRequest) {
+            $ipAddress = $this->ipLookupHelper->getIpAddressForRequest($request, $checkDeviceDetector);
         }
 
         $email = $stat->getEmail();

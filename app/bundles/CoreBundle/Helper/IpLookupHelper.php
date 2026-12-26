@@ -51,6 +51,8 @@ class IpLookupHelper implements ResetInterface
 
     private ?string $realIp = null;
 
+    private ?bool $requestDeviceDetectorCheck = null;
+
     private readonly CoreParametersHelper $coreParametersHelper;
 
     /**
@@ -118,19 +120,44 @@ class IpLookupHelper implements ResetInterface
      */
     public function getIpAddress($ip = null)
     {
-        return $this->lookupAddress($ip ?? $this->getIpAddressFromRequest(), $this->getRequest());
+        return $this->lookupAddress($ip ?? $this->getIpAddressFromRequest(), $this->getRequest(), $this->requestDeviceDetectorCheck ?? true, null !== $this->requestDeviceDetectorCheck);
     }
 
     public function getIpAddressForRequest(Request $request, bool $checkDeviceDetector = true): IpAddress
     {
+        if ($request === $this->getRequest()) {
+            // Existing plugin overrides still own the address of a live request.
+            $previous                         = $this->requestDeviceDetectorCheck;
+            $this->requestDeviceDetectorCheck = $checkDeviceDetector;
+
+            try {
+                return $this->getIpAddress();
+            } finally {
+                $this->requestDeviceDetectorCheck = $previous;
+            }
+        }
+
         return $this->lookupAddress($this->getRequestIp($request), $request, $checkDeviceDetector, true);
+    }
+
+    /**
+     * An address for the final queued-open bot check, without repository or enrichment side effects.
+     */
+    public function getUnstoredIpAddressForRequest(Request $request): IpAddress
+    {
+        return new IpAddress($this->coreParametersHelper->get('anonymize_ip') ? '*.*.*.*' : $this->getRequestIp($request));
     }
 
     private function getRequestIp(Request $request): string
     {
-        return $request === $this->getRequest()
-            ? $this->getIpAddressFromRequest()
-            : ($this->findIpAddressInServer($request, self::IP_ADDRESS_HOLDERS) ?? '127.0.0.1');
+        if ($request === $this->getRequest()) {
+            return $this->getIpAddressFromRequest();
+        }
+
+        // Queued public requests must not turn untrusted forwarding headers into visitor identity.
+        $ip = $request->getClientIp();
+
+        return null !== $ip && $this->ipIsValid($ip) ? $ip : '127.0.0.1';
     }
 
     private function lookupAddress(?string $ip, ?Request $request, bool $checkDeviceDetector = true, bool $recheckTrackability = false): IpAddress
@@ -289,12 +316,29 @@ class IpLookupHelper implements ResetInterface
 
     public function isRequestTrackableForRequest(Request $request, bool $checkDeviceDetector = true): bool
     {
+        if ($request === $this->getRequest()) {
+            // Preserve a plugin's decision while scoping the mail-proxy detector policy to this call.
+            $previous                         = $this->requestDeviceDetectorCheck;
+            $this->requestDeviceDetectorCheck = $checkDeviceDetector;
+
+            try {
+                return $this->isRequestTrackable();
+            } finally {
+                $this->requestDeviceDetectorCheck = $previous;
+            }
+        }
+
         if (!$this->passesPrivacyChecks($request)) {
             return false;
         }
 
         // Check the request's original address without saving an IP record.
-        $ip        = $this->getRequestIp($request);
+        try {
+            $ip = $this->getRequestIp($request);
+        } catch (ConflictingHeadersException) {
+            return false;
+        }
+
         $ipAddress = new IpAddress($ip);
         $this->setDoNotTrackList($ipAddress, $ip, $request, $checkDeviceDetector);
 
@@ -412,14 +456,14 @@ class IpLookupHelper implements ResetInterface
      */
     private function isCurrentIpTrackable(?Request $request): bool
     {
-        $ip = $this->coreParametersHelper->get('anonymize_ip') ? '*.*.*.*' : $this->getIpAddressFromRequest();
+        $ip = null === $this->requestDeviceDetectorCheck && $this->coreParametersHelper->get('anonymize_ip') ? '*.*.*.*' : $this->getIpAddressFromRequest();
 
-        if (isset(self::$ipAddresses[$ip])) {
+        if (null === $this->requestDeviceDetectorCheck && isset(self::$ipAddresses[$ip])) {
             return self::$ipAddresses[$ip]->isTrackable();
         }
 
         $ipAddress = new IpAddress($ip);
-        $this->setDoNotTrackList($ipAddress, $ip, $request);
+        $this->setDoNotTrackList($ipAddress, $ip, $request, $this->requestDeviceDetectorCheck ?? true);
 
         return $ipAddress->isTrackable();
     }

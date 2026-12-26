@@ -774,6 +774,53 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->assertCount(0, $result, print_r($result, true));
     }
 
+    public function testRejectedQueuedOpenDoesNotStoreAnAddressOrStatistics(): void
+    {
+        $stat    = new Stat();
+        $request = new Request();
+        $address = new IpAddress('81.2.69.142');
+        $this->ipLookupHelper->method('getUnstoredIpAddressForRequest')->with($request)->willReturn($address);
+        $this->ipLookupHelper->expects($this->never())->method('getIpAddressForRequest');
+        $this->botRatioHelperMock->expects($this->once())->method('isHitByBot')
+            ->with($stat, $this->isInstanceOf(\DateTimeInterface::class), $address, '')
+            ->willReturn(true);
+        $this->emailStatModel->expects($this->never())->method('saveEntity');
+        $this->entityManager->expects($this->never())->method('persist');
+        $this->entityManager->expects($this->never())->method('flush');
+
+        $this->emailModel->hitEmail($stat, $request, activeRequest: false);
+        $this->assertFalse($stat->getIsRead());
+    }
+
+    public function testAcceptedQueuedOpenStoresItsAddressOnlyAfterTheBotCheck(): void
+    {
+        $stat       = new Stat();
+        $request    = new Request();
+        $candidate  = new IpAddress('81.2.69.142');
+        $stored     = new IpAddress('81.2.69.142');
+        $botChecked = false;
+        $this->ipLookupHelper->method('getUnstoredIpAddressForRequest')->with($request)->willReturn($candidate);
+        $this->botRatioHelperMock->expects($this->once())->method('isHitByBot')
+            ->with($stat, $this->isInstanceOf(\DateTimeInterface::class), $candidate, '')
+            ->willReturnCallback(static function () use (&$botChecked): bool {
+                $botChecked = true;
+
+                return false;
+            });
+        $this->ipLookupHelper->expects($this->once())->method('getIpAddressForRequest')
+            ->with($request, true)
+            ->willReturnCallback(function () use (&$botChecked, $stored): IpAddress {
+                $this->assertTrue($botChecked);
+
+                return $stored;
+            });
+        $this->emailStatModel->expects($this->once())->method('saveEntity')->with($stat);
+
+        $this->emailModel->hitEmail($stat, $request, activeRequest: false);
+        $this->assertTrue($stat->getIsRead());
+        $this->assertSame($stored, $stat->getIpAddress());
+    }
+
     public function testHitEmailSavesEmailStatAndDeviceStatInTwoTransactions(): void
     {
         $contact       = new Lead();
