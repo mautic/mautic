@@ -7,6 +7,7 @@ namespace Mautic\CampaignBundle\Command;
 use Doctrine\Common\Collections\ArrayCollection;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Event\MaxAllowedRecordsReachedInSingleProcessEvent;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CampaignBundle\Executioner\EventExecutioner;
@@ -41,6 +42,11 @@ final class ResumeStuckCampaignCommand extends Command
 
     private const MAX_ALLOWED_RECORDS_EACH_PROCESS = 500;
 
+    /**
+     * A step that was due later than this may still be in the hands of a run in progress.
+     */
+    private const LOCKED_STEPS_DUE_BEFORE          = '-1 hour';
+
     public function __construct(
         private TranslatorInterface $translator,
         private EventModel $eventModel,
@@ -50,6 +56,7 @@ final class ResumeStuckCampaignCommand extends Command
         private ProcessSignalService $processSignalService,
         private EventDispatcherInterface $eventDispatcher,
         private CoreParametersHelper $coreParametersHelper,
+        private LeadEventLogRepository $leadEventLogRepository,
     ) {
         parent::__construct();
     }
@@ -116,6 +123,8 @@ final class ResumeStuckCampaignCommand extends Command
 
                 return Command::FAILURE;
             }
+
+            $this->unlockStepsOfKilledRuns($campaignId, $batchLimit, $contactLimiter, $isDryRun, $output);
 
             return $this->processEvents($campaignId, $batchLimit, $contactLimiter, $isDryRun, $output);
         } catch (SignalCaughtException) {
@@ -274,6 +283,40 @@ final class ResumeStuckCampaignCommand extends Command
         }
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Unlocks the scheduled steps that a killed run left locked, as mautic:campaigns:trigger skips a locked step forever.
+     *
+     * Such a step is executed again from its start. The killed run may have reached some of its contacts already.
+     */
+    private function unlockStepsOfKilledRuns(int $campaignId, int $batchLimit, ContactLimiter $contactLimiter, bool $isDryRun, OutputInterface $output): void
+    {
+        $stepIds = $this->leadEventLogRepository->getLockedScheduledIds(
+            $campaignId,
+            new \DateTime(self::LOCKED_STEPS_DUE_BEFORE, new \DateTimeZone('UTC')),
+            $contactLimiter->getMinContactId(),
+            $contactLimiter->getMaxContactId(),
+            $this->coreParametersHelper->get('campaigns_resume_stuck_records_after')
+        );
+
+        if ([] === $stepIds) {
+            return;
+        }
+
+        if ($isDryRun) {
+            $output->writeln('<comment>'.count($stepIds).' step(s) of a killed run are locked. Dry run only, they stay locked.</comment>');
+
+            return;
+        }
+
+        $unlockedCount = 0;
+        foreach (array_chunk($stepIds, max(1, $batchLimit)) as $batchOfIds) {
+            $unlockedCount += $this->leadEventLogRepository->unlockScheduled($batchOfIds);
+            $this->processSignalService->throwExceptionIfSignalIsCaught();
+        }
+
+        $output->writeln('<info>'.$unlockedCount.' step(s) of a killed run unlocked. The next mautic:campaigns:trigger executes them.</info>');
     }
 
     /**
