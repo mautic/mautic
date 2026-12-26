@@ -111,7 +111,7 @@ trait EntityContactsTrait
         /** @var LeadRepository $repo */
         $repo = $this->getModel('lead')->getRepository();
 
-        $isWholeList = $entityIdColumnName && !$search && !$contactFilter && !$additionalJoins && !$dateFrom && !$dateTo;
+        $isWholeList = $entityId && $entityIdColumnName && !$search && !$contactFilter && !$additionalJoins && !$dateFrom && !$dateTo;
         if (null === $count && $isWholeList) {
             $count = $repo->getEntityContactCount($entityJoinTable, (int) $entityId, $entityIdColumnName, $contactColumnName);
         }
