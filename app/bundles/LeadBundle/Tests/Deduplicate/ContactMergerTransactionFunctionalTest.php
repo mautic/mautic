@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Deduplicate;
 
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\ORM\EntityManager;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
@@ -100,5 +102,48 @@ final class ContactMergerTransactionFunctionalTest extends MauticMysqlTestCase
             $this->em         = $entityManager;
             $this->connection = $this->em->getConnection();
         }
+    }
+
+    /**
+     * The merge changes nothing but the points in the row of the kept contact, so the query that adds them is the first
+     * one that has to wait for the other transaction.
+     */
+    public function testMergeIsRolledBackWhenThePointsCannotBeAdded(): void
+    {
+        $winnerId = $this->createContact('points-winner@example.com', 5);
+        $loserId  = $this->createContact(null, 20);
+        $this->em->clear();
+
+        $otherConnection = DriverManager::getConnection($this->connection->getParams());
+        $otherConnection->beginTransaction();
+        $otherConnection->fetchOne('SELECT id FROM '.MAUTIC_TABLE_PREFIX.'leads WHERE id = ? LOCK IN SHARE MODE', [$winnerId]);
+        $this->connection->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
+
+        $leadModel = self::getContainer()->get(LeadModel::class);
+        $exception = null;
+
+        try {
+            self::getContainer()->get(ContactMerger::class)->merge($leadModel->getEntity($winnerId), $leadModel->getEntity($loserId));
+        } catch (LockWaitTimeoutException $exception) {
+        } finally {
+            $otherConnection->close();
+        }
+
+        $this->assertSame(
+            [$winnerId => 5, $loserId => 20],
+            array_map(intval(...), $this->connection->fetchAllKeyValue('SELECT id, points FROM '.MAUTIC_TABLE_PREFIX.'leads ORDER BY id')),
+            'Both contacts keep their points.'
+        );
+        $this->assertInstanceOf(LockWaitTimeoutException::class, $exception);
+    }
+
+    private function createContact(?string $email, int $points): int
+    {
+        $contact = new Lead();
+        $contact->setEmail($email);
+        $contact->setPoints($points);
+        self::getContainer()->get(LeadModel::class)->saveEntity($contact);
+
+        return $contact->getId();
     }
 }
