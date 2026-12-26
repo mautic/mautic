@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\EventListener;
 
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -13,6 +14,7 @@ use Symfony\Component\Routing\RouterInterface;
 final readonly class SAMLSubscriber implements EventSubscriberInterface
 {
     public function __construct(
+        private CoreParametersHelper $coreParametersHelper,
         private RouterInterface $router,
     ) {
     }
@@ -26,7 +28,6 @@ final readonly class SAMLSubscriber implements EventSubscriberInterface
 
     /**
      * Block access to SAML URLs if SAML is disabled.
-     * This listener is removed from Kernel if SAML is not enabled. See mautic.saml_enabled parameter.
      */
     public function onKernelRequest(RequestEvent $event): void
     {
@@ -38,6 +39,10 @@ final readonly class SAMLSubscriber implements EventSubscriberInterface
         $route   = (string) $request->attributes->get('_route');
         $url     = $request->getRequestUri();
         if (!str_contains($route, 'lightsaml') && !str_contains($url, '/saml/')) {
+            return;
+        }
+
+        if ((bool) $this->coreParametersHelper->get('saml_idp_metadata')) {
             return;
         }
 
