@@ -1,0 +1,240 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mautic\CampaignBundle\Tests\Executioner;
+
+use Doctrine\ORM\Exception\EntityManagerClosed;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CampaignBundle\Entity\Event;
+use Mautic\CampaignBundle\Entity\Lead as CampaignMember;
+use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Event\PendingEvent;
+use Mautic\CampaignBundle\Executioner\ScheduledExecutioner;
+use Mautic\CoreBundle\Helper\Serializer;
+use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\LeadEvents;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+
+final class FailingActionFunctionalTest extends MauticMysqlTestCase
+{
+    private const ONE_BY_ONE = ['lead.changepoints', LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION];
+
+    private const IN_A_GROUP = ['lead.updatelead', LeadEvents::ON_CAMPAIGN_BATCH_ACTION];
+
+    /**
+     * @var array<string, int>
+     */
+    private array $contactIds = [];
+
+    /**
+     * @var array<string, int>
+     */
+    private array $numberOfCalls = ['before' => 0, 'failing' => 0, 'after' => 0];
+
+    private Campaign $campaign;
+
+    private Event $action;
+
+    private Event $nextAction;
+
+    /**
+     * @return iterable<string, array{array{string, string}, \Throwable, bool}>
+     */
+    public static function provideErrors(): iterable
+    {
+        yield 'exception, one by one' => [self::ONE_BY_ONE, new \RuntimeException('Made up'), true];
+        yield 'PHP error, one by one, without delay' => [self::ONE_BY_ONE, new \TypeError('Made up'), false];
+        yield 'exception, in a group' => [self::IN_A_GROUP, new \RuntimeException('Made up'), true];
+        yield 'PHP error, in a group, without delay' => [self::IN_A_GROUP, new \TypeError('Made up'), false];
+    }
+
+    /**
+     * @param array{string, string} $actionType
+     */
+    #[DataProvider('provideErrors')]
+    public function testErrorFailsOnlyItsContact(array $actionType, \Throwable $error, bool $isScheduled): void
+    {
+        [$type, $eventName] = $actionType;
+        $this->createCampaignWithContacts($type, $isScheduled);
+        $this->failForOneContact($eventName, $error, false);
+
+        $this->runCampaign();
+
+        $this->assertSame([
+            'before'  => 'done, next action done',
+            'failing' => 'retried later: Made up',
+            'after'   => 'done, next action done',
+        ], $this->getSteps());
+        $this->assertSame(1, $this->numberOfCalls['before']);
+        $this->assertSame(1, $this->numberOfCalls['after']);
+    }
+
+    /**
+     * @return iterable<string, array{array{string, string}, bool}>
+     */
+    public static function provideActionTypes(): iterable
+    {
+        yield 'one by one' => [self::ONE_BY_ONE, true];
+        yield 'one by one, without delay' => [self::ONE_BY_ONE, false];
+        yield 'in a group' => [self::IN_A_GROUP, true];
+        yield 'in a group, without delay' => [self::IN_A_GROUP, false];
+    }
+
+    /**
+     * @param array{string, string} $actionType
+     */
+    #[DataProvider('provideActionTypes')]
+    public function testNextRunGoesOnAfterErrorThatClosesEntityManager(array $actionType, bool $isScheduled): void
+    {
+        [$type, $eventName] = $actionType;
+        $this->createCampaignWithContacts($type, $isScheduled);
+        $this->failForOneContact($eventName, new \RuntimeException('Made up'), true);
+
+        try {
+            $this->runCampaign();
+            $this->fail('The run must stop.');
+        } catch (EntityManagerClosed) {
+        }
+
+        $this->assertSame([
+            'before'  => 'done, next action due',
+            'failing' => 'retried later: Made up',
+            'after'   => 'due',
+        ], $this->getSteps());
+
+        self::getContainer()->get(ManagerRegistry::class)->resetManager();
+        $this->runCampaign();
+
+        $this->assertSame([
+            'before'  => 'done, next action done',
+            'failing' => 'retried later: Made up',
+            'after'   => 'done, next action done',
+        ], $this->getSteps());
+        $this->assertSame(['before' => 1, 'failing' => 1, 'after' => 1], $this->numberOfCalls);
+    }
+
+    private function createCampaignWithContacts(string $actionType, bool $isScheduled): void
+    {
+        $this->campaign = new Campaign();
+        $this->campaign->setName('Failing action');
+        $this->campaign->setIsPublished(true);
+        $this->em->persist($this->campaign);
+
+        $this->action     = $this->createAction($actionType, ['points' => 10]);
+        $this->nextAction = $this->createAction('lead.changetags', ['add_tags' => ['next'], 'remove_tags' => []]);
+        $this->nextAction->setParent($this->action);
+
+        foreach (array_keys($this->numberOfCalls) as $name) {
+            $contact = new Lead();
+            $contact->setFirstname($name);
+            $this->em->persist($contact);
+
+            $member = new CampaignMember();
+            $member->setCampaign($this->campaign);
+            $member->setLead($contact);
+            $member->setDateAdded(new \DateTime('-1 day'));
+            $this->em->persist($member);
+
+            if ($isScheduled) {
+                $log = new LeadEventLog();
+                $log->setCampaign($this->campaign);
+                $log->setEvent($this->action);
+                $log->setLead($contact);
+                $log->setRotation(1);
+                $log->setDateTriggered(new \DateTime('-1 day'));
+                $log->setTriggerDate(new \DateTime('-1 hour'));
+                $this->em->persist($log);
+            }
+
+            $this->em->flush();
+            $this->contactIds[$name] = $contact->getId();
+        }
+    }
+
+    /**
+     * @param mixed[] $properties
+     */
+    private function createAction(string $type, array $properties): Event
+    {
+        $action = new Event();
+        $action->setCampaign($this->campaign);
+        $action->setName($type);
+        $action->setType($type);
+        $action->setEventType(Event::TYPE_ACTION);
+        $action->setTriggerMode(Event::TRIGGER_MODE_IMMEDIATE);
+        $action->setProperties($properties);
+        $this->em->persist($action);
+
+        return $action;
+    }
+
+    private function failForOneContact(string $eventName, \Throwable $error, bool $closeEntityManager): void
+    {
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener($eventName, function (object $event) use ($error, $closeEntityManager): void {
+            $logs = $event instanceof PendingEvent ? $event->getPending() : [$event->getLogEntry()];
+            foreach ($logs as $log) {
+                if ($log->getEvent()->getId() !== $this->action->getId()) {
+                    return;
+                }
+
+                $name = $log->getLead()->getFirstname();
+                ++$this->numberOfCalls[$name];
+                if ('failing' === $name) {
+                    if ($closeEntityManager) {
+                        $this->em->close();
+                    }
+
+                    throw $error;
+                }
+
+                if ($event instanceof PendingEvent) {
+                    $event->pass($log);
+                }
+            }
+
+            if ($event instanceof PendingEvent) {
+                $event->stopPropagation();
+            }
+        }, 9999);
+    }
+
+    private function runCampaign(): void
+    {
+        $this->em->clear();
+        self::getContainer()->get(ScheduledExecutioner::class)->reset();
+        $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $this->campaign->getId()]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function getSteps(): array
+    {
+        return array_map(function (int $contactId): string {
+            $step     = $this->getStep($contactId, $this->action->getId());
+            $nextStep = $this->getStep($contactId, $this->nextAction->getId());
+
+            return $nextStep ? $step.', next action '.$nextStep : (string) $step;
+        }, $this->contactIds);
+    }
+
+    private function getStep(int $contactId, int $actionId): ?string
+    {
+        $row = $this->connection->fetchAssociative(
+            'SELECT version, is_scheduled, metadata, trigger_date > UTC_TIMESTAMP() AS is_later FROM '.$this->em->getClassMetadata(LeadEventLog::class)->getTableName().' WHERE event_id = ? AND lead_id = ?',
+            [$actionId, $contactId]
+        );
+
+        return match (true) {
+            false === $row              => null,
+            !$row['is_scheduled']       => 'done',
+            1 !== (int) $row['version'] => 'locked',
+            (bool) $row['is_later']     => 'retried later: '.(Serializer::decode($row['metadata'])['reason'] ?? 'no reason'),
+            default                     => 'due',
+        };
+    }
+}
