@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Driver\AbstractException;
+use Doctrine\DBAL\Exception\DeadlockException;
+use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\ORM\AbstractQuery;
@@ -12,6 +16,7 @@ use Mautic\CoreBundle\Test\Doctrine\DBALMocker;
 use Mautic\CoreBundle\Test\Doctrine\RepositoryConfiguratorTrait;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 final class LeadRepositoryTest extends \PHPUnit\Framework\TestCase
@@ -212,5 +217,58 @@ final class LeadRepositoryTest extends \PHPUnit\Framework\TestCase
             ->willReturn($this->connection);
 
         $this->repository->updateLastActive(null); // @phpstan-ignore-line this tests if we provide null instead which actually happens.
+    }
+
+    public function testPointsAreAddedAgainAfterADeadlock(): void
+    {
+        $this->connection->expects($this->exactly(2))
+            ->method('executeStatement')
+            ->willReturnOnConsecutiveCalls($this->throwException(self::createDeadlockException()), 1);
+        $this->result->method('fetchOne')->willReturn('15');
+
+        $this->assertSame(15, $this->addPoints());
+    }
+
+    #[DataProvider('failedPointsQueryProvider')]
+    public function testFailedPointsQueryIsNotHidden(DriverException $exception, bool $isTransactionActive, int $expectedQueryCount): void
+    {
+        $this->connection->method('isTransactionActive')->willReturn($isTransactionActive);
+        $this->connection->expects($this->exactly($expectedQueryCount))
+            ->method('executeStatement')
+            ->willThrowException($exception);
+
+        $this->expectExceptionObject($exception);
+
+        $this->addPoints();
+    }
+
+    /**
+     * @return iterable<string, array{DriverException, bool, int}>
+     */
+    public static function failedPointsQueryProvider(): iterable
+    {
+        yield 'deadlock in a transaction, which the database has rolled back' => [self::createDeadlockException(), true, 1];
+        yield 'deadlock that is still there after 4 tries' => [self::createDeadlockException(), false, 4];
+        yield 'lock that is not released in time' => [new LockWaitTimeoutException(self::createDriverError('Lock wait timeout exceeded', 1205), null), false, 1];
+    }
+
+    /**
+     * Adds 10 points to a contact and returns its points.
+     */
+    private function addPoints(): int
+    {
+        $this->connection->method('createQueryBuilder')->willReturnCallback(fn (): QueryBuilder => new QueryBuilder($this->connection));
+
+        return (new \ReflectionMethod(LeadRepository::class, 'updateContactPoints'))->invoke($this->repository, ['+' => 10], 1);
+    }
+
+    private static function createDeadlockException(): DeadlockException
+    {
+        return new DeadlockException(self::createDriverError('Deadlock found when trying to get lock', 1213), null);
+    }
+
+    private static function createDriverError(string $message, int $code): AbstractException
+    {
+        return new class($message, null, $code) extends AbstractException {};
     }
 }
