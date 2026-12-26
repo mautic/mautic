@@ -379,4 +379,48 @@ final class EventSchedulerTest extends \PHPUnit\Framework\TestCase
 
         $scheduler->rescheduleFailures(new ArrayCollection([$logWithRescheduleInterval, $logWithNoRescheduleInterval]));
     }
+
+    /**
+     * Checks that a failed step without a wait time ("Never" in the configuration) is left out of the scheduled events.
+     */
+    public function testFailureWithoutWaitTimeIsNotAnnouncedAsScheduled(): void
+    {
+        $event = new Event();
+        $event->setCampaign(new Campaign());
+        $logWithWaitTime    = new LeadEventLog();
+        $logWithoutWaitTime = new LeadEventLog();
+        $logWithWaitTime->setRescheduleInterval(new \DateInterval('PT10M'));
+        foreach ([$logWithoutWaitTime, $logWithWaitTime] as $log) {
+            $log->setEvent($event);
+            $log->setLead(new Lead());
+        }
+
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')
+            ->willReturn('null');
+        $this->eventCollector->method('getEventConfig')
+            ->willReturn(new ActionAccessor([]));
+        $this->dispatcher->expects($this->exactly(2))
+            ->method('dispatch')
+            ->willReturnCallback(function (ScheduledBatchEvent $scheduledEvent) use ($logWithWaitTime): ScheduledBatchEvent {
+                $this->assertSame([$logWithWaitTime], $scheduledEvent->getScheduled()->getValues());
+
+                return $scheduledEvent;
+            });
+
+        $scheduler = new EventScheduler(
+            $this->logger,
+            $this->createStub(EventLogger::class),
+            $this->intervalScheduler,
+            $this->dateTimeScheduler,
+            $this->optimizedScheduler,
+            $this->eventCollector,
+            $this->dispatcher,
+            $coreParametersHelper,
+            $this->createStub(OptimisticLockServiceInterface::class),
+            $this->createStub(PublishStateService::class)
+        );
+
+        $scheduler->rescheduleFailures(new ArrayCollection([$logWithoutWaitTime, $logWithWaitTime]));
+    }
 }
