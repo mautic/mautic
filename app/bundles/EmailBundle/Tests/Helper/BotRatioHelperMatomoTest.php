@@ -6,17 +6,56 @@ namespace Mautic\EmailBundle\Tests\Helper;
 
 use DeviceDetector\DeviceDetector;
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Entity\IpAddressRepository;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Test Matomo Device Detector integration with BotRatioHelper.
  */
 final class BotRatioHelperMatomoTest extends TestCase
 {
+    #[DataProvider('provideCoreAndRatioAgentPolicies')]
+    public function testRealDetectorAndRatioOnlyFixturesHaveDifferentPolicies(string $userAgent, bool $coreAllows): void
+    {
+        $factory = $this->createStub(DeviceDetectorFactoryInterface::class);
+        $factory->method('create')->willReturnCallback(static fn (string $agent): DeviceDetector => new DeviceDetector($agent));
+        $repository = $this->createMock(IpAddressRepository::class);
+        $repository->expects($this->never())->method('saveEntity');
+        $request = new Request([], [], [], [], [], [
+            'REMOTE_ADDR'     => '81.2.69.142',
+            'HTTP_USER_AGENT' => $userAgent,
+        ]);
+        $ipHelper = new IpLookupHelper(new RequestStack([$request]), $repository, $this->createStub(CoreParametersHelper::class), $factory);
+        $ipHelper->reset();
+        $this->assertSame($coreAllows, $ipHelper->isRequestTrackableForRequest($request));
+
+        $stat = new Stat();
+        $stat->setDateSent(new \DateTime('2026-01-01T12:00:00Z'));
+        $hit   = new \DateTime('2026-01-01T12:01:20Z');
+        $ratio = new BotRatioHelper($factory, blockedUserAgents: [$userAgent]);
+        $this->assertFalse($ratio->isHitByBot($stat, $hit, new IpAddress('81.2.69.142'), $userAgent));
+
+        $stat->setDateSent(new \DateTime('2026-01-01T12:02:40Z'));
+        $this->assertTrue($ratio->isHitByBot($stat, $hit, new IpAddress('81.2.69.142'), $userAgent));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideCoreAndRatioAgentPolicies(): iterable
+    {
+        yield 'Matomo bot is refused before the ratio' => ['Mozilla/5.0 (compatible; Codewisebot/2.0; +http://www.nosite.com/somebot.htm)', false];
+        yield 'configured ratio signal is not a Matomo bot' => ['MauticRatioOnlyTest/1.0', true];
+    }
+
     #[DataProvider('knownBotUserAgentsProvider')]
     public function testMatomoDetectorIdentifiesKnownBots(string $userAgent, string $expectedBotName): void
     {
@@ -66,6 +105,50 @@ final class BotRatioHelperMatomoTest extends TestCase
 
         $result = $botRatioHelper->isHitByBot($emailStatMock, $emailHitDateTime, $ipAddress, $userAgent);
         $this->assertTrue($result, 'Expected bot to be detected via ratio-based logic when Matomo returns false');
+    }
+
+    public function testGgphtDomainAloneDoesNotMatchMailProviderProxy(): void
+    {
+        $deviceDetectorFactoryMock = $this->createStub(DeviceDetectorFactoryInterface::class);
+        $botRatioHelper            = new BotRatioHelper($deviceDetectorFactoryMock);
+
+        $this->assertFalse($botRatioHelper->isMailProviderProxy('Googlebot/2.1 (ggpht.com)'));
+    }
+
+    #[DataProvider('mailProviderProxyUserAgentsProvider')]
+    public function testMailProviderProxiesAreNotClassifiedAsBots(string $userAgent): void
+    {
+        $deviceDetectorFactoryMock = $this->createMock(DeviceDetectorFactoryInterface::class);
+        $deviceDetectorFactoryMock->expects($this->never())->method('create');
+
+        $botRatioHelper = new BotRatioHelper($deviceDetectorFactoryMock);
+        $emailStatMock  = $this->createMock(Stat::class);
+        $emailStatMock->method('getDateSent')->willReturn(new \DateTime('-1 second'));
+
+        $result = $botRatioHelper->isHitByBot(
+            $emailStatMock,
+            new \DateTime(),
+            new IpAddress('1.2.3.4'),
+            $userAgent
+        );
+
+        $this->assertFalse($result);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function mailProviderProxyUserAgentsProvider(): iterable
+    {
+        yield 'Gmail image proxy' => [
+            'Mozilla/5.0 (Windows NT 5.1; rv:11.0) Gecko Firefox/11.0 (via ggpht.com GoogleImageProxy)',
+        ];
+        yield 'Gmail image proxy legacy signature' => [
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) GmailImageProxy',
+        ];
+        yield 'Yahoo mail proxy' => [
+            'Yahoo! Mail Proxy',
+        ];
     }
 
     /**

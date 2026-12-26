@@ -9,8 +9,9 @@ use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactor
 use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
-class IpLookupHelper
+class IpLookupHelper implements ResetInterface
 {
     private const UNTRACKED_VISITOR = 'mautic_untracked_visitor';
 
@@ -25,6 +26,8 @@ class IpLookupHelper
         'HTTP_FORWARDED_FOR',
         'HTTP_FORWARDED',
     ];
+
+    private const IP_ADDRESS_HOLDERS = [...self::FORWARDED_IP_HOLDERS, 'REMOTE_ADDR'];
 
     /**
      * @var array
@@ -46,10 +49,9 @@ class IpLookupHelper
      */
     protected $trackPrivateIPRanges;
 
-    /**
-     * @var string
-     */
-    private $realIp;
+    private ?string $realIp = null;
+
+    private ?bool $requestDeviceDetectorCheck = null;
 
     private readonly CoreParametersHelper $coreParametersHelper;
 
@@ -79,17 +81,14 @@ class IpLookupHelper
      */
     public function getIpAddressFromRequest()
     {
-        // 127.0.0.1 if everything else fails
-        return $this->findIpAddressInServer([...self::FORWARDED_IP_HOLDERS, 'REMOTE_ADDR']) ?? '127.0.0.1';
+        return $this->findIpAddressInServer($this->getRequest(), self::IP_ADDRESS_HOLDERS) ?? '127.0.0.1';
     }
 
     /**
      * @param string[] $ipHolders
      */
-    private function findIpAddressInServer(array $ipHolders): ?string
+    private function findIpAddressInServer(?Request $request, array $ipHolders): ?string
     {
-        $request = $this->getRequest();
-
         if (null === $request) {
             return null;
         }
@@ -121,11 +120,58 @@ class IpLookupHelper
      */
     public function getIpAddress($ip = null)
     {
-        $isIpAnonymizationEnabled = (bool) $this->coreParametersHelper->get('anonymize_ip');
+        return $this->lookupAddress($ip ?? $this->getIpAddressFromRequest(), $this->getRequest(), $this->requestDeviceDetectorCheck ?? true, null !== $this->requestDeviceDetectorCheck);
+    }
 
-        if (null === $ip) {
-            $ip = $this->getIpAddressFromRequest();
+    public function getIpAddressForRequest(Request $request, bool $checkDeviceDetector = true): IpAddress
+    {
+        if ($request === $this->getRequest()) {
+            // Existing plugin overrides still own the address of a live request.
+            $previous                         = $this->requestDeviceDetectorCheck;
+            $this->requestDeviceDetectorCheck = $checkDeviceDetector;
+
+            try {
+                return $this->getIpAddress();
+            } finally {
+                $this->requestDeviceDetectorCheck = $previous;
+            }
         }
+
+        return $this->lookupAddress($this->getRequestIp($request), $request, $checkDeviceDetector, true);
+    }
+
+    /**
+     * An address for the final queued-open bot check, without repository or enrichment side effects.
+     */
+    public function getUnstoredIpAddressForRequest(Request $request): IpAddress
+    {
+        return new IpAddress($this->coreParametersHelper->get('anonymize_ip') ? '*.*.*.*' : $this->getRequestIp($request));
+    }
+
+    private function getRequestIp(Request $request): string
+    {
+        if ($request === $this->getRequest()) {
+            return $this->getIpAddressFromRequest();
+        }
+
+        // Queued public requests must not turn untrusted forwarding headers into visitor identity.
+        // Console workers do not run TrustMiddleware, so scope the saved proxy configuration here.
+        $trustedProxies   = Request::getTrustedProxies();
+        $trustedHeaderSet = Request::getTrustedHeaderSet();
+
+        try {
+            Request::setTrustedProxies((array) $this->coreParametersHelper->get('trusted_proxies', []), $trustedHeaderSet);
+            $ip = $request->getClientIp();
+        } finally {
+            Request::setTrustedProxies($trustedProxies, $trustedHeaderSet);
+        }
+
+        return null !== $ip && $this->ipIsValid($ip) ? $ip : '127.0.0.1';
+    }
+
+    private function lookupAddress(?string $ip, ?Request $request, bool $checkDeviceDetector = true, bool $recheckTrackability = false): IpAddress
+    {
+        $isIpAnonymizationEnabled = (bool) $this->coreParametersHelper->get('anonymize_ip');
 
         if (empty($ip) || !$this->ipIsValid($ip)) {
             // assume local as the ip is empty
@@ -147,7 +193,7 @@ class IpLookupHelper
                 $ipAddress->setIpAddress($ip);
             }
 
-            $this->setDoNotTrackList($ipAddress, $ip);
+            $this->setDoNotTrackList($ipAddress, $ip, $request, $checkDeviceDetector);
 
             $details = $ipAddress->getIpDetails();
             if ($ipAddress->isTrackable() && !$isIpAnonymizationEnabled && empty($details['city'])) {
@@ -169,6 +215,9 @@ class IpLookupHelper
             }
 
             self::$ipAddresses[$ip] = $ipAddress;
+        } elseif ($recheckTrackability) {
+            // The cached entity can be reused by another request with a different user agent.
+            $this->setDoNotTrackList(self::$ipAddresses[$ip], $ip, $request, $checkDeviceDetector);
         }
 
         return self::$ipAddresses[$ip];
@@ -250,7 +299,7 @@ class IpLookupHelper
     }
 
     /**
-     * @return string
+     * @return string|null
      */
     public function getRealIp()
     {
@@ -271,10 +320,42 @@ class IpLookupHelper
     {
         $request = $this->requestStack->getCurrentRequest();
 
-        if (null === $request) {
-            return $this->isCurrentIpTrackable();
+        return (null === $request || $this->passesPrivacyChecks($request)) && $this->isCurrentIpTrackable($request);
+    }
+
+    public function isRequestTrackableForRequest(Request $request, bool $checkDeviceDetector = true): bool
+    {
+        if ($request === $this->getRequest()) {
+            // Preserve a plugin's decision while scoping the mail-proxy detector policy to this call.
+            $previous                         = $this->requestDeviceDetectorCheck;
+            $this->requestDeviceDetectorCheck = $checkDeviceDetector;
+
+            try {
+                return $this->isRequestTrackable();
+            } finally {
+                $this->requestDeviceDetectorCheck = $previous;
+            }
         }
 
+        if (!$this->passesPrivacyChecks($request)) {
+            return false;
+        }
+
+        // Check the request's original address without saving an IP record.
+        try {
+            $ip = $this->getRequestIp($request);
+        } catch (ConflictingHeadersException) {
+            return false;
+        }
+
+        $ipAddress = new IpAddress($ip);
+        $this->setDoNotTrackList($ipAddress, $ip, $request, $checkDeviceDetector);
+
+        return $ipAddress->isTrackable();
+    }
+
+    private function passesPrivacyChecks(Request $request): bool
+    {
         // Skip HEAD requests - often used by bots/monitoring tools
         if ($request->isMethod('HEAD')) {
             return false;
@@ -293,12 +374,8 @@ class IpLookupHelper
 
         // Respect Do Not Track header
         $dnt = trim((string) ($request->headers->get('DNT') ?? $request->server->get('HTTP_DNT')));
-        if ('1' === $dnt) {
-            return false;
-        }
 
-        // Use existing IP/User-Agent based bot filtering
-        return $this->isCurrentIpTrackable();
+        return '1' !== $dnt;
     }
 
     /**
@@ -330,12 +407,12 @@ class IpLookupHelper
         // A forwarded address that isRequestTrackable() found excluded stays excluded, so a proxy missing from the
         // trusted proxies can't turn an excluded visitor into a counted one. The 127.0.0.1 fallback isn't an address
         // the visitor sent, so it isn't checked.
-        $forwardedAddress = $this->findIpAddressInServer(self::FORWARDED_IP_HOLDERS);
+        $forwardedAddress = $this->findIpAddressInServer($request, self::FORWARDED_IP_HOLDERS);
 
         foreach (array_unique(array_filter([$clientAddress, $forwardedAddress])) as $address) {
             // Checked on an unsaved entity, so nothing about the visitor is stored
             $ipAddress = new IpAddress($address);
-            $this->setDoNotTrackList($ipAddress, $address);
+            $this->setDoNotTrackList($ipAddress, $address, $request);
 
             if (!$ipAddress->isTrackable()) {
                 return false;
@@ -357,13 +434,17 @@ class IpLookupHelper
         return false;
     }
 
-    private function isBot(Request $request): bool
+    private function isBot(Request $request, bool $checkDeviceDetector): bool
     {
         $userAgent = (string) $request->headers->get('User-Agent', '');
         foreach ((array) $this->doNotTrackBots as $bot) {
             if (str_contains($userAgent, $bot)) {
                 return true;
             }
+        }
+
+        if (!$checkDeviceDetector) {
+            return false;
         }
 
         // second check for bots  https://github.com/matomo-org/device-detector
@@ -382,21 +463,21 @@ class IpLookupHelper
      * Same check as getIpAddress()->isTrackable(), but a new address is not saved,
      * so bots and IPs on the do-not-track lists don't end up in the database.
      */
-    private function isCurrentIpTrackable(): bool
+    private function isCurrentIpTrackable(?Request $request): bool
     {
-        $ip = $this->coreParametersHelper->get('anonymize_ip') ? '*.*.*.*' : $this->getIpAddressFromRequest();
+        $ip = null === $this->requestDeviceDetectorCheck && $this->coreParametersHelper->get('anonymize_ip') ? '*.*.*.*' : $this->getIpAddressFromRequest();
 
-        if (isset(self::$ipAddresses[$ip])) {
+        if (null === $this->requestDeviceDetectorCheck && isset(self::$ipAddresses[$ip])) {
             return self::$ipAddresses[$ip]->isTrackable();
         }
 
         $ipAddress = new IpAddress($ip);
-        $this->setDoNotTrackList($ipAddress, $ip);
+        $this->setDoNotTrackList($ipAddress, $ip, $request, $this->requestDeviceDetectorCheck ?? true);
 
         return $ipAddress->isTrackable();
     }
 
-    private function setDoNotTrackList(IpAddress $ipAddress, string $ip): void
+    private function setDoNotTrackList(IpAddress $ipAddress, string $ip, ?Request $request, bool $checkDeviceDetector = true): void
     {
         // Ensure the do not track list is inserted
         if (!is_array($this->doNotTrackIps)) {
@@ -415,7 +496,7 @@ class IpLookupHelper
 
         $ipAddress->setDoNotTrackList($doNotTrack);
 
-        if ($ipAddress->isTrackable() && ($request = $this->getRequest()) && $this->isBot($request)) {
+        if ($ipAddress->isTrackable() && null !== $request && $this->isBot($request, $checkDeviceDetector)) {
             $doNotTrack[] = $ip;
             $ipAddress->setDoNotTrackList($doNotTrack);
         }

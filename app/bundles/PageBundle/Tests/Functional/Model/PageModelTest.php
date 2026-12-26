@@ -28,7 +28,10 @@ final class PageModelTest extends MauticMysqlTestCase
 
     private const IP_NOT_IN_ANY_BLOCK_LIST2 = '218.30.65.111';
 
+    private const RATIO_ONLY_USER_AGENT = 'MauticRatioOnlyTest/1.0';
+
     private const BOT_BLOCKED_USER_AGENTS = [
+        self::RATIO_ONLY_USER_AGENT,
         'AHC/2.1',
         'Mozilla/5.0 (Windows; U; Windows NT 5.1; en-US; rv:1.9.0.6) Gecko/2009011913 Firefox/3.0.6',
         'Mozilla/5.0 (compatible; Codewisebot/2.0; +http://www.nosite.com/somebot.htm)',
@@ -171,7 +174,9 @@ final class PageModelTest extends MauticMysqlTestCase
         yield 'Time and IP' => ['test_hash_bot_ratio_3', '+80 second', 'Mozilla/5.0', self::BOT_BLOCKED_IP, false];
         yield 'Permanently blocked IP' => ['test_hash_bot_ratio_4', '-80 second', 'Mozilla/5.0', self::DO_NOT_TRACK_IP, false];
         yield 'Bot Blocked IP address only' => ['test_hash_bot_ratio_5', '-80 second', 'Mozilla/5.0', self::BOT_BLOCKED_IP, true];
-        yield 'Bot Blocked User Agent only (Matomo detects Codewisebot)' => ['test_hash_bot_ratio_6', '-80 second', 'Mozilla/5.0 (compatible; Codewisebot/2.0; +http://www.nosite.com/somebot.htm)', self::IP_NOT_IN_ANY_BLOCK_LIST, true];
+        yield 'Matomo bot is rejected before the ratio' => ['test_hash_bot_ratio_6', '-80 second', 'Mozilla/5.0 (compatible; Codewisebot/2.0; +http://www.nosite.com/somebot.htm)', self::IP_NOT_IN_ANY_BLOCK_LIST, false];
+        yield 'Configured user-agent signal alone is allowed' => ['test_hash_bot_ratio_user_only', '-80 second', self::RATIO_ONLY_USER_AGENT, self::IP_NOT_IN_ANY_BLOCK_LIST, true];
+        yield 'Configured user-agent with time signal is rejected' => ['test_hash_bot_ratio_user_time', '+1 day', self::RATIO_ONLY_USER_AGENT, self::IP_NOT_IN_ANY_BLOCK_LIST, false];
         yield 'Time Only' => ['test_hash_bot_ratio_7', '+80 second', 'Mozilla/5.0', self::IP_NOT_IN_ANY_BLOCK_LIST, true];
         yield 'Time and Bot User Agent and Bot IP' => ['test_hash_bot_ratio_8', '+80 second', 'AHC/2.1', self::BOT_BLOCKED_IP, false];
         yield 'Bot User Agent and Bot IP' => ['test_hash_bot_ratio_9', '-80 second', 'AHC/2.1', self::BOT_BLOCKED_IP, false];
