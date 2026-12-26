@@ -41,6 +41,9 @@ final class BotRatioHelperMatomoTest extends TestCase
         $stat->setDateSent(new \DateTime('-80 seconds'));
         $ratio = new BotRatioHelper($factory, blockedUserAgents: [$userAgent]);
         $this->assertFalse($ratio->isHitByBot($stat, new \DateTime(), new IpAddress('81.2.69.142'), $userAgent));
+
+        $stat->setDateSent(new \DateTime('+80 seconds'));
+        $this->assertTrue($ratio->isHitByBot($stat, new \DateTime(), new IpAddress('81.2.69.142'), $userAgent));
     }
 
     /**
