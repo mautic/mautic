@@ -6,6 +6,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Order;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
@@ -697,6 +698,22 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         }
 
         return $this->getEntities($args);
+    }
+
+    /**
+     * Counts what getEntityContacts() finds without filters, from the join table alone.
+     *
+     * The contacts table is not needed: the contact ID of a row is empty once its contact is deleted, and COUNT() leaves these rows out.
+     */
+    public function getEntityContactCount(string $joinTable, int $entityId, string $entityColumnName, string $contactColumnName = 'lead_id'): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->select("COUNT(entity.{$contactColumnName})")
+            ->from(MAUTIC_TABLE_PREFIX.$joinTable, 'entity')
+            ->where("entity.{$entityColumnName} = :entityId")
+            ->setParameter('entityId', $entityId, ParameterType::INTEGER)
+            ->executeQuery()
+            ->fetchOne();
     }
 
     /**

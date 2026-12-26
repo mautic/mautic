@@ -10,6 +10,9 @@ use Symfony\Component\HttpFoundation\Request;
 trait EntityContactsTrait
 {
     /**
+     * Without filters, the contacts are counted in the join table alone, and they are sorted by its contact column.
+     * The database reads both from one index of that table, so a list of many contacts opens fast.
+     *
      * @param string|int              $entityId
      * @param int                     $page
      * @param string[]|string         $permission
@@ -89,8 +92,10 @@ trait EntityContactsTrait
 
         $pageHelper = $pageHelperFactory->make("mautic.{$sessionVar}", $page);
 
+        $contactColumnName = $contactColumnName ?: 'lead_id';
+
         $filter     = ['string' => $search, 'force' => []];
-        $orderBy    = $orderBy ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderby', 'l.id');
+        $orderBy    = $orderBy ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderby', 'entity.'.$contactColumnName);
         $orderByDir = $orderByDir ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderbydir', 'DESC');
 
         $limit = $request->getSession()->get(
@@ -104,10 +109,17 @@ trait EntityContactsTrait
         }
 
         /** @var LeadRepository $repo */
-        $repo     = $this->getModel('lead')->getRepository();
+        $repo = $this->getModel('lead')->getRepository();
+
+        $isWholeList = $entityId && $entityIdColumnName && !$search && !$contactFilter && !$additionalJoins && !$dateFrom && !$dateTo;
+        if (null === $count && $isWholeList) {
+            $count = $repo->getEntityContactCount($entityJoinTable, (int) $entityId, $entityIdColumnName, $contactColumnName);
+        }
+
         $contacts = $repo->getEntityContacts(
             [
                 'withTotalCount' => (null === $count),
+                'count'          => $count,
                 'start'          => $start,
                 'limit'          => $limit,
                 'filter'         => $filter,
