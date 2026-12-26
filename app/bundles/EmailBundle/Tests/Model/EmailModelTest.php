@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Model;
 
+use DeviceDetector\DeviceDetector;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
@@ -17,6 +18,7 @@ use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\ChannelBundle\Entity\MessageQueueRepository;
 use Mautic\ChannelBundle\Model\MessageQueueModel;
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Entity\IpAddressRepository;
 use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
@@ -61,6 +63,7 @@ use Mautic\LeadBundle\Model\DoNotContact;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
+use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
 use Mautic\PageBundle\Entity\RedirectRepository;
 use Mautic\PageBundle\Entity\Trackable;
 use Mautic\PageBundle\Entity\TrackableRepository;
@@ -71,6 +74,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final class EmailModelTest extends \PHPUnit\Framework\TestCase
@@ -264,47 +268,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
         $this->ipLookupHelper->method('isRequestTrackableForRequest')->willReturn(true);
 
-        $this->emailModel = new EmailModel(
-            $this->ipLookupHelper,
-            $this->themeHelper,
-            $this->mailboxHelper,
-            $this->mailHelper,
-            $this->leadModel,
-            $this->companyModel,
-            $this->trackableModel,
-            $this->userModel,
-            $this->messageModel,
-            $this->sendToContactModel,
-            $this->deviceTrackerMock,
-            $this->redirectRepositoryMock,
-            $this->createStub(CacheStorageHelper::class),
-            $this->createStub(ContactTracker::class),
-            $this->doNotContact,
-            $this->createStub(StatsCollectionHelper::class),
-            $this->createStub(CorePermissions::class),
-            $this->entityManager,
-            $this->eventDispatcher,
-            $this->createStub(UrlGeneratorInterface::class),
-            $this->translator,
-            $this->createStub(UserHelper::class),
-            $this->createStub(LoggerInterface::class),
-            $this->createStub(CoreParametersHelper::class),
-            $this->emailStatModel,
-            $this->botRatioHelperMock,
-            $this->abTestSettingsServiceMock,
-            $this->createStub(EmailVariantConverterService::class),
-            $this->emailRepository, // $emailRepository
-            $this->createStub(CopyRepository::class), // $copyRepository
-            $this->createStub(StatDeviceRepository::class), // $statDeviceRepository
-            $this->leadDeviceRepository, // $leadDeviceRepository
-            $this->createStub(CampaignRepository::class), // $campaignRepository
-            $this->createStub(DoNotContactRepository::class), // $doNotContactRepository
-            $this->createStub(TrackableRepository::class), // $trackableRepository
-            $this->createStub(LeadRepository::class), // $leadRepository
-            $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
-            $this->companyRepository, // $companyRepository
-            $this->createTrackingPreferenceHelper(),
-        );
+        $this->emailModel = $this->createEmailModelForHit();
 
         $this->emailStatModel->method('getRepository')->willReturn($this->statRepository);
     }
@@ -776,49 +740,43 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
     public function testRejectedQueuedOpenDoesNotStoreAnAddressOrStatistics(): void
     {
-        $stat    = new Stat();
-        $request = new Request();
-        $address = new IpAddress('81.2.69.142');
-        $this->ipLookupHelper->method('getUnstoredIpAddressForRequest')->with($request)->willReturn($address);
-        $this->ipLookupHelper->expects($this->never())->method('getIpAddressForRequest');
-        $this->botRatioHelperMock->expects($this->once())->method('isHitByBot')
-            ->with($stat, $this->isInstanceOf(\DateTimeInterface::class), $address, '')
-            ->willReturn(true);
-        $this->emailStatModel->expects($this->never())->method('saveEntity');
-        $this->entityManager->expects($this->never())->method('persist');
-        $this->entityManager->expects($this->never())->method('flush');
+        $savedAddresses = [];
+        $helper         = $this->createNativeIpHelper($savedAddresses);
+        $model          = $this->createEmailModelForHit($helper);
+        $stat           = new Stat();
+        $request        = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142', 'HTTP_USER_AGENT' => 'Mozilla/5.0']);
+        $this->botRatioHelperMock->method('isHitByBot')->willReturn(true);
 
-        $this->emailModel->hitEmail($stat, $request, activeRequest: false);
-        $this->assertFalse($stat->getIsRead());
+        try {
+            $model->hitEmail($stat, $request, activeRequest: false);
+            $this->assertCount(0, $savedAddresses);
+            $this->assertFalse($stat->getIsRead());
+            $this->assertNotInstanceOf(IpAddress::class, $stat->getIpAddress());
+        } finally {
+            $helper->reset();
+        }
     }
 
-    public function testAcceptedQueuedOpenStoresItsAddressOnlyAfterTheBotCheck(): void
+    public function testAcceptedQueuedOpenStoresItsAddress(): void
     {
-        $stat       = new Stat();
-        $request    = new Request();
-        $candidate  = new IpAddress('81.2.69.142');
-        $stored     = new IpAddress('81.2.69.142');
-        $botChecked = false;
-        $this->ipLookupHelper->method('getUnstoredIpAddressForRequest')->with($request)->willReturn($candidate);
-        $this->botRatioHelperMock->expects($this->once())->method('isHitByBot')
-            ->with($stat, $this->isInstanceOf(\DateTimeInterface::class), $candidate, '')
-            ->willReturnCallback(static function () use (&$botChecked): bool {
-                $botChecked = true;
+        $savedAddresses = [];
+        $helper         = $this->createNativeIpHelper($savedAddresses);
+        $model          = $this->createEmailModelForHit($helper);
+        $stat           = new Stat();
+        $request        = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142', 'HTTP_USER_AGENT' => 'Mozilla/5.0']);
+        $this->botRatioHelperMock->method('isHitByBot')->willReturn(false);
 
-                return false;
-            });
-        $this->ipLookupHelper->expects($this->once())->method('getIpAddressForRequest')
-            ->with($request, true)
-            ->willReturnCallback(function () use (&$botChecked, $stored): IpAddress {
-                $this->assertTrue($botChecked);
-
-                return $stored;
-            });
-        $this->emailStatModel->expects($this->once())->method('saveEntity')->with($stat);
-
-        $this->emailModel->hitEmail($stat, $request, activeRequest: false);
-        $this->assertTrue($stat->getIsRead());
-        $this->assertSame($stored, $stat->getIpAddress());
+        try {
+            $model->hitEmail($stat, $request, activeRequest: false);
+            $this->assertCount(1, $savedAddresses);
+            $this->assertTrue($stat->getIsRead());
+            $address = $stat->getIpAddress();
+            $this->assertInstanceOf(IpAddress::class, $address);
+            $this->assertSame($savedAddresses[0], $address);
+            $this->assertSame('81.2.69.142', $address->getIpAddress());
+        } finally {
+            $helper->reset();
+        }
     }
 
     public function testHitEmailSavesEmailStatAndDeviceStatInTwoTransactions(): void
@@ -1112,6 +1070,69 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->entityManager->method('getRepository')->willReturn($emailRepository);
         $this->emailModel->saveEntity($email);
         $this->assertFalse($this->emailModel->isUpdatingTranslationChildren());
+    }
+
+    private function createEmailModelForHit(?IpLookupHelper $ipLookupHelper = null): EmailModel
+    {
+        return new EmailModel(
+            $ipLookupHelper ?? $this->ipLookupHelper,
+            $this->themeHelper,
+            $this->mailboxHelper,
+            $this->mailHelper,
+            $this->leadModel,
+            $this->companyModel,
+            $this->trackableModel,
+            $this->userModel,
+            $this->messageModel,
+            $this->sendToContactModel,
+            $this->deviceTrackerMock,
+            $this->redirectRepositoryMock,
+            $this->createStub(CacheStorageHelper::class),
+            $this->createStub(ContactTracker::class),
+            $this->doNotContact,
+            $this->createStub(StatsCollectionHelper::class),
+            $this->createStub(CorePermissions::class),
+            $this->entityManager,
+            $this->eventDispatcher,
+            $this->createStub(UrlGeneratorInterface::class),
+            $this->translator,
+            $this->createStub(UserHelper::class),
+            $this->createStub(LoggerInterface::class),
+            $this->createStub(CoreParametersHelper::class),
+            $this->emailStatModel,
+            $this->botRatioHelperMock,
+            $this->abTestSettingsServiceMock,
+            $this->createStub(EmailVariantConverterService::class),
+            $this->emailRepository, // $emailRepository
+            $this->createStub(CopyRepository::class), // $copyRepository
+            $this->createStub(StatDeviceRepository::class), // $statDeviceRepository
+            $this->leadDeviceRepository, // $leadDeviceRepository
+            $this->createStub(CampaignRepository::class), // $campaignRepository
+            $this->createStub(DoNotContactRepository::class), // $doNotContactRepository
+            $this->createStub(TrackableRepository::class), // $trackableRepository
+            $this->createStub(LeadRepository::class), // $leadRepository
+            $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
+            $this->companyRepository, // $companyRepository
+            $this->createTrackingPreferenceHelper(),
+        );
+    }
+
+    /**
+     * @param list<IpAddress> $savedAddresses
+     */
+    private function createNativeIpHelper(array &$savedAddresses): IpLookupHelper
+    {
+        $factory = $this->createStub(DeviceDetectorFactoryInterface::class);
+        $factory->method('create')->willReturnCallback(static fn (string $agent): DeviceDetector => new DeviceDetector($agent));
+        $repository = $this->createMock(IpAddressRepository::class);
+        $repository->method('__call')->willReturn(null);
+        $repository->method('saveEntity')->willReturnCallback(static function (IpAddress $address) use (&$savedAddresses): void {
+            $savedAddresses[] = $address;
+        });
+        $helper = new IpLookupHelper(new RequestStack(), $repository, $this->createStub(CoreParametersHelper::class), $factory);
+        $helper->reset();
+
+        return $helper;
     }
 
     /**

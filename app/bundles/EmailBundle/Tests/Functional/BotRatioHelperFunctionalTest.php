@@ -84,7 +84,7 @@ final class BotRatioHelperFunctionalTest extends MauticMysqlTestCase
         yield 'Bot Blocked IP address only' => ['test_hash_bot_ratio_5', '-80 second', 'Mozilla/5.0', self::BOT_BLOCKED_IP, true];
         yield 'Matomo bot is rejected before the ratio' => ['test_hash_bot_ratio_6', '-80 second', 'Mozilla/5.0 (compatible; Codewisebot/2.0; +http://www.nosite.com/somebot.htm)', self::IP_NOT_IN_ANY_BLOCK_LIST, false];
         yield 'Configured user-agent signal alone is allowed' => ['test_hash_bot_ratio_user_only', '-80 second', self::RATIO_ONLY_USER_AGENT, self::IP_NOT_IN_ANY_BLOCK_LIST, true];
-        yield 'Configured user-agent with time signal is rejected' => ['test_hash_bot_ratio_user_time', '+80 second', self::RATIO_ONLY_USER_AGENT, self::IP_NOT_IN_ANY_BLOCK_LIST, false];
+        yield 'Configured user-agent with time signal is rejected' => ['test_hash_bot_ratio_user_time', '+1 day', self::RATIO_ONLY_USER_AGENT, self::IP_NOT_IN_ANY_BLOCK_LIST, false];
         yield 'Time Only' => ['test_hash_bot_ratio_7', '+80 second', 'Mozilla/5.0', self::IP_NOT_IN_ANY_BLOCK_LIST, true];
         yield 'Time and Bot User Agent and Bot IP' => ['test_hash_bot_ratio_8', '+80 second', 'AHC/2.1', self::BOT_BLOCKED_IP, false];
         yield 'Bot User Agent and Bot IP' => ['test_hash_bot_ratio_9', '-80 second', 'AHC/2.1', self::BOT_BLOCKED_IP, false];

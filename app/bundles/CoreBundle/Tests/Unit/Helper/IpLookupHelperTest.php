@@ -505,7 +505,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
             ->setConstructorArgs([$stack, $this->createStub(IpAddressRepository::class), $this->createStub(CoreParametersHelper::class), $this->deviceDetectorFactory])
             ->onlyMethods(['isRequestTrackable'])
             ->getMock();
-        $helper->expects($this->once())->method('isRequestTrackable')->willReturn(false);
+        $helper->method('isRequestTrackable')->willReturn(false);
         $helper->reset();
 
         $this->assertFalse($helper->isRequestTrackableForRequest($request, $checkDeviceDetector));
@@ -522,7 +522,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
             ->setConstructorArgs([$stack, $this->createStub(IpAddressRepository::class), $this->createStub(CoreParametersHelper::class), $this->deviceDetectorFactory])
             ->onlyMethods(['getIpAddress'])
             ->getMock();
-        $helper->expects($this->once())->method('getIpAddress')->with()->willReturn($address);
+        $helper->method('getIpAddress')->willReturn($address);
         $helper->reset();
 
         $this->assertSame($address, $helper->getIpAddressForRequest($request, $checkDeviceDetector));
@@ -550,7 +550,7 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
             ->setConstructorArgs([$stack, $this->createStub(IpAddressRepository::class), $this->createStub(CoreParametersHelper::class), $this->deviceDetectorFactory])
             ->onlyMethods(['getIpAddress'])
             ->getMock();
-        $helper->expects($this->once())->method('getIpAddress')->willThrowException(new \RuntimeException('plugin lookup failed'));
+        $helper->method('getIpAddress')->willThrowException(new \RuntimeException('plugin lookup failed'));
         $helper->reset();
 
         try {

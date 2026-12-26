@@ -38,12 +38,13 @@ final class BotRatioHelperMatomoTest extends TestCase
         $this->assertSame($coreAllows, $ipHelper->isRequestTrackableForRequest($request));
 
         $stat = new Stat();
-        $stat->setDateSent(new \DateTime('-80 seconds'));
+        $stat->setDateSent(new \DateTime('2026-01-01T12:00:00Z'));
+        $hit   = new \DateTime('2026-01-01T12:01:20Z');
         $ratio = new BotRatioHelper($factory, blockedUserAgents: [$userAgent]);
-        $this->assertFalse($ratio->isHitByBot($stat, new \DateTime(), new IpAddress('81.2.69.142'), $userAgent));
+        $this->assertFalse($ratio->isHitByBot($stat, $hit, new IpAddress('81.2.69.142'), $userAgent));
 
-        $stat->setDateSent(new \DateTime('+80 seconds'));
-        $this->assertTrue($ratio->isHitByBot($stat, new \DateTime(), new IpAddress('81.2.69.142'), $userAgent));
+        $stat->setDateSent(new \DateTime('2026-01-01T12:02:40Z'));
+        $this->assertTrue($ratio->isHitByBot($stat, $hit, new IpAddress('81.2.69.142'), $userAgent));
     }
 
     /**
