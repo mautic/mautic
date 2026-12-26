@@ -6,17 +6,52 @@ namespace Mautic\EmailBundle\Tests\Helper;
 
 use DeviceDetector\DeviceDetector;
 use Mautic\CoreBundle\Entity\IpAddress;
+use Mautic\CoreBundle\Entity\IpAddressRepository;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Test Matomo Device Detector integration with BotRatioHelper.
  */
 final class BotRatioHelperMatomoTest extends TestCase
 {
+    #[DataProvider('provideCoreAndRatioAgentPolicies')]
+    public function testRealDetectorAndRatioOnlyFixturesHaveDifferentPolicies(string $userAgent, bool $coreAllows): void
+    {
+        $factory = $this->createStub(DeviceDetectorFactoryInterface::class);
+        $factory->method('create')->willReturnCallback(static fn (string $agent): DeviceDetector => new DeviceDetector($agent));
+        $repository = $this->createMock(IpAddressRepository::class);
+        $repository->expects($this->never())->method('saveEntity');
+        $request = new Request([], [], [], [], [], [
+            'REMOTE_ADDR'     => '81.2.69.142',
+            'HTTP_USER_AGENT' => $userAgent,
+        ]);
+        $ipHelper = new IpLookupHelper(new RequestStack([$request]), $repository, $this->createStub(CoreParametersHelper::class), $factory);
+        $ipHelper->reset();
+        $this->assertSame($coreAllows, $ipHelper->isRequestTrackableForRequest($request));
+
+        $stat = new Stat();
+        $stat->setDateSent(new \DateTime('-80 seconds'));
+        $ratio = new BotRatioHelper($factory, blockedUserAgents: [$userAgent]);
+        $this->assertFalse($ratio->isHitByBot($stat, new \DateTime(), new IpAddress('81.2.69.142'), $userAgent));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideCoreAndRatioAgentPolicies(): iterable
+    {
+        yield 'Matomo bot is refused before the ratio' => ['Mozilla/5.0 (compatible; Codewisebot/2.0; +http://www.nosite.com/somebot.htm)', false];
+        yield 'configured ratio signal is not a Matomo bot' => ['MauticRatioOnlyTest/1.0', true];
+    }
+
     #[DataProvider('knownBotUserAgentsProvider')]
     public function testMatomoDetectorIdentifiesKnownBots(string $userAgent, string $expectedBotName): void
     {
