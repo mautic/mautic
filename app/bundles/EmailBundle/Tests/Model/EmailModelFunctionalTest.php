@@ -15,10 +15,12 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatDevice;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\FrequencyRule;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadDevice;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\LeadBundle\Event\ListChangeEvent;
@@ -343,6 +345,27 @@ final class EmailModelFunctionalTest extends MauticMysqlTestCase
         $email->setReadCount($email->getReadCount() + 1);
         $this->em->persist($emailStat);
         $this->em->persist($email);
+    }
+
+    /**
+     * Saves an email that the contact opened on a device of the given type.
+     */
+    private function emulateEmailReadOnDevice(Lead $contact, Email $email, string $deviceType, string $dateRead): void
+    {
+        $stat = $this->emulateEmailStat($contact, $email, true);
+        $stat->setDateRead(new \DateTime($dateRead));
+
+        $device = new LeadDevice();
+        $device->setLead($contact);
+        $device->setDevice($deviceType);
+        $device->setDateAdded(new \DateTime($dateRead));
+        $this->em->persist($device);
+
+        $statDevice = new StatDevice();
+        $statDevice->setStat($stat);
+        $statDevice->setDevice($device);
+        $statDevice->setDateOpened(new \DateTime($dateRead));
+        $this->em->persist($statDevice);
     }
 
     private function emulateEmailFailed(Stat $emailStat): void
@@ -714,6 +737,20 @@ final class EmailModelFunctionalTest extends MauticMysqlTestCase
         $stats = $this->emailModel->getEmailGeneralStats($email, false, null, new \DateTime('2026-03-12'), new \DateTime('2026-03-13'));
         $data  = array_filter($stats['datasets'][0]['data'] ?? []);
         $this->assertNotEmpty($data, 'The stats should not be empty');
+    }
+
+    public function testGetEmailDeviceStatsDateToIncludesTheWholeDay(): void
+    {
+        $contact = $this->createContact();
+        $email   = $this->createTemplateEmail();
+        $this->emulateEmailReadOnDevice($contact, $email, 'desktop', '2026-03-13 19:01:54');
+        $this->emulateEmailReadOnDevice($contact, $email, 'smartphone', '2026-03-14 00:00:00');
+        $this->em->flush();
+
+        $stats = $this->emailModel->getEmailDeviceStats($email, false, new \DateTime('2026-03-12'), new \DateTime('2026-03-13'));
+
+        $this->assertSame(['desktop'], $stats['labels'], 'Only the device of the last day should be in the chart');
+        $this->assertSame(1, array_sum($stats['datasets'][0]['data']));
     }
 
     public function testGetEmailsToSendWinnerVariantReturnsOnlyEligibleEmails(): void
