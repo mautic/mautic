@@ -259,6 +259,7 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
                 $this->executioner->executeLogs($event, $logs, $this->counter);
             }
 
+            $this->executioner->throwExceptionIfEntityManagerIsClosed();
             $this->processSignalService->throwExceptionIfSignalIsCaught();
 
             // Get next batch

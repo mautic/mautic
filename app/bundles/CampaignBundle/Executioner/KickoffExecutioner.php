@@ -180,6 +180,7 @@ final class KickoffExecutioner implements ExecutionerInterface
                 break;
             }
 
+            $this->executioner->throwExceptionIfEntityManagerIsClosed();
             $this->processSignalService->throwExceptionIfSignalIsCaught();
 
             $this->logger->debug('CAMPAIGN: Fetching the next batch of kickoff contacts starting with contact ID '.$batchMinContactId);
