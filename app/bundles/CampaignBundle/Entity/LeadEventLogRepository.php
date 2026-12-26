@@ -484,7 +484,7 @@ class LeadEventLogRepository extends CommonRepository
     /**
      * Finds the scheduled steps that a run locked and never finished, for example because the server stopped it.
      *
-     * A run in progress locks its steps too, so $dueBefore must leave it enough time to finish.
+     * The steps of a run in progress look the same, so make sure that there is none before unlocking them.
      * A contact whose next step has a record already is not stuck. A decision does not count, as the contact makes it at any time.
      *
      * @return int[]
