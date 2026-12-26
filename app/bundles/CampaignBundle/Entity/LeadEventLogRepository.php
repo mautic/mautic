@@ -482,6 +482,73 @@ class LeadEventLogRepository extends CommonRepository
     }
 
     /**
+     * Finds the scheduled steps that a run locked and never finished, for example because the server stopped it.
+     *
+     * The steps of a run in progress look the same, so make sure that there is none before unlocking them.
+     * A contact whose next step has a record already is not stuck. A decision does not count, as the contact makes it at any time.
+     *
+     * @return int[]
+     */
+    public function getLockedScheduledIds(int $campaignId, \DateTimeInterface $dueBefore, ?int $minContactId = null, ?int $maxContactId = null, ?string $contactsAddedAfter = null): array
+    {
+        $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $query->select('log.id')
+            ->from(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'log')
+            ->innerJoin(
+                'log',
+                MAUTIC_TABLE_PREFIX.'campaign_leads',
+                'member',
+                'member.campaign_id = log.campaign_id AND member.lead_id = log.lead_id AND member.rotation = log.rotation'
+            )
+            ->where('log.campaign_id = :campaignId')
+            ->andWhere('log.is_scheduled = :isScheduled')
+            ->andWhere('log.version > :initialVersion')
+            ->andWhere('log.trigger_date <= :dueBefore')
+            ->andWhere('member.manually_removed = :isRemoved')
+            ->andWhere(sprintf(
+                'NOT EXISTS (SELECT 1 FROM %1$scampaign_events next_event INNER JOIN %1$scampaign_lead_event_log next_log ON next_log.event_id = next_event.id WHERE next_event.parent_id = log.event_id AND next_event.event_type != :decision AND next_log.lead_id = log.lead_id AND next_log.rotation = log.rotation)',
+                MAUTIC_TABLE_PREFIX
+            ))
+            ->setParameter('campaignId', $campaignId)
+            ->setParameter('isScheduled', true, Types::BOOLEAN)
+            ->setParameter('initialVersion', OptimisticLockInterface::INITIAL_VERSION)
+            ->setParameter('dueBefore', $dueBefore, Types::DATETIME_MUTABLE)
+            ->setParameter('isRemoved', false, Types::BOOLEAN)
+            ->setParameter('decision', Event::TYPE_DECISION)
+            ->orderBy('log.id');
+
+        if ($minContactId) {
+            $query->andWhere('log.lead_id >= :minContactId')->setParameter('minContactId', $minContactId);
+        }
+        if ($maxContactId) {
+            $query->andWhere('log.lead_id <= :maxContactId')->setParameter('maxContactId', $maxContactId);
+        }
+        if ($contactsAddedAfter) {
+            $query->andWhere('member.date_added >= :contactsAddedAfter')->setParameter('contactsAddedAfter', $contactsAddedAfter);
+        }
+
+        return array_map(intval(...), $query->executeQuery()->fetchFirstColumn());
+    }
+
+    /**
+     * Gives locked steps back, so that the next run executes them. A step that was finished meanwhile stays as it is.
+     *
+     * @param int[] $ids
+     */
+    public function unlockScheduled(array $ids): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->update($this->getTableName())
+            ->set('version', ':initialVersion')
+            ->where('id IN (:ids)')
+            ->andWhere('is_scheduled = :isScheduled')
+            ->setParameter('initialVersion', OptimisticLockInterface::INITIAL_VERSION)
+            ->setParameter('ids', $ids, ArrayParameterType::INTEGER)
+            ->setParameter('isScheduled', true, Types::BOOLEAN)
+            ->executeStatement();
+    }
+
+    /**
      * @param int $campaignId
      */
     public function getScheduledCounts($campaignId, \DateTime $date, ContactLimiter $limiter): array
