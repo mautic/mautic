@@ -41,7 +41,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
     public function testCreateNewRemoteAsset(): void
     {
         $payload = [
-            'file'            => 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+            'file'            => $this->serveRemoteFile('document.pdf'),
             'storageLocation' => 'remote',
             'title'           => 'title',
         ];
@@ -257,7 +257,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
     public function testDeleteAssetReturnsSuccessAndEntityIsRemoved(): void
     {
         $payload = [
-            'file'            => 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+            'file'            => $this->serveRemoteFile('document.pdf'),
             'storageLocation' => 'remote',
             'title'           => 'asset for delete regression test',
         ];
