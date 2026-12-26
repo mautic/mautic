@@ -114,6 +114,22 @@ class EventScheduler
         $this->dispatchBatchScheduledEvent($config, $event, $logs, true);
     }
 
+    /**
+     * Makes the logs due at once and unlocks them, so that the next run executes them.
+     */
+    public function rescheduleForNextRun(ArrayCollection $logs): void
+    {
+        if ($logs->isEmpty()) {
+            return;
+        }
+
+        $this->rescheduleLogs($logs, new \DateTime());
+
+        foreach ($logs as $log) {
+            $this->optimisticLockService->resetVersion($log);
+        }
+    }
+
     public function rescheduleFailures(ArrayCollection $logs): void
     {
         if (!$logs->count()) {
