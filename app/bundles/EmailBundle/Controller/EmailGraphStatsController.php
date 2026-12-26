@@ -67,7 +67,7 @@ final class EmailGraphStatsController extends AbstractController
         $dateFromObject = new \DateTime($dateFrom);
         $dateToObject   = new \DateTime($dateTo);
 
-        $request->getSession()->save();
+        session_write_close();
 
         if ('template' === $email->getEmailType()) {
             $stats = $model->getEmailGeneralStats(
