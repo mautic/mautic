@@ -8,7 +8,10 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\StatsBundle\StatEvents;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 final class EmailGraphStatsControllerFunctionalTest extends MauticMysqlTestCase
 {
@@ -20,6 +23,27 @@ final class EmailGraphStatsControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->client->request(Request::METHOD_GET, "/s/emails-graph-stats/{$email->getId()}/0/2022-08-21/2022-09-21");
         self::assertResponseIsSuccessful();
+    }
+
+    public function testSessionIsNotLockedWhileTheStatsAreCounted(): void
+    {
+        $email         = $this->createAndPersistEmail('Email A');
+        $requestStack  = self::getContainer()->get(RequestStack::class);
+        $isSessionOpen = [];
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(
+            StatEvents::AGGREGATE_STAT_REQUEST,
+            static function () use ($requestStack, &$isSessionOpen): void {
+                $isSessionOpen[] = $requestStack->getSession()->isStarted();
+            },
+            1
+        );
+
+        $this->client->request(Request::METHOD_GET, "/s/emails-graph-stats/{$email->getId()}/0/2022-08-21/2022-09-21");
+
+        self::assertResponseIsSuccessful();
+        $this->assertNotEmpty($isSessionOpen, 'The stats should be counted');
+        $this->assertNotContains(true, $isSessionOpen);
+        $this->assertSame('Aug 21, 2022', $this->client->getRequest()->getSession()->get('mautic.daterange.form.from'));
     }
 
     public function testSegmentViewAction(): void
