@@ -1488,6 +1488,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
+     * A deadlock is retried only outside of a transaction. In a transaction the database has already rolled back all
+     * queries before this one, so the code that started the transaction has to get the error.
+     *
      * @param int $tries
      *
      * @throws DriverException
