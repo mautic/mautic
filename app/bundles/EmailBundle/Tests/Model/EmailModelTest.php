@@ -742,13 +742,19 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
     {
         $savedAddresses = [];
         $helper         = $this->createNativeIpHelper($savedAddresses);
-        $model          = $this->createEmailModelForHit($helper);
+        $factory = $this->createStub(DeviceDetectorFactoryInterface::class);
+        $factory->method('create')->willReturnCallback(static fn (string $agent): DeviceDetector => new DeviceDetector($agent));
+        $botRatioHelper = new BotRatioHelper($factory, botRatioThreshold: 0.3, blockedIPAddresses: ['81.2.69.142']);
+        $model          = $this->createEmailModelForHit($helper, $botRatioHelper);
         $stat           = new Stat();
-        $request        = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142', 'HTTP_USER_AGENT' => 'Mozilla/5.0']);
-        $this->botRatioHelperMock->method('isHitByBot')->willReturn(true);
+        $stat->setDateSent(new \DateTime('2026-01-01T12:00:00Z'));
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142', 'HTTP_USER_AGENT' => 'Mozilla/5.0']);
+        $this->emailStatModel->expects($this->never())->method('saveEntity');
+        $this->entityManager->expects($this->never())->method('persist');
+        $this->entityManager->expects($this->never())->method('flush');
 
         try {
-            $model->hitEmail($stat, $request, activeRequest: false);
+            $model->hitEmail($stat, $request, activeRequest: false, hitDateTime: new \DateTimeImmutable('2026-01-01T13:00:00Z'));
             $this->assertCount(0, $savedAddresses);
             $this->assertFalse($stat->getIsRead());
             $this->assertNotInstanceOf(IpAddress::class, $stat->getIpAddress());
@@ -1072,7 +1078,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($this->emailModel->isUpdatingTranslationChildren());
     }
 
-    private function createEmailModelForHit(?IpLookupHelper $ipLookupHelper = null): EmailModel
+    private function createEmailModelForHit(?IpLookupHelper $ipLookupHelper = null, ?BotRatioHelper $botRatioHelper = null): EmailModel
     {
         return new EmailModel(
             $ipLookupHelper ?? $this->ipLookupHelper,
@@ -1100,7 +1106,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->createStub(LoggerInterface::class),
             $this->createStub(CoreParametersHelper::class),
             $this->emailStatModel,
-            $this->botRatioHelperMock,
+            $botRatioHelper ?? $this->botRatioHelperMock,
             $this->abTestSettingsServiceMock,
             $this->createStub(EmailVariantConverterService::class),
             $this->emailRepository, // $emailRepository
