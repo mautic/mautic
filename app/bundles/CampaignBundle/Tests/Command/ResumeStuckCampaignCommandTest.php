@@ -1238,12 +1238,28 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->executeCampaign($campaign);
         $this->assertCount(0, $this->findLeadEventLogs($campaign, $contact->getId(), $nextStep->getId()));
 
-        $output = $this->executeCommand(['campaign-id' => $campaign->getId()]);
+        $output = $this->executeCommand(['campaign-id' => $campaign->getId(), '--unlock-scheduled' => true]);
         $this->assertStringContainsString('1 step(s) of a killed run unlocked. The next mautic:campaigns:trigger executes them.', $output);
 
         $this->executeCampaign($campaign);
         $this->assertSame(10, $this->em->getRepository(Lead::class)->find($contact->getId())->getPoints());
         $this->assertCount(1, $this->findLeadEventLogs($campaign, $contact->getId(), $nextStep->getId()));
+    }
+
+    /**
+     * A run in progress locks its steps too, and only an admin knows whether there is one.
+     */
+    public function testLockedStepsStayLockedWithoutTheOption(): void
+    {
+        [$campaign, $step] = $this->createCampaignWithTwoSteps();
+        $contact           = $this->createLead('Contact of a run that is behind');
+        $this->createCampaignLead($campaign, $contact);
+        $log = $this->createLockedStep($contact, $step, $campaign, '-2 hours');
+
+        $output = $this->executeCommand(['campaign-id' => $campaign->getId()]);
+
+        $this->assertStringNotContainsString('killed run', $output);
+        $this->assertStepIsLocked($log);
     }
 
     public function testDryRunOnlyCountsTheLockedSteps(): void
@@ -1253,7 +1269,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createCampaignLead($campaign, $contact);
         $log = $this->createLockedStep($contact, $step, $campaign, '-2 hours');
 
-        $output = $this->executeCommand(['campaign-id' => $campaign->getId(), '--dry-run' => true]);
+        $output = $this->executeCommand(['campaign-id' => $campaign->getId(), '--unlock-scheduled' => true, '--dry-run' => true]);
 
         $this->assertStringContainsString('1 step(s) of a killed run are locked. Dry run only, they stay locked.', $output);
         $this->assertStepIsLocked($log);
@@ -1280,7 +1296,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->createCampaignLead($campaign, $restartedContact, false, 2);
         $logOfFirstRotation = $this->createLockedStep($restartedContact, $step, $campaign, '-2 hours');
 
-        $output = $this->executeCommand(['campaign-id' => $campaign->getId()]);
+        $output = $this->executeCommand(['campaign-id' => $campaign->getId(), '--unlock-scheduled' => true]);
 
         $this->assertStringNotContainsString('killed run', $output);
         $this->assertStepIsLocked($logOfARunInProgress);
