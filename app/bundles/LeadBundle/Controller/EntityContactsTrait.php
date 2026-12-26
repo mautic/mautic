@@ -89,8 +89,10 @@ trait EntityContactsTrait
 
         $pageHelper = $pageHelperFactory->make("mautic.{$sessionVar}", $page);
 
+        $contactColumnName = $contactColumnName ?: 'lead_id';
+
         $filter     = ['string' => $search, 'force' => []];
-        $orderBy    = $orderBy ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderby', 'l.id');
+        $orderBy    = $orderBy ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderby', 'entity.'.$contactColumnName);
         $orderByDir = $orderByDir ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderbydir', 'DESC');
 
         $limit = $request->getSession()->get(
