@@ -5,6 +5,7 @@ namespace Mautic\LeadBundle\Entity;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Order;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder;
@@ -1488,10 +1489,13 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     /**
      * @param int $tries
+     *
+     * @throws DriverException
      */
     protected function updateContactPoints(array $changes, $id, $tries = 1): int
     {
-        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
+        $connection = $this->getEntityManager()->getConnection();
+        $qb         = $connection->createQueryBuilder()
             ->update(MAUTIC_TABLE_PREFIX.'leads')
             ->where('id = '.$id);
 
@@ -1507,18 +1511,16 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
         try {
             $qb->executeStatement();
-        } catch (DriverException $exception) {
-            $message = $exception->getMessage();
-
-            if (str_contains($message, 'Deadlock') && $tries <= 3) {
-                ++$tries;
-
-                $this->updateContactPoints($changes, $id, $tries);
+        } catch (DeadlockException $exception) {
+            if ($tries > 3 || $connection->isTransactionActive()) {
+                throw $exception;
             }
+
+            return $this->updateContactPoints($changes, $id, $tries + 1);
         }
 
         // Query new points
-        return (int) $this->getEntityManager()->getConnection()->createQueryBuilder()
+        return (int) $connection->createQueryBuilder()
             ->select('l.points')
             ->from(MAUTIC_TABLE_PREFIX.'leads', 'l')
             ->where('l.id = '.$id)
