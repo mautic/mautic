@@ -16,7 +16,8 @@ final class EmailGraphStatsController extends AbstractController
     /**
      * Loads a specific form into the detailed panel.
      *
-     * The session is saved before the stats are counted. An open session is locked, so all other requests of the user would wait for the stats.
+     * The session is closed before the stats are counted. An open session is locked, so all other requests of the user would wait for the stats.
+     * It is not closed with Symfony's save(), because Symfony would then open it again to store the user, and undo a logout during the count.
      *
      * @param int    $objectId
      * @param bool   $isVariant
