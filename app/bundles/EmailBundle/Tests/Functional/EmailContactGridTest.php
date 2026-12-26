@@ -15,6 +15,7 @@ use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
+use Symfony\Bridge\Doctrine\DataCollector\DoctrineDataCollector;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,6 +23,13 @@ final class EmailContactGridTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
     use UserEntityTrait;
+
+    /**
+     * Two tests read the statements of a request, which Symfony collects only in debug mode.
+     *
+     * @var array<string, mixed>
+     */
+    protected array $clientOptions = ['debug' => true];
 
     /**
      * @throws OptimisticLockException
@@ -100,6 +108,80 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $content = $this->client->getResponse()->getContent();
 
         $this->assertStringContainsString('No Contacts Found', (string) $content, $content);
+    }
+
+    /**
+     * The total has every send record of a contact, but not the ones of deleted contacts.
+     */
+    public function testContactsAreCountedWithoutTheContactsTable(): void
+    {
+        [$email, $contactOne] = $this->setupData();
+        $this->createStats($email, $contactOne);
+        $this->createStatOfDeletedContact($email);
+        $this->em->flush();
+
+        $this->client->enableProfiler();
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('3 items', $crawler->filter('.pagination-wrapper')->text());
+        $this->assertCount(1, $this->getContactStatements(), 'Only the contacts of the page are read.');
+    }
+
+    public function testContactsAreSortedByTheIndexOfTheSendRecords(): void
+    {
+        [$email, $contactOne, $contactTwo] = $this->setupData();
+        $this->em->flush();
+
+        $this->client->enableProfiler();
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
+
+        $this->assertResponseIsSuccessful();
+        $content = $crawler->html();
+        $this->assertLessThan(
+            strpos($content, "/s/contacts/view/{$contactOne->getId()}"),
+            strpos($content, "/s/contacts/view/{$contactTwo->getId()}"),
+            'The newest contact comes first.'
+        );
+        $this->assertStringContainsString('ORDER BY entity.lead_id DESC', implode(' ', $this->getContactStatements()));
+    }
+
+    public function testSearchCountsOnlyTheContactsItFinds(): void
+    {
+        [$email, $contactOne, $contactTwo] = $this->setupData();
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1?search=John");
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('1 item', $crawler->filter('.pagination-wrapper')->text());
+        $this->assertStringContainsString($contactOne->getName(), $crawler->text());
+        $this->assertStringNotContainsString($contactTwo->getName(), $crawler->text());
+    }
+
+    /**
+     * @return string[] the statements of the last request that read the contacts of an email
+     */
+    private function getContactStatements(): array
+    {
+        $collector = $this->client->getProfile()->getCollector('db');
+        $this->assertInstanceOf(DoctrineDataCollector::class, $collector);
+        $join = 'JOIN '.$this->em->getClassMetadata(Stat::class)->getTableName().' entity ';
+
+        return array_values(array_filter(
+            array_column($collector->getQueries()['default'], 'sql'),
+            fn (string $statement): bool => str_contains($statement, $join)
+        ));
+    }
+
+    private function createStatOfDeletedContact(Email $email): void
+    {
+        $emailStat = new Stat();
+        $emailStat->setEmail($email);
+        $emailStat->setDateSent(new \DateTime());
+        $emailStat->setEmailAddress('deleted@contact.email');
+
+        $this->em->persist($emailStat);
     }
 
     /**
