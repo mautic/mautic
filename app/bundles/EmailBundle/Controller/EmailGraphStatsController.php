@@ -16,6 +16,8 @@ final class EmailGraphStatsController extends AbstractController
     /**
      * Loads a specific form into the detailed panel.
      *
+     * The session is saved before the stats are counted. An open session is locked, so all other requests of the user would wait for the stats.
+     *
      * @param int    $objectId
      * @param bool   $isVariant
      * @param string $dateFrom
