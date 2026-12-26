@@ -175,6 +175,19 @@ class SendEmailToContact
     }
 
     /**
+     * Fails the current contact after an unexpected error, so that the others still get the email.
+     */
+    public function failCurrentContact(string $errorMessage): void
+    {
+        $this->mailer->removeQueuedRecipients();
+
+        try {
+            $this->failContact(false, [$errorMessage]);
+        } catch (FailedToSendToContactException) {
+        }
+    }
+
+    /**
      * Reset everything.
      */
     public function reset(): void

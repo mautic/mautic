@@ -1379,6 +1379,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      *                         bool  allowResends     If false, exact emails (by id) already sent to the lead will not be resent
      *                         bool  ignoreDNC        If true, emails listed in the do not contact table will still get the email
      *                         array assetAttachments Array of optional Asset IDs to attach
+     *                         bool  return_errors    If true, the error messages are returned by contact ID, and an unexpected error for one contact does not stop the others
      *
      * @return string[]|bool|string|null
      */
@@ -1551,6 +1552,18 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                         }
                     } catch (FailedToSendToContactException) {
                         // move along to the next contact
+                    } catch (\Throwable $error) {
+                        if (!$returnErrorMessages || !$this->em->isOpen()) {
+                            throw $error;
+                        }
+
+                        $this->logger->error(sprintf(
+                            'EMAIL: Error sending email ID %s to contact ID %s - %s',
+                            $emailEntity->getId(),
+                            $contact['id'],
+                            $error->getMessage(),
+                        ));
+                        $this->sendModel->failCurrentContact($error->getMessage());
                     }
                 }
             }

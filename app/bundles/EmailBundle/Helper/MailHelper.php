@@ -537,7 +537,7 @@ class MailHelper
     }
 
     /**
-     * Send batched mail to mailer.
+     * Send batched mail to mailer. An error while a message is sent fails the contacts of that message, not the other messages.
      *
      * @param array $resetEmailTypes Array of email types to clear after flusing the queue
      *
@@ -581,7 +581,13 @@ class MailHelper
                     $this->message->addTo(new Address($email, $contact['name'] ?? ''));
                 }
 
-                $flushed = $this->send(false, true);
+                try {
+                    $flushed = $this->send(false, true);
+                } catch (\Throwable $error) {
+                    $flushed = false;
+                    $this->logError($error->getMessage());
+                    $this->errors['failures'] = array_keys($metadatum['contacts']);
+                }
 
                 // Merge errors
                 if (isset($this->errors['failures'])) {
@@ -970,6 +976,18 @@ class MailHelper
 
             return false;
         }
+    }
+
+    /**
+     * Removes the recipients whose message is neither queued nor sent yet, so that the next message does not go to them. The contacts already in the batch stay.
+     */
+    public function removeQueuedRecipients(): void
+    {
+        $recipients = $this->message->getTo();
+        $this->message->to(...($this->tokenizationEnabled ? array_slice($recipients, 0, count($recipients) - count($this->queuedRecipients)) : []));
+        $this->message->clearMetadata();
+        $this->queuedRecipients = [];
+        $this->clearErrors();
     }
 
     /**
