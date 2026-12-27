@@ -1096,7 +1096,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * Send an email to lead lists.
+     * Send an email to lead lists. Each batch of a list starts above the last contact of the batch before it, so a contact whose email failed is not tried again in the same call.
      *
      * @param array    $lists
      * @param int|null $limit
@@ -1206,7 +1206,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     }
 
                     // Get the next batch of leads
-                    $leads     = $this->getPendingLeads($email, $list->getId(), false, $batch, true, $minContactId, $maxContactId, false, false, $maxThreads, $threadId);
+                    $leads     = $this->getPendingLeads($email, $list->getId(), false, $batch, true, max(array_keys($leads)) + 1, $maxContactId, false, false, $maxThreads, $threadId);
                     $leadCount = count($leads);
                 } else {
                     $leadCount = 0;
