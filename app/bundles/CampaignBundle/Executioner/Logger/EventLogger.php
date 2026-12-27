@@ -221,6 +221,30 @@ class EventLogger
     }
 
     /**
+     * Saves the logs of a decision, which have no row yet, and returns the saved ones. A contact whose log cannot be saved is taken out of the given contacts.
+     *
+     * @param ArrayCollection<int, LeadEventLog> $logs
+     * @param ArrayCollection<int, Lead>         $contacts
+     *
+     * @return ArrayCollection<int, LeadEventLog>
+     */
+    public function persistDecisionLogs(ArrayCollection $logs, ArrayCollection $contacts): ArrayCollection
+    {
+        foreach ($logs as $log) {
+            $this->queueToPersist($log);
+        }
+
+        $savedLogs = $this->persistQueuedLogs();
+        $this->removeContactsWithoutLog($contacts);
+
+        if (!$savedLogs->isEmpty() && $this->coreParametersHelper->get('campaign_use_summary')) {
+            $this->summaryModel->updateSummary($savedLogs->getValues());
+        }
+
+        return $savedLogs;
+    }
+
+    /**
      * Takes the contacts whose last log could not be saved out of the given contacts, so the other events of the group do not run for them in this run. With a log of another event they would no longer be found for the event they miss.
      *
      * @param ArrayCollection<int, Lead> $contacts

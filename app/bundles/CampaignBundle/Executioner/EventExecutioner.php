@@ -205,6 +205,8 @@ class EventExecutioner
     }
 
     /**
+     * Marks an event as done for the given contacts. A contact whose log cannot be saved is taken out of them.
+     *
      * @param bool $isInactiveEvent
      */
     public function recordLogsAsExecutedForEvent(Event $event, ArrayCollection $contacts, $isInactiveEvent = false): void
@@ -219,6 +221,12 @@ class EventExecutioner
             $contacts,
             $isInactiveEvent
         );
+
+        if (Event::TYPE_DECISION === $event->getEventType()) {
+            $this->eventLogger->clearCollection($this->eventLogger->persistDecisionLogs($logs, $contacts));
+
+            return;
+        }
 
         // Save updated log entries and clear from memory
         if (!$logs->isEmpty()) {
