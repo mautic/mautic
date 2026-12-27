@@ -12,6 +12,7 @@ use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Entity\LeadRepository;
+use Mautic\CampaignBundle\EventCollector\Accessor\Event\ActionAccessor;
 use Mautic\CampaignBundle\Executioner\Logger\EventLogger;
 use Mautic\CampaignBundle\Model\SummaryModel;
 use Mautic\CoreBundle\Entity\IpAddress;
@@ -109,6 +110,38 @@ final class EventLoggerTest extends TestCase
             ->with('CAMPAIGN: The log of contact ID# 2 for event ID# 7 is not saved, because another process keeps the row of the contact locked');
 
         $this->assertSame([1, 3], $this->getContactIdsOfPersistedLogs([1, 2, 3]));
+    }
+
+    public function testContactWithoutLogIsTakenOutOfTheGroupOnce(): void
+    {
+        $contacts = array_map(static function (int $contactId): Lead {
+            $contact = new Lead();
+            $contact->setId($contactId);
+
+            return $contact;
+        }, [1, 2, 3]);
+        $lockedContacts = new ArrayCollection([$contacts[1]]);
+        $this->ipLookupHelper->method('getIpAddress')->willReturn(new IpAddress());
+        $this->leadEventLogRepository->method('upsert')->willReturnCallback(function (LeadEventLog $log) use ($lockedContacts): void {
+            if ($lockedContacts->contains($log->getLead())) {
+                throw $this->createStub(LockWaitTimeoutException::class);
+            }
+        });
+        $campaign = $this->createStub(Campaign::class);
+        $campaign->method('getId')->willReturn(1);
+        $event = new Event();
+        $event->setCampaign($campaign);
+        $event->setEventType(Event::TYPE_ACTION);
+        $eventLogger = $this->getLogger();
+
+        $firstGroup = new ArrayCollection($contacts);
+        $eventLogger->generateLogsFromContacts($event, new ActionAccessor([]), $firstGroup, false);
+        $this->assertSame([$contacts[0], $contacts[2]], $firstGroup->getValues());
+
+        $lockedContacts->clear();
+        $secondGroup = new ArrayCollection($contacts);
+        $eventLogger->generateLogsFromContacts($event, new ActionAccessor([]), $secondGroup, false);
+        $this->assertSame($contacts, $secondGroup->getValues());
     }
 
     public function testBuildLogEntry(): void
