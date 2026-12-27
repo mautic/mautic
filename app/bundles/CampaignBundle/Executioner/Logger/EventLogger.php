@@ -4,6 +4,7 @@ namespace Mautic\CampaignBundle\Executioner\Logger;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Exception\RetryableException;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
@@ -15,6 +16,8 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Tracker\ContactTracker;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 class EventLogger
 {
@@ -39,6 +42,8 @@ class EventLogger
         private readonly LeadRepository $leadRepository,
         private readonly SummaryModel $summaryModel,
         private readonly CoreParametersHelper $coreParametersHelper,
+        #[Autowire(service: 'monolog.logger.mautic')]
+        private readonly LoggerInterface $logger,
     ) {
         $this->persistQueue = new ArrayCollection();
         $this->logs         = new ArrayCollection();
@@ -211,6 +216,23 @@ class EventLogger
         $this->lastUsedCampaignIdToFetchRotation = $campaignId;
     }
 
+    /**
+     * Saves a log and returns whether it was saved. It is not saved while another process keeps the row of its contact locked.
+     */
+    private function saveLogUnlessLocked(LeadEventLog $log): bool
+    {
+        try {
+            $this->leadEventLogRepository->upsert($log);
+
+            return true;
+        } catch (RetryableException) {
+            return false;
+        }
+    }
+
+    /**
+     * Saves the queued logs. A log whose contact is locked is tried once more after the others, and left out when the contact is still locked, so the other contacts of the group get their event.
+     */
     private function persistPendingAndInsertIntoLogStack(): void
     {
         if (!$this->persistQueue->count()) {
@@ -218,12 +240,19 @@ class EventLogger
         }
 
         foreach ($this->persistQueue as $log) {
-            $this->leadEventLogRepository->upsert($log);
+            if ($this->saveLogUnlessLocked($log)) {
+                // Push it into the logs ArrayCollection to be used later.
+                $this->logs->set($log->getId(), $log);
+                $this->persistQueue->removeElement($log);
+            }
         }
 
-        // Push them into the logs ArrayCollection to be used later.
         foreach ($this->persistQueue as $log) {
-            $this->logs->set($log->getId(), $log);
+            if ($this->saveLogUnlessLocked($log)) {
+                $this->logs->set($log->getId(), $log);
+            } else {
+                $this->logger->error(sprintf('CAMPAIGN: The log of contact ID# %d for event ID# %d is not saved, because another process keeps the row of the contact locked', $log->getLead()->getId(), $log->getEvent()->getId()));
+            }
         }
 
         $this->persistQueue->clear();
