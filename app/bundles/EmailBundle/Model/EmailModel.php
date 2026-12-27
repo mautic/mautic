@@ -1096,7 +1096,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * Send an email to lead lists. Each batch of a list starts above the last contact of the batch before it, so a contact whose email failed is not tried again in the same call.
+     * Send an email to lead lists. Each batch of a list starts above the last contact of the batch before it, so a contact whose email failed is not tried again for that list in the same call.
      *
      * @param array    $lists
      * @param int|null $limit
@@ -1192,7 +1192,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     $sentCount -= $listFailedCount;
                     $failedCount += $listFailedCount;
 
-                    $failedRecipientsByList[$options['listId']] = $listErrors;
+                    $failedRecipientsByList[$options['listId']] = ($failedRecipientsByList[$options['listId']] ?? []) + $listErrors;
                 }
 
                 if (null !== $limit && 0 == $limit) {
