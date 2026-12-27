@@ -64,7 +64,8 @@ class SendEmailToContact
     {
         // Flushes the batch in case of using API mailers
         if ($this->emailEntityId) {
-            $this->mailer->flushQueue(shouldReturnErrors: $this->shouldReturnErrors);
+            $this->mailer->setShouldReturnErrors($this->shouldReturnErrors);
+            $this->mailer->flushQueue();
             if ($sendFailures = $this->mailer->getErrors()) {
                 // Check to see if failed recipients were stored by the transport
                 if (!empty($sendFailures['failures'])) {
@@ -91,9 +92,8 @@ class SendEmailToContact
             $this->statHelper->deletePending();
         } finally {
             $this->statHelper->reset();
+            $this->processBadEmails();
         }
-
-        $this->processBadEmails();
     }
 
     /**
@@ -247,6 +247,8 @@ class SendEmailToContact
     }
 
     /**
+     * The stats are found by email address, so the stat can be of another contact with the same address, who got the email.
+     *
      * @param bool  $hasBadEmail
      * @param array $errorMessages
      *
@@ -266,8 +268,10 @@ class SendEmailToContact
 
         try {
             $stat = $this->statHelper->getStat($this->contact['email']);
-            $this->downEmailSentCount($stat->getEmailId());
-            $this->statHelper->markForDeletion($stat);
+            if ((int) $this->contact['id'] === $stat->getLeadId()) {
+                $this->downEmailSentCount($stat->getEmailId());
+                $this->statHelper->markForDeletion($stat);
+            }
         } catch (StatNotFoundException) {
         }
 

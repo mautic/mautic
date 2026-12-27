@@ -234,6 +234,8 @@ class MailHelper
 
     private array $embedImagesReplaces = [];
 
+    private bool $shouldReturnErrors = false;
+
     /**
      * @param MailerInterface $mailer @api cannot be readonly as changed in tests via reflection
      */
@@ -537,14 +539,21 @@ class MailHelper
     }
 
     /**
+     * If true, flushQueue() does not throw an error that happens while a message is sent. The contacts of that message are in the failures of getErrors() and the other messages are sent, also after an error that closes the entity manager, so that every contact has a result.
+     */
+    public function setShouldReturnErrors(bool $shouldReturnErrors): void
+    {
+        $this->shouldReturnErrors = $shouldReturnErrors;
+    }
+
+    /**
      * Send batched mail to mailer.
      *
-     * @param array $resetEmailTypes    Array of email types to clear after flusing the queue
-     * @param bool  $shouldReturnErrors If true, an error while a message is sent is not thrown. The contacts of that message are in the failures of getErrors() and the other messages are sent, also after an error that closes the entity manager, so that every contact has a result.
+     * @param array $resetEmailTypes Array of email types to clear after flusing the queue
      *
      * @return bool
      */
-    public function flushQueue($resetEmailTypes = ['To', 'Cc', 'Bcc'], bool $shouldReturnErrors = false)
+    public function flushQueue($resetEmailTypes = ['To', 'Cc', 'Bcc'])
     {
         // Assume true unless there was a fatal error configuring the mailer because if tokenizationEnabled is false, the send happened in queue()
         $flushed = empty($this->fatal);
@@ -585,7 +594,7 @@ class MailHelper
                 try {
                     $flushed = $this->send(false, true);
                 } catch (\Throwable $error) {
-                    if (!$shouldReturnErrors) {
+                    if (!$this->shouldReturnErrors) {
                         throw $error;
                     }
 
@@ -638,6 +647,8 @@ class MailHelper
         $this->internalSend     = false;
         $this->fatal            = false;
         $this->idHashState      = true;
+
+        $this->shouldReturnErrors = false;
 
         if ($cleanSlate) {
             $this->appendTrackingPixel = false;
