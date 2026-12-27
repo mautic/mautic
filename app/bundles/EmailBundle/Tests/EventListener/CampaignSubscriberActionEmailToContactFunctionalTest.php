@@ -148,16 +148,17 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
     }
 
     /**
-     * With their owners as senders, the two contacts are in different messages.
+     * With their owners as senders, the two contacts are in different messages. Without, they share one message.
      */
-    #[DataProvider('provideNumbersOfFailingMessages')]
-    public function testErrorFailsTheRightContactOfTwoWithTheSameAddress(int $numberOfFailingMessages): void
+    #[DataProvider('provideFailingMessages')]
+    public function testErrorFailsTheRightContactOfTwoWithTheSameAddress(bool $isOwnerSender, int $numberOfFailingMessages): void
     {
-        $batchTransport = $this->useBatchTransport();
-        $campaign       = $this->createCampaign('Campaign');
-        $email          = $this->createEmail('Email');
+        $expectedNumberOfMessages = $isOwnerSender ? 2 : 1;
+        $batchTransport           = $this->useBatchTransport();
+        $campaign                 = $this->createCampaign('Campaign');
+        $email                    = $this->createEmail('Email');
         $email->setEmailType('template');
-        $email->setUseOwnerAsMailer(true);
+        $email->setUseOwnerAsMailer($isOwnerSender);
         $email->setCustomHtml('<html><body>Hello {contactfield=firstname}</body></html>');
         $this->em->flush();
         $this->createEvent('Send', $campaign, 'email.send', 'action', ['email' => $email->getId()]);
@@ -177,9 +178,9 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
 
         $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
 
-        $this->assertSame(2, $numberOfMessages);
+        $this->assertSame($expectedNumberOfMessages, $numberOfMessages);
         $namesInEmails = $this->getNamesInEmailsTo('shared@example.com', $batchTransport);
-        $this->assertCount(2 - $numberOfFailingMessages, $namesInEmails);
+        $this->assertCount($expectedNumberOfMessages - $numberOfFailingMessages, $namesInEmails);
         $this->assertSame($namesInEmails, array_map(
             static fn (Stat $stat): string => $stat->getLead()->getFirstname(),
             $this->em->getRepository(Stat::class)->findAll()
@@ -190,16 +191,17 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
         );
         $this->assertEqualsCanonicalizing(array_diff(['Anna', 'Bea'], $namesInEmails), $retriedNames);
         $this->em->clear();
-        $this->assertSame(2 - $numberOfFailingMessages, $this->em->find(Email::class, $email->getId())->getSentCount(true));
+        $this->assertSame($expectedNumberOfMessages - $numberOfFailingMessages, $this->em->find(Email::class, $email->getId())->getSentCount(true));
     }
 
     /**
-     * @return iterable<string, array{int}>
+     * @return iterable<string, array{bool, int}>
      */
-    public static function provideNumbersOfFailingMessages(): iterable
+    public static function provideFailingMessages(): iterable
     {
-        yield 'first message fails' => [1];
-        yield 'both messages fail' => [2];
+        yield 'first of two messages fails' => [true, 1];
+        yield 'both messages fail' => [true, 2];
+        yield 'shared message fails' => [false, 1];
     }
 
     public function testResultsAreKeptWhenTheLastBatchClosesEntityManager(): void
