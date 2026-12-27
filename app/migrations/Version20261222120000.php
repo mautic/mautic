@@ -71,7 +71,7 @@ final class Version20261222120000 extends PreUpAssertionMigration
                 $replacedName,
                 implode(', ', self::REPLACED_NEW_COLUMNS)
             );
-        } elseif ($this->indexHasColumns($table->getIndex($replacedName), self::REPLACED_OLD_COLUMNS)) {
+        } elseif (!$this->indexHasColumns($table->getIndex($replacedName), self::REPLACED_NEW_COLUMNS)) {
             $changes[] = sprintf(
                 'DROP INDEX %s, ADD INDEX %s (%s)',
                 $replacedName,

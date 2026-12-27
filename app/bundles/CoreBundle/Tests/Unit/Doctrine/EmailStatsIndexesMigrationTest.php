@@ -57,6 +57,20 @@ final class EmailStatsIndexesMigrationTest extends TestCase
         );
     }
 
+    public function testReplacesANonTargetFailedIndexDefinition(): void
+    {
+        $migration = $this->createMigration();
+        $schema    = $this->createSchema('', ['stat_email_failed_search' => ['date_sent', 'is_failed']]);
+
+        $migration->preUp($schema);
+        $migration->up($schema);
+
+        $this->assertSame(
+            'ALTER TABLE email_stats ADD INDEX stat_email_id_date_read (email_id, date_read, is_read, list_id), ADD INDEX stat_email_id_failed_sent (email_id, is_failed, date_sent, list_id), DROP INDEX stat_email_failed_search, ADD INDEX stat_email_failed_search (is_failed, date_sent), ALGORITHM=INPLACE, LOCK=NONE',
+            $migration->getSql()[0]->getStatement()
+        );
+    }
+
     public function testSkipsWhenAllIndexesAlreadyExist(): void
     {
         $migration = $this->createMigration();
