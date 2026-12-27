@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\EventListener;
 
+use Doctrine\ORM\Exception\EntityManagerClosed;
+use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CategoryBundle\Entity\Category;
@@ -13,6 +15,7 @@ use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Event\EmailSendEvent;
+use Mautic\EmailBundle\Event\EmailStatEvent;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -78,23 +81,25 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
     }
 
     /**
-     * @return iterable<string, array{bool}>
+     * @return iterable<string, array{bool, string}>
      */
-    public static function provideSendingModes(): iterable
+    public static function provideErrorsForOneContact(): iterable
     {
-        yield 'one message for each contact' => [false];
-        yield 'one message for four contacts' => [true];
+        yield 'content, one message for each contact' => [false, EmailEvents::EMAIL_ON_SEND];
+        yield 'content, one message for four contacts' => [true, EmailEvents::EMAIL_ON_SEND];
+        yield 'email stat, one message for each contact' => [false, EmailEvents::ON_EMAIL_STAT_PRE_SAVE];
+        yield 'email stat, one message for four contacts' => [true, EmailEvents::ON_EMAIL_STAT_PRE_SAVE];
     }
 
-    #[DataProvider('provideSendingModes')]
-    public function testErrorForOneContactDoesNotRepeatTheEmailToTheOthers(bool $isSentInBatches): void
+    #[DataProvider('provideErrorsForOneContact')]
+    public function testErrorForOneContactDoesNotRepeatTheEmailToTheOthers(bool $isSentInBatches, string $eventName): void
     {
         $batchTransport            = $isSentInBatches ? $this->useBatchTransport() : null;
         [$campaign, $contactNames] = $this->createCampaignWithEmailAction();
         $failingContactId          = null;
         $numberOfPreparedEmails    = 0;
-        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_ON_SEND, static function (EmailSendEvent $event) use (&$failingContactId, &$numberOfPreparedEmails): void {
-            $contactId = (int) $event->getLead()['id'];
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener($eventName, static function (EmailSendEvent|EmailStatEvent $event) use (&$failingContactId, &$numberOfPreparedEmails): void {
+            $contactId = (int) ($event instanceof EmailStatEvent ? $event->getStats()[0]->getLead()->getId() : $event->getLead()['id']);
             if (3 === ++$numberOfPreparedEmails) {
                 $failingContactId = $contactId;
             }
@@ -135,6 +140,31 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
 
         $contactIdsWithoutEmail = array_keys($this->getNamesInEmails($contactNames, $batchTransport), [], true);
         $this->assertCount($numberOfContactsInBatch, $contactIdsWithoutEmail);
+        $this->assertOnlyTheseContactsAreRetried($contactIdsWithoutEmail, $contactNames, $batchTransport);
+    }
+
+    public function testResultsAreKeptWhenTheLastBatchClosesEntityManager(): void
+    {
+        $batchTransport            = $this->useBatchTransport();
+        [$campaign, $contactNames] = $this->createCampaignWithEmailAction();
+        $numberOfBatches           = 0;
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_PRE_SEND, function () use (&$numberOfBatches): void {
+            if (2 === ++$numberOfBatches) {
+                $this->em->close();
+
+                throw new \RuntimeException('Made up');
+            }
+        });
+
+        try {
+            $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+            $this->fail('The run must stop.');
+        } catch (EntityManagerClosed) {
+        }
+        self::getContainer()->get(ManagerRegistry::class)->resetManager();
+
+        $contactIdsWithoutEmail = array_keys($this->getNamesInEmails($contactNames, $batchTransport), [], true);
+        $this->assertCount(3, $contactIdsWithoutEmail);
         $this->assertOnlyTheseContactsAreRetried($contactIdsWithoutEmail, $contactNames, $batchTransport);
     }
 
