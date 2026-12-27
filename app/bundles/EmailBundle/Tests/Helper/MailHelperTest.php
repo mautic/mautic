@@ -347,6 +347,35 @@ final class MailHelperTest extends TestCase
         $this->assertSame(['failures' => [$this->contacts[0]['email']], 0 => 'Made up'], $mailHelper->getErrors());
     }
 
+    public function testFailedContactIdTellsWhichContactWithTheSameAddressFailed(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $this->contactRepository->method('getLeadOwner')
+            ->willReturnOnConsecutiveCalls(
+                ['email' => 'owner1@owner.com', 'first_name' => 'owner 1', 'last_name' => null, 'signature' => 'owner 1'],
+                ['email' => 'owner2@owner.com', 'first_name' => 'owner 2', 'last_name' => null, 'signature' => 'owner 2'],
+            );
+        $mailHelper = $this->createMailHelperWithTransport(new BatchTransport(true));
+        $mailHelper->enableQueue();
+        $emailWithoutSubject = new Email();
+        $emailWithoutSubject->setSubject('');
+        $emailWithoutSubject->setUseOwnerAsMailer(true);
+        $emailWithoutSubject->setCustomHtml('content');
+        $mailHelper->setEmail($emailWithoutSubject);
+        foreach ([$this->contacts[0], $this->contacts[2]] as $contact) {
+            $contact['email'] = 'shared@somewhere.com';
+            $mailHelper->addTo($contact['email']);
+            $mailHelper->setLead($contact);
+            $mailHelper->queue();
+        }
+
+        $mailHelper->flushQueue();
+        $this->assertSame(['shared@somewhere.com' => [$this->contacts[0]['id']]], $mailHelper->getFailedContactIds());
+
+        $mailHelper->flushQueue();
+        $this->assertSame([], $mailHelper->getFailedContactIds());
+    }
+
     public function testQueuedOwnerAsMailer(): void
     {
         $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);

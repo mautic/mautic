@@ -7,6 +7,7 @@ namespace Mautic\EmailBundle\Tests\EventListener;
 use Doctrine\ORM\Exception\EntityManagerClosed;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
@@ -18,6 +19,7 @@ use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Event\EmailStatEvent;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
+use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Mailer\Mailer;
@@ -143,6 +145,61 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
         $contactIdsWithoutEmail = array_keys($this->getNamesInEmails($contactNames, $batchTransport), [], true);
         $this->assertCount($numberOfContactsInBatch, $contactIdsWithoutEmail);
         $this->assertOnlyTheseContactsAreRetried($contactIdsWithoutEmail, $contactNames, $batchTransport);
+    }
+
+    /**
+     * With their owners as senders, the two contacts are in different messages.
+     */
+    #[DataProvider('provideNumbersOfFailingMessages')]
+    public function testErrorFailsTheRightContactOfTwoWithTheSameAddress(int $numberOfFailingMessages): void
+    {
+        $batchTransport = $this->useBatchTransport();
+        $campaign       = $this->createCampaign('Campaign');
+        $email          = $this->createEmail('Email');
+        $email->setEmailType('template');
+        $email->setUseOwnerAsMailer(true);
+        $email->setCustomHtml('<html><body>Hello {contactfield=firstname}</body></html>');
+        $this->em->flush();
+        $this->createEvent('Send', $campaign, 'email.send', 'action', ['email' => $email->getId()]);
+        foreach (['Anna' => 'admin', 'Bea' => 'sales'] as $name => $username) {
+            $contact = $this->createLead($name, '', 'shared@example.com');
+            $contact->setOwner($this->em->getRepository(User::class)->findOneBy(['username' => $username]));
+            $this->addContactToCampaign($contact, $campaign);
+        }
+        $this->em->flush();
+        $this->em->clear();
+        $numberOfMessages = 0;
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_PRE_SEND, static function () use (&$numberOfMessages, $numberOfFailingMessages): void {
+            if (++$numberOfMessages <= $numberOfFailingMessages) {
+                throw new \RuntimeException('Made up');
+            }
+        });
+
+        $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+
+        $this->assertSame(2, $numberOfMessages);
+        $namesInEmails = $this->getNamesInEmailsTo('shared@example.com', $batchTransport);
+        $this->assertCount(2 - $numberOfFailingMessages, $namesInEmails);
+        $this->assertSame($namesInEmails, array_map(
+            static fn (Stat $stat): string => $stat->getLead()->getFirstname(),
+            $this->em->getRepository(Stat::class)->findAll()
+        ));
+        $retriedNames = array_map(
+            static fn (LeadEventLog $log): string => $log->getLead()->getFirstname(),
+            self::getContainer()->get(LeadEventLogRepository::class)->findBy(['isScheduled' => true])
+        );
+        $this->assertEqualsCanonicalizing(array_diff(['Anna', 'Bea'], $namesInEmails), $retriedNames);
+        $this->em->clear();
+        $this->assertSame(2 - $numberOfFailingMessages, $this->em->find(Email::class, $email->getId())->getSentCount(true));
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function provideNumbersOfFailingMessages(): iterable
+    {
+        yield 'first message fails' => [1];
+        yield 'both messages fail' => [2];
     }
 
     public function testResultsAreKeptWhenTheLastBatchClosesEntityManager(): void
