@@ -21,6 +21,8 @@ use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Helper\SMimeHelper;
 use Mautic\EmailBundle\Mailer\Exception\BatchQueueMaxException;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
+use Mautic\EmailBundle\Mailer\Transport\TokenTransportInterface;
+use Mautic\EmailBundle\Mailer\Transport\TokenTransportTrait;
 use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
@@ -37,6 +39,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\LogicException;
 use Symfony\Component\Mime\Header\HeaderInterface;
@@ -279,6 +283,67 @@ final class MailHelperTest extends TestCase
         $singleMailHelper->flushQueue();
         $errors = $singleMailHelper->getErrors();
         $this->assertArrayNotHasKey('failures', $errors, var_export($errors, true));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideErrorHandling(): iterable
+    {
+        yield 'error is thrown' => [false];
+        yield 'error is returned' => [true];
+    }
+
+    #[DataProvider('provideErrorHandling')]
+    public function testFlushQueueReturnsErrorsOnlyOnRequest(bool $shouldReturnErrors): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $mailHelper = $this->createMailHelperWithTransport(new class() extends AbstractTransport implements TokenTransportInterface {
+            use TokenTransportTrait;
+
+            /**
+             * @var array<string, self>
+             */
+            private array $transports; // @phpstan-ignore-line
+
+            public function __construct()
+            {
+                $this->transports = ['main' => $this];
+
+                parent::__construct();
+            }
+
+            public function __toString(): string
+            {
+                return 'failing://';
+            }
+
+            public function getMaxBatchLimit(): int
+            {
+                return 4;
+            }
+
+            protected function doSend(SentMessage $message): void
+            {
+                throw new \RuntimeException('Made up');
+            }
+        });
+        $mailHelper->enableQueue();
+
+        $email = new Email();
+        $email->setSubject('Hello');
+        $email->setCustomHtml('<html></html>');
+        $mailHelper->setEmail($email);
+        $mailHelper->addTo($this->contacts[0]['email']);
+        $mailHelper->setLead($this->contacts[0]);
+        $mailHelper->queue();
+
+        if (!$shouldReturnErrors) {
+            $this->expectExceptionObject(new \RuntimeException('Made up'));
+        }
+
+        $this->assertFalse($mailHelper->flushQueue(shouldReturnErrors: $shouldReturnErrors));
+        $this->assertSame(['failures' => [$this->contacts[0]['email']], 0 => 'Made up'], $mailHelper->getErrors());
     }
 
     public function testQueuedOwnerAsMailer(): void
