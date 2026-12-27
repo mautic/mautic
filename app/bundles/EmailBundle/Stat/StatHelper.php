@@ -39,6 +39,7 @@ final class StatHelper
     {
         if (count($this->deleteUs)) {
             $this->emailStatModel->getRepository()->deleteStats($this->deleteUs);
+            $this->deleteUs = [];
         }
     }
 
@@ -61,9 +62,11 @@ final class StatHelper
         return $this->stats[$emailAddress];
     }
 
+    /**
+     * The stats that could not be deleted stay marked, so that the next send deletes them.
+     */
     public function reset(): void
     {
-        $this->deleteUs = [];
-        $this->stats    = [];
+        $this->stats = [];
     }
 }
