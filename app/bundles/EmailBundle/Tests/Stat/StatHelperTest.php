@@ -67,6 +67,48 @@ final class StatHelperTest extends \PHPUnit\Framework\TestCase
         $statHelper->deletePending();
     }
 
+    public function testStatsThatCouldNotBeDeletedAreDeletedTheNextTime(): void
+    {
+        $deletedIds     = [];
+        $numberOfCalls  = 0;
+        $statRepository = $this->createMock(StatRepository::class);
+        $statRepository->expects($this->exactly(2))
+            ->method('deleteStats')
+            ->willReturnCallback(static function (array $ids) use (&$deletedIds, &$numberOfCalls): void {
+                if (1 === ++$numberOfCalls) {
+                    throw new \RuntimeException('Made up');
+                }
+
+                $deletedIds = $ids;
+            });
+        $emailStatModel = $this->createMock(EmailStatModel::class);
+        $emailStatModel->method('getRepository')->willReturn($statRepository);
+
+        $email = $this->createMock(Email::class);
+        $email->method('getId')->willReturn(15);
+        $stat = $this->createMock(Stat::class);
+        $stat->method('getId')->willReturn('1');
+        $stat->method('getEmail')->willReturn($email);
+
+        $statHelper = new StatHelper($emailStatModel);
+        $statHelper->storeStat($stat, 'contact@test.com');
+        $statHelper->markForDeletion($statHelper->getStat('contact@test.com'));
+
+        try {
+            $statHelper->deletePending();
+            $this->fail('The error must be thrown.');
+        } catch (\RuntimeException) {
+        }
+        $statHelper->reset();
+
+        $statHelper->deletePending();
+        $this->assertSame(['1'], $deletedIds);
+
+        $statHelper->deletePending();
+        $this->expectException(StatNotFoundException::class);
+        $statHelper->getStat('contact@test.com');
+    }
+
     public function testExceptionIsThrownIfEmailAddressIsNotFound(): void
     {
         $this->expectException(StatNotFoundException::class);
