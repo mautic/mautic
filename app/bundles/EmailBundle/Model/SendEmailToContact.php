@@ -247,8 +247,6 @@ class SendEmailToContact
     }
 
     /**
-     * The stats are found by email address, so the stat can be of another contact with the same address, who got the email.
-     *
      * @param bool  $hasBadEmail
      * @param array $errorMessages
      *
@@ -267,11 +265,9 @@ class SendEmailToContact
         $this->failedContacts[$this->contact['id']] = $this->contact['email'];
 
         try {
-            $stat = $this->statHelper->getStat($this->contact['email']);
-            if ((int) $this->contact['id'] === $stat->getLeadId()) {
-                $this->downEmailSentCount($stat->getEmailId());
-                $this->statHelper->markForDeletion($stat);
-            }
+            $stat = $this->statHelper->getStat($this->contact['email'], (int) $this->contact['id']);
+            $this->downEmailSentCount($stat->getEmailId());
+            $this->statHelper->markForDeletion($stat);
         } catch (StatNotFoundException) {
         }
 
@@ -288,23 +284,27 @@ class SendEmailToContact
         unset($sendFailures['failures']);
         $error = implode('; ', $sendFailures);
 
+        $failedContactIds = $this->mailer->getFailedContactIds();
+
         // Delete the stat
-        foreach ($failedEmailAddresses as $failedEmail) {
-            try {
-                /** @var Reference $stat */
-                $stat = $this->statHelper->getStat($failedEmail);
-            } catch (StatNotFoundException) {
-                continue;
+        foreach (array_unique($failedEmailAddresses) as $failedEmail) {
+            foreach ($failedContactIds[$failedEmail] ?? [null] as $contactId) {
+                try {
+                    /** @var Reference $stat */
+                    $stat = $this->statHelper->getStat($failedEmail, $contactId);
+                } catch (StatNotFoundException) {
+                    continue;
+                }
+
+                // Add lead ID to list of failures
+                $this->failedContacts[$stat->getLeadId()]  = $failedEmail;
+                $this->errorMessages[$stat->getLeadId()]   = $error;
+
+                $this->statHelper->markForDeletion($stat);
+
+                // Down sent counts
+                $this->downEmailSentCount($stat->getEmailId());
             }
-
-            // Add lead ID to list of failures
-            $this->failedContacts[$stat->getLeadId()]  = $failedEmail;
-            $this->errorMessages[$stat->getLeadId()]   = $error;
-
-            $this->statHelper->markForDeletion($stat);
-
-            // Down sent counts
-            $this->downEmailSentCount($stat->getEmailId());
         }
     }
 

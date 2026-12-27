@@ -237,6 +237,11 @@ class MailHelper
     private bool $shouldReturnErrors = false;
 
     /**
+     * @var array<string, int[]>
+     */
+    private array $failedContactIds = [];
+
+    /**
      * @param MailerInterface $mailer @api cannot be readonly as changed in tests via reflection
      */
     public function __construct(
@@ -555,6 +560,8 @@ class MailHelper
      */
     public function flushQueue($resetEmailTypes = ['To', 'Cc', 'Bcc'])
     {
+        $this->failedContactIds = [];
+
         // Assume true unless there was a fatal error configuring the mailer because if tokenizationEnabled is false, the send happened in queue()
         $flushed = empty($this->fatal);
         if ($this->tokenizationEnabled && count($this->metadata) && $flushed) {
@@ -605,6 +612,12 @@ class MailHelper
 
                 // Merge errors
                 if (isset($this->errors['failures'])) {
+                    foreach ($metadatum['contacts'] as $address => $contact) {
+                        if (!empty($contact['leadId']) && in_array($address, $this->errors['failures'], true)) {
+                            $this->failedContactIds[$address][] = (int) $contact['leadId'];
+                        }
+                    }
+
                     $errors['failures'] = array_merge($errors['failures'], $this->errors['failures']);
                     unset($this->errors['failures']);
                 }
@@ -629,6 +642,16 @@ class MailHelper
         }
 
         return $flushed;
+    }
+
+    /**
+     * Two contacts can have the same address, so the addresses in the failures of getErrors() do not tell whose message failed.
+     *
+     * @return array<string, int[]> the IDs of the contacts whose message failed in the last flushQueue(), by email address
+     */
+    public function getFailedContactIds(): array
+    {
+        return $this->failedContactIds;
     }
 
     /**
