@@ -8,8 +8,10 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\ScheduledEvent;
+use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\LeadBundle\Entity\Lead;
@@ -57,6 +59,7 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
 
         $this->lockContact($this->contacts[1]);
         $this->triggerCampaign();
+        $this->assertSame([], $this->getContactIdsInMemory());
         $this->assertSame([10, 0, 10], $this->getPoints());
 
         $this->otherConnection->rollBack();
@@ -92,29 +95,85 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         yield 'the first event has a delay' => ['interval', CampaignEvents::ON_EVENT_SCHEDULED_BATCH];
     }
 
-    public function testOnlySavedSchedulesAreAnnouncedAndCounted(): void
+    /**
+     * The listener schedules another event, as a plugin can do. The locked contact stays out all the same.
+     */
+    #[DataProvider('provideTriggerHours')]
+    public function testOnlySavedSchedulesAreAnnouncedAndCounted(?string $triggerHour): void
     {
-        $this->createPointsEvent(1, 'interval');
+        $firstEvent = $this->createPointsEvent(1, 'interval');
+        $firstEvent->setTriggerHour($triggerHour);
+        $nextEvent = $this->createPointsEvent(2, 'interval');
+        $nextEvent->setParent($firstEvent);
+        $this->saveEvents($firstEvent, $nextEvent);
         $announcedNames = [];
-        self::getContainer()->get(EventDispatcherInterface::class)->addListener(CampaignEvents::ON_EVENT_SCHEDULED, static function (ScheduledEvent $event) use (&$announcedNames): void {
-            $announcedNames[] = $event->getLog()->getLead()->getFirstname();
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(CampaignEvents::ON_EVENT_SCHEDULED, function (ScheduledEvent $event) use ($firstEvent, $nextEvent, &$announcedNames): void {
+            if ($event->getLog()->getEvent()->getId() === $firstEvent->getId()) {
+                $announcedNames[] = $event->getLog()->getLead()->getFirstname();
+                self::getContainer()->get(EventScheduler::class)->scheduleForContact($this->em->find(Event::class, $nextEvent->getId()), new \DateTime('+2 days'), $event->getLog()->getLead());
+            }
         });
 
         $this->lockContact($this->contacts[1]);
         $output = $this->triggerCampaign();
 
-        $this->assertSame([1, 0, 1], $this->countLogs());
+        $this->assertSame([2, 0, 2], $this->countLogs());
         $this->assertSame(['Anna', 'Carl'], $announcedNames);
         $this->assertStringContainsString('2 total events were scheduled', $output);
     }
 
-    private function createPointsEvent(int $order, string $triggerMode): void
+    /**
+     * @return iterable<string, array{?string}>
+     */
+    public static function provideTriggerHours(): iterable
+    {
+        yield 'one date for all contacts' => [null];
+        yield 'a date for each contact' => ['12:00'];
+    }
+
+    public function testLockedContactOnInactivePathWaitsForTheNextRun(): void
+    {
+        $decision = $this->createEvent('Visits a page', $this->campaign, 'page.pagehit', 'decision');
+        $action   = $this->createPointsEvent(2, 'immediate');
+        $action->setParent($decision);
+        $action->setDecisionPath(Event::PATH_INACTION);
+        $this->saveEvents($decision, $action);
+
+        $this->lockContact($this->contacts[1]);
+        $this->triggerCampaign();
+        $this->assertSame([], $this->getContactIdsInMemory());
+        $this->assertSame([10, 0, 10], $this->getPoints());
+
+        $this->otherConnection->rollBack();
+        $this->triggerCampaign();
+        $this->assertSame([10, 10, 10], $this->getPoints());
+    }
+
+    private function saveEvents(Event ...$events): void
+    {
+        foreach ($events as $event) {
+            $this->em->persist($event);
+        }
+        $this->em->flush();
+    }
+
+    /**
+     * @return int[]
+     */
+    private function getContactIdsInMemory(): array
+    {
+        return array_map(intval(...), array_keys($this->em->getUnitOfWork()->getIdentityMap()[Lead::class] ?? []));
+    }
+
+    private function createPointsEvent(int $order, string $triggerMode): Event
     {
         $event = $this->createEvent("Points {$order}", $this->campaign, 'lead.changepoints', 'action', ['points' => 10]);
         $event->setOrder($order);
         $event->setTriggerMode($triggerMode);
         $event->setTriggerIntervalUnit('d');
         $this->em->flush();
+
+        return $event;
     }
 
     /**
