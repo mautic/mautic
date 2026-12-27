@@ -31,6 +31,11 @@ class EventLogger
      */
     private readonly Collection $logs;
 
+    /**
+     * @var Lead[]
+     */
+    private array $contactsWithoutLog = [];
+
     private array $contactRotations = [];
 
     private int $lastUsedCampaignIdToFetchRotation;
@@ -172,6 +177,8 @@ class EventLogger
     }
 
     /**
+     * Creates and saves the logs of an event. A contact whose log cannot be saved is taken out of the given contacts.
+     *
      * @param bool $isInactiveEntry
      *
      * @return ArrayCollection
@@ -207,7 +214,24 @@ class EventLogger
             }
         }
 
-        return $this->persistQueuedLogs();
+        $logs = $this->persistQueuedLogs();
+        $this->removeContactsWithoutLog($contacts);
+
+        return $logs;
+    }
+
+    /**
+     * Takes the contacts whose last log could not be saved out of the given contacts, so the other events of the group do not run for them in this run. With a log of another event they would no longer be found for the event they miss.
+     *
+     * @param ArrayCollection<int, Lead> $contacts
+     */
+    public function removeContactsWithoutLog(ArrayCollection $contacts): void
+    {
+        foreach ($this->contactsWithoutLog as $contact) {
+            $contacts->removeElement($contact);
+        }
+
+        $this->contactsWithoutLog = [];
     }
 
     public function hydrateContactRotationsForNewLogs(array $contactIds, int $campaignId): void
@@ -251,6 +275,7 @@ class EventLogger
             if ($this->saveLogUnlessLocked($log)) {
                 $this->logs->set($log->getId(), $log);
             } else {
+                $this->contactsWithoutLog[] = $log->getLead();
                 $this->logger->error(sprintf('CAMPAIGN: The log of contact ID# %d for event ID# %d is not saved, because another process keeps the row of the contact locked', $log->getLead()->getId(), $log->getEvent()->getId()));
             }
         }

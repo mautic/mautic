@@ -51,6 +51,8 @@ class EventScheduler
     }
 
     /**
+     * Schedules an event for the given contacts. A contact whose log cannot be saved is taken out of them.
+     *
      * @param bool $isInactiveEvent
      */
     public function schedule(Event $event, \DateTimeInterface $executionDate, ArrayCollection $contacts, $isInactiveEvent = false): void
@@ -73,12 +75,14 @@ class EventScheduler
                     $isInactiveEvent
                 );
             }
+            $this->eventLogger->removeContactsWithoutLog($contacts);
 
             return;
         }
 
         // Otherwise just schedule as the default
         $this->scheduleEventForContacts($event, $config, $executionDate, $contacts, $isInactiveEvent);
+        $this->eventLogger->removeContactsWithoutLog($contacts);
     }
 
     /**
@@ -332,6 +336,7 @@ class EventScheduler
                     $groupExecutionDateDAO->getContacts()
                 );
             }
+            $this->eventLogger->removeContactsWithoutLog($contacts);
 
             return;
         }
@@ -391,12 +396,14 @@ class EventScheduler
                 'CAMPAIGN: '.ucfirst($event->getEventType()).' ID# '.$event->getId().' for contact ID# '.$contact->getId()
                 .' has timing that is not appropriate and thus scheduled for '.$executionDate->format('Y-m-d H:i:s T')
             );
-
-            $this->dispatchScheduledEvent($config, $log);
         }
 
         // Persist any pending in the queue
         $logs = $this->eventLogger->persistQueuedLogs();
+
+        foreach ($logs as $log) {
+            $this->dispatchScheduledEvent($config, $log);
+        }
 
         // Send out a batch event
         $this->dispatchBatchScheduledEvent($config, $event, $logs);
