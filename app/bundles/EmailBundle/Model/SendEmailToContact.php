@@ -39,6 +39,8 @@ class SendEmailToContact
 
     private array $contact = [];
 
+    private bool $shouldReturnErrors = false;
+
     public function __construct(
         private readonly MailHelper $mailer,
         private readonly StatHelper $statHelper,
@@ -48,13 +50,21 @@ class SendEmailToContact
     }
 
     /**
+     * If true, an error while a batch is sent fails the contacts of that batch instead of being thrown.
+     */
+    public function setShouldReturnErrors(bool $shouldReturnErrors): void
+    {
+        $this->shouldReturnErrors = $shouldReturnErrors;
+    }
+
+    /**
      * @param bool $resetMailer
      */
     public function flush($resetMailer = true): static
     {
         // Flushes the batch in case of using API mailers
         if ($this->emailEntityId) {
-            $this->mailer->flushQueue();
+            $this->mailer->flushQueue(shouldReturnErrors: $this->shouldReturnErrors);
             if ($sendFailures = $this->mailer->getErrors()) {
                 // Check to see if failed recipients were stored by the transport
                 if (!empty($sendFailures['failures'])) {
@@ -76,8 +86,12 @@ class SendEmailToContact
     public function finalFlush(): void
     {
         $this->flush();
-        $this->statHelper->deletePending();
-        $this->statHelper->reset();
+
+        try {
+            $this->statHelper->deletePending();
+        } finally {
+            $this->statHelper->reset();
+        }
 
         $this->processBadEmails();
     }
@@ -175,10 +189,20 @@ class SendEmailToContact
     }
 
     /**
-     * Fails the current contact after an unexpected error, so that the others still get the email.
+     * Fails all the contacts of an email that could not be prepared.
      */
-    public function failCurrentContact(string $errorMessage): void
+    public function failEmail(string $errorMessage): void
     {
+        $this->emailEntityErrors = [$errorMessage];
+        $this->emailEntityId     = null;
+    }
+
+    /**
+     * Fails the contact after an unexpected error, so that the others still get the email.
+     */
+    public function failContactWithError(array $contact, string $errorMessage): void
+    {
+        $this->contact = $contact;
         $this->mailer->removeQueuedRecipients();
 
         try {
@@ -201,6 +225,8 @@ class SendEmailToContact
         $this->listId            = null;
         $this->statBatchCounter  = 0;
         $this->contact           = [];
+
+        $this->shouldReturnErrors = false;
 
         $this->mailer->reset();
     }
@@ -332,16 +358,15 @@ class SendEmailToContact
         --$this->emailSentCounts[$emailId];
     }
 
+    /**
+     * The stat is created before the contact joins the batch, so that a contact whose stat cannot be saved does not get the email.
+     */
     protected function queueTokenizedEmail(): array
     {
-        [$queued, $queueErrors] = $this->mailer->queue(true, MailHelper::QUEUE_RETURN_ERRORS);
+        $this->mailer->dispatchSendEvent();
+        $this->createContactStatEntry($this->contact['email']);
 
-        if ($queued) {
-            // Create stat first to ensure it is available for emails sent immediately
-            $this->createContactStatEntry($this->contact['email']);
-        }
-
-        return [$queued, $queueErrors];
+        return $this->mailer->queue(false, MailHelper::QUEUE_RETURN_ERRORS);
     }
 
     /**

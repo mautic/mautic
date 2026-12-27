@@ -1521,14 +1521,21 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             }
         }
 
+        $this->sendModel->setShouldReturnErrors($returnErrorMessages);
+
         foreach ($groupedContactsByEmail as $parentId => $translatedEmails) {
             $useSettings = $emailSettings[$parentId];
             foreach ($translatedEmails as $translatedId => $contacts) {
                 /** @var Email $emailEntity */
                 $emailEntity = ($translatedId === $parentId) ? $useSettings['entity'] : $useSettings['translations'][$translatedId];
 
-                $this->sendModel->setEmail($emailEntity, $channel, $customHeaders, $assetAttachments)
-                    ->setListId($listId);
+                try {
+                    $this->sendModel->setEmail($emailEntity, $channel, $customHeaders, $assetAttachments)
+                        ->setListId($listId);
+                } catch (\Throwable $error) {
+                    $this->logOrThrowSendError($error, $returnErrorMessages && $this->em->isOpen(), sprintf('preparing email ID %s', $emailEntity->getId()));
+                    $this->sendModel->failEmail($error->getMessage());
+                }
 
                 foreach ($contacts as $contact) {
                     try {
@@ -1553,24 +1560,20 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     } catch (FailedToSendToContactException) {
                         // move along to the next contact
                     } catch (\Throwable $error) {
-                        if (!$returnErrorMessages || !$this->em->isOpen()) {
-                            throw $error;
-                        }
-
-                        $this->logger->error(sprintf(
-                            'EMAIL: Error sending email ID %s to contact ID %s - %s',
-                            $emailEntity->getId(),
-                            $contact['id'],
-                            $error->getMessage(),
-                        ));
-                        $this->sendModel->failCurrentContact($error->getMessage());
+                        $this->logOrThrowSendError($error, $returnErrorMessages && $this->em->isOpen(), sprintf('sending email ID %s to contact ID %s', $emailEntity->getId(), $contact['id']));
+                        $this->sendModel->failContactWithError($contact, $error->getMessage());
                     }
                 }
             }
         }
 
         // Flush the queue and store pending email stats
-        $this->sendModel->finalFlush();
+        $this->sendModel->flush();
+        try {
+            $this->sendModel->finalFlush();
+        } catch (\Throwable $error) {
+            $this->logOrThrowSendError($error, $returnErrorMessages, sprintf('cleaning up after sending email ID %s', $email->getId()));
+        }
 
         // Get the errors to return
 
@@ -1609,6 +1612,18 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
 
         return $singleEmail ? $success : $failedContacts;
+    }
+
+    /**
+     * An error is only logged when the caller gets it with the results, or when it comes after the last message, so that the results are not lost. Any other error stops the send.
+     */
+    private function logOrThrowSendError(\Throwable $error, bool $isReturned, string $task): void
+    {
+        if (!$isReturned) {
+            throw $error;
+        }
+
+        $this->logger->error(sprintf('EMAIL: Error %s - %s', $task, $error->getMessage()));
     }
 
     /**
