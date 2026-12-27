@@ -72,17 +72,16 @@ class EventScheduler
                     $config,
                     $groupExecutionDateDAO->getExecutionDate(),
                     $groupExecutionDateDAO->getContacts(),
+                    $contacts,
                     $isInactiveEvent
                 );
             }
-            $this->eventLogger->removeContactsWithoutLog($contacts);
 
             return;
         }
 
         // Otherwise just schedule as the default
-        $this->scheduleEventForContacts($event, $config, $executionDate, $contacts, $isInactiveEvent);
-        $this->eventLogger->removeContactsWithoutLog($contacts);
+        $this->scheduleEventForContacts($event, $config, $executionDate, $contacts, $contacts, $isInactiveEvent);
     }
 
     /**
@@ -333,10 +332,10 @@ class EventScheduler
                     $event,
                     $config,
                     $groupExecutionDateDAO->getExecutionDate(),
-                    $groupExecutionDateDAO->getContacts()
+                    $groupExecutionDateDAO->getContacts(),
+                    $contacts
                 );
             }
-            $this->eventLogger->removeContactsWithoutLog($contacts);
 
             return;
         }
@@ -371,9 +370,13 @@ class EventScheduler
     }
 
     /**
-     * @param bool $isInactiveEvent
+     * Schedules an event for the contacts with the same date. A contact whose log cannot be saved is taken out of all the contacts before the listeners are called, because a listener can schedule another event.
+     *
+     * @param ArrayCollection<int, Lead> $contacts        the contacts with this date
+     * @param ArrayCollection<int, Lead> $allContacts     the contacts with any date
+     * @param bool                       $isInactiveEvent
      */
-    private function scheduleEventForContacts(Event $event, AbstractEventAccessor $config, \DateTimeInterface $executionDate, ArrayCollection $contacts, $isInactiveEvent = false): void
+    private function scheduleEventForContacts(Event $event, AbstractEventAccessor $config, \DateTimeInterface $executionDate, ArrayCollection $contacts, ArrayCollection $allContacts, $isInactiveEvent = false): void
     {
         foreach ($contacts as $contact) {
             // Create the entry
@@ -400,6 +403,7 @@ class EventScheduler
 
         // Persist any pending in the queue
         $logs = $this->eventLogger->persistQueuedLogs();
+        $this->eventLogger->removeContactsWithoutLog($allContacts);
 
         foreach ($logs as $log) {
             $this->dispatchScheduledEvent($config, $log);
