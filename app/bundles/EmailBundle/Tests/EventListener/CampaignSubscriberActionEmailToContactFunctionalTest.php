@@ -89,6 +89,8 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
         yield 'content, one message for four contacts' => [true, EmailEvents::EMAIL_ON_SEND];
         yield 'email stat, one message for each contact' => [false, EmailEvents::ON_EMAIL_STAT_PRE_SAVE];
         yield 'email stat, one message for four contacts' => [true, EmailEvents::ON_EMAIL_STAT_PRE_SAVE];
+        yield 'saved email stat, one message for each contact' => [false, EmailEvents::ON_EMAIL_STAT_POST_SAVE];
+        yield 'saved email stat, one message for four contacts' => [true, EmailEvents::ON_EMAIL_STAT_POST_SAVE];
     }
 
     #[DataProvider('provideErrorsForOneContact')]

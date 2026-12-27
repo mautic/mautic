@@ -11,6 +11,7 @@ use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\Stat\Exception\StatNotFoundException;
 use Mautic\EmailBundle\Stat\StatHelper;
 use Mautic\LeadBundle\Entity\Lead;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class StatHelperTest extends \PHPUnit\Framework\TestCase
 {
@@ -107,6 +108,37 @@ final class StatHelperTest extends \PHPUnit\Framework\TestCase
         $statHelper->deletePending();
         $this->expectException(StatNotFoundException::class);
         $statHelper->getStat('contact@test.com');
+    }
+
+    /**
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function provideStatIds(): iterable
+    {
+        yield 'error before the stat is saved' => [null, 0];
+        yield 'error after the stat is saved' => ['1', 1];
+    }
+
+    #[DataProvider('provideStatIds')]
+    public function testSavedStatIsDeletedWhenAListenerFails(?string $statId, int $numberOfDeletes): void
+    {
+        $statRepository = $this->createMock(StatRepository::class);
+        $statRepository->expects($this->exactly($numberOfDeletes))->method('deleteStats')->with([$statId]);
+        $emailStatModel = $this->createMock(EmailStatModel::class);
+        $emailStatModel->method('getRepository')->willReturn($statRepository);
+        $emailStatModel->method('saveEntity')->willThrowException(new \RuntimeException('Made up'));
+        $stat = $this->createMock(Stat::class);
+        $stat->method('getId')->willReturn($statId);
+
+        $statHelper = new StatHelper($emailStatModel);
+        try {
+            $statHelper->storeStat($stat, 'contact@test.com');
+            $this->fail('The error must be thrown.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Made up', $error->getMessage());
+        }
+
+        $statHelper->deletePending();
     }
 
     public function testExceptionIsThrownIfEmailAddressIsNotFound(): void
