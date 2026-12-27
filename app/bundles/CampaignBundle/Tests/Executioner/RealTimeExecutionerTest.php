@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Executioner;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\DBAL\Exception\InvalidArgumentException as DBALInvalidArgumentException;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CampaignBundle\Entity\LeadRepository;
@@ -308,6 +309,40 @@ final class RealTimeExecutionerTest extends TestCase
         $this->assertInstanceOf(Responses::class, $responses);
 
         $this->assertSame(0, $responses->containsResponses());
+    }
+
+    public function testFailedSummaryUpdateDoesNotInterruptExecution(): void
+    {
+        $lead = $this->createStub(Lead::class);
+        $lead->method('getId')
+            ->willReturn(10);
+        $lead->method('getChanges')
+            ->willReturn(['notempty' => true]);
+
+        $this->contactTracker->method('getContact')
+            ->willReturn($lead);
+
+        $event = $this->createStub(Event::class);
+        $event->method('getEventType')
+            ->willReturn(Event::TYPE_DECISION);
+        $event->method('getPositiveChildren')
+            ->willReturn(new ArrayCollection());
+
+        $this->eventRepository->method('getContactPendingEvents')
+            ->willReturn([$event]);
+
+        $this->eventCollector->method('getEventConfig')
+            ->willReturn(new DecisionAccessor([]));
+
+        $this->executioner->expects($this->once())
+            ->method('persistSummaries')
+            ->willThrowException(new DBALInvalidArgumentException('Deadlock found'));
+
+        $this->leadModel->expects($this->once())
+            ->method('saveEntity')
+            ->with($lead, false);
+
+        $this->assertInstanceOf(Responses::class, $this->getExecutioner()->execute('something'));
     }
 
     public function testNonDecisionEventsAreIgnored(): void
