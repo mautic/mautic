@@ -1,0 +1,36 @@
+--- a/src/LightSaml/Model/Assertion/EncryptedElementReader.php
++++ b/src/LightSaml/Model/Assertion/EncryptedElementReader.php
+@@ -69,6 +69,8 @@
+         /** @var \DOMElement $encryptedData */
+         $encryptedData = $list->item(0);
+         $this->xmlEnc = new XMLSecEnc();
++        // xmlseclibs 5 only allows AES-GCM by default, but many identity providers encrypt assertions with AES-CBC
++        array_push($this->xmlEnc->allowedDataAlgorithms, XMLSecurityKey::AES128_CBC, XMLSecurityKey::AES192_CBC, XMLSecurityKey::AES256_CBC, XMLSecurityKey::TRIPLEDES_CBC);
+         $this->xmlEnc->setNode($encryptedData);
+         $this->xmlEnc->type = $encryptedData->getAttribute('Type');
+ 
+--- a/src/LightSaml/Model/XmlDSig/SignatureXmlReader.php
++++ b/src/LightSaml/Model/XmlDSig/SignatureXmlReader.php
+@@ -125,6 +125,9 @@
+         $this->checkXmlNodeName($node, 'Signature', SamlConstants::NS_XMLDSIG);
+ 
+         $this->signature = new XMLSecurityDSig();
++        // xmlseclibs 5 only allows SHA-2 by default, but some identity providers still sign with SHA-1
++        $this->signature->allowedSignatureAlgorithms[] = XMLSecurityKey::RSA_SHA1;
++        $this->signature->allowedDigestAlgorithms[] = XMLSecurityDSig::SHA1;
+         $this->signature->idKeys[] = $this->getIDName();
+         $this->signature->sigNode = $node;
+         $this->signature->canonicalizeSignedInfo();
+--- a/src/LightSaml/Resolver/Credential/AlgorithmFilterResolver.php
++++ b/src/LightSaml/Resolver/Credential/AlgorithmFilterResolver.php
+@@ -32,8 +32,8 @@
+         foreach ($criteriaSet->get(AlgorithmCriteria::class) as $criteria) {
+             /* @var AlgorithmCriteria $criteria */
+             foreach ($arrCredentials as $credential) {
+-                if (($credential->getPrivateKey() && $credential->getPrivateKey()->getAlgorith() == $criteria->getAlgorithm()) ||
+-                    ($credential->getPublicKey() && $credential->getPublicKey()->getAlgorith() == $criteria->getAlgorithm())
++                if (($credential->getPrivateKey() && $credential->getPrivateKey()->getAlgorithm() == $criteria->getAlgorithm()) ||
++                    ($credential->getPublicKey() && $credential->getPublicKey()->getAlgorithm() == $criteria->getAlgorithm())
+                 ) {
+                     $result[] = $credential;
+                 }

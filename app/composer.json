@@ -139,7 +139,7 @@
           "ext-dom": "*",
           "ext-json": "*",
           "psr/log": "^1 || ^2 || ^3",
-          "robrichards/xmlseclibs": "^4.0.1",
+          "robrichards/xmlseclibs": "^5.0.3",
           "symfony/event-dispatcher": "^6.4 || ^7.0 || ^8.0",
           "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0"
         },
