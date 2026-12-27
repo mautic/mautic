@@ -537,13 +537,14 @@ class MailHelper
     }
 
     /**
-     * Send batched mail to mailer. An error while a message is sent fails the contacts of that message, not the other messages.
+     * Send batched mail to mailer.
      *
-     * @param array $resetEmailTypes Array of email types to clear after flusing the queue
+     * @param array $resetEmailTypes    Array of email types to clear after flusing the queue
+     * @param bool  $shouldReturnErrors If true, an error while a message is sent is not thrown. The contacts of that message are in the failures of getErrors() and the other messages are sent, also after an error that closes the entity manager, so that every contact has a result.
      *
      * @return bool
      */
-    public function flushQueue($resetEmailTypes = ['To', 'Cc', 'Bcc'])
+    public function flushQueue($resetEmailTypes = ['To', 'Cc', 'Bcc'], bool $shouldReturnErrors = false)
     {
         // Assume true unless there was a fatal error configuring the mailer because if tokenizationEnabled is false, the send happened in queue()
         $flushed = empty($this->fatal);
@@ -584,6 +585,10 @@ class MailHelper
                 try {
                     $flushed = $this->send(false, true);
                 } catch (\Throwable $error) {
+                    if (!$shouldReturnErrors) {
+                        throw $error;
+                    }
+
                     $flushed = false;
                     $this->logError($error->getMessage());
                     $this->errors['failures'] = array_keys($metadatum['contacts']);
