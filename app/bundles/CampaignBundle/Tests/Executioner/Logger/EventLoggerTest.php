@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Executioner\Logger;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\DBAL\Exception\DeadlockException;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
@@ -19,6 +21,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 final class EventLoggerTest extends TestCase
 {
@@ -37,11 +40,17 @@ final class EventLoggerTest extends TestCase
      */
     private MockObject $leadRepository;
 
+    /**
+     * @var MockObject&LoggerInterface
+     */
+    private MockObject $logger;
+
     protected function setUp(): void
     {
         $this->ipLookupHelper         = $this->createMock(IpLookupHelper::class);
         $this->leadEventLogRepository = $this->createMock(LeadEventLogRepository::class);
         $this->leadRepository         = $this->createMock(LeadRepository::class);
+        $this->logger                 = $this->createMock(LoggerInterface::class);
     }
 
     public function testAllLogsAreReturnedWithFinalPersist(): void
@@ -68,6 +77,38 @@ final class EventLoggerTest extends TestCase
 
         $this->assertCount($persistedLogs->count(), $logCollection);
         $this->assertEquals($logCollection->getValues(), $persistedLogs->getValues());
+    }
+
+    public function testLockedLogIsSavedAfterTheOthers(): void
+    {
+        $savedContactIds = [];
+        $isLocked        = true;
+        $this->leadEventLogRepository->method('upsert')->willReturnCallback(function (LeadEventLog $log) use (&$savedContactIds, &$isLocked): void {
+            if (2 === $log->getLead()->getId() && $isLocked) {
+                $isLocked = false;
+
+                throw $this->createStub(DeadlockException::class);
+            }
+            $savedContactIds[] = $log->getLead()->getId();
+        });
+        $this->logger->expects($this->never())->method('error');
+
+        $this->assertSame([1, 3, 2], $this->getContactIdsOfPersistedLogs([1, 2, 3]));
+        $this->assertSame([1, 3, 2], $savedContactIds);
+    }
+
+    public function testLogThatStaysLockedIsLeftOut(): void
+    {
+        $this->leadEventLogRepository->expects($this->exactly(4))->method('upsert')->willReturnCallback(function (LeadEventLog $log): void {
+            if (2 === $log->getLead()->getId()) {
+                throw $this->createStub(LockWaitTimeoutException::class);
+            }
+        });
+        $this->logger->expects($this->once())
+            ->method('error')
+            ->with('CAMPAIGN: The log of contact ID# 2 for event ID# 7 is not saved, because another process keeps the row of the contact locked');
+
+        $this->assertSame([1, 3], $this->getContactIdsOfPersistedLogs([1, 2, 3]));
     }
 
     public function testBuildLogEntry(): void
@@ -153,6 +194,30 @@ final class EventLoggerTest extends TestCase
         $this->assertNotInstanceOf(IpAddress::class, $log->getIpAddress());
     }
 
+    /**
+     * @param int[] $contactIds
+     *
+     * @return int[]
+     */
+    private function getContactIdsOfPersistedLogs(array $contactIds): array
+    {
+        $event = $this->createStub(Event::class);
+        $event->method('getId')->willReturn(7);
+
+        $eventLogger = $this->getLogger();
+        foreach ($contactIds as $contactId) {
+            $contact = new Lead();
+            $contact->setId($contactId);
+            $log = $this->createStub(LeadEventLog::class);
+            $log->method('getId')->willReturn($contactId);
+            $log->method('getLead')->willReturn($contact);
+            $log->method('getEvent')->willReturn($event);
+            $eventLogger->queueToPersist($log);
+        }
+
+        return array_values($eventLogger->persistQueuedLogs()->map(fn (LeadEventLog $log): int => $log->getLead()->getId())->toArray());
+    }
+
     private function getLogger(): EventLogger
     {
         return new EventLogger(
@@ -161,7 +226,8 @@ final class EventLoggerTest extends TestCase
             $this->leadEventLogRepository,
             $this->leadRepository,
             $this->createStub(SummaryModel::class),
-            $this->createStub(CoreParametersHelper::class)
+            $this->createStub(CoreParametersHelper::class),
+            $this->logger,
         );
     }
 }
