@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Tests\Executioner;
 
+use Doctrine\DBAL\Exception\NotNullConstraintViolationException;
 use Doctrine\ORM\Exception\EntityManagerClosed;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CampaignBundle\Entity\Campaign;
@@ -15,6 +16,7 @@ use Mautic\CampaignBundle\Executioner\ScheduledExecutioner;
 use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\LeadEvents;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -40,6 +42,13 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
     private Event $action;
 
     private Event $nextAction;
+
+    protected function setUp(): void
+    {
+        $this->useCleanupRollback = !str_contains((string) $this->dataName(), 'failed query');
+
+        parent::setUp();
+    }
 
     /**
      * @return iterable<string, array{array{string, string}, \Throwable, bool, bool}>
@@ -83,10 +92,10 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
         $groupIsLeft    = ['before' => 'due', 'failing' => 'due', 'after' => 'due'];
         $restIsLeft     = ['before' => 'done, next action due', 'failing' => 'due', 'after' => 'due'];
 
-        foreach (['' => true, ', without delay' => false] as $delay => $isScheduled) {
-            yield 'one by one'.$delay => [self::ONE_BY_ONE, $isScheduled, false, [$failingIsFound], ['before' => 1, 'failing' => 1, 'after' => 1]];
-            yield 'in a group'.$delay => [self::IN_A_GROUP, $isScheduled, false, [$restIsLeft, $failingIsFound], ['before' => 1, 'failing' => 2, 'after' => 1]];
-            yield 'in a group that passes at the end'.$delay => [self::IN_A_GROUP, $isScheduled, true, [$groupIsLeft, $failingIsFound], ['before' => 2, 'failing' => 2, 'after' => 1]];
+        foreach (['' => true, ', without delay' => false, ', failed query' => true] as $variant => $isScheduled) {
+            yield 'one by one'.$variant => [self::ONE_BY_ONE, $isScheduled, false, [$failingIsFound], ['before' => 1, 'failing' => 1, 'after' => 1]];
+            yield 'in a group'.$variant => [self::IN_A_GROUP, $isScheduled, false, [$restIsLeft, $failingIsFound], ['before' => 1, 'failing' => 2, 'after' => 1]];
+            yield 'in a group that passes at the end'.$variant => [self::IN_A_GROUP, $isScheduled, true, [$groupIsLeft, $failingIsFound], ['before' => 2, 'failing' => 2, 'after' => 1]];
         }
     }
 
@@ -191,7 +200,7 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
                 ++$this->numberOfCalls[$name];
                 if ('failing' === $name) {
                     if ($closeEntityManager) {
-                        $this->em->close();
+                        $this->closeEntityManager();
                     }
 
                     throw $error;
@@ -207,6 +216,24 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
                 $event->stopPropagation();
             }
         }, 9999);
+    }
+
+    /**
+     * A query can only fail for real without the transaction that the tests use for the cleanup.
+     */
+    private function closeEntityManager(): void
+    {
+        if ($this->useCleanupRollback) {
+            $this->em->close();
+
+            return;
+        }
+
+        try {
+            $this->em->persist(new Tag());
+            $this->em->flush();
+        } catch (NotNullConstraintViolationException) {
+        }
     }
 
     private function runCampaign(): void
