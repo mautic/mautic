@@ -495,6 +495,10 @@ class MailHelper
                 }
 
                 $this->metadata[$metadataKey]['contacts'][$email] = $this->buildMetadata($name, $tokens);
+
+                if (!empty($this->lead['id'])) {
+                    $this->metadata[$metadataKey]['contactIds'][$email][] = (int) $this->lead['id'];
+                }
             }
 
             // Reset recipients
@@ -612,9 +616,9 @@ class MailHelper
 
                 // Merge errors
                 if (isset($this->errors['failures'])) {
-                    foreach ($metadatum['contacts'] as $address => $contact) {
-                        if (!empty($contact['leadId']) && in_array($address, $this->errors['failures'], true)) {
-                            $this->failedContactIds[$address][] = (int) $contact['leadId'];
+                    foreach ($metadatum['contactIds'] ?? [] as $address => $contactIds) {
+                        if (in_array($address, $this->errors['failures'], true)) {
+                            $this->failedContactIds[$address] = array_merge($this->failedContactIds[$address] ?? [], $contactIds);
                         }
                     }
 
