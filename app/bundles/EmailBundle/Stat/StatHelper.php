@@ -24,9 +24,20 @@ final class StatHelper
     ) {
     }
 
+    /**
+     * A listener can fail after the stat is saved. The email is not sent then, so the stat is marked for deletion.
+     */
     public function storeStat(Stat $stat, $emailAddress): void
     {
-        $this->emailStatModel->saveEntity($stat);
+        try {
+            $this->emailStatModel->saveEntity($stat);
+        } catch (\Throwable $error) {
+            if (null !== $stat->getId()) {
+                $this->deleteUs[] = $stat->getId();
+            }
+
+            throw $error;
+        }
 
         // to avoid Doctrine RAM issues, we're just going to hold onto ID references
         $this->stats[$emailAddress] = new Reference($stat);
