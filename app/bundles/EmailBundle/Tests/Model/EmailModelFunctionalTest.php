@@ -93,12 +93,17 @@ final class EmailModelFunctionalTest extends MauticMysqlTestCase
         $transport = new FailingTransport(array_map(static fn (int $position): string => "test{$position}@some.email", $failingContacts));
         ReflectionHelper::setValue(self::getContainer()->get(MailHelper::class), 'mailer', new Mailer($transport));
 
-        [$sentCount, $failedCount] = $this->emailModel->sendEmailToLists($email, [$segment], $limit, 2);
+        [$sentCount, $failedCount, $failedRecipientsByList] = $this->emailModel->sendEmailToLists($email, [$segment], $limit, 2);
 
         $addresses = array_map(static fn (Lead $contact): string => $contact->getEmail(), array_slice($contacts, 0, $limit));
         $this->assertEqualsCanonicalizing($addresses, $transport->recipients, 'Each contact is tried once.');
         $this->assertSame($expectedSentCount, $sentCount);
         $this->assertSame(count($failingContacts), $failedCount);
+        $failedRecipients = [];
+        foreach ($failingContacts as $position) {
+            $failedRecipients[$contacts[$position]->getId()] = $contacts[$position]->getEmail();
+        }
+        $this->assertEquals([$segment->getId() => $failedRecipients], $failedRecipientsByList);
         $this->assertCount($expectedSentCount, $this->em->getRepository(Stat::class)->findBy(['email' => $email, 'isFailed' => false]));
     }
 
