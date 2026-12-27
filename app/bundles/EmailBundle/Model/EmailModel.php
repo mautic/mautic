@@ -1192,7 +1192,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     $sentCount -= $listFailedCount;
                     $failedCount += $listFailedCount;
 
-                    $failedRecipientsByList[$options['listId']] = ($failedRecipientsByList[$options['listId']] ?? []) + $listErrors;
+                    $failedRecipientsByList[$options['listId']] ??= [];
+                    $failedRecipientsByList[$options['listId']] += $listErrors;
                 }
 
                 if (null !== $limit && 0 == $limit) {
