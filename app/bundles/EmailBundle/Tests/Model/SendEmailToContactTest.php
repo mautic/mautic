@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\EmailBundle\Entity\CopyRepository;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Exception\FailedToSendToContactException;
 use Mautic\EmailBundle\Helper\DTO\AddressDTO;
@@ -25,6 +26,7 @@ use Mautic\EmailBundle\Model\SendEmailToContact;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\Stat\StatHelper;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
+use Mautic\LeadBundle\Entity\DoNotContact as DoNotContactEntity;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Model\DoNotContact;
 use Mautic\PageBundle\Model\RedirectModel;
@@ -832,6 +834,41 @@ final class SendEmailToContactTest extends \PHPUnit\Framework\TestCase
         $failedContacts = $model->getFailedContacts();
         $this->assertCount(1, $failedContacts);
         $this->assertEquals('failed@example.com', $failedContacts[123]);
+    }
+
+    public function testBadAddressIsRecordedWhenStatsCannotBeDeleted(): void
+    {
+        $email = (new Email())->setId(1);
+        $stat  = new Stat();
+        $stat->setEmail($email);
+        $contact = new Lead();
+        $contact->setId(2);
+        $stat->setLead($contact);
+        $this->mailHelper->method('setEmail')->willReturn(true);
+        $this->mailHelper->method('addTo')->willReturnCallback(static fn (string $address): bool => '@bad.com' !== $address);
+        $this->mailHelper->method('createEmailStat')->willReturn($stat);
+        $this->mailHelper->method('queue')->willReturn([false, ['Not sent']]);
+        $statRepository = $this->createMock(StatRepository::class);
+        $statRepository->expects($this->once())->method('deleteStats')->willThrowException(new \RuntimeException('Made up'));
+        $this->emailStatModel->method('getRepository')->willReturn($statRepository);
+        $this->dncModel->expects($this->once())
+            ->method('addDncForContact')
+            ->with(1, ['email' => 1], DoNotContactEntity::BOUNCED);
+
+        $contacts             = array_slice($this->contacts, 0, 2);
+        $contacts[0]['email'] = '@bad.com';
+        $model                = new SendEmailToContact($this->mailHelper, $this->statHelper, $this->dncModel, $this->translator);
+        $model->setEmail($email);
+        foreach ($contacts as $contact) {
+            try {
+                $model->setContact($contact)->send();
+                $this->fail('No contact must get the email.');
+            } catch (FailedToSendToContactException) {
+            }
+        }
+
+        $this->expectExceptionObject(new \RuntimeException('Made up'));
+        $model->finalFlush();
     }
 
     #[TestDox('Test that flush skips getErrors when emailEntityId is not set')]

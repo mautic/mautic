@@ -342,7 +342,8 @@ final class MailHelperTest extends TestCase
             $this->expectExceptionObject(new \RuntimeException('Made up'));
         }
 
-        $this->assertFalse($mailHelper->flushQueue(shouldReturnErrors: $shouldReturnErrors));
+        $mailHelper->setShouldReturnErrors($shouldReturnErrors);
+        $this->assertFalse($mailHelper->flushQueue());
         $this->assertSame(['failures' => [$this->contacts[0]['email']], 0 => 'Made up'], $mailHelper->getErrors());
     }
 

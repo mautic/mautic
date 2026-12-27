@@ -681,15 +681,32 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
     public function testErrorInTranslationIsReturnedForItsContacts(): void
     {
+        $email       = $this->prepareEmailToTwoContacts(2);
         $translation = (new Email())->setId(2);
         $translation->setLanguage('es');
-        $email = $this->prepareEmailToTwoContacts($translation);
         $email->getTranslationChildren()->set(2, $translation);
         $this->mailHelper->expects($this->once())->method('queue')->willReturn([true, []]);
 
         $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true]);
 
         $this->assertSame([2 => 'Made up'], $errors);
+    }
+
+    public function testStatOfAnotherContactWithTheSameAddressIsKept(): void
+    {
+        $email       = $this->prepareEmailToTwoContacts(1);
+        $translation = (new Email())->setId(2);
+        $translation->setLanguage('es');
+        $email->getTranslationChildren()->set(2, $translation);
+        $contacts             = self::TWO_CONTACTS;
+        $contacts[1]['email'] = $contacts[2]['email'];
+        $this->mailHelper->expects($this->once())->method('queue')->willReturn([true, []]);
+        $this->statRepository->expects($this->never())->method('deleteStats');
+        $this->emailRepository->expects($this->once())->method('upCountSent')->with(2, 1);
+
+        $errors = $this->emailModel->sendEmail($email, $contacts, ['return_errors' => true]);
+
+        $this->assertSame([1 => 'Made up'], $errors);
     }
 
     public function testErrorsAreReturnedWhenStatsCannotBeDeleted(): void
@@ -724,27 +741,37 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * @param ?Email $failingEmail The mailer throws an error when it gets this email
+     * @param ?int $failingEmailId The mailer throws an error when it gets the email with this ID
      */
-    private function prepareEmailToTwoContacts(?Email $failingEmail = null): Email
+    private function prepareEmailToTwoContacts(?int $failingEmailId = null): Email
     {
-        $email = (new Email())->setId(1);
+        $email         = (new Email())->setId(1);
+        $emailInMailer = null;
+        $contactId     = null;
         $this->entityManager->method('isOpen')->willReturn(true);
         $this->companyRepository->method('getCompaniesForContacts')->willReturn([]);
         $this->companyModel->method('getRepository')->willReturn($this->companyRepository);
         $this->mailHelper->method('addTo')->willReturn(true);
         $this->mailHelper->method('setEmail')
-            ->willReturnCallback(static function (Email $preparedEmail) use ($failingEmail): bool {
-                if ($preparedEmail === $failingEmail) {
+            ->willReturnCallback(static function (Email $preparedEmail) use ($failingEmailId, &$emailInMailer): bool {
+                if ($preparedEmail->getId() === $failingEmailId) {
                     throw new \RuntimeException('Made up');
                 }
+                $emailInMailer = $preparedEmail;
 
                 return true;
             });
+        $this->mailHelper->method('setLead')
+            ->willReturnCallback(static function (array $contact) use (&$contactId): void {
+                $contactId = $contact['id'];
+            });
         $this->mailHelper->method('createEmailStat')
-            ->willReturnCallback(static function () use ($email): Stat {
+            ->willReturnCallback(static function () use (&$emailInMailer, &$contactId): Stat {
+                $contact = new Lead();
+                $contact->setId($contactId);
                 $stat = new Stat();
-                $stat->setEmail($email);
+                $stat->setEmail($emailInMailer);
+                $stat->setLead($contact);
 
                 return $stat;
             });
