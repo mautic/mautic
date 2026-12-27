@@ -279,11 +279,11 @@ class EventExecutioner
 
             // Check if we need to schedule this if it is not an inactivity check
             if (!$isInactive && $this->scheduler->shouldScheduleEvent($event, $executionDate, $this->executionDate)) {
+                $this->scheduler->schedule($event, $executionDate, $contacts, $isInactive);
+
                 if ($childrenCounter) {
                     $childrenCounter->advanceTotalScheduled($contacts->count());
                 }
-
-                $this->scheduler->schedule($event, $executionDate, $contacts, $isInactive);
 
                 $events->remove($key);
 

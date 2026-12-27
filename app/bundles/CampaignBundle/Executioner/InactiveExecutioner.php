@@ -295,8 +295,8 @@ class InactiveExecutioner implements ExecutionerInterface
             );
 
             if ($this->scheduler->shouldScheduleEvent($event, $eventExecutionDate, $executionDate)) {
-                $childrenCounter->advanceTotalScheduled($contacts->count());
                 $this->scheduler->schedule($event, $eventExecutionDate, $contacts, true);
+                $childrenCounter->advanceTotalScheduled($contacts->count());
 
                 $events->remove($key);
                 continue;
