@@ -216,7 +216,7 @@ final class ClassMetadataBuilder extends OrmClassMetadataBuilder
     /**
      * Add a field with a custom column name.
      */
-    public function addNamedField($name, $type, $columnName, bool $nullable = false): static
+    public function addNamedField(string $name, string $type, string $columnName, bool $nullable = false): static
     {
         $field = $this->createField($name, $type)
             ->columnName($columnName);
@@ -225,7 +225,7 @@ final class ClassMetadataBuilder extends OrmClassMetadataBuilder
             $field->nullable();
         }
 
-        if ($this->isIndexedVarchar($columnName ?? $name, $type)) {
+        if ($this->isIndexedVarchar($columnName, $type)) {
             $field->length(self::MAX_VARCHAR_INDEXED_LENGTH);
         }
 

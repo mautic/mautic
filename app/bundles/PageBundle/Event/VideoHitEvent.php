@@ -13,7 +13,7 @@ final class VideoHitEvent extends CommonEvent
     public function __construct(
         VideoHit $hit,
         private readonly Request $request,
-        private $code,
+        private readonly string $code,
     ) {
         $this->entity  = $hit;
     }
@@ -28,10 +28,8 @@ final class VideoHitEvent extends CommonEvent
 
     /**
      * Get HTML code.
-     *
-     * @return mixed
      */
-    public function getCode()
+    public function getCode(): string
     {
         return $this->code;
     }

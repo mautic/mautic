@@ -37,7 +37,7 @@ final class ReportDataResultTest extends TestCase
     public function testNoDataProvided(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage("Keys 'data', 'dataColumns' and 'columns' have to be provided");
+        $this->expectExceptionMessageIsOrContains("Keys 'data', 'dataColumns' and 'columns' have to be provided");
 
         $data = Fixtures::getValidReportResult();
         unset($data['data']);
@@ -47,7 +47,7 @@ final class ReportDataResultTest extends TestCase
     public function testNoDataColumnProvided(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage("Keys 'data', 'dataColumns' and 'columns' have to be provided");
+        $this->expectExceptionMessageIsOrContains("Keys 'data', 'dataColumns' and 'columns' have to be provided");
 
         $data = Fixtures::getValidReportResult();
         unset($data['dataColumns']);
@@ -57,7 +57,7 @@ final class ReportDataResultTest extends TestCase
     public function testNoColumnProvided(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage("Keys 'data', 'dataColumns' and 'columns' have to be provided");
+        $this->expectExceptionMessageIsOrContains("Keys 'data', 'dataColumns' and 'columns' have to be provided");
 
         $data = Fixtures::getValidReportResult();
         unset($data['columns']);

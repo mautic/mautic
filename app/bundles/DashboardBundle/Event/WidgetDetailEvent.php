@@ -14,13 +14,13 @@ abstract class WidgetDetailEvent extends CommonEvent
 {
     public const string DASHBOARD_CACHE_TAG = 'dashboard_widget';
 
-    private $type;
+    private ?string $type = null;
 
     private ?string $template = null;
 
     private array $templateData = [];
 
-    private $errorMessage;
+    private ?string $errorMessage = null;
 
     private ?string $uniqueId = null;
 
@@ -86,10 +86,8 @@ abstract class WidgetDetailEvent extends CommonEvent
 
     /**
      * Set the widget type.
-     *
-     * @param string $type
      */
-    public function setType($type): void
+    public function setType(?string $type): void
     {
         $this->type = $type;
     }
@@ -185,10 +183,8 @@ abstract class WidgetDetailEvent extends CommonEvent
 
     /**
      * Set en error message.
-     *
-     * @param string $errorMessage
      */
-    public function setErrorMessage($errorMessage): void
+    public function setErrorMessage(string $errorMessage): void
     {
         $this->errorMessage = $errorMessage;
         $this->widget->setErrorMessage($errorMessage);

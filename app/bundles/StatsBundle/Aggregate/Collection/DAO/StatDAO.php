@@ -8,7 +8,7 @@ final class StatDAO
 {
     private array $stats = [];
 
-    public function addStat($key, int $value): static
+    public function addStat(int|string $key, int $value): static
     {
         $this->stats[$key] ??= 0;
 
@@ -20,7 +20,7 @@ final class StatDAO
     /**
      * @return mixed
      */
-    public function getStat($key)
+    public function getStat(int|string $key)
     {
         if (!isset($this->stats[$key])) {
             throw new \InvalidArgumentException($key.' does not exist');

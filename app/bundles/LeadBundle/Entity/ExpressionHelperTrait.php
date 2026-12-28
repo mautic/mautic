@@ -9,11 +9,12 @@ trait ExpressionHelperTrait
 {
     /**
      * @param QueryBuilder|\Doctrine\ORM\QueryBuilder $q
+     * @param string|mixed[]                          $parameter
      * @param bool|null                               $includeIsNull null to auto determine based on operator
      *
      * @return mixed
      */
-    public function generateFilterExpression($q, $column, $operator, $parameter, $includeIsNull, ?CompositeExpression $appendTo = null)
+    public function generateFilterExpression($q, string $column, string $operator, string|array $parameter, $includeIsNull, ?CompositeExpression $appendTo = null)
     {
         // in/notIn for dbal will use a raw array
         if (!is_array($parameter) && !str_starts_with($parameter, ':')) {

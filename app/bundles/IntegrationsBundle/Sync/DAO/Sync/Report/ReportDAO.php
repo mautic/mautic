@@ -56,7 +56,7 @@ final class ReportDAO
      * @throws ObjectNotFoundException
      * @throws FieldNotFoundException
      */
-    public function getInformationChangeRequest($objectName, $objectId, string $fieldName): InformationChangeRequestDAO
+    public function getInformationChangeRequest(string $objectName, int|string|null $objectId, string $fieldName): InformationChangeRequestDAO
     {
         if (empty($this->objects[$objectName][$objectId])) {
             throw new ObjectNotFoundException($objectName.':'.$objectId);
@@ -107,7 +107,7 @@ final class ReportDAO
     }
 
     /**
-     * @param int $objectId
+     * @param int|string $objectId
      */
     public function getObject(string $objectName, $objectId): ?ObjectDAO
     {

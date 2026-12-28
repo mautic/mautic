@@ -56,7 +56,7 @@ final class SubjectToUserTransformerTest extends TestCase
         $subjectToUserTransformer = new SubjectToUserTransformer($subjectIdRepository);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('Expected instance of %s. Given %s', User::class, OidcSubjectId::class));
+        $this->expectExceptionMessageIsOrContains(\sprintf('Expected instance of %s. Given %s', User::class, OidcSubjectId::class));
 
         $subjectToUserTransformer->transform($subjectId);
     }
@@ -71,7 +71,7 @@ final class SubjectToUserTransformerTest extends TestCase
         $subjectToUserTransformer = new SubjectToUserTransformer($subjectIdRepository);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('Expected instance of %s. Given bool', User::class));
+        $this->expectExceptionMessageIsOrContains(\sprintf('Expected instance of %s. Given bool', User::class));
 
         $subjectToUserTransformer->transform(true);
     }
@@ -95,7 +95,7 @@ final class SubjectToUserTransformerTest extends TestCase
         $subjectToUserTransformer = new SubjectToUserTransformer($subjectIdRepository);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('Expected instance of %s. Given %s', OidcSubjectId::class, User::class));
+        $this->expectExceptionMessageIsOrContains(\sprintf('Expected instance of %s. Given %s', OidcSubjectId::class, User::class));
 
         $subjectToUserTransformer->reverseTransform($user);
     }
@@ -106,7 +106,7 @@ final class SubjectToUserTransformerTest extends TestCase
         $subjectToUserTransformer = new SubjectToUserTransformer($subjectIdRepository);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(\sprintf('Expected instance of %s. Given bool', OidcSubjectId::class));
+        $this->expectExceptionMessageIsOrContains(\sprintf('Expected instance of %s. Given bool', OidcSubjectId::class));
 
         $subjectToUserTransformer->reverseTransform(true);
     }

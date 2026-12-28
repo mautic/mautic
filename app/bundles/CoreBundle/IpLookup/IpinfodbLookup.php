@@ -22,7 +22,7 @@ final class IpinfodbLookup extends AbstractRemoteDataLookup
         return "http://api.ipinfodb.com/v3/ip-city/?key={$this->auth}&format=json&ip={$this->ip}";
     }
 
-    protected function parseResponse($response): void
+    protected function parseResponse(mixed $response): void
     {
         $data = json_decode($response);
 

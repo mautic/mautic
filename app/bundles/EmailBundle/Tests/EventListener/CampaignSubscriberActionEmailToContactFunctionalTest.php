@@ -57,12 +57,14 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
             'mautic.email.contact_has_no_email',
             ['%contact%' => $leadB->getPrimaryIdentifier()]
         );
+        $this->assertArrayHasKey($leadB->getId(), $metaData, 'Existing keys are: ' . implode(', ', array_keys($metaData)));
         $this->assertSame($noEmailLog, $metaData[$leadB->getId()], 'here');
 
         $unsubscribedLog = $translator->trans(
             'mautic.email.contact_has_unsubscribed_from_category',
             ['%contact%' => $leadC->getPrimaryIdentifier(), '%category%' => $category->getId()]
         );
+        $this->assertArrayHasKey($leadC->getId(), $metaData, 'Existing keys are: ' . implode(', ', array_keys($metaData)));
         $this->assertSame($unsubscribedLog, $metaData[$leadC->getId()], 'here 2');
     }
 

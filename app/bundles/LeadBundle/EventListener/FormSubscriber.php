@@ -265,7 +265,8 @@ final readonly class FormSubscriber
             return;
         }
 
-        $queryReferer = $queryArray = [];
+        $queryReferer = [];
+        $queryArray   = [];
         $request      = $event->getRequest();
 
         // An untracked submitter keeps only the campaign UTM tags and the page addresses, as the rest of the request can identify them

@@ -490,6 +490,44 @@ final class CampaignSubscriberTest extends TestCase
     /**
      * @param array<string, mixed> $properties
      */
+    #[DataProvider('provideCompanyScores')]
+    public function testOnCampaignTriggerActionChangeCompanyScore(array $properties, int $expectedScore): void
+    {
+        $lead         = new Lead();
+        $leadEventLog = new LeadEventLog();
+        $leadEventLog->setLead($lead);
+        ReflectionHelper::setEntityId($leadEventLog, 6);
+
+        /** @var ArrayCollection<int, LeadEventLog> $logs */
+        $logs = new ArrayCollection([$leadEventLog]);
+
+        $this->mockLeadModel->expects($this->once())
+            ->method('scoreContactsCompany')
+            ->with($lead, $this->identicalTo($expectedScore))
+            ->willReturn(true);
+
+        $event        = $this->createCampaignEvent('lead.scorecontactscompanies', $properties);
+        $pendingEvent = new PendingEvent($this->createStub(ActionAccessor::class), $event, $logs);
+        $this->subscriber->onCampaignTriggerActionChangeCompanyScore($pendingEvent);
+
+        $this->assertCount(1, $pendingEvent->getSuccessful());
+        $this->assertCount(0, $pendingEvent->getFailures());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, int}>
+     */
+    public static function provideCompanyScores(): iterable
+    {
+        yield 'blank score stored as null' => [['score' => null], 0];
+        yield 'missing score' => [[], 0];
+        yield 'score stored as float' => [['score' => 5.0], 5];
+        yield 'score stored as int' => [['score' => -5], -5];
+    }
+
+    /**
+     * @param array<string, mixed> $properties
+     */
     private function createCampaignEvent(string $type, array $properties): Event
     {
         $event = new Event();

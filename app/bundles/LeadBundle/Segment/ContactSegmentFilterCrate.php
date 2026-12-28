@@ -47,7 +47,7 @@ final class ContactSegmentFilterCrate
      */
     private readonly array $sourceArray;
 
-    private $nullValue;
+    private mixed $nullValue = null;
 
     /**
      * @var array|mixed[]

@@ -110,15 +110,15 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
                 'message'    => 'Hello',
                 'count'      => 1,
                 'recipients' => [
-                    '123456789' => 'Hello',
+                    ['123456789', 'Hello'],
                 ],
             ],
             [
                 'message'    => 'Bonjour',
                 'count'      => 2,
                 'recipients' => [
-                    '234567891' => 'Bonjour',
-                    '345678912' => 'Bonjour',
+                    ['234567891', 'Bonjour'],
+                    ['345678912', 'Bonjour'],
                 ],
             ],
         ];
@@ -132,7 +132,7 @@ final class SmsModelFunctionalTest extends MauticMysqlTestCase
                     $recipientMessages = [];
 
                     foreach ($collection as $recipient) {
-                        $recipientMessages[$recipient->getLead()->getMobile()] = $recipient->getFinalMessage();
+                        $recipientMessages[] = [$recipient->getLead()->getMobile(), $recipient->getFinalMessage()];
                     }
 
                     $this->assertCount($expectedBatches[$callIndex]['count'], $collection);

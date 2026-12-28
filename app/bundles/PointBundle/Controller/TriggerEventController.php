@@ -40,7 +40,8 @@ final class TriggerEventController extends CommonFormController
     public function newAction(Request $request): JsonResponse|Response
     {
         $success = 0;
-        $valid   = $cancelled   = false;
+        $valid   = false;
+        $cancelled   = false;
         $method  = $request->getMethod();
         $session = $request->getSession();
 
@@ -83,7 +84,7 @@ final class TriggerEventController extends CommonFormController
                     $success = 1;
 
                     // form is valid so process the data
-                    $keyId = 'new'.hash('sha1', uniqid(mt_rand()));
+                    $keyId = 'new'.hash('sha1', uniqid((string) mt_rand()));
 
                     // save the properties to session
                     $actions            = $session->get('mautic.point.'.$triggerId.'.triggerevents.modified');
@@ -164,7 +165,8 @@ final class TriggerEventController extends CommonFormController
         $triggerId    = 'POST' === $method ? ($triggerEvent['triggerId'] ?? '') : $request->query->get('triggerId');
         $events       = $session->get('mautic.point.'.$triggerId.'.triggerevents.modified', []);
         $success      = 0;
-        $valid        = $cancelled = false;
+        $valid        = false;
+        $cancelled = false;
         $triggerEvent = $events[$objectId] ?? null;
 
         if (null !== $triggerEvent) {

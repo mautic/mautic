@@ -16,7 +16,7 @@ final class PageHitEvent extends CommonEvent
     public function __construct(
         Hit $hit,
         private readonly Request $request,
-        private $code,
+        private readonly int $code,
         private readonly array $clickthroughData = [],
         private readonly bool $unique = false,
     ) {
@@ -42,10 +42,8 @@ final class PageHitEvent extends CommonEvent
 
     /**
      * Get HTML code.
-     *
-     * @return mixed
      */
-    public function getCode()
+    public function getCode(): int
     {
         return $this->code;
     }

@@ -25,13 +25,13 @@ final class RedirectRepository extends CommonRepository
         return $q->getQuery()->getResult();
     }
 
-    public function upHitCount($id, int $increaseBy = 1, bool $unique = false): void
+    public function upHitCount(int $id, int $increaseBy = 1, bool $unique = false): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->update(MAUTIC_TABLE_PREFIX.'page_redirects')
             ->set('hits', 'hits + '.$increaseBy)
-            ->where('id = '.(int) $id);
+            ->where('id = '.$id);
 
         if ($unique) {
             $q->set('unique_hits', 'unique_hits + '.$increaseBy);

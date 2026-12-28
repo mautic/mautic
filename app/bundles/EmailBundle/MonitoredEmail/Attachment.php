@@ -6,9 +6,9 @@ namespace Mautic\EmailBundle\MonitoredEmail;
 
 final class Attachment
 {
-    public $id;
+    public ?string $id = null;
 
-    public $name;
+    public ?string $name = null;
 
-    public $filePath;
+    public ?string $filePath = null;
 }

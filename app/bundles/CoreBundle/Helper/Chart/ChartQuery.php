@@ -344,7 +344,7 @@ class ChartQuery extends AbstractChart
                         if ('W' === $this->unit && isset($item['date'])) {
                             [$year, $week]     = explode(' ', $item['date']);
                             $newDate           = new \DateTime();
-                            $newDate->setISODate($year, $week);
+                            $newDate->setISODate((int) $year, (int) $week);
                             $item['date'] = $newDate->format('d-M-Y');
                             unset($newDate);
                         }
@@ -442,7 +442,7 @@ class ChartQuery extends AbstractChart
      * @param string               $uniqueColumn name
      * @param array<string, mixed> $options      for special behavior
      */
-    public function modifyCountQuery(TrackingQueryBuilder &$query, string $uniqueColumn, array $options = [], string $tablePrefix = 't')
+    public function modifyCountQuery(TrackingQueryBuilder &$query, string $uniqueColumn, array $options = [], string $tablePrefix = 't'): TrackingQueryBuilder
     {
         $query->select('COUNT('.$tablePrefix.'.'.$uniqueColumn.') AS count');
 
@@ -540,10 +540,7 @@ class ChartQuery extends AbstractChart
         return (int) $data['count'];
     }
 
-    /**
-     * @return mixed
-     */
-    protected function prepareTable($table)
+    protected function prepareTable(string $table): string
     {
         if (MAUTIC_TABLE_PREFIX && str_starts_with($table, MAUTIC_TABLE_PREFIX)) {
             return $table;

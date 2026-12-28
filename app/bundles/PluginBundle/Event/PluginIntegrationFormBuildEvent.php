@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Mautic\PluginBundle\Event;
 
-use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Symfony\Component\Form\FormBuilderInterface;
 
 final class PluginIntegrationFormBuildEvent extends AbstractPluginIntegrationEvent
 {
     public function __construct(
-        UnifiedIntegrationInterface $integration,
+        AbstractIntegration $integration,
         private readonly FormBuilderInterface $builder,
         private readonly array $options,
     ) {

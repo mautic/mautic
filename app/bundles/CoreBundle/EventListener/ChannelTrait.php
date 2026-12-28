@@ -29,7 +29,7 @@ trait ChannelTrait
         return null;
     }
 
-    protected function getChannelEntity(string $channel, $channelId): ?object
+    protected function getChannelEntity(string $channel, int|string|null $channelId): ?object
     {
         if ($channelModel = $this->getChannelModel($channel)) {
             try {
@@ -47,7 +47,7 @@ trait ChannelTrait
      *
      * @return array{name: mixed, url: string|null}|string|false
      */
-    protected function getChannelEntityName(string $channel, $channelId, bool $returnWithViewUrl = false): false|array|string
+    protected function getChannelEntityName(string $channel, int|string|null $channelId, bool $returnWithViewUrl = false): false|array|string
     {
         if (($channelEntity = $this->getChannelEntity($channel, $channelId)) && $channelModel = $this->getChannelModel($channel)) {
             $name = false;

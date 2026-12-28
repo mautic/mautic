@@ -209,13 +209,12 @@ final class SendEmailToUserTest extends TestCase
         $this->emailModel
             ->expects($this->once())
             ->method('sendEmailToUser')
-            ->willReturnCallback(function ($email, $users, ?array $leadCredentials, array $tokens, array $assetAttachments, bool $saveStat, array $to, array $cc, array $bcc): array {
+            ->willReturnCallback(function (Email $email, $users, ?array $leadCredentials, array $tokens, array $assetAttachments, bool $saveStat, array $to, array $cc, array $bcc): array {
                 $expectedUsers = [
                     ['id' => 6],
                     ['id' => 7],
                     ['id' => 10], // owner ID
                 ];
-                $this->assertInstanceOf(Email::class, $email);
                 $this->assertEquals($expectedUsers, $users);
                 $this->assertFalse($saveStat);
                 $this->assertSame(['hello@there.com', 'bob@bobek.cz', 'default@email.com'], $to);

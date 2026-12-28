@@ -517,7 +517,7 @@ class CommonController extends AbstractController implements MauticController
      *
      * @param string|null $name
      */
-    protected function setListFilters($name = null)
+    protected function setListFilters($name = null): void
     {
         $request = $this->getCurrentRequest();
 
@@ -585,6 +585,9 @@ class CommonController extends AbstractController implements MauticController
         $request ??= $this->getCurrentRequest();
 
         $afterId = $request->attributes->all()['mauticLastNotificationId'] ?? $request->query->all()['mauticLastNotificationId'] ?? $request->request->all()['mauticLastNotificationId'] ?? null;
+        if (!is_int($afterId) && !is_string($afterId)) {
+            $afterId = null;
+        }
 
         [$notifications, $showNewIndicator, $updateMessage] = $this->notificationModel->getNotificationContent($afterId, false, 200);
 

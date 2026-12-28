@@ -60,12 +60,12 @@ final class ExportHandler
     /**
      * @throws FileIOException
      */
-    public function getPath($fileName): string
+    public function getPath(string $fileName): string
     {
         try {
             $this->filePathResolver->createDirectory($this->dir);
-        } catch (FilePathException $e) {
-            throw new FileIOException('Could not create directory '.$this->dir, 0, $e);
+        } catch (FilePathException $filePathException) {
+            throw new FileIOException('Could not create directory '.$this->dir, 0, $filePathException);
         }
 
         return $this->dir.'/'.$fileName.'.csv';

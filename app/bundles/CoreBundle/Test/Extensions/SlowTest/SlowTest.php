@@ -108,7 +108,7 @@ final class SlowTest implements Extension
 
     private function handleFinish(Info $telemetryInfo, TestMethod $test): void
     {
-        Assert::assertNotNull($this->time);
+        Assert::assertInstanceOf(HRTime::class, $this->time);
 
         $time = $telemetryInfo->time()->duration($this->time)->asFloat();
 

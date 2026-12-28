@@ -544,6 +544,7 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
     {
         $user       = $this->getUser('sales');
         $permission = ['email:emails' => ['create']];
+        $this->assertInstanceOf(User::class, $user);
         $this->setPermission($user->getRole(), $permission);
         $this->client->setServerParameter('PHP_AUTH_USER', $user->getUserIdentifier());
         $this->client->setServerParameter('PHP_AUTH_PW', 'Maut1cR0cks!');

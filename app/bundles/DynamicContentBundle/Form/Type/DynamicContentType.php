@@ -71,7 +71,10 @@ final class DynamicContentType extends AbstractType
      */
     private readonly array $deviceTypesChoices;
 
-    private $deviceBrandsChoices;
+    /**
+     * @var array<string, string>
+     */
+    private readonly array $deviceBrandsChoices;
 
     /**
      * @var int[]|string[]

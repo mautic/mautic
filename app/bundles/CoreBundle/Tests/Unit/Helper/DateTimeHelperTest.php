@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Loader\ParameterLoader;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 
@@ -54,9 +55,9 @@ final class DateTimeHelperTest extends TestCase
         DateTimeHelper::validateMysqlDateTimeUnit('D');
     }
 
+    #[DoesNotPerformAssertions]
     public function testvalidateMysqlDateTimeUnitWillNotThrowExceptionOnExpectedUnit(): void
     {
-        $this->expectNotToPerformAssertions();
         DateTimeHelper::validateMysqlDateTimeUnit('s');
         DateTimeHelper::validateMysqlDateTimeUnit('i');
         DateTimeHelper::validateMysqlDateTimeUnit('H');

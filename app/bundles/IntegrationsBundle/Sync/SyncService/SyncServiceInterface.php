@@ -8,5 +8,5 @@ use Mautic\IntegrationsBundle\Sync\DAO\Sync\InputOptionsDAO;
 
 interface SyncServiceInterface
 {
-    public function processIntegrationSync(InputOptionsDAO $inputOptionsDAO);
+    public function processIntegrationSync(InputOptionsDAO $inputOptionsDAO): void;
 }

@@ -177,7 +177,7 @@ final class InputHelperTest extends TestCase
         ];
 
         // PHP 7.3.26 changed behavior for this type of URL but in either case, the <img> tag is sanitized
-        $sanitizedUrl = (\version_compare(PHP_VERSION, '7.3.26', '>=')) ?
+        $sanitizedUrl = (PHP_VERSION_ID >= 70326) ?
             'http://&#60;img&#62;:&#60;img&#62;@www.mautic.org' :
             'http://:@www.mautic.org';
         yield [
@@ -413,7 +413,7 @@ final class InputHelperTest extends TestCase
     public function testPositiveIntegerOptionRejectsAnInvalidValue(string $value): void
     {
         $this->expectException(InvalidOptionException::class);
-        $this->expectExceptionMessage(sprintf('The "--id" option must be a positive integer, "%s" given.', $value));
+        $this->expectExceptionMessageIsOrContains(sprintf('The "--id" option must be a positive integer, "%s" given.', $value));
 
         InputHelper::positiveIntegerOption($this->createInput(['--id' => $value]), 'id');
     }
@@ -440,7 +440,7 @@ final class InputHelperTest extends TestCase
     public function testPositiveIntegerArrayOptionRejectsAnInvalidValue(): void
     {
         $this->expectException(InvalidOptionException::class);
-        $this->expectExceptionMessage('The "--ids" option must be a positive integer, "abc" given.');
+        $this->expectExceptionMessageIsOrContains('The "--ids" option must be a positive integer, "abc" given.');
 
         InputHelper::positiveIntegerArrayOption($this->createInput(['--ids' => ['3', 'abc']]), 'ids');
     }

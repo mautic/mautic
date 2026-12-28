@@ -109,9 +109,11 @@ class ContactSegmentFilter implements \Stringable
     }
 
     /**
+     * @param array<mixed>|string $argument
+     *
      * @return mixed
      */
-    public function getParameterHolder($argument)
+    public function getParameterHolder(array|string $argument)
     {
         return $this->filterDecorator->getParameterHolder($this->contactSegmentFilterCrate, $argument);
     }

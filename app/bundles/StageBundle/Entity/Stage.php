@@ -58,7 +58,7 @@ class Stage extends FormEntity implements UuidInterface, IdentifierInterface
     use ProjectTrait;
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['stage:read'])]
     #[ORM\Id]

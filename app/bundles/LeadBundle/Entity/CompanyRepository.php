@@ -99,7 +99,7 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
     /**
      * @param mixed[] $args
      */
-    public function getEntitiesOrmQueryBuilder($order, array $args=[]): QueryBuilder
+    public function getEntitiesOrmQueryBuilder(string $order, array $args=[]): QueryBuilder
     {
         $q = $this->createQueryBuilder($this->getTableAlias(), $this->getTableAlias().'.id');
         $q->select($this->getTableAlias().','.$order)
@@ -121,7 +121,7 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
     /**
      * Get companies by lead.
      */
-    public function getCompaniesByLeadId($leadId, $companyId = null): array
+    public function getCompaniesByLeadId(int|string $leadId, int|string|null $companyId = null): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -278,9 +278,11 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
     /**
      * Get a count of leads that belong to the company.
      *
+     * @param int|int[] $companyIds
+     *
      * @return array
      */
-    public function getLeadCount($companyIds): array|int
+    public function getLeadCount(int|array $companyIds): array|int
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -316,7 +318,7 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
     /**
      * Get a list of lists.
      */
-    public function identifyCompany($companyName, $city = null, $country = null, $state = null): ?array
+    public function identifyCompany(mixed $companyName, ?string $city = null, ?string $country = null, ?string $state = null): ?array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         // A company can be named "0"
@@ -416,14 +418,15 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
     public function getAjaxSimpleList(
         ?CompositeExpression $expr = null,
         array $parameters = [],
-        $labelColumn = null,
+        ?string $labelColumn = null,
         string $valueColumn = 'id',
         int $limit = 10,
         int $start = 0,
     ): array {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
-        $alias = $prefix = $this->getTableAlias();
+        $alias = $this->getTableAlias();
+        $prefix = $alias;
         if (!empty($prefix)) {
             $prefix .= '.';
         }

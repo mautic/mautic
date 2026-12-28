@@ -54,6 +54,7 @@ final class ConfigControllerTest extends MauticMysqlTestCase
 
         $saved = $this->savedIntegration();
         $this->assertTrue($saved['isPublished']);
+        $this->assertArrayHasKey('supportedFeatures', $saved, 'Existing keys are: ' . implode(', ', array_keys($saved)));
         $this->assertSame(['push_lead'], $saved['supportedFeatures']);
         $this->assertSame(self::API_KEY, $saved['apiKeys']['password']);
 

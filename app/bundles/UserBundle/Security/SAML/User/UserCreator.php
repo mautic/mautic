@@ -29,7 +29,7 @@ final class UserCreator implements UserCreatorInterface
         private readonly EntityManagerInterface $entityManager,
         private readonly UserMapper $userMapper,
         private readonly UserModel $userModel,
-        $defaultRole,
+        int|string|null $defaultRole,
     ) {
         $this->defaultRole   = (int) $defaultRole;
     }

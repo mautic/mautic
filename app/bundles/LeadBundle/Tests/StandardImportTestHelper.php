@@ -29,11 +29,11 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 abstract class StandardImportTestHelper extends TestCase
 {
-    protected $eventEntities = [];
+    protected array $eventEntities = [];
 
-    protected static $csvPath;
+    protected static string $csvPath;
 
-    protected static $largeCsvPath;
+    protected static string $largeCsvPath;
 
     /**
      * @var MockObject&EventDispatcherInterface
@@ -45,7 +45,7 @@ abstract class StandardImportTestHelper extends TestCase
      */
     protected MockObject $entityManager;
 
-    protected static $initialList = [
+    protected static array $initialList = [
         ['email', 'firstname', 'lastname'],
         ['john@doe.email', 'John', 'Doe'],
         ['bad.@doe.email', 'Bad', 'Doe'],

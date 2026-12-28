@@ -141,14 +141,14 @@ class CommonApiController extends FetchCommonApiController
 
         try {
             $this->model->deleteEntity($entity);
-        } catch (DeleteEntityDependencyException $e) {
+        } catch (DeleteEntityDependencyException $deleteEntityDependencyException) {
             $msg = $this->translator->trans(
                 'mautic.api.dependent.entity.delete.error',
                 ['%id%'   => $entity->getId()],
                 'validators'
             );
 
-            return $this->returnError($msg, $e->getCode(), $e->getErrors());
+            return $this->returnError($msg, $deleteEntityDependencyException->getCode(), $deleteEntityDependencyException->getErrors());
         }
         $this->preSerializeEntity($entity);
         $view = $this->view([$this->entityNameOne => $entity], Response::HTTP_OK);
@@ -398,7 +398,7 @@ class CommonApiController extends FetchCommonApiController
      * @param mixed[][]          $errors
      * @param array<object|null> $entities
      */
-    protected function processBatchForm(Request $request, $key, object $entity, ?array $params, string $method, array &$errors, array &$entities)
+    protected function processBatchForm(Request $request, $key, object $entity, ?array $params, string $method, array &$errors, array &$entities): void
     {
         $this->inBatchMode = true;
         $formResponse      = $this->processForm($request, $entity, $params, $method);
@@ -627,7 +627,7 @@ class CommonApiController extends FetchCommonApiController
      *
      * @throws \UnexpectedValueException
      */
-    protected function setCategory(object $entity, $categoryId)
+    protected function setCategory(object $entity, $categoryId): void
     {
         if (!empty($categoryId) && method_exists($entity, 'setCategory')) {
             $category = $this->doctrine->getManager()->find(Category::class, $categoryId);

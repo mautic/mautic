@@ -278,7 +278,7 @@ final class BatchCompanyContactAssignmentModelTest extends TestCase
             ->willThrowException(new \RuntimeException('Logging failed'));
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Logging failed');
+        $this->expectExceptionMessageIsOrContains('Logging failed');
 
         $this->model->logContactCompanyAssignments($contact, [7], [7 => $company]);
     }

@@ -6,12 +6,10 @@ namespace Mautic\CampaignBundle\Membership\Exception;
 
 final class RunLimitReachedException extends \Exception
 {
-    private readonly int $contactsProcessed;
-
-    public function __construct($contactsProcessed)
+    public function __construct(
+        private readonly int $contactsProcessed
+    )
     {
-        $this->contactsProcessed = (int) $contactsProcessed;
-
         parent::__construct();
     }
 

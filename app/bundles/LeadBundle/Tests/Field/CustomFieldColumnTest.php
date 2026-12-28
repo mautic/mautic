@@ -113,7 +113,7 @@ final class CustomFieldColumnTest extends TestCase
             ->method('addColumn');
 
         $this->expectException(AbortColumnCreateException::class);
-        $this->expectExceptionMessage('Message');
+        $this->expectExceptionMessageIsOrContains('Message');
 
         $this->customFieldColumn->createLeadColumn(new LeadField());
     }
@@ -153,7 +153,7 @@ final class CustomFieldColumnTest extends TestCase
             ->willThrowException($driverException);
 
         $this->expectException(CustomFieldLimitException::class);
-        $this->expectExceptionMessage('mautic.lead.field.max_column_error');
+        $this->expectExceptionMessageIsOrContains('mautic.lead.field.max_column_error');
 
         $this->customFieldColumn->processCreateLeadColumn($leadField);
     }

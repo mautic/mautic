@@ -144,7 +144,7 @@ final class SysinfoModel
     /**
      * Method to tail (a few last rows) of a file.
      */
-    public function tail($filename, int $lines = 10, int $buffer = 4096): string
+    public function tail(string $filename, int $lines = 10, int $buffer = 4096): string
     {
         $f      = fopen($filename, 'rb');
         $output = '';

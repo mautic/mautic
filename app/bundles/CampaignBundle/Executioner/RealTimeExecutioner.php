@@ -51,7 +51,7 @@ final class RealTimeExecutioner
      * @throws Exception\CannotProcessEventException
      * @throws NotSchedulableException
      */
-    public function execute(string $type, mixed $passthrough = null, ?string $channel = null, ?int $channelId = null): ?Responses
+    public function execute(string $type, mixed $passthrough = null, ?string $channel = null, ?int $channelId = null): Responses
     {
         $this->responses = new Responses();
         $now             = new \DateTime();
@@ -65,16 +65,16 @@ final class RealTimeExecutioner
 
         try {
             $this->fetchCurrentContact();
-        } catch (CampaignNotExecutableException $exception) {
-            $this->logger->debug('CAMPAIGN: '.$exception->getMessage());
+        } catch (CampaignNotExecutableException $campaignNotExecutableException) {
+            $this->logger->debug('CAMPAIGN: '.$campaignNotExecutableException->getMessage());
 
             return $this->responses;
         }
 
         try {
             $this->fetchCampaignData($type);
-        } catch (CampaignNotExecutableException $exception) {
-            $this->logger->debug('CAMPAIGN: '.$exception->getMessage());
+        } catch (CampaignNotExecutableException $campaignNotExecutableException) {
+            $this->logger->debug('CAMPAIGN: '.$campaignNotExecutableException->getMessage());
 
             return $this->responses;
         }
@@ -85,8 +85,8 @@ final class RealTimeExecutioner
 
             try {
                 $this->evaluateDecisionForContact($event, $passthrough, $channel, $channelId);
-            } catch (DecisionNotApplicableException $exception) {
-                $this->logger->debug('CAMPAIGN: Event ID '.$event->getId().' is not applicable ('.$exception->getMessage().')');
+            } catch (DecisionNotApplicableException $campaignNotExecutableException) {
+                $this->logger->debug('CAMPAIGN: Event ID '.$event->getId().' is not applicable ('.$campaignNotExecutableException->getMessage().')');
 
                 continue;
             }

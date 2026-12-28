@@ -17,6 +17,8 @@ interface SyncDataExchangeInterface
 
     /**
      * Sync from integration.
+     *
+     * @return mixed The sync process ignores the return value of external integrations.
      */
     public function executeSyncOrder(OrderDAO $syncOrderDAO);
 }

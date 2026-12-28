@@ -13,8 +13,8 @@ trait ContextTrait
     /**
      * Check if an event is applicable.
      */
-    public function checkContext($eventType): bool
+    public function checkContext(string $eventType): bool
     {
-        return strtolower((string) $eventType) === strtolower((string) $this->getEvent()->getType());
+        return strtolower($eventType) === strtolower((string) $this->getEvent()->getType());
     }
 }

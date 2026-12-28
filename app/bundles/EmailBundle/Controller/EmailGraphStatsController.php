@@ -17,7 +17,6 @@ final class EmailGraphStatsController extends AbstractController
     /**
      * Loads a specific form into the detailed panel.
      *
-     * @param int    $objectId
      * @param bool   $isVariant
      * @param string $dateFrom
      * @param string $dateTo
@@ -34,7 +33,7 @@ final class EmailGraphStatsController extends AbstractController
         Request $request,
         EmailModel $model,
         CorePermissions $security,
-        $objectId,
+        int|string $objectId,
         $isVariant,
         $dateFrom = null,
         $dateTo = null,

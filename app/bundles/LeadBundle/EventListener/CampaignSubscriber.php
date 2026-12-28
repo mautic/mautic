@@ -382,8 +382,8 @@ final class CampaignSubscriber
                 }
             }
             $this->leadModel->setFieldValues($lead, CustomFieldHelper::fieldsValuesTransformer($fields, $tokenizedValues), false);
-        } catch (ImportFailedException $e) {
-            $event->fail($log, $e->getMessage());
+        } catch (ImportFailedException $importFailedException) {
+            $event->fail($log, $importFailedException->getMessage());
         }
 
         foreach ($values as $alias => $value) {
@@ -472,7 +472,7 @@ final class CampaignSubscriber
             return;
         }
 
-        $score = $event->getEvent()->getProperties()['score'];
+        $score = (int) ($event->getEvent()->getProperties()['score'] ?? 0);
 
         foreach ($event->getPending() as $log) {
             if (!$this->leadModel->scoreContactsCompany($log->getLead(), $score)) {

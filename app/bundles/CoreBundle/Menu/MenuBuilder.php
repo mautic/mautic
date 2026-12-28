@@ -9,13 +9,18 @@ use Knp\Menu\Matcher\MatcherInterface;
 use Mautic\CoreBundle\Event\MenuEvent;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-final readonly class MenuBuilder
+final class MenuBuilder
 {
+    /**
+     * @var array<string, ItemInterface>
+     */
+    private array $menus = [];
+
     public function __construct(
-        private FactoryInterface $factory,
-        private MatcherInterface $matcher,
-        private EventDispatcherInterface $dispatcher,
-        private MenuHelper $menuHelper,
+        private readonly FactoryInterface $factory,
+        private readonly MatcherInterface $matcher,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly MenuHelper $menuHelper,
     ) {
     }
 
@@ -71,9 +76,7 @@ final readonly class MenuBuilder
      */
     private function buildMenu(string $name)
     {
-        static $menus = [];
-
-        if (!isset($menus[$name])) {
+        if (!isset($this->menus[$name])) {
             $loader = new ArrayLoader($this->factory);
 
             // dispatch the MENU_BUILD event to retrieve bundle menu items
@@ -93,9 +96,9 @@ final readonly class MenuBuilder
             if (empty($menuItems['name'])) {
                 $menuItems['name'] = $name;
             }
-            $menus[$name] = $loader->load($menuItems);
+            $this->menus[$name] = $loader->load($menuItems);
         }
 
-        return $menus[$name];
+        return $this->menus[$name];
     }
 }

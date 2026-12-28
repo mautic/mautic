@@ -1,3 +1,9 @@
+Mautic.updateTabCount = function (id, count) {
+    const $counter = mQuery('#' + id).attr('aria-label', count);
+    const $text = $counter.find('span');
+    ($text.length ? $text : $counter).text(count);
+};
+
 Mautic.overflowNavOptions = {
     "parent": ".nav-overflow-tabs",
     "more": Mautic.translate('mautic.core.tabs.more')
@@ -22,7 +28,7 @@ Mautic.toggleTabPublished = function(el) {
  * @param tab
  */
 Mautic.publishTab = function(tab) {
-    mQuery('a[href="#'+Mautic.getTabId(tab)+'"]').find('.fa').removeClass('text-secondary').addClass('text-success');
+    Mautic.getTabStatusIcon(tab).removeClass('text-secondary').addClass('text-success');
 };
 
 /**
@@ -31,7 +37,19 @@ Mautic.publishTab = function(tab) {
  * @param tab
  */
 Mautic.unpublishTab = function(tab) {
-    mQuery('a[href="#'+Mautic.getTabId(tab)+'"]').find('.fa').removeClass('text-success').addClass('text-secondary');
+    Mautic.getTabStatusIcon(tab).removeClass('text-success').addClass('text-secondary');
+};
+
+/**
+ * Get the status icon of a tab, in the shared tabs component or in a legacy nav link
+ *
+ * @param tab
+ * @returns {*}
+ */
+Mautic.getTabStatusIcon = function(tab) {
+    const tabId = Mautic.getTabId(tab);
+
+    return mQuery(`[data-bs-target="#${tabId}"] .tabs__nav-item-icon:not(.ri-alert-line), a[href="#${tabId}"] .fa`);
 };
 
 /**
@@ -355,18 +373,25 @@ Mautic.deleteTab = function(deleteBtn) {
             const activeTab = tabStorage.getItem(storageKeys[index]);
             if (activeTab) {
                 // With the current tab key get an active tab.
-                const $tab = $navTabs.find('a[href="' + activeTab + '"]');
+                const $tab = $navTabs.find('[data-bs-toggle="tab"]').filter(function () {
+                    const target = this.getAttribute('data-bs-target') || this.getAttribute('href');
+                    return target === activeTab
+                        && !this.matches(':disabled, .disabled, [aria-disabled="true"]')
+                        && !mQuery(this).parentsUntil($navTabs[0]).addBack().filter(function () {
+                            return this.hidden || getComputedStyle(this).display === 'none';
+                        }).length;
+                }).first();
                 if ($tab.length) {
                     $tab.each((index, element) => bootstrap.Tab.getOrCreateInstance(element).show());
                 }
             } else {
                 // Or store the default, so the script will not end up with NULL value.
-                const href = $navTabs.find('.active a[data-bs-toggle="tab"]').attr('href');
-                tabStorage.setItem(storageKeys[index], href);
+                const $activeTrigger = $navTabs.find('.active[data-bs-toggle="tab"], .active [data-bs-toggle="tab"]').first();
+                tabStorage.setItem(storageKeys[index], $activeTrigger.attr('href') || $activeTrigger.attr('data-bs-target'));
             }
 
-            $navTabs.find('a[data-bs-toggle="tab"]').on('shown.bs.tab', function(e) {
-                tabStorage.setItem(storageKeys[index], mQuery(e.target).attr('href'));
+            $navTabs.find('[data-bs-toggle="tab"]').on('shown.bs.tab', function(e) {
+                tabStorage.setItem(storageKeys[index], mQuery(e.target).attr('href') || mQuery(e.target).attr('data-bs-target'));
             });
         });
     };
@@ -377,16 +402,34 @@ Mautic.initTabsScroll = function() {
     mQuery('.nav-tabs').each(function() {
         var $navTabs = mQuery(this);
 
+        if ($navTabs.closest('.tabs-container--vertical').length) {
+            $navTabs.attr('aria-orientation', window.matchMedia('(min-width: 992px)').matches ? 'vertical' : 'horizontal');
+        }
+
         // Avoid initializing the same nav-tabs multiple times
         if ($navTabs.parent().hasClass('nav-tabs-wrapper')) {
-            return; // Already initialized
+            $navTabs.data('updateTabScrollButtons')?.();
+            return;
+        }
+
+        const isTabsComponent = $navTabs.closest('.tabs-container').length > 0;
+        const hasNoHorizontalOverflow = $navTabs[0].clientWidth > 0 && $navTabs[0].scrollWidth <= $navTabs[0].clientWidth;
+        if (!isTabsComponent && hasNoHorizontalOverflow) {
+            return;
         }
 
         // Create wrapper
         var $navTabsWrapper = mQuery('<div class="nav-tabs-wrapper"></div>');
+        if ($navTabs.hasClass('nav-tabs-contained') || $navTabs.hasClass('nav-tabs--contained')) {
+            $navTabsWrapper.addClass('nav-tabs-wrapper--contained');
+        }
 
+        const activeElement = $navTabs[0].contains(document.activeElement) ? document.activeElement : null;
         // Wrap the nav-tabs with the wrapper
         $navTabs.wrap($navTabsWrapper);
+        if (activeElement) {
+            activeElement.focus();
+        }
 
         // After wrapping, update the reference
         $navTabsWrapper = $navTabs.parent('.nav-tabs-wrapper');
@@ -394,6 +437,8 @@ Mautic.initTabsScroll = function() {
         // Append scroll buttons with type="button" and specified icons
         var $leftBtn = mQuery('<button type="button" class="scroll-btn left-btn"><i class="ri-arrow-left-wide-line"></i></button>');
         var $rightBtn = mQuery('<button type="button" class="scroll-btn right-btn"><i class="ri-arrow-right-wide-line"></i></button>');
+        $leftBtn.attr('aria-label', Mautic.translate('mautic.core.tabs.scroll_left'));
+        $rightBtn.attr('aria-label', Mautic.translate('mautic.core.tabs.scroll_right'));
 
         $navTabsWrapper.append($leftBtn);
         $navTabsWrapper.append($rightBtn);
@@ -422,19 +467,21 @@ Mautic.initTabsScroll = function() {
         $leftBtn.on('click', function(event) {
             event.preventDefault();
             event.stopPropagation();
-            $navTabs.animate({ scrollLeft: $navTabs.scrollLeft() - scrollAmount }, 300, updateButtons);
+            const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
+            $navTabs.stop().animate({ scrollLeft: $navTabs.scrollLeft() - scrollAmount }, duration, updateButtons);
         });
 
         // Scroll Right
         $rightBtn.on('click', function(event) {
             event.preventDefault();
             event.stopPropagation();
-            $navTabs.animate({ scrollLeft: $navTabs.scrollLeft() + scrollAmount }, 300, updateButtons);
+            const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
+            $navTabs.stop().animate({ scrollLeft: $navTabs.scrollLeft() + scrollAmount }, duration, updateButtons);
         });
 
         // Update buttons on scroll and resize
         $navTabs.on('scroll', updateButtons);
-        mQuery(window).on('resize', debounce(updateButtons, 100));
+        $navTabs.data('updateTabScrollButtons', updateButtons);
 
         // Initial button state
         updateButtons();
@@ -449,6 +496,8 @@ function debounce(func, wait) {
         timeout = setTimeout(func, wait);
     };
 }
+
+mQuery(window).on('resize', debounce(Mautic.initTabsScroll, 100));
 
 // Initialize on document ready
 mQuery(document).ready(function() {

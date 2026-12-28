@@ -225,7 +225,6 @@ class FormModel extends AbstractCommonModel
                 case 'expired':
                 case 'pending':
                 case 'published':
-                    $this->dispatchEvent('pre_unpublish', $entity);
                     $entity->setIsPublished(false);
                     break;
             }
@@ -512,14 +511,14 @@ class FormModel extends AbstractCommonModel
     {
         try {
             $this->em->flush();
-        } catch (\Exception $ex) {
+        } catch (\Exception $exception) {
             if (MAUTIC_ENV === 'dev') {
-                throw $ex;
+                throw $exception;
             }
 
             $this->logger->error(
-                $ex->getMessage(),
-                ['exception' => $ex]
+                $exception->getMessage(),
+                ['exception' => $exception]
             );
         }
     }

@@ -15,7 +15,7 @@ final class MessageQueueRepository extends CommonRepository
 {
     use TimelineTrait;
 
-    public function findMessage($channel, $channelId, $leadId): ?MessageQueue
+    public function findMessage(string $channel, int|string $channelId, int|string $leadId): ?MessageQueue
     {
         $results = $this->createQueryBuilder('mq')
             ->where('IDENTITY(mq.lead) = :leadId')
@@ -33,7 +33,7 @@ final class MessageQueueRepository extends CommonRepository
     /**
      * @return array<int, MessageQueue>
      */
-    public function getQueuedMessages($limit, $processStarted, $channel = null, $channelId = null): array
+    public function getQueuedMessages(int $limit, \DateTimeInterface $processStarted, ?string $channel = null, int|string|null $channelId = null): array
     {
         $q = $this->createQueryBuilder('mq');
 
@@ -63,7 +63,7 @@ final class MessageQueueRepository extends CommonRepository
         return $q->getQuery()->getResult();
     }
 
-    public function getQueuedChannelCount($channel, ?array $ids = null): int
+    public function getQueuedChannelCount(string $channel, ?array $ids = null): int
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 

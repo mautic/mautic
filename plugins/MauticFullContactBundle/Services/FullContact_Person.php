@@ -17,30 +17,30 @@ final class FullContact_Person extends FullContact_Base
      */
     protected array $_supportedMethods = ['email', 'phone', 'twitter'];
 
-    protected $_resourceUri      = '/person.json';
+    protected string $_resourceUri      = '/person.json';
 
-    public function lookupByEmail($search): ?\stdClass
+    public function lookupByEmail(string $search): ?\stdClass
     {
         $this->_execute(['email' => $search, 'method' => 'email']);
 
         return $this->response_obj;
     }
 
-    public function lookupByEmailMD5($search): ?\stdClass
+    public function lookupByEmailMD5(string $search): ?\stdClass
     {
         $this->_execute(['emailMD5' => $search, 'method' => 'email']);
 
         return $this->response_obj;
     }
 
-    public function lookupByPhone($search): ?\stdClass
+    public function lookupByPhone(string $search): ?\stdClass
     {
         $this->_execute(['phone' => $search, 'method' => 'phone']);
 
         return $this->response_obj;
     }
 
-    public function lookupByTwitter($search): ?\stdClass
+    public function lookupByTwitter(string $search): ?\stdClass
     {
         $this->_execute(['twitter' => $search, 'method' => 'twitter']);
 

@@ -77,7 +77,9 @@ final class ProjectApiV2ControllerTest extends MauticMysqlTestCase
         $this->assertArrayHasKey('id', $content);
 
         $this->assertSame($projectId, $content['id']);
+        $this->assertArrayHasKey('name', $content, 'Existing keys are: ' . implode(', ', array_keys($content)));
         $this->assertSame('API V2 Project 1', $content['name']);
+        $this->assertArrayHasKey('description', $content, 'Existing keys are: ' . implode(', ', array_keys($content)));
         $this->assertSame('First API V2 Project', $content['description']);
         $this->assertArrayHasKey('properties', $content);
     }
@@ -127,8 +129,11 @@ final class ProjectApiV2ControllerTest extends MauticMysqlTestCase
         $this->assertArrayHasKey('id', $content);
 
         $this->assertIsInt($content['id']);
+        $this->assertArrayHasKey('name', $content, 'Existing keys are: ' . implode(', ', array_keys($content)));
         $this->assertSame('API V2 Project 3', $content['name']);
+        $this->assertArrayHasKey('description', $content, 'Existing keys are: ' . implode(', ', array_keys($content)));
         $this->assertSame('Third API V2 Project', $content['description']);
+        $this->assertArrayHasKey('properties', $content, 'Existing keys are: ' . implode(', ', array_keys($content)));
         $this->assertSame(['key' => 'value'], $content['properties']);
 
         $persistedProject = $this->getProjectByName('API V2 Project 3');
@@ -158,6 +163,7 @@ final class ProjectApiV2ControllerTest extends MauticMysqlTestCase
         $this->assertResponseStatusCodeSame(Response::HTTP_CREATED);
 
         $content = $this->getJsonResponseContent();
+        $this->assertArrayHasKey('name', $content, 'Existing keys are: ' . implode(', ', array_keys($content)));
 
         $this->assertSame('Minimal Project', $content['name']);
         $this->assertNull($content['description'] ?? null);
@@ -182,6 +188,24 @@ final class ProjectApiV2ControllerTest extends MauticMysqlTestCase
         );
 
         $this->assertResponseStatusCodeSame($expectedStatusCode);
+    }
+
+    public function testPatchProjectV2WithIriAsIdReturnsConflict(): void
+    {
+        $projectId = $this->getProjectIdByName('API V2 Project 1');
+
+        $this->requestJsonApi(Request::METHOD_PATCH, $projectId, $this->uri.$projectId);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
+    }
+
+    public function testPutProjectV2WithIriAsIdReturnsBadRequest(): void
+    {
+        $projectId = $this->getProjectIdByName('API V2 Project 1');
+
+        $this->requestJsonApi(Request::METHOD_PUT, $projectId, $this->uri.$projectId);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
     }
 
     public function testDeleteProjectByIdV2(): void
@@ -243,6 +267,29 @@ final class ProjectApiV2ControllerTest extends MauticMysqlTestCase
         $this->em->flush();
 
         return $project;
+    }
+
+    private function requestJsonApi(string $method, int $projectId, string $dataId): void
+    {
+        $payload = [
+            'data' => [
+                'type'       => 'Project',
+                'id'         => $dataId,
+                'attributes' => ['name' => 'API V2 Project 1 updated'],
+            ],
+        ];
+
+        $this->client->request(
+            $method,
+            $this->uri.$projectId,
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/vnd.api+json',
+                'HTTP_ACCEPT'  => 'application/vnd.api+json',
+            ],
+            json_encode($payload)
+        );
     }
 
     /**

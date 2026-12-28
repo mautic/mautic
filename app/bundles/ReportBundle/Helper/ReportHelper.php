@@ -19,10 +19,7 @@ final readonly class ReportHelper
         return 'report';
     }
 
-    /**
-     * @return string
-     */
-    public function getReportBuilderFieldType($type)
+    public function getReportBuilderFieldType(string $type): string
     {
         return match ($type) {
             'number' => 'int',

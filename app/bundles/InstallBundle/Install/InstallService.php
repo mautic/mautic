@@ -213,7 +213,7 @@ final readonly class InstallService
         }
     }
 
-    public function saveConfiguration($params, ?StepInterface $step = null, bool $clearCache = false): array
+    public function saveConfiguration(array $params, ?StepInterface $step = null, bool $clearCache = false): array
     {
         if ($step instanceof StepInterface) {
             $params = $step->update($step);

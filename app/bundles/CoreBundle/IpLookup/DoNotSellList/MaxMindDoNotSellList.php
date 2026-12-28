@@ -10,7 +10,7 @@ final class MaxMindDoNotSellList implements DoNotSellListInterface
 {
     private int $position = 0;
 
-    private $list = [];
+    private array $list = [];
 
     private string $listPath;
 

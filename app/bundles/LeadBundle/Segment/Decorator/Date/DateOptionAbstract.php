@@ -20,7 +20,7 @@ abstract class DateOptionAbstract implements FilterDecoratorInterface
      * This function is responsible for setting date. $this->dateTimeHelper holds date with midnight today.
      * Eg. +1 day for "tomorrow", -1 for yesterday etc.
      */
-    abstract protected function modifyBaseDate(DateTimeHelper $dateTimeHelper);
+    abstract protected function modifyBaseDate(DateTimeHelper $dateTimeHelper): void;
 
     /**
      * This function is responsible for date modification for between operator.

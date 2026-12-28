@@ -59,7 +59,7 @@ class UtmTag
     private $remoteHost;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
-    private $url;
+    private ?string $url = null;
 
     /**
      * @var string|null
@@ -208,20 +208,14 @@ class UtmTag
         return $this->remoteHost;
     }
 
-    /**
-     * @param string $url
-     */
-    public function setUrl($url): static
+    public function setUrl(?string $url): static
     {
         $this->url = $url;
 
         return $this;
     }
 
-    /**
-     * @return string
-     */
-    public function getUrl()
+    public function getUrl(): ?string
     {
         return $this->url;
     }
@@ -271,11 +265,14 @@ class UtmTag
     }
 
     /**
-     * @param string $utmContent
+     * @param string|null $utmContent
      */
     public function setUtmContent($utmContent): static
     {
-        $utmContent       = mb_strlen($utmContent) <= ClassMetadataBuilder::MAX_VARCHAR_INDEXED_LENGTH ? $utmContent : mb_substr($utmContent, 0, ClassMetadataBuilder::MAX_VARCHAR_INDEXED_LENGTH);
+        if (null !== $utmContent && mb_strlen($utmContent) > ClassMetadataBuilder::MAX_VARCHAR_INDEXED_LENGTH) {
+            $utmContent = mb_substr($utmContent, 0, ClassMetadataBuilder::MAX_VARCHAR_INDEXED_LENGTH);
+        }
+
         $this->utmContent = $utmContent;
 
         return $this;

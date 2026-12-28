@@ -73,7 +73,7 @@ final class ZohoApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function getLeads(array $params, $object, $id = null): array
+    public function getLeads(array $params, $object, array|int|string|null $id = null): array
     {
         if (!isset($params['selectColumns'])) {
             $params['selectColumns'] = 'All';
@@ -105,7 +105,7 @@ final class ZohoApi extends CrmApi
      *
      * @throws ApiErrorException
      */
-    public function getCompanies(array $params, $id = null): array
+    public function getCompanies(array $params, int|string|null $id = null): array
     {
         $params['selectColumns'] ??= 'All';
 

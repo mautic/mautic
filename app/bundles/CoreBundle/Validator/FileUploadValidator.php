@@ -27,14 +27,14 @@ final readonly class FileUploadValidator
 
         try {
             $this->checkExtension($fileExtension, $allowedExtensions, $extensionErrorMsg);
-        } catch (FileInvalidException $e) {
-            $errors[] = $e->getMessage();
+        } catch (FileInvalidException $fileInvalidException) {
+            $errors[] = $fileInvalidException->getMessage();
         }
 
         try {
             $this->checkFileSize($fileSize, $maxUploadSize, $sizeErrorMsg);
-        } catch (FileInvalidException $e) {
-            $errors[] = $e->getMessage();
+        } catch (FileInvalidException $fileInvalidException) {
+            $errors[] = $fileInvalidException->getMessage();
         }
 
         if ([] !== $errors) {
@@ -63,8 +63,8 @@ final readonly class FileUploadValidator
     }
 
     /**
-     * @param int    $fileSize
-     * @param string $maxUploadSizeMB Max file size in MB
+     * @param int              $fileSize
+     * @param int|float|string $maxUploadSizeMB Max file size in MB
      *
      * @throws FileInvalidException
      */

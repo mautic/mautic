@@ -141,7 +141,7 @@ final readonly class FormatterHelper
         }
 
         return array_map(
-            function ($value) use ($type) {
+            function (string $value) use ($type) {
                 $value = trim($value);
 
                 return $this->_($value, $type);

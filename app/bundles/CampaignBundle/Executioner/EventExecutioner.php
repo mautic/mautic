@@ -227,7 +227,7 @@ class EventExecutioner
     /**
      * @param Collection<int, Lead> $contacts
      */
-    public function recordLogsAsFailedForEvent(Event $event, Collection $contacts, $reason, bool $isInactiveEvent = false): void
+    public function recordLogsAsFailedForEvent(Event $event, Collection $contacts, ?string $reason, bool $isInactiveEvent = false): void
     {
         $config = $this->collector->getEventConfig($event);
         $logs   = $this->eventLogger->generateLogsFromContacts($event, $config, $contacts, $isInactiveEvent);

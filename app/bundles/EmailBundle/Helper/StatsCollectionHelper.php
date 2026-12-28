@@ -27,11 +27,9 @@ final readonly class StatsCollectionHelper
     /**
      * Fetch stats from listeners.
      *
-     * @return mixed
-     *
      * @throws InvalidStatHelperException
      */
-    public function fetchSentStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options)
+    public function fetchSentStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options): array
     {
         return $this->helperContainer->getHelper(SentHelper::NAME)->fetchStats($fromDateTime, $toDateTime, $options);
     }
@@ -39,11 +37,9 @@ final readonly class StatsCollectionHelper
     /**
      * Fetch stats from listeners.
      *
-     * @return mixed
-     *
      * @throws InvalidStatHelperException
      */
-    public function fetchOpenedStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options)
+    public function fetchOpenedStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options): array
     {
         return $this->helperContainer->getHelper(OpenedHelper::NAME)->fetchStats($fromDateTime, $toDateTime, $options);
     }
@@ -51,11 +47,9 @@ final readonly class StatsCollectionHelper
     /**
      * Fetch stats from listeners.
      *
-     * @return mixed
-     *
      * @throws InvalidStatHelperException
      */
-    public function fetchFailedStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options)
+    public function fetchFailedStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options): array
     {
         return $this->helperContainer->getHelper(FailedHelper::NAME)->fetchStats($fromDateTime, $toDateTime, $options);
     }
@@ -63,11 +57,9 @@ final readonly class StatsCollectionHelper
     /**
      * Fetch stats from listeners.
      *
-     * @return mixed
-     *
      * @throws InvalidStatHelperException
      */
-    public function fetchClickedStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options)
+    public function fetchClickedStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options): array
     {
         return $this->helperContainer->getHelper(ClickedHelper::NAME)->fetchStats($fromDateTime, $toDateTime, $options);
     }
@@ -75,11 +67,9 @@ final readonly class StatsCollectionHelper
     /**
      * Fetch stats from listeners.
      *
-     * @return mixed
-     *
      * @throws InvalidStatHelperException
      */
-    public function fetchBouncedStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options)
+    public function fetchBouncedStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options): array
     {
         return $this->helperContainer->getHelper(BouncedHelper::NAME)->fetchStats($fromDateTime, $toDateTime, $options);
     }
@@ -87,11 +77,9 @@ final readonly class StatsCollectionHelper
     /**
      * Fetch stats from listeners.
      *
-     * @return mixed
-     *
      * @throws InvalidStatHelperException
      */
-    public function fetchUnsubscribedStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options)
+    public function fetchUnsubscribedStats(\DateTime $fromDateTime, \DateTime $toDateTime, EmailStatOptions $options): array
     {
         return $this->helperContainer->getHelper(UnsubscribedHelper::NAME)->fetchStats($fromDateTime, $toDateTime, $options);
     }
@@ -102,7 +90,7 @@ final readonly class StatsCollectionHelper
      * @throws InvalidStatHelperException
      */
     public function generateStats(
-        $statName,
+        string $statName,
         \DateTime $fromDateTime,
         \DateTime $toDateTime,
         EmailStatOptions $options,
