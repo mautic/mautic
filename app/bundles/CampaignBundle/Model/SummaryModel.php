@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Model;
 
+use Doctrine\DBAL\Exception as DBALException;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Entity\Summary;
@@ -35,8 +36,6 @@ class SummaryModel extends AbstractCommonModel
 
     /**
      * Collapse Event Log entities into insert/update queries for the campaign summary.
-     *
-     * @throws \Doctrine\DBAL\Exception
      */
     public function updateSummary(iterable $logs): void
     {
@@ -70,8 +69,19 @@ class SummaryModel extends AbstractCommonModel
             }
         }
 
-        if (count($this->logData) >= 100) {
+        if (count($this->logData) < 100) {
+            return;
+        }
+
+        try {
             $this->persistSummaries();
+        } catch (DBALException $exception) {
+            // The hours are kept for the next attempt. The events still have to go on with their children.
+            try {
+                $this->logger->error('CAMPAIGN: Could not update the campaign summary: '.$exception->getMessage());
+            } catch (\Throwable) {
+                // Not being able to write to the log must not stop them either
+            }
         }
     }
 
@@ -88,7 +98,7 @@ class SummaryModel extends AbstractCommonModel
     /**
      * Summarize all of history.
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws DBALException
      */
     public function summarize(OutputInterface $output, int $hoursPerBatch = 1, ?int $maxHours = null, bool $rebuild = false): void
     {
@@ -152,7 +162,7 @@ class SummaryModel extends AbstractCommonModel
     }
 
     /**
-     * @throws \Doctrine\DBAL\Exception
+     * @throws DBALException
      */
     public function persistSummaries(): void
     {
