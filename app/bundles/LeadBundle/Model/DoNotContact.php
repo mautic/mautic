@@ -62,6 +62,8 @@ class DoNotContact implements MauticModelInterface
 
     /**
      * Create a DNC entry for a lead.
+     * The saved entries are detached, so they are also taken out of the lead's collection, which loads them again on its next use.
+     * Otherwise the next save of the lead would insert them a second time.
      *
      * @param Lead|int|string|null $contact
      * @param string|mixed[]       $channel                  If an array with an ID, use the structure ['email' => 123]
@@ -128,6 +130,7 @@ class DoNotContact implements MauticModelInterface
             // need to force a collection to load items in the next call.
             $collection = $contact->getDoNotContact();
             if ($collection instanceof PersistentCollection) {
+                $collection->unwrap()->clear();
                 $collection->setInitialized(false);
             }
         }
