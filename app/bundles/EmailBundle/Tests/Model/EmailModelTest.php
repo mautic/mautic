@@ -755,6 +755,20 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true]);
     }
 
+    /**
+     * Without the stat the contact counts as not sent, so that the next send of a segment email includes them.
+     */
+    public function testStatIsDeletedWhenContactCannotJoinTheBatch(): void
+    {
+        $email = $this->prepareEmailToTwoContacts();
+        $this->mailHelper->method('inTokenizationMode')->willReturn(true);
+        $this->mailHelper->method('queue')->willThrowException(new \RuntimeException('Made up'));
+        $this->statRepository->expects($this->once())->method('deleteStats');
+
+        $this->expectExceptionObject(new \RuntimeException('Made up'));
+        $this->emailModel->sendEmail($email, self::TWO_CONTACTS);
+    }
+
     public function testMailerThrowsUnexpectedErrorsWithoutContinueOnError(): void
     {
         $email = $this->prepareEmailToTwoContacts();
