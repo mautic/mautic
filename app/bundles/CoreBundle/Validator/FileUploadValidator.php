@@ -151,10 +151,12 @@ final readonly class FileUploadValidator
      *
      * The reverse is not accepted: a specific Content-Type is only the
      * remote server's declaration, so it cannot vouch for content that
-     * magic-bytes detection could only identify as a generic zip. The
-     * sampled prefix is large enough for detection to see the container
-     * structure of a real document; if it still comes back generic zip,
-     * the asset is rejected unless zip itself is allowed. The URL
+     * magic-bytes detection could only identify as a generic zip. When
+     * the sampled prefix is inconclusive, the content signal comes from
+     * inspecting the zip container structure (central directory and
+     * format entries) rather than a larger prefix, because identifying
+     * entries can sit beyond any fixed sample; if that still comes back
+     * generic zip, the asset is rejected unless zip itself is allowed. The URL
      * extension on its own is never proof of the format either. Local
      * uploads do not use this method and keep the strict
      * checkMimeTypesMatchExtension() rule, so a plain zip renamed to .xlsx

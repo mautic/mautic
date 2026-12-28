@@ -12,6 +12,7 @@ use ApiPlatform\Metadata\Put;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
+use Mautic\AssetBundle\Helper\ZipContainerMimeTypeDetector;
 use Mautic\AssetBundle\Validator\Constraints\Upload;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Entity\FormEntity;
@@ -1097,12 +1098,72 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
         // request, so a large or endless body cannot consume unbounded
         // worker time or memory during validation.
         $sampleSize = 65536;
-        $chunk      = '';
+        $sample     = $this->fetchRemoteRange(0, $sampleSize);
+
+        if (null === $sample || '' === $sample['data']) {
+            return '';
+        }
+
+        $mimeType = $this->extractMimeType((string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($sample['data']));
+
+        if (!in_array($mimeType, ['application/zip', 'application/x-zip', 'application/x-zip-compressed'], true)) {
+            return $mimeType;
+        }
+
+        // A generic zip result does not prove the file is a plain zip:
+        // the identifying entries of a real document can sit beyond the
+        // sampled prefix (a spreadsheet may store a large thumbnail
+        // before its workbook entries). Inspect the container structure
+        // with bounded range requests instead of trusting the declared
+        // Content-Type or assuming a larger prefix would be enough.
+        $fileSize = $sample['totalSize'] ?? $this->getRemoteFileSize();
+
+        if (null === $fileSize || $fileSize <= strlen($sample['data'])) {
+            return $mimeType;
+        }
+
+        $containerMimeType = ZipContainerMimeTypeDetector::detect(
+            fn (int $offset, int $length): ?string => $this->fetchRemoteRange($offset, $length)['data'] ?? null,
+            $fileSize
+        );
+
+        return $containerMimeType ?? $mimeType;
+    }
+
+    /**
+     * Fetches a bounded byte range of the remote file.
+     *
+     * Returns null when the transfer fails or the server does not honour
+     * the range, so a truncated prefix is never classified as if it were
+     * the complete sample. Stopping at the cap is the one expected
+     * transfer error: libcurl reports it as CURLE_WRITE_ERROR because
+     * the write callback refuses further data.
+     *
+     * @return array{data: string, totalSize: int|null}|null
+     */
+    private function fetchRemoteRange(int $offset, int $length): ?array
+    {
+        $chunk       = '';
+        $totalSize   = null;
+        $contentSize = null;
 
         $ch = $this->buildRemoteCurl();
-        curl_setopt($ch, CURLOPT_RANGE, '0-'.($sampleSize - 1));
-        curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($ch, string $data) use (&$chunk, $sampleSize): int {
-            $remaining = $sampleSize - strlen($chunk);
+        curl_setopt($ch, CURLOPT_RANGE, $offset.'-'.($offset + $length - 1));
+        curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($ch, string $header) use (&$totalSize, &$contentSize): int {
+            if (str_starts_with($header, 'HTTP/')) {
+                // A redirect starts a new response; only its headers count.
+                $totalSize   = null;
+                $contentSize = null;
+            } elseif (preg_match('/^Content-Range:\s*bytes\s+\d+-\d+\/(\d+)/i', $header, $matches)) {
+                $totalSize = (int) $matches[1];
+            } elseif (preg_match('/^Content-Length:\s*(\d+)/i', $header, $matches)) {
+                $contentSize = (int) $matches[1];
+            }
+
+            return strlen($header);
+        });
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($ch, string $data) use (&$chunk, $length): int {
+            $remaining = $length - strlen($chunk);
 
             if ($remaining <= 0) {
                 return 0;
@@ -1110,18 +1171,52 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
 
             $chunk .= substr($data, 0, $remaining);
 
-            return strlen($chunk) >= $sampleSize ? 0 : strlen($data);
+            return strlen($chunk) >= $length ? 0 : strlen($data);
         });
 
-        curl_exec($ch);
+        $transferOk  = curl_exec($ch);
+        $capReached  = strlen($chunk) >= $length;
+        $httpCode    = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
-        if ('' === $chunk) {
-            return '';
+        if (false === $transferOk && !($capReached && CURLE_WRITE_ERROR === curl_errno($ch))) {
+            return null;
         }
 
-        $mimeType = (string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($chunk);
+        // 206 means the range was honoured. A 200 for a range starting
+        // at 0 is still the requested prefix (the server ignored the
+        // range and the write callback capped it); a 200 for any other
+        // offset would be the wrong bytes entirely.
+        if (206 !== $httpCode && !(200 === $httpCode && 0 === $offset)) {
+            return null;
+        }
 
-        return $this->extractMimeType($mimeType);
+        if (200 === $httpCode) {
+            $totalSize = $contentSize;
+        }
+
+        // Fewer bytes than requested is only complete at end of file.
+        if (strlen($chunk) < $length && null !== $totalSize && $offset + strlen($chunk) < $totalSize) {
+            return null;
+        }
+
+        return ['data' => $chunk, 'totalSize' => $totalSize];
+    }
+
+    private function getRemoteFileSize(): ?int
+    {
+        $ch = $this->buildRemoteCurl();
+        curl_setopt($ch, CURLOPT_HEADER, true);
+        curl_setopt($ch, CURLOPT_NOBODY, true);
+        curl_exec($ch);
+
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $fileSize = curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD);
+
+        if ($httpCode < 200 || $httpCode >= 300 || $fileSize <= 0) {
+            return null;
+        }
+
+        return (int) $fileSize;
     }
 
     private function extractMimeType(string $mimeType): string
