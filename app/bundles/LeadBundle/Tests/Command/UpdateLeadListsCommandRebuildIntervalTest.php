@@ -263,6 +263,22 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         $this->assertNull($rebuiltSegment->getLastRebuildStartDate(), 'The edit made during the rebuild must be picked up by the next run.');
     }
 
+    public function testASegmentIsNotCompleteWhenTheFiltersOfTheOneItReadsChangeDuringTheRebuild(): void
+    {
+        $parent = $this->createSegment('z-edited-parent', 1440, '-2 days');
+        $this->em->flush();
+        $child = $this->createSegment('a-child', 1440, '-2 days', [$parent]);
+        $this->em->flush();
+
+        $this->getService(EventDispatcherInterface::class)->addListener(
+            ListPreProcessListEvent::class,
+            fn (): int|string => $this->em->getConnection()->update(MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME, ['last_rebuild_start_date' => null], ['id' => $parent->getId()])
+        );
+
+        $this->assertSame([$parent->getId(), $child->getId()], $this->getRebuiltIds(['--only-due' => true]));
+        $this->assertNull($this->reload($child)->getLastBuiltDate(), 'The child read the members that the old filters of its parent matched.');
+    }
+
     /**
      * The first rebuild of a segment starts after an edit loaded it and before the edit saves the new filters.
      */

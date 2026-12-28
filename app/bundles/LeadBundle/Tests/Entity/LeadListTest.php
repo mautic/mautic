@@ -360,9 +360,10 @@ final class LeadListTest extends TestCase
     }
 
     #[DataProvider('lastRebuildProvider')]
-    public function testIsLastRebuildFinished(?string $lastStart, ?string $lastBuilt, bool $isFinished): void
+    public function testIsLastRebuildFinished(?int $intervalMinutes, ?string $lastStart, ?string $lastBuilt, bool $isFinished): void
     {
         $segment = new LeadList();
+        $segment->setRebuildIntervalMinutes($intervalMinutes);
         $segment->setLastRebuildStartDate($lastStart ? new \DateTime($lastStart) : null);
         $segment->setLastBuiltDate($lastBuilt ? new \DateTime($lastBuilt) : null);
 
@@ -370,14 +371,15 @@ final class LeadListTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{?string, ?string, bool}>
+     * @return iterable<string, array{?int, ?string, ?string, bool}>
      */
     public static function lastRebuildProvider(): iterable
     {
-        yield 'no start stored' => [null, null, true];
-        yield 'built after the start' => ['2026-01-01 12:00:00', '2026-01-01 12:05:00', true];
-        yield 'built in the second of the start' => ['2026-01-01 12:00:00', '2026-01-01 12:00:00', true];
-        yield 'built before the start' => ['2026-01-01 12:00:00', '2025-12-31 12:00:00', false];
-        yield 'never built' => ['2026-01-01 12:00:00', null, false];
+        yield 'no interval, so no start stored' => [null, null, '2026-01-01 12:05:00', true];
+        yield 'start cleared by new filters' => [60, null, '2026-01-01 12:05:00', false];
+        yield 'built after the start' => [60, '2026-01-01 12:00:00', '2026-01-01 12:05:00', true];
+        yield 'built in the second of the start' => [60, '2026-01-01 12:00:00', '2026-01-01 12:00:00', true];
+        yield 'built before the start' => [60, '2026-01-01 12:00:00', '2025-12-31 12:00:00', false];
+        yield 'never built' => [60, '2026-01-01 12:00:00', null, false];
     }
 }
