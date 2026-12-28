@@ -2,6 +2,10 @@ $enable-rfs: false;
 $enable-smooth-scroll: false;
 $enable-negative-margins: true;
 $link-decoration: none;
+$offcanvas-bg-color: var(--background);
+$offcanvas-color: var(--text-primary);
+$offcanvas-backdrop-bg: var(--overlay);
+$offcanvas-backdrop-opacity: 1;
 $spacers: (
   0: 0px,
   1: 1px,

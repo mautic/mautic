@@ -4,7 +4,7 @@
 {% set classes = ['offcanvas', 'offcanvas-' ~ placement] %}
 {% if className|default('') %}{% set classes = classes|merge([className]) %}{% endif %}
 <div class="{{ classes|join(' ')|e('html_attr') }}" id="{{ id|e('html_attr') }}" tabindex="-1"
-    {% if offcanvasHeading is defined %}aria-labelledby="{{ headingId|e('html_attr') }}"{% else %}aria-label="{{ offcanvasAriaLabel|default('')|trans|e('html_attr') }}"{% endif %}
+    {% if offcanvasHeading is defined %}aria-labelledby="{{ headingId|e('html_attr') }}"{% elseif offcanvasAriaLabel is defined %}aria-label="{{ offcanvasAriaLabel|trans|e('html_attr') }}"{% endif %}
     data-bs-backdrop="{{ backdropValue }}"
     data-bs-scroll="{{ scroll is defined and scroll ? 'true' : 'false' }}"
     data-bs-keyboard="{{ keyboard is defined and keyboard is same as(false) ? 'false' : 'true' }}"
@@ -19,7 +19,7 @@
         {% block offcanvas_body %}{{ offcanvasContent|default('')|raw }}{% endblock %}
     </div>
     {% if buttons is defined and buttons is not empty %}
-        <div class="offcanvas-footer d-flex gap-8 p-16 border-top">
+        <div class="offcanvas-footer d-flex gap-8 p-16">
             {% include '@MauticCore/Helper/button.html.twig' with {'buttons': buttons} %}
         </div>
     {% endif %}
