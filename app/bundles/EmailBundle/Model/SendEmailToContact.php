@@ -219,6 +219,26 @@ class SendEmailToContact
     }
 
     /**
+     * Drops the contact whose message was being prepared and the contacts who wait in the batch. Their stats are marked for deletion, so that the next send does not skip them.
+     *
+     * @return int[] the IDs of the contacts who waited in the batch
+     */
+    public function discardBatch(array $contact): array
+    {
+        $this->markStatForDeletion($contact['email'], (int) $contact['id']);
+
+        $discardedContactIds = [];
+        foreach ($this->mailer->discardQueue() as $emailAddress => $contactIds) {
+            foreach ($contactIds as $contactId) {
+                $this->markStatForDeletion($emailAddress, $contactId);
+                $discardedContactIds[] = $contactId;
+            }
+        }
+
+        return $discardedContactIds;
+    }
+
+    /**
      * Reset everything.
      */
     public function reset(): void
@@ -270,7 +290,7 @@ class SendEmailToContact
 
         $this->errorMessages[$this->contact['id']]  = $errorMessages;
         $this->failedContacts[$this->contact['id']] = $this->contact['email'];
-        $this->markStatForDeletion();
+        $this->markStatForDeletion($this->contact['email'], (int) $this->contact['id']);
 
         if ($hasBadEmail) {
             $this->badEmails[$this->contact['id']] = $this->contact['email'];
@@ -377,7 +397,7 @@ class SendEmailToContact
             return $this->mailer->queue(false, MailHelper::QUEUE_RETURN_ERRORS);
         } catch (\Throwable $error) {
             if (!$this->shouldReturnErrors) {
-                $this->markStatForDeletion();
+                $this->markStatForDeletion($this->contact['email'], (int) $this->contact['id']);
                 $this->statHelper->deletePending();
             }
 
@@ -388,10 +408,10 @@ class SendEmailToContact
     /**
      * Marks the contact's stat for deletion and takes the contact out of the sent count.
      */
-    private function markStatForDeletion(): void
+    private function markStatForDeletion(string $emailAddress, int $contactId): void
     {
         try {
-            $stat = $this->statHelper->getStat($this->contact['email'], (int) $this->contact['id']);
+            $stat = $this->statHelper->getStat($emailAddress, $contactId);
             $this->downEmailSentCount($stat->getEmailId());
             $this->statHelper->markForDeletion($stat);
         } catch (StatNotFoundException) {
