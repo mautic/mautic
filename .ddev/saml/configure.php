@@ -76,8 +76,9 @@ if ('on' === $action) {
 }
 
 // Write to a temporary file first, so that a failed write does not damage the configuration.
+// Its name ends in .php, because .htaccess blocks access to these files.
 $content       = "<?php\n\$parameters = ".var_export($parameters, true).";\n";
-$temporaryFile = $configFile.'.tmp';
+$temporaryFile = dirname($configFile).'/local.'.getmypid().'.php';
 if (strlen($content) !== @file_put_contents($temporaryFile, $content)
     || !chmod($temporaryFile, fileperms($configFile) & 0777)
     || !rename($temporaryFile, $configFile)
