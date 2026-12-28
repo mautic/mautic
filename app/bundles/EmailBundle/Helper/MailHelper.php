@@ -1684,7 +1684,7 @@ class MailHelper
     }
 
     /**
-     * Creates a download stat for the asset.
+     * Creates a download stat for the asset. An error is only logged, because the email is already sent and would be sent again if the contact failed.
      */
     protected function createAssetDownloadEntries(): void
     {
@@ -1703,16 +1703,20 @@ class MailHelper
         // Create a download entry if there is an Asset attachment
         if ([] !== $this->assetStats) {
             foreach ($this->assets as $asset) {
-                foreach ($this->assetStats as $stat) {
-                    $this->assetModel->trackDownload(
-                        $asset,
-                        null,
-                        200,
-                        $stat
-                    );
-                }
+                try {
+                    foreach ($this->assetStats as $stat) {
+                        $this->assetModel->trackDownload(
+                            $asset,
+                            null,
+                            200,
+                            $stat
+                        );
+                    }
 
-                $this->assetModel->upDownloadCount($asset, count($this->assetStats), true);
+                    $this->assetModel->upDownloadCount($asset, count($this->assetStats), true);
+                } catch (\Throwable $error) {
+                    $this->logger->error(sprintf('The download of asset ID %s in a sent email could not be recorded: %s', $asset->getId(), $error->getMessage()), ['exception' => $error]);
+                }
             }
         }
 
