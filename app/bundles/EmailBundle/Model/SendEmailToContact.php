@@ -270,13 +270,7 @@ class SendEmailToContact
 
         $this->errorMessages[$this->contact['id']]  = $errorMessages;
         $this->failedContacts[$this->contact['id']] = $this->contact['email'];
-
-        try {
-            $stat = $this->statHelper->getStat($this->contact['email'], (int) $this->contact['id']);
-            $this->downEmailSentCount($stat->getEmailId());
-            $this->statHelper->markForDeletion($stat);
-        } catch (StatNotFoundException) {
-        }
+        $this->markStatForDeletion();
 
         if ($hasBadEmail) {
             $this->badEmails[$this->contact['id']] = $this->contact['email'];
@@ -371,13 +365,37 @@ class SendEmailToContact
 
     /**
      * The stat is created before the contact joins the batch, so that a contact whose stat cannot be saved does not get the email.
+     *
+     * An error that stops the send deletes the stat at once, because the contact did not join the batch and nobody deletes it later.
      */
     protected function queueTokenizedEmail(): array
     {
         $this->mailer->dispatchSendEvent();
         $this->createContactStatEntry($this->contact['email']);
 
-        return $this->mailer->queue(false, MailHelper::QUEUE_RETURN_ERRORS);
+        try {
+            return $this->mailer->queue(false, MailHelper::QUEUE_RETURN_ERRORS);
+        } catch (\Throwable $error) {
+            if (!$this->shouldReturnErrors) {
+                $this->markStatForDeletion();
+                $this->statHelper->deletePending();
+            }
+
+            throw $error;
+        }
+    }
+
+    /**
+     * Marks the contact's stat for deletion and takes the contact out of the sent count.
+     */
+    private function markStatForDeletion(): void
+    {
+        try {
+            $stat = $this->statHelper->getStat($this->contact['email'], (int) $this->contact['id']);
+            $this->downEmailSentCount($stat->getEmailId());
+            $this->statHelper->markForDeletion($stat);
+        } catch (StatNotFoundException) {
+        }
     }
 
     /**
