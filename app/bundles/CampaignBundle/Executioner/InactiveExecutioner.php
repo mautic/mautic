@@ -232,13 +232,13 @@ class InactiveExecutioner implements ExecutionerInterface
 
                     // Clear contacts from memory
                     $this->inactiveContactFinder->clear($contacts);
+                    $this->executioner->throwExceptionIfEntityManagerIsClosed();
 
                     if ($this->limiter->getContactId()) {
                         // No use making another call
                         break;
                     }
 
-                    $this->executioner->throwExceptionIfEntityManagerIsClosed();
                     $this->processSignalService->throwExceptionIfSignalIsCaught();
 
                     $this->logger->debug('CAMPAIGN: Fetching the next batch of inactive contacts starting with contact ID '.$batchMinContactId);
@@ -343,12 +343,12 @@ class InactiveExecutioner implements ExecutionerInterface
                 $this->executioner->executeEventsForContacts($eventCollection, $contacts, $this->counter, true);
 
                 $this->inactiveContactFinder->clear($contacts);
+                $this->executioner->throwExceptionIfEntityManagerIsClosed();
 
                 if ($this->limiter->getContactId()) {
                     break;
                 }
 
-                $this->executioner->throwExceptionIfEntityManagerIsClosed();
                 $this->processSignalService->throwExceptionIfSignalIsCaught();
 
                 $this->logger->debug(

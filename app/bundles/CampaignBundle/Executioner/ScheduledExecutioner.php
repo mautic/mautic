@@ -161,6 +161,7 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
                 }
             }
 
+            $this->executioner->throwExceptionIfEntityManagerIsClosed();
             $this->progressBar->advance($organizedLogs->count());
         }
 

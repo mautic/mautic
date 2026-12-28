@@ -174,13 +174,13 @@ final class KickoffExecutioner implements ExecutionerInterface
             }
 
             $this->kickoffContactFinder->clear($contacts);
+            $this->executioner->throwExceptionIfEntityManagerIsClosed();
 
             if ($this->limiter->getContactId()) {
                 // No use making another call
                 break;
             }
 
-            $this->executioner->throwExceptionIfEntityManagerIsClosed();
             $this->processSignalService->throwExceptionIfSignalIsCaught();
 
             $this->logger->debug('CAMPAIGN: Fetching the next batch of kickoff contacts starting with contact ID '.$batchMinContactId);
