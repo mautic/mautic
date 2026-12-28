@@ -10,14 +10,27 @@ use Symfony\Component\Filesystem\Filesystem;
 
 final class InstallerTest extends TestCase
 {
+    private string $translationsDirectory;
+
+    protected function setUp(): void
+    {
+        // Other tests use the resource directory at the same time, so extract the files to a separate one.
+        $this->translationsDirectory = sys_get_temp_dir().'/language_installer_test_'.bin2hex(random_bytes(8));
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove($this->translationsDirectory);
+    }
+
     public function testInstaller(): void
     {
-        $translationsDirectory = __DIR__.'/../resource/language';
+        $translationsDirectory = $this->translationsDirectory;
 
         $installer = new Installer($translationsDirectory.'/translations');
 
         $zipper  = new \ZipArchive();
-        $zipper->open($translationsDirectory.'/es.zip');
+        $zipper->open(__DIR__.'/../resource/language/es.zip');
         $zipper->extractTo($translationsDirectory.'/tmp');
 
         $this->assertFileExists($translationsDirectory.'/tmp/es');
@@ -55,8 +68,5 @@ final class InstallerTest extends TestCase
         $this->assertFileExists($translationsDirectory.'/tmp/es');
         $installer->cleanup();
         $this->assertFileDoesNotExist($translationsDirectory.'/tmp/es');
-
-        // cleanup the test
-        new Filesystem()->remove($languagePath);
     }
 }
