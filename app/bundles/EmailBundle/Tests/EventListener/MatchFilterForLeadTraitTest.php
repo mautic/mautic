@@ -6,9 +6,12 @@ namespace Mautic\EmailBundle\Tests\EventListener;
 
 use Mautic\EmailBundle\EventListener\MatchFilterForLeadTrait;
 use Mautic\LeadBundle\Entity\LeadListRepository;
+use Mautic\LeadBundle\Event\ContactFilterMatchEvent;
 use Mautic\LeadBundle\Segment\OperatorOptions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class MatchFilterForLeadTraitTest extends TestCase
 {
@@ -37,7 +40,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->matchFilterForLeadTrait = new MatchFilterForLeadTraitTestable();
+        $this->matchFilterForLeadTrait = new MatchFilterForLeadTraitTestable($this->createStub(LeadListRepository::class));
 
         // Set required environment variable for FormFieldHelper
         $_ENV['MAUTIC_UPLOAD_DIR'] ??= '/tmp';
@@ -415,8 +418,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
             ],
         ];
 
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
+        $trait = new MatchFilterForLeadTraitTestable($segmentRepository);
 
         $this->assertSame($expected, $trait->match($filter, $lead));
     }
@@ -464,8 +466,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
             ],
         ];
 
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
+        $trait = new MatchFilterForLeadTraitTestable($segmentRepository);
 
         $this->assertSame($expected, $trait->match($filter, $lead));
     }
@@ -513,8 +514,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
             ],
         ];
 
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
+        $trait = new MatchFilterForLeadTraitTestable($segmentRepository);
 
         $this->assertSame($expected, $trait->match($filter, $lead));
     }
@@ -562,8 +562,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
             ],
         ];
 
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
+        $trait = new MatchFilterForLeadTraitTestable($segmentRepository);
 
         $this->assertSame($expected, $trait->match($filter, $lead));
     }
@@ -607,8 +606,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
             ],
         ];
 
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
+        $trait = new MatchFilterForLeadTraitTestable($segmentRepository);
 
         $this->expectException(\InvalidArgumentException::class);
 
@@ -639,7 +637,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
             ],
         ];
 
-        $trait = new MatchFilterForLeadTraitTestable();
+        $trait = new MatchFilterForLeadTraitTestable($this->createStub(LeadListRepository::class));
 
         $this->assertSame($expected, $trait->match($filter, $lead));
     }
@@ -838,8 +836,7 @@ final class MatchFilterForLeadTraitTest extends TestCase
             ],
         ];
 
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
+        $trait = new MatchFilterForLeadTraitTestable($segmentRepository);
 
         $this->assertTrue($trait->match($filter, $lead));
     }
@@ -871,22 +868,50 @@ final class MatchFilterForLeadTraitTest extends TestCase
             ],
         ];
 
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
+        $trait = new MatchFilterForLeadTraitTestable($segmentRepository);
 
         $this->assertTrue($trait->match($filter, $lead));
     }
+
+    #[DataProvider('customFilterProvider')]
+    public function testCustomFilterEvaluatedByListenerIsCombinedWithOtherFilters(bool $customFirst, string $glue, bool $customMatches, string $city, bool $expected): void
+    {
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(ContactFilterMatchEvent::class, function (ContactFilterMatchEvent $event) use ($customMatches): void {
+            if ('custom' === $event->getFilter()['type']) {
+                $event->setMatched($customMatches);
+            }
+        });
+
+        $customFilter     = ['field' => 'custom', 'type' => 'custom', 'operator' => '=', 'filter' => 'x'];
+        $cityFilter       = ['field' => 'city', 'type' => 'text', 'operator' => '=', 'filter' => 'Berlin'];
+        [$first, $second] = $customFirst ? [$customFilter, $cityFilter] : [$cityFilter, $customFilter];
+        $filter           = [['glue' => 'and'] + $first, ['glue' => $glue] + $second];
+
+        $trait = new MatchFilterForLeadTraitTestable($this->createStub(LeadListRepository::class), $dispatcher);
+
+        $this->assertSame($expected, $trait->match($filter, ['id' => 1, 'city' => $city]));
+    }
+
+    /**
+     * @return iterable<string, array{bool, string, bool, string, bool}>
+     */
+    public static function customFilterProvider(): iterable
+    {
+        yield 'custom and city, custom matches, same city' => [true, 'and', true, 'Berlin', true];
+        yield 'city and custom, custom does not match, same city' => [false, 'and', false, 'Berlin', false];
+        yield 'custom or city, custom matches, other city' => [true, 'or', true, 'Paris', true];
+    }
 }
 
-final class MatchFilterForLeadTraitTestable
+final readonly class MatchFilterForLeadTraitTestable
 {
     use MatchFilterForLeadTrait;
 
-    private LeadListRepository $segmentRepository;
-
-    public function setRepository(LeadListRepository $segmentRepository): void
-    {
-        $this->segmentRepository = $segmentRepository;
+    public function __construct(
+        private LeadListRepository $segmentRepository,
+        private EventDispatcherInterface $dispatcher = new EventDispatcher(),
+    ) {
     }
 
     /**
