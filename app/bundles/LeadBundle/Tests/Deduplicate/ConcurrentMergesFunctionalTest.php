@@ -90,19 +90,20 @@ final class ConcurrentMergesFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * A form compares the fields of the returned contact with the submitted ones, so they must be those that the other
-     * request saved. The unsaved changes of this request stay.
+     * A form compares the fields of the returned contact with the submitted ones, and point triggers read its points, so
+     * they must be those that the other request saved. The unsaved changes of this request stay.
      */
-    public function testASkippedMergeReturnsTheFieldsThatTheOtherRequestSaved(): void
+    public function testASkippedMergeReturnsTheFieldsAndPointsThatTheOtherRequestSaved(): void
     {
-        $winner = $this->em->getRepository(Lead::class)->getEntity($this->createContact('winner@example.com')->getId());
-        $loser  = $this->createContact('loser@example.com');
+        $winner = $this->em->getRepository(Lead::class)->getEntity($this->createContact('winner@example.com', 10)->getId());
+        $loser  = $this->createContact('loser@example.com', 5);
         $winner->addUpdatedField('firstname', 'Jane');
         $this->mergeInAnotherRequest($winner, $loser, 'Madrid');
 
-        $fields = self::getContainer()->get(ContactMerger::class)->merge($winner, $loser)->getProfileFields();
+        $contact = self::getContainer()->get(ContactMerger::class)->merge($winner, $loser);
 
-        $this->assertSame(['Madrid', 'Jane'], [$fields['city'], $fields['firstname']]);
+        $fields = $contact->getProfileFields();
+        $this->assertSame(['Madrid', 'Jane', 15], [$fields['city'], $fields['firstname'], $contact->getPoints()]);
     }
 
     /**
