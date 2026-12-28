@@ -416,9 +416,11 @@ final class SendEmailToContactTest extends \PHPUnit\Framework\TestCase
         // Enable queueing
         $mailHelper->enableQueue();
 
-        $this->emailStatModel->method('saveEntity')
+        $this->emailStatModel->expects($this->exactly(count($this->contacts)))
+            ->method('saveEntities')
             ->willReturnCallback(
-                function (Stat $stat): void {
+                function (array $stats): void {
+                    [$stat] = $stats;
                     $tokens = $stat->getTokens();
                     $this->assertGreaterThan(1, count($tokens));
                     $this->assertEquals($stat->getTrackingHash(), $tokens['{hash}']);
@@ -524,7 +526,7 @@ final class SendEmailToContactTest extends \PHPUnit\Framework\TestCase
 
         // Here's the test; this should be called after 20 contacts are processed
         $this->emailStatModel->expects($this->exactly(21))
-            ->method('saveEntity');
+            ->method('saveEntities');
 
         $this->dncModel->expects($this->never())
             ->method('addDncForContact');
