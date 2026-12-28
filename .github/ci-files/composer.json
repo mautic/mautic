@@ -168,14 +168,9 @@
   "prefer-stable": true,
   "config": {
     "sort-packages": true,
-    "policy": {
-      "advisories": {
-        "ignore-id": {
-          "PKSA-8t27-w1tz-x58n": {
-            "on-audit": false,
-            "reason": "LightSAML only verifies signatures with the identity provider certificate from the SAML settings. The fix (xmlseclibs 5.0.3) requires PHP 8.3 and rejects AES-CBC and SHA-1 SAML responses."
-          }
-        }
+    "audit": {
+      "ignore": {
+        "PKSA-8t27-w1tz-x58n": "LightSAML only verifies signatures with the identity provider certificate from the SAML settings. The fix (xmlseclibs 5.0.3) requires PHP 8.3 and rejects AES-CBC and SHA-1 SAML responses."
       }
     },
     "secure-http": false,
