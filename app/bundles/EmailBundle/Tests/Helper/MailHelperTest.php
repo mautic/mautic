@@ -376,6 +376,30 @@ final class MailHelperTest extends TestCase
         $this->assertSame([], $mailHelper->getFailedContactIds());
     }
 
+    public function testDiscardedQueueIsNotSent(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $transport  = new BatchTransport();
+        $mailHelper = $this->createMailHelperWithTransport($transport);
+        $mailHelper->enableQueue();
+        $email = new Email();
+        $email->setSubject('Hello');
+        $email->setCustomHtml('content');
+        $mailHelper->setEmail($email);
+        foreach ([$this->contacts[0], $this->contacts[2]] as $contact) {
+            $mailHelper->addTo($contact['email']);
+            $mailHelper->setLead($contact);
+            $mailHelper->queue();
+        }
+
+        $this->assertSame(
+            [$this->contacts[0]['email'] => [$this->contacts[0]['id']], $this->contacts[2]['email'] => [$this->contacts[2]['id']]],
+            $mailHelper->discardQueue()
+        );
+        $mailHelper->flushQueue();
+        $this->assertSame([], $transport->getMetadatas());
+    }
+
     public function testQueuedOwnerAsMailer(): void
     {
         $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
