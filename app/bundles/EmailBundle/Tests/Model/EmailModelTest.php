@@ -35,6 +35,7 @@ use Mautic\EmailBundle\Entity\StatDevice;
 use Mautic\EmailBundle\Entity\StatDeviceRepository;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Event\EmailEvent;
+use Mautic\EmailBundle\Exception\SendStoppedException;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Helper\StatsCollectionHelper;
@@ -692,6 +693,22 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->assertSame([2 => 'Made up'], $errors);
     }
 
+    public function testSendStopsWhenErrorInEmailClosesEntityManager(): void
+    {
+        $email = $this->prepareEmailToTwoContacts(1, false);
+        $this->mailHelper->expects($this->never())->method('queue');
+
+        $sendStoppedException = null;
+        try {
+            $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
+        } catch (SendStoppedException $sendStoppedException) {
+        }
+
+        $this->assertInstanceOf(SendStoppedException::class, $sendStoppedException);
+        $this->assertSame([], $sendStoppedException->getErrors());
+        $this->assertEqualsCanonicalizing([1, 2], $sendStoppedException->getUnsentContactIds());
+    }
+
     public function testStatOfAnotherContactWithTheSameAddressIsKept(): void
     {
         $email       = $this->prepareEmailToTwoContacts(1);
@@ -803,12 +820,12 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
     /**
      * @param ?int $failingEmailId The mailer throws an error when it gets the email with this ID
      */
-    private function prepareEmailToTwoContacts(?int $failingEmailId = null): Email
+    private function prepareEmailToTwoContacts(?int $failingEmailId = null, bool $isEntityManagerOpen = true): Email
     {
         $email         = (new Email())->setId(1);
         $emailInMailer = null;
         $contactId     = null;
-        $this->entityManager->method('isOpen')->willReturn(true);
+        $this->entityManager->method('isOpen')->willReturn($isEntityManagerOpen);
         $this->companyRepository->method('getCompaniesForContacts')->willReturn([]);
         $this->companyModel->method('getRepository')->willReturn($this->companyRepository);
         $this->mailHelper->method('addTo')->willReturn(true);
