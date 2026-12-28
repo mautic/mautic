@@ -107,6 +107,23 @@ final class ConcurrentMergesFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * Points that this request added before the skipped merge are added to the ones that the other request saved.
+     */
+    public function testASkippedMergeKeepsThePointsThatAreNotSavedYet(): void
+    {
+        $winner = $this->createContact('winner@example.com', 10);
+        $loser  = $this->createContact('loser@example.com', 5);
+        $winner->adjustPoints(3);
+        $this->mergeInAnotherRequest($winner, $loser);
+
+        $contact = self::getContainer()->get(ContactMerger::class)->merge($winner, $loser);
+        $this->em->getRepository(Lead::class)->saveEntity($contact);
+
+        $this->assertSame(18, $contact->getPoints());
+        $this->assertEquals([['id' => $winner->getId(), 'points' => 18, 'city' => null]], $this->fetchContacts());
+    }
+
+    /**
      * Another request merged the first of three duplicates into the second one. The third one must still get the points
      * and the city of the first one.
      */
