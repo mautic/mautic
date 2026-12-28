@@ -263,6 +263,26 @@ final class UpdateLeadListsCommandRebuildIntervalTest extends MauticMysqlTestCas
         $this->assertNull($rebuiltSegment->getLastRebuildStartDate(), 'The edit made during the rebuild must be picked up by the next run.');
     }
 
+    /**
+     * The first rebuild of a segment starts after an edit loaded it and before the edit saves the new filters.
+     */
+    public function testFiltersSavedAfterTheFirstRebuildStartedDoNotWaitForTheInterval(): void
+    {
+        $segment = $this->createSegment('edited', 1440);
+        $this->em->flush();
+        $this->em->getConnection()->update(
+            MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME,
+            ['last_rebuild_start_date' => gmdate('Y-m-d H:i:s')],
+            ['id' => $segment->getId()]
+        );
+
+        $segment->setFilters([$this->createFilter('firstname', 'text', 'John')]);
+        $this->em->persist($segment);
+        $this->em->flush();
+
+        $this->assertSame([$segment->getId()], $this->getRebuiltIds(['--only-due' => true]));
+    }
+
     public function testOnlyDueAddsTheContactsThatMatchNow(): void
     {
         $segment = $this->createSegment('contacts', 1440, '-2 days');
