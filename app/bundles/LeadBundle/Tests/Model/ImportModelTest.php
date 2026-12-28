@@ -231,6 +231,17 @@ final class ImportModelTest extends StandardImportTestHelper
         $model->expects($this->never())->method('saveEntity');
     }
 
+    /**
+     * At least two of the three names are made in the same second.
+     */
+    public function testFileNamesOfTheSameSecondAreDifferent(): void
+    {
+        $model     = $this->initImportModel();
+        $fileNames = [$model->getUniqueFileName(), $model->getUniqueFileName(), $model->getUniqueFileName()];
+
+        $this->assertSame($fileNames, array_unique($fileNames));
+    }
+
     public function testIsEmptyCsvRow(): void
     {
         $model    = $this->initImportModel();
