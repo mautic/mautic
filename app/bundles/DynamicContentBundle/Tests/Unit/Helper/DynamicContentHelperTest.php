@@ -315,6 +315,7 @@ final class DynamicContentHelperTest extends TestCase
     public static function segmentFilterCombinationProvider(): iterable
     {
         yield 'segment and city, in segment, same city' => [true, 'and', true, true, true];
+        yield 'segment and city, in segment, other city' => [true, 'and', true, false, false];
         yield 'city and segment, not in segment, same city' => [false, 'and', false, true, false];
         yield 'segment or city, in segment, other city' => [true, 'or', true, false, true];
     }
