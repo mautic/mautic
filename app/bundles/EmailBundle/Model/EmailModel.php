@@ -1155,7 +1155,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     }
                 }
 
-                $readsBelowCursor = 0 === $leadCount && $cursor && 0 < $cursor->getContactId() && !$hasReadBelowCursor && null !== $email->getPublishDown();
+                $readsBelowCursor = 0 === $leadCount && $cursor && 0 < $cursor->getContactId() && !$cursor->isFinished() && !$hasReadBelowCursor && null !== $email->getPublishDown();
 
                 if ($readsBelowCursor) {
                     $cursor             = new SendCursor(0, $cursor->getRescanSlot());
@@ -1168,11 +1168,13 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
 
             if ($cursor && null !== $cursorKey) {
                 if (0 === $leadCount) {
-                    $cursor = $cursor->withContactIdAtLeast($segmentTop);
-
-                    if (!$readsFromLowest) {
+                    if ($readsFromLowest && 0 === $cursor->getContactId()) {
+                        $cursor = $cursor->withFinished();
+                    } elseif (!$readsFromLowest && !$cursor->isFinished()) {
                         $cursor = $cursor->withExhausted();
                     }
+
+                    $cursor = $cursor->withContactIdAtLeast($segmentTop);
                 }
 
                 $this->sendCursorStore->save($cursorKey, $cursor);

@@ -54,7 +54,7 @@ final readonly class SendCursorStore
             return new SendCursor();
         }
 
-        return new SendCursor($value['contact_id'], $value['rescan_slot'], true === ($value['exhausted'] ?? false));
+        return new SendCursor($value['contact_id'], $value['rescan_slot'], true === ($value['exhausted'] ?? false), true === ($value['finished'] ?? false));
     }
 
     /**
@@ -66,7 +66,12 @@ final readonly class SendCursorStore
     public function save(string $key, SendCursor $cursor): void
     {
         $item = $this->cacheProvider->getItem($key);
-        $item->set(['contact_id' => $cursor->getContactId(), 'rescan_slot' => $cursor->getRescanSlot(), 'exhausted' => $cursor->isExhausted()]);
+        $item->set([
+            'contact_id'  => $cursor->getContactId(),
+            'rescan_slot' => $cursor->getRescanSlot(),
+            'exhausted'   => $cursor->isExhausted(),
+            'finished'    => $cursor->isFinished(),
+        ]);
         $item->expiresAfter(self::LIFETIME);
         $this->cacheProvider->save($item);
     }

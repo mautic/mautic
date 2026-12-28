@@ -13,11 +13,13 @@ final readonly class SendCursor
      * @param int  $contactId  the highest contact id handled, 0 before the first batch
      * @param int  $rescanSlot the rescan slot in which the segment was last read from its lowest contact, -1 before the first read
      * @param bool $exhausted  whether a run reading from the cursor up found nothing left, so the next run has to rescan
+     * @param bool $finished   whether the last read from the lowest contact sent nothing, and nothing was sent since
      */
     public function __construct(
         private int $contactId = 0,
         private int $rescanSlot = -1,
         private bool $exhausted = false,
+        private bool $finished = false,
     ) {
     }
 
@@ -49,6 +51,16 @@ final readonly class SendCursor
     public function isExhausted(): bool
     {
         return $this->exhausted;
+    }
+
+    /**
+     * Tells whether the last read from the lowest contact sent nothing, and nothing was sent since.
+     *
+     * @return bool true when the segment is not read from its lowest contact again before the next rescan slot
+     */
+    public function isFinished(): bool
+    {
+        return $this->finished;
     }
 
     /**
@@ -85,7 +97,7 @@ final readonly class SendCursor
      */
     public function withContactIdAtLeast(int $contactId): self
     {
-        return $contactId > $this->contactId ? new self($contactId, $this->rescanSlot, $this->exhausted) : $this;
+        return $contactId > $this->contactId ? new self($contactId, $this->rescanSlot, $this->exhausted, $this->finished) : $this;
     }
 
     /**
@@ -96,5 +108,15 @@ final readonly class SendCursor
     public function withExhausted(): self
     {
         return new self($this->contactId, $this->rescanSlot, true);
+    }
+
+    /**
+     * Marks that a read from the lowest contact sent nothing, so the next runs only read above the cursor until the next rescan slot.
+     *
+     * @return self the finished cursor
+     */
+    public function withFinished(): self
+    {
+        return new self($this->contactId, $this->rescanSlot, false, true);
     }
 }
