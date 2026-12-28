@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserInvite;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 
 final class PublicControllerTest extends MauticMysqlTestCase
@@ -44,6 +45,28 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $responseData = $clientResponse->getContent();
         $this->assertStringContainsString('Enter either your username or email to reset your password. Instructions to reset your password will be sent to the email in your profile.', (string) $responseData);
+    }
+
+    /**
+     * @param array<string, array<string, string>> $formValues
+     */
+    #[DataProvider('provideInPageRequests')]
+    public function testFormIsShownOnInPageRequest(string $method, string $uri, array $formValues, string $expectedText): void
+    {
+        $this->client->xmlHttpRequest($method, $uri, $formValues);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($expectedText, $this->getInPageContent());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, array<string, array<string, string>>, string}>
+     */
+    public static function provideInPageRequests(): iterable
+    {
+        yield 'password reset' => [Request::METHOD_GET, self::PASSWORD_RESET_URI, [], 'Enter either your username or email to reset your password.'];
+        yield 'password reset sent without a name' => [Request::METHOD_POST, self::PASSWORD_RESET_URI, ['passwordreset' => ['identifier' => '']], 'A username or email is required to reset your password.'];
+        yield 'new password' => [Request::METHOD_GET, '/passwordresetconfirm', [], 'Enter either your username or email and your new password to complete the reset process.'];
     }
 
     public function testPasswordResetConfirmationHasOneStrengthMeter(): void
@@ -110,6 +133,16 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Create Account', (string) $clientResponse->getContent());
     }
 
+    public function testInviteShowsRegistrationFormOnInPageRequest(): void
+    {
+        [, $token] = $this->createInvite('invitee@example.com', 'in-page-invite-token');
+
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/invite/'.$token);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('Create Account', $this->getInPageContent());
+    }
+
     public function testInviteShowsErrorWhenInvitedEmailAlreadyExists(): void
     {
         $user = $this->em->getRepository(User::class)->find(1);
@@ -123,6 +156,16 @@ final class PublicControllerTest extends MauticMysqlTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('Email is already in use. Please contact your system administrator.', (string) $clientResponse->getContent());
+    }
+
+    /**
+     * Returns the HTML that the last in-page request puts into the page.
+     */
+    private function getInPageContent(): string
+    {
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        return $response['newContent'];
     }
 
     /**
