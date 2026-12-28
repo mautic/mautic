@@ -273,16 +273,17 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
 
         $type    = $config['email_type'] ?? MailHelper::EMAIL_TYPE_TRANSACTIONAL;
         $options = [
-            'source'         => ['campaign.event', $event->getEvent()->getId()],
-            'email_attempts' => $config['attempts'] ?? 3,
-            'email_priority' => $config['priority'] ?? 2,
-            'email_type'     => $type,
-            'return_errors'  => true,
-            'dnc_as_error'   => true,
-            'customHeaders'  => [
+            'source'            => ['campaign.event', $event->getEvent()->getId()],
+            'email_attempts'    => $config['attempts'] ?? 3,
+            'email_priority'    => $config['priority'] ?? 2,
+            'email_type'        => $type,
+            'return_errors'     => true,
+            'continue_on_error' => true,
+            'dnc_as_error'      => true,
+            'customHeaders'     => [
                 'X-EMAIL-ID' => $emailId,
             ],
-            'ignoreDNC'      => $email->getSendToDnc(),
+            'ignoreDNC'         => $email->getSendToDnc(),
         ];
 
         // Determine if this email is Repeatable/Non Repeatable

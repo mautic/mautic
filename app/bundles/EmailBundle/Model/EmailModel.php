@@ -1379,7 +1379,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      *                         bool  allowResends     If false, exact emails (by id) already sent to the lead will not be resent
      *                         bool  ignoreDNC        If true, emails listed in the do not contact table will still get the email
      *                         array assetAttachments Array of optional Asset IDs to attach
-     *                         bool  return_errors    If true, the error messages are returned by contact ID, and an unexpected error for one contact does not stop the others
+     *                         bool  return_errors    If true, the error messages are returned by contact ID
+     *                         bool  continue_on_error If true, an unexpected error is logged and fails only the contacts it belongs to, unless it closes the entity manager. With return_errors its message is returned too. It can hold SQL, so do not answer an API request with it
      *
      * @return string[]|bool|string|null
      */
@@ -1393,6 +1394,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         $emailPriority       = ArrayHelper::getValue('email_priority', $options, MessageQueue::PRIORITY_NORMAL);
         $messageQueue        = ArrayHelper::getValue('resend_message_queue', $options);
         $returnErrorMessages = ArrayHelper::getValue('return_errors', $options, false);
+        $continueOnError     = ArrayHelper::getValue('continue_on_error', $options, false);
         $channel             = ArrayHelper::getValue('channel', $options);
         $dncAsError          = ArrayHelper::getValue('dnc_as_error', $options, false);
         $errors              = [];
@@ -1521,7 +1523,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             }
         }
 
-        $this->sendModel->setShouldReturnErrors($returnErrorMessages);
+        $this->sendModel->setShouldReturnErrors($continueOnError);
 
         foreach ($groupedContactsByEmail as $parentId => $translatedEmails) {
             $useSettings = $emailSettings[$parentId];
@@ -1533,7 +1535,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     $this->sendModel->setEmail($emailEntity, $channel, $customHeaders, $assetAttachments)
                         ->setListId($listId);
                 } catch (\Throwable $error) {
-                    $this->logOrThrowSendError($error, $returnErrorMessages && $this->em->isOpen(), sprintf('preparing email ID %s', $emailEntity->getId()));
+                    $this->logOrThrowSendError($error, $continueOnError && $this->em->isOpen(), sprintf('preparing email ID %s', $emailEntity->getId()));
                     $this->sendModel->failEmail($error->getMessage());
                 }
 
@@ -1560,7 +1562,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     } catch (FailedToSendToContactException) {
                         // move along to the next contact
                     } catch (\Throwable $error) {
-                        $this->logOrThrowSendError($error, $returnErrorMessages && $this->em->isOpen(), sprintf('sending email ID %s to contact ID %s', $emailEntity->getId(), $contact['id']));
+                        $this->logOrThrowSendError($error, $continueOnError && $this->em->isOpen(), sprintf('sending email ID %s to contact ID %s', $emailEntity->getId(), $contact['id']));
                         $this->sendModel->failContactWithError($contact, $error->getMessage());
                     }
                 }
@@ -1570,9 +1572,9 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         // Flush the queue and store pending email stats
         $this->sendModel->flush();
         try {
-            $this->sendModel->finalFlush();
+            $this->sendModel->cleanUp();
         } catch (\Throwable $error) {
-            $this->logOrThrowSendError($error, $returnErrorMessages, sprintf('cleaning up after sending email ID %s', $email->getId()));
+            $this->logOrThrowSendError($error, $continueOnError, sprintf('cleaning up after sending email ID %s', $email->getId()));
         }
 
         // Get the errors to return
@@ -1615,11 +1617,11 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * An error is only logged when the caller gets it with the results, or when it comes after the last message, so that the results are not lost. Any other error stops the send.
+     * The error is only logged when the send can continue after it. Any other error stops the send.
      */
-    private function logOrThrowSendError(\Throwable $error, bool $isReturned, string $task): void
+    private function logOrThrowSendError(\Throwable $error, bool $canContinue, string $task): void
     {
-        if (!$isReturned) {
+        if (!$canContinue) {
             throw $error;
         }
 
