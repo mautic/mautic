@@ -41,7 +41,7 @@ final class NavbarControllerTest extends MauticMysqlTestCase
     public function testOffcanvasWithoutAnyNameFailsToRender(): void
     {
         $this->expectException(RuntimeError::class);
-        $this->expectExceptionMessage('offcanvasAriaLabel');
+        $this->expectExceptionMessageMatches('/offcanvasAriaLabel/');
 
         $this->renderOffcanvas([]);
     }
