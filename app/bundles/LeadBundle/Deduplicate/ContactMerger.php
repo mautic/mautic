@@ -52,7 +52,7 @@ class ContactMerger
 
     /**
      * Merges the loser into the winner and deletes the loser. When another request has already done it, only the custom
-     * fields of the winner are loaded again.
+     * fields and the points of the winner are loaded again.
      *
      * @throws SameContactException
      */
@@ -72,6 +72,7 @@ class ContactMerger
         if ([$winner->getId()] === $this->repo->lockContacts($winner, $loser)) {
             $this->logger->debug('CONTACT: ID# '.$loser->getId().' is not merged into ID# '.$winner->getId().' because another request has already merged or deleted it');
             $winner->setFields($this->leadRepository->getFieldValues($winner->getId()));
+            $winner->setActualPoints($winner->getField('points')['value'] ?? $winner->getPoints());
 
             return $winner;
         }
