@@ -10,6 +10,7 @@
 /.ddev/docker-compose.host-docker-internal.yaml
 !/.ddev/.env.*.dist
 /.ddev/docker-compose.phpmyadmin_norouter.yaml
+/.ddev/docker-compose.saml_norouter.yaml
 !.ddev/commands/web/dd
 /.env.local
 /.env.local.php
