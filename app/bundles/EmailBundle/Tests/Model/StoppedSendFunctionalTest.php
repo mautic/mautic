@@ -8,14 +8,17 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
+use Mautic\UserBundle\Entity\User;
 use Symfony\Component\Mailer\Event\MessageEvent;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email as Message;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -68,6 +71,51 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
         $this->assertSame([], $this->getAddressesWithStat($email));
     }
 
+    /**
+     * A batch goes out as one message per sender, and the first message may have left.
+     */
+    public function testContactsOfTheNextSenderStayPending(): void
+    {
+        self::getContainer()->set('mailer.mailer', new Mailer(new BatchTransport()));
+        $segment = $this->createSegmentWithContacts();
+        $this->giveContactsTwoOwners();
+        $email = $this->createEmail($segment);
+
+        $emailAddresses = $this->sendUntilMessage(1, $email, $segment);
+
+        $this->assertNotEmpty($emailAddresses);
+        $this->assertEqualsCanonicalizing($emailAddresses, $this->getAddressesWithStat($email));
+    }
+
+    public function testContactsOfASenderWhoseMessageFailedStayPending(): void
+    {
+        self::getContainer()->set('mailer.mailer', new Mailer(new BatchTransport(true)));
+        $segment = $this->createSegmentWithContacts();
+        $this->giveContactsTwoOwners();
+        $email = $this->createEmail($segment, '');
+
+        $emailAddresses = $this->sendUntilMessage(2, $email, $segment);
+
+        $this->assertNotEmpty($emailAddresses);
+        $this->assertEqualsCanonicalizing($emailAddresses, $this->getAddressesWithStat($email));
+    }
+
+    public function testMessageOfTheLastSenderKeepsTheBccAddress(): void
+    {
+        $batchTransport = new BatchTransport(false, self::CONTACTS + 1);
+        self::getContainer()->set('mailer.mailer', new Mailer($batchTransport));
+        $segment = $this->createSegmentWithContacts();
+        $this->giveContactsTwoOwners();
+        $email = $this->createEmail($segment);
+        $email->setBccAddress('copy@example.com');
+
+        self::getContainer()->get(EmailModel::class)->sendEmailToLists($email, [$segment]);
+
+        $this->assertCount(2, $batchTransport->getMetadatas());
+        $this->assertSame('copy@example.com', $batchTransport->getMessage()->getBcc()[0]->getAddress());
+        $this->assertCount(self::CONTACTS, $this->getAddressesWithStat($email));
+    }
+
     public function testContactWhoseEmailFailedStaysPending(): void
     {
         $segment        = $this->createSegmentWithContacts();
@@ -100,6 +148,26 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
         });
 
         $this->sendUntilItStops($email, $segment);
+    }
+
+    /**
+     * @return string[] the addresses of the message that was being sent
+     */
+    private function sendUntilMessage(int $messageNumber, Email $email, LeadList $segment): array
+    {
+        $numberOfMessages = 0;
+        $emailAddresses   = [];
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_PRE_SEND, static function (EmailSendEvent $event) use (&$numberOfMessages, &$emailAddresses, $messageNumber): void {
+            if (++$numberOfMessages === $messageNumber) {
+                $emailAddresses = array_map(static fn (Address $address): string => $address->getAddress(), $event->getHelper()->message->getTo());
+
+                throw new \RuntimeException('The send stops here.');
+            }
+        });
+
+        $this->sendUntilItStops($email, $segment);
+
+        return $emailAddresses;
     }
 
     private function sendUntilItStops(Email $email, LeadList $segment): void
@@ -136,6 +204,19 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
         return $segment;
     }
 
+    private function giveContactsTwoOwners(): void
+    {
+        $owners = $this->em->getRepository(User::class)->findBy(['username' => ['admin', 'sales']]);
+        $this->assertCount(2, $owners);
+
+        foreach ($this->em->getRepository(Lead::class)->findBy([], ['id' => 'ASC']) as $index => $contact) {
+            $contact->setOwner($owners[$index % 2]);
+            $this->em->persist($contact);
+        }
+
+        $this->em->flush();
+    }
+
     private function createEmail(LeadList $segment, string $subject = 'Subject'): Email
     {
         $email = new Email();
@@ -145,6 +226,7 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
         $email->setEmailType('list');
         $email->setPublishUp(new \DateTime('-1 day'));
         $email->setContinueSending(true);
+        $email->setUseOwnerAsMailer(true);
         $email->addList($segment);
         $this->em->persist($email);
         $this->em->flush();
