@@ -264,7 +264,8 @@ final class PublicController extends CommonFormController
         $content = $this->generateContent($email, $assetsHelper, false);
 
         // An email that doesn't offer the copy to its recipients has none, so nothing is public that nobody chose to share
-        if (!ForwardTokenHelper::isOfferedIn($content, $email->getPlainText(), (string) json_encode($email->getDynamicContent()))) {
+        if (!ForwardTokenHelper::isOfferedIn($content, $email->getPlainText())
+            && !ForwardTokenHelper::isOfferedInSlots($email->getDynamicContent(), $content, $email->getPlainText())) {
             return $this->notFound();
         }
 

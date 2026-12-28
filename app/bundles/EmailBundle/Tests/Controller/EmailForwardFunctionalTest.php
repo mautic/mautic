@@ -218,6 +218,42 @@ final class EmailForwardFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\RedirectRepository::class)->count([]), 'Opening the copy must not store the link of a slot.');
     }
 
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function slotOfferProvider(): iterable
+    {
+        yield 'a slot the email no longer shows' => ['<html><body><p>No slot here</p></body></html>', false];
+        yield 'a slot whose variant for some contacts offers the copy' => ['<html><body>{dynamiccontent="Dynamic Content 1"}</body></html>', true];
+    }
+
+    #[DataProvider('slotOfferProvider')]
+    public function testCopyOfAnEmailWithATokenOnlyInASlotDependsOnTheSlotBeingShown(string $html, bool $offered): void
+    {
+        $email = $this->createEmail();
+        $email->setCustomHtml($html);
+        $email->setDynamicContent([
+            [
+                'tokenName' => 'Dynamic Content 1',
+                'content'   => '<p>Hello</p>',
+                'filters'   => [
+                    [
+                        'content' => '<p>{forward_text}</p>',
+                        'filters' => [
+                            ['glue' => 'and', 'field' => 'city', 'object' => 'lead', 'type' => 'text', 'filter' => 'Prague', 'display' => null, 'operator' => '='],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, $this->getCopyPath($email));
+
+        // The contacts the variant matched got the link, so it has to open for whoever they pass it to
+        self::assertResponseStatusCodeSame($offered ? Response::HTTP_OK : Response::HTTP_NOT_FOUND);
+    }
+
     public function testCopyFillsInTheDefaultOfAContactTokenInsideALink(): void
     {
         $email = $this->createEmail();
@@ -265,9 +301,19 @@ final class EmailForwardFunctionalTest extends MauticMysqlTestCase
         $this->assertArrayNotHasKey('{forward_text}', $tokens);
     }
 
-    public function testForwardedSubjectLeavesOutTokensThatHaveNobodyToTakeAValueFrom(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function subjectTokenProvider(): iterable
     {
-        $email = $this->createEmail('Hello friend from {ownerfield=firstname}');
+        yield 'a token of the owner' => ['{ownerfield=firstname}'];
+        yield 'a token with a hyphen in its name' => ['{plugin-object=Contact|default=Nothing}'];
+    }
+
+    #[DataProvider('subjectTokenProvider')]
+    public function testForwardedSubjectLeavesOutTokensThatHaveNobodyToTakeAValueFrom(string $token): void
+    {
+        $email = $this->createEmail('Hello friend from '.$token);
         $this->em->flush();
 
         $mailto = html_entity_decode($this->filterHtml($this->sendTo($this->createRecipient(), $email), '#forward')->attr('href'));

@@ -117,6 +117,7 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
     public static function invalidForwardMessageTextProvider(): iterable
     {
         yield 'a language that does not exist' => [['label' => 'fe', 'value' => 'Regarde : |URL|'], 'mautic.email.config.forward_mail.language.invalid', 'label', 'value'];
+        yield 'a text without a language' => [['label' => '', 'value' => 'Regarde : |URL|'], 'mautic.email.config.forward_mail.language.invalid', 'label', 'value'];
         yield 'a language without a text' => [['label' => 'fr', 'value' => ''], 'mautic.email.config.forward_mail.text.required', 'value', 'label'];
     }
 

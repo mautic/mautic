@@ -286,7 +286,7 @@ final class BuilderSubscriber
         $subject  = (string) $email->getSubject();
         $defaults = TokenHelper::findLeadTokenDefaults($subject);
         $subject  = str_replace(array_keys($defaults), $defaults, $subject);
-        $subject  = trim((string) preg_replace(['/\{[a-z_]+(?:=[^{}]*)?\}/i', '/\s{2,}/'], ['', ' '], $subject));
+        $subject  = trim((string) preg_replace(['/\{[a-z_][a-z0-9_-]*(?:=[^{}]*)?\}/i', '/\s{2,}/'], ['', ' '], $subject));
 
         $locale  = $email->getLanguage() ?: (string) $this->coreParametersHelper->get('locale');
         $subject = $this->getForwardMailText('forward_mail_subject', '|SUBJECT|', $subject, $locale)

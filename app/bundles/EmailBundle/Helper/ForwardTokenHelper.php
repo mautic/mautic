@@ -41,6 +41,20 @@ final class ForwardTokenHelper
     }
 
     /**
+     * A slot offers the copy only while the email shows it. A token left behind in a slot that the email no longer
+     * uses was sent to nobody. Every variant of a used slot counts, because the recipients it matched got the link.
+     *
+     * @param array<int|string, array<string, mixed>> $slots
+     */
+    public static function isOfferedInSlots(array $slots, ?string ...$contents): bool
+    {
+        $used = implode('', array_filter($contents, is_string(...)));
+
+        return array_any($slots, fn(array $slot): bool => str_contains($used, '{dynamiccontent="'.($slot['tokenName'] ?? '').'"}')
+            && self::isOfferedIn($slot['content'] ?? null, ...array_column($slot['filters'] ?? [], 'content')));
+    }
+
+    /**
      * Whoever gets the copy has nothing to unsubscribe from, so a link built around one of the recipient's own URLs
      * is left out with its text, instead of staying as a link that leads nowhere. One separator next to the link
      * goes with it, so the links that stay don't end up with two bars between them.
