@@ -14,15 +14,21 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
 {
     use RemoteFileServerTrait;
 
-    private const string LOCAL_IMAGE_PLACEHOLDER = '@local-image@';
+    /**
+     * Replaced with the URL of the local file server, whose port is only known when the test runs.
+     */
+    private const string LOCAL_SERVER = '@local-server@';
 
-    private const string LOCAL_HTML_PLACEHOLDER = '@local-html@';
+    /**
+     * The same server through the host name of the site URL, which is not in the allowed remote domains.
+     */
+    private const string LOCAL_SERVER_ON_SITE_URL = '@local-server-on-site-url@';
 
     protected function setUp(): void
     {
         $this->configParams['allowed_extensions']      = ['txt', 'csv', 'jpg', 'jpeg', 'png', 'pdf'];
         $this->configParams['validate_remote_domains'] = false;
-        $this->configParams['site_url']                = 'https://raw.githubusercontent.com';
+        $this->configParams['site_url']                = 'https://localhost';
 
         if ('testNewAssetLeftWithoutTrackDownloadsFollowsAGlobalNo' === $this->name()) {
             $this->configParams['track_asset_downloads'] = false;
@@ -43,7 +49,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
     public function testCreateNewRemoteAsset(): void
     {
         $payload = [
-            'file'            => 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+            'file'            => $this->serveRemoteFile('document.pdf'),
             'storageLocation' => 'remote',
             'title'           => 'title',
         ];
@@ -64,20 +70,16 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
     public static function dataCreateNewRemoteAssetWithInvalidFile(): iterable
     {
         yield 'Malformed URL' => ['file:///etc/passwd', 'remotePath: The remote should be a valid URL.'];
-        yield 'URL returning 404' => ['https://www.google.com/non-existent-path', 'asset: The mimetype of the remote file could not be resolved. Make sure you entered a valid remote URL.'];
-        yield 'Not allowed html MIME type' => [self::LOCAL_HTML_PLACEHOLDER, 'asset: Upload failed as the file mimetype text\/html'];
-        yield 'Not allowed php MIME type' => ['https://raw.githubusercontent.com/mautic/mautic/7.x/index.php', 'asset: Upload failed as the file mimetype text\/x-php'];
+        yield 'URL returning 404' => [self::LOCAL_SERVER.'/non-existent-file.jpg', 'asset: The mimetype of the remote file could not be resolved. Make sure you entered a valid remote URL.'];
+        yield 'Not allowed html MIME type' => [self::LOCAL_SERVER.'/page.html', 'asset: Upload failed as the file mimetype text\/html'];
+        yield 'Not allowed php MIME type' => [self::LOCAL_SERVER.'/php-code.txt', 'asset: Upload failed as the file mimetype text\/x-php'];
     }
 
     #[DataProvider('dataCreateNewRemoteAssetWithInvalidFile')]
     public function testCreateNewRemoteAssetWithInvalidFile(string $file, string $expectedError): void
     {
-        if (self::LOCAL_HTML_PLACEHOLDER === $file) {
-            $file = $this->serveRemoteFile('page.html');
-        }
-
         $payload = [
-            'file'            => $file,
+            'file'            => $this->resolveLocalServer($file),
             'storageLocation' => 'remote',
             'title'           => 'title',
         ];
@@ -94,8 +96,8 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
     public static function dataCreateNewRemoteAssetWithValidateRemoteDomainsEnabled(): iterable
     {
         yield 'Not in allowed domains' => ['https://some-domain.com/foo.jpg', false];
-        yield 'Is in allowed domains' => [self::LOCAL_IMAGE_PLACEHOLDER, true];
-        yield 'Using site URL' => ['https://raw.githubusercontent.com/mautic/mautic/7.x/.github/readme_logo.png', true];
+        yield 'Is in allowed domains' => [self::LOCAL_SERVER.'/image.jpg?hmac=SoX9UoHhN8HyklRA4A3vcCWJMVtiBXUg0W4ljWTor7s', true];
+        yield 'Using site URL' => [self::LOCAL_SERVER_ON_SITE_URL.'/image.jpg', true];
     }
 
     #[DataProvider('dataCreateNewRemoteAssetWithValidateRemoteDomainsEnabled')]
@@ -103,12 +105,8 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
     {
         $message = 'remotePath: The remote domain in the URL is not allowed due to security reasons.';
 
-        if (self::LOCAL_IMAGE_PLACEHOLDER === $file) {
-            $file = $this->serveRemoteFile('image.jpg').'?hmac=SoX9UoHhN8HyklRA4A3vcCWJMVtiBXUg0W4ljWTor7s';
-        }
-
         $payload = [
-            'file'            => $file,
+            'file'            => $this->resolveLocalServer($file),
             'storageLocation' => 'remote',
             'title'           => 'title',
         ];
@@ -261,7 +259,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
     public function testDeleteAssetReturnsSuccessAndEntityIsRemoved(): void
     {
         $payload = [
-            'file'            => 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+            'file'            => $this->serveRemoteFile('document.pdf'),
             'storageLocation' => 'remote',
             'title'           => 'asset for delete regression test',
         ];
@@ -284,5 +282,19 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, sprintf('/api/assets/%d', $assetId));
         $getDeletedResponse = $this->client->getResponse();
         $this->assertResponseStatusCodeSame(404, $getDeletedResponse->getContent());
+    }
+
+    private function resolveLocalServer(string $url): string
+    {
+        if (!str_starts_with($url, '@')) {
+            return $url;
+        }
+
+        $localServer = rtrim($this->serveRemoteFile(''), '/');
+
+        return strtr($url, [
+            self::LOCAL_SERVER             => $localServer,
+            self::LOCAL_SERVER_ON_SITE_URL => str_replace('127.0.0.1', 'localhost', $localServer),
+        ]);
     }
 }
