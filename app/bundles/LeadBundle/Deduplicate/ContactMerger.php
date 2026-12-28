@@ -51,6 +51,8 @@ class ContactMerger
     }
 
     /**
+     * Merges the loser into the winner and deletes the loser. Does nothing when another request has already done it.
+     *
      * @throws SameContactException
      */
     public function merge(Lead $winner, Lead $loser): Lead
@@ -66,9 +68,13 @@ class ContactMerger
 
     private function performMerge(Lead $winner, Lead $loser): Lead
     {
-        $this->logger->debug('CONTACT: ID# '.$loser->getId().' will be merged into ID# '.$winner->getId());
+        if ([$winner->getId()] === $this->repo->lockContacts($winner, $loser)) {
+            $this->logger->debug('CONTACT: ID# '.$loser->getId().' is not merged into ID# '.$winner->getId().' because another request has already merged or deleted it');
 
-        $this->repo->lockContacts($winner, $loser);
+            return $winner;
+        }
+
+        $this->logger->debug('CONTACT: ID# '.$loser->getId().' will be merged into ID# '.$winner->getId());
 
         // Dispatch pre merge event
         $event = new LeadMergeEvent($winner, $loser);

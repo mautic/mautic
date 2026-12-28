@@ -24,14 +24,25 @@ class MergeRecordRepository extends CommonRepository
 
     /**
      * Locks the rows of both contacts until the transaction ends, in the order of their IDs, so merges that share a
-     * contact wait for each other instead of ending in a deadlock.
+     * contact wait for each other instead of ending in a deadlock. Each contact has its own query, because MySQL can
+     * read a small table from start to end for both IDs and then locks every contact.
+     *
+     * @return int[] the IDs of the contacts that still exist, because the merge it waited for can have deleted one
      */
-    public function lockContacts(Lead $winner, Lead $loser): void
+    public function lockContacts(Lead $winner, Lead $loser): array
     {
-        $this->getEntityManager()->getConnection()->fetchFirstColumn(
-            'SELECT id FROM '.MAUTIC_TABLE_PREFIX.'leads WHERE id IN (?, ?) ORDER BY id FOR UPDATE',
-            [$winner->getId(), $loser->getId()]
-        );
+        $connection         = $this->getEntityManager()->getConnection();
+        $contactIds         = [$winner->getId(), $loser->getId()];
+        $existingContactIds = [];
+        sort($contactIds);
+
+        foreach ($contactIds as $contactId) {
+            if (false !== $connection->fetchOne('SELECT id FROM '.MAUTIC_TABLE_PREFIX.'leads WHERE id = ? FOR UPDATE', [$contactId])) {
+                $existingContactIds[] = $contactId;
+            }
+        }
+
+        return $existingContactIds;
     }
 
     /**
