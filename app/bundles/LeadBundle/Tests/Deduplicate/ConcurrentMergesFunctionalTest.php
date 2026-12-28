@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\LeadBundle\Deduplicate\ContactDeduper;
 use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\MergeRecord;
@@ -72,18 +73,71 @@ final class ConcurrentMergesFunctionalTest extends MauticMysqlTestCase
         $this->assertTrue($this->storeMergeRecordOfAnotherMerge($contacts['winner']), 'The other merge continues once this one is done.');
     }
 
+    /**
+     * Another request merged the same two contacts after this one loaded them. This merge must not add the points and
+     * the merge record again.
+     */
+    public function testAMergeThatAnotherRequestAlreadyDidIsSkipped(): void
+    {
+        $winner = $this->createContact('winner@example.com', 10);
+        $loser  = $this->createContact('loser@example.com', 5);
+        $this->mergeInAnotherRequest($winner, $loser);
+
+        $this->assertSame($winner, self::getContainer()->get(ContactMerger::class)->merge($winner, $loser));
+
+        $this->assertEquals([['id' => $winner->getId(), 'points' => 15, 'city' => null]], $this->fetchContacts());
+        $this->assertSame(1, $this->em->getRepository(MergeRecord::class)->count([]));
+    }
+
+    /**
+     * Another request merged the first of three duplicates into the second one. The third one must still get the points
+     * and the city of the first one.
+     */
+    public function testDuplicatesKeepWhatAnotherRequestMerged(): void
+    {
+        $firstContact  = $this->createContact('first@example.com', 5);
+        $secondContact = $this->createContact('second@example.com', 10);
+        $thirdContact  = $this->createContact('third@example.com');
+        $this->mergeInAnotherRequest($secondContact, $firstContact, 'Madrid');
+
+        self::getContainer()->get(ContactDeduper::class)->mergeContacts([$firstContact, $secondContact, $thirdContact]);
+
+        $this->assertEquals([['id' => $thirdContact->getId(), 'points' => 15, 'city' => 'Madrid']], $this->fetchContacts());
+    }
+
     private function getDispatcher(): EventDispatcherInterface
     {
         return self::getContainer()->get(EventDispatcherInterface::class);
     }
 
-    private function createContact(string $email): Lead
+    private function createContact(string $email, int $points = 0): Lead
     {
-        $contact = (new Lead())->setEmail($email);
+        $contact = (new Lead())->setEmail($email)->setPoints($points);
         $this->em->persist($contact);
         $this->em->flush();
 
         return $contact;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function fetchContacts(): array
+    {
+        return $this->connection->fetchAllAssociative('SELECT id, points, city FROM '.$this->em->getClassMetadata(Lead::class)->getTableName());
+    }
+
+    /**
+     * Does through the other connection what a merge does: it adds the points and the city of the loser to the winner,
+     * stores the merge record and deletes the loser.
+     */
+    private function mergeInAnotherRequest(Lead $winner, Lead $loser, ?string $city = null): void
+    {
+        $contactTable = $this->em->getClassMetadata(Lead::class)->getTableName();
+
+        $this->otherConnection->executeStatement("UPDATE {$contactTable} SET points = points + ?, city = ? WHERE id = ?", [$loser->getPoints(), $city, $winner->getId()]);
+        $this->assertTrue($this->storeMergeRecordOfAnotherMerge($winner));
+        $this->otherConnection->delete($contactTable, ['id' => $loser->getId()]);
     }
 
     /**
