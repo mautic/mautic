@@ -28,6 +28,7 @@ use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Entity\SubmissionTotal;
 use Mautic\FormBundle\Entity\SubmissionTotalRepository;
+use Mautic\FormBundle\Event\FormResultsExportEvent;
 use Mautic\FormBundle\Event\Service\FieldValueTransformer;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\Event\ValidationEvent;
@@ -527,7 +528,12 @@ final class SubmissionModel extends CommonFormModel
         $viewOnlyFields              = $this->formModel->getCustomComponents()['viewOnlyFields'];
         $queryArgs['viewOnlyFields'] = $viewOnlyFields;
         $queryArgs['simpleResults']  = true;
+        /** @var array<int, array<string, mixed>> $results */
         $results                     = $this->getEntities($queryArgs);
+
+        if ($this->dispatcher->hasListeners(FormResultsExportEvent::class)) {
+            $results = $this->dispatcher->dispatch(new FormResultsExportEvent($form, $results))->getResults();
+        }
 
         $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.$form->getAlias();
