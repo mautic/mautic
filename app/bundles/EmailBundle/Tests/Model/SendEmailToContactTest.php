@@ -31,6 +31,7 @@ use Mautic\LeadBundle\Model\DoNotContact;
 use Mautic\PageBundle\Model\RedirectModel;
 use Mautic\PageBundle\Model\TrackableModel;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
@@ -698,8 +699,55 @@ final class SendEmailToContactTest extends TestCase
             ],
             $leadIdsPerBatch
         );
+
+        // Each contact keeps its own tracking hash
+        $hashIds = array_merge(...array_map(
+            fn (array $metadata): array => array_column($metadata, 'hashId'),
+            $transport->getMetadatas()
+        ));
+        $this->assertCount(3, array_unique(array_filter($hashIds)));
+
         $this->assertSame([], $model->getFailedContacts());
         $this->assertSame(3, $model->getSentCounts()[1]);
+    }
+
+    /**
+     * @param array<array<string,int|string>> $contacts
+     */
+    #[DataProvider('provideBatchesFlushedBeforeTheEnd')]
+    public function testBccIsKeptForEveryBatch(int $maxRecipients, array $contacts, int $expectedBatches): void
+    {
+        $email = $this->createEmailForBatchTest('Subject');
+        $email->setBccAddress('bcc@somewhere.com');
+
+        $transport = new BatchTransport(false, $maxRecipients);
+        $model     = new SendEmailToContact($this->createMailHelperWithStatPerContact($transport, $email), $this->statHelper, $this->dncModel, $this->translator);
+        $model->setEmail($email);
+
+        foreach ($contacts as $contact) {
+            $model->setContact($contact)->send();
+        }
+
+        $model->finalFlush();
+
+        $this->assertSame(array_fill(0, $expectedBatches, ['bcc@somewhere.com']), $transport->getBccAddresses());
+    }
+
+    /**
+     * @return iterable<string, array{int, array<array<string,int|string>>, int}>
+     */
+    public static function provideBatchesFlushedBeforeTheEnd(): iterable
+    {
+        $contacts = [
+            ['id' => 1, 'email' => 'shared@somewhere.com', 'firstname' => 'Contact', 'lastname' => '1'],
+            ['id' => 2, 'email' => 'shared@somewhere.com', 'firstname' => 'Contact', 'lastname' => '2'],
+            ['id' => 3, 'email' => 'other@somewhere.com', 'firstname' => 'Contact', 'lastname' => '3'],
+        ];
+
+        yield 'contacts share an email address' => [10, $contacts, 2];
+
+        // The BCC counts as a recipient, so each batch holds one contact
+        yield 'batch limit is reached' => [2, [$contacts[0], $contacts[2]], 2];
     }
 
     public function testEmailAddressesThatDifferOnlyInCaseAreSentInSeparateBatches(): void

@@ -52,7 +52,8 @@ final class SendEmailToContact
     {
         // Flushes the batch in case of using API mailers
         if ($this->emailEntityId) {
-            $this->mailer->flushQueue();
+            // Keep the BCC set by setEmail() for the next batch. reset() clears it.
+            $this->mailer->flushQueue(['To', 'Cc']);
             if ($sendFailures = $this->mailer->getErrors()) {
                 // Check to see if failed recipients were stored by the transport
                 if (!empty($sendFailures['failures'])) {
