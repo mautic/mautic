@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Executioner;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\DBAL\Exception\InvalidArgumentException as DBALInvalidArgumentException;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
@@ -24,6 +25,7 @@ use Mautic\CampaignBundle\Executioner\Result\EvaluatedContacts;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\CampaignBundle\Form\Type\CampaignEventJumpToEventType;
 use Mautic\CampaignBundle\Helper\RemovedContactTracker;
+use Mautic\CampaignBundle\Model\SummaryModel;
 use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\EmailEvents;
@@ -181,7 +183,7 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
         $this->getEventExecutioner()->executeEventsForContacts($events, $contacts);
     }
 
-    private function getEventExecutioner(): EventExecutioner
+    private function getEventExecutioner(?LoggerInterface $logger = null): EventExecutioner
     {
         return new EventExecutioner(
             $this->eventCollector,
@@ -189,7 +191,7 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
             $this->actionExecutioner,
             $this->createStub(ConditionExecutioner::class),
             $this->createStub(DecisionExecutioner::class),
-            $this->createStub(LoggerInterface::class),
+            $logger ?? $this->createStub(LoggerInterface::class),
             $this->eventScheduler,
             $this->createStub(RemovedContactTracker::class),
             $this->optimisticLockService
@@ -304,5 +306,21 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
         $this->expectExceptionMessage('Test exception');
 
         $this->getEventExecutioner()->executeLogs($event, $logs);
+    }
+
+    public function testFailedSummaryUpdateIsLogged(): void
+    {
+        $summaryModel = $this->createStub(SummaryModel::class);
+        $summaryModel->method('persistSummaries')
+            ->willThrowException(new DBALInvalidArgumentException('Deadlock found'));
+        $this->eventLogger->method('getSummaryModel')
+            ->willReturn($summaryModel);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())
+            ->method('error')
+            ->with('CAMPAIGN: Could not update the campaign summary: Deadlock found');
+
+        $this->getEventExecutioner($logger)->persistSummaries();
     }
 }

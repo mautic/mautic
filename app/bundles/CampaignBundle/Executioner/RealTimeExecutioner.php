@@ -3,7 +3,6 @@
 namespace Mautic\CampaignBundle\Executioner;
 
 use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\DBAL\Exception as DBALException;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CampaignBundle\EventCollector\Accessor\Event\DecisionAccessor;
@@ -105,7 +104,7 @@ class RealTimeExecutioner
                 $this->executeAssociatedEvents($children, $now);
             }
         } finally {
-            $this->persistSummaries();
+            $this->executioner->persistSummaries();
         }
 
         // Save any changes to the contact done by the listeners
@@ -114,18 +113,6 @@ class RealTimeExecutioner
         }
 
         return $this->responses;
-    }
-
-    /**
-     * The events have already been executed for the contact, so a failure to update the statistics must not interrupt the request.
-     */
-    private function persistSummaries(): void
-    {
-        try {
-            $this->executioner->persistSummaries();
-        } catch (DBALException $exception) {
-            $this->logger->error('CAMPAIGN: Could not update the campaign summary: '.$exception->getMessage());
-        }
     }
 
     /**
