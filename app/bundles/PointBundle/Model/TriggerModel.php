@@ -45,6 +45,13 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
      */
     private array $cachedEvents = [];
 
+    /**
+     * The leads whose trigger events run now, by lead ID.
+     *
+     * @var array<int, true>
+     */
+    private array $leadsWithRunningEvents = [];
+
     public function __construct(
         protected IpLookupHelper $ipLookupHelper,
         protected LeadModel $leadModel,
@@ -387,10 +394,39 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
 
     /**
      * Trigger events for the current lead.
+     * An event can change the points of its lead, as the email it sends does when a point action rewards sent emails.
+     * The triggers for the new points then run after the events of the first change are done and logged, each event at most once.
      */
     public function triggerEvents(Lead $lead): void
     {
-        $points = $lead->getPoints();
+        $leadId = $lead->getId();
+        if (isset($this->leadsWithRunningEvents[$leadId])) {
+            return;
+        }
+
+        $this->leadsWithRunningEvents[$leadId] = true;
+        $triedEvents                           = [];
+        try {
+            do {
+                $newlyTriedEvents = $this->triggerUntriedEvents($lead, $triedEvents);
+                $triedEvents += $newlyTriedEvents;
+            } while ([] !== $newlyTriedEvents);
+        } finally {
+            unset($this->leadsWithRunningEvents[$leadId]);
+        }
+    }
+
+    /**
+     * Triggers the events for the lead's current points, except those already logged for the lead or already tried.
+     *
+     * @param array<int, true> $triedEvents
+     *
+     * @return array<int, true> the events tried by this call, by event ID
+     */
+    private function triggerUntriedEvents(Lead $lead, array $triedEvents): array
+    {
+        $newlyTriedEvents = [];
+        $points           = $lead->getPoints();
 
         // find all published triggers that is applicable to this points
         $events       = $this->triggerEventRepository->getPublishedByPointTotal($points);
@@ -405,11 +441,12 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
             $persist       = [];
 
             foreach ($events as $event) {
-                if (isset($appliedEvents[$event['id']])) {
+                if (isset($appliedEvents[$event['id']]) || isset($triedEvents[$event['id']])) {
                     // don't apply the event to the lead if it's already been done
                     continue;
                 }
 
+                $newlyTriedEvents[$event['id']] = true;
                 if ($this->triggerEvent($event, $lead, true)) {
                     $log = new LeadTriggerLog();
                     $log->setIpAddress($ipAddress);
@@ -425,6 +462,8 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
                 $this->triggerEventRepository->detachEntities($persist);
             }
         }
+
+        return $newlyTriedEvents;
     }
 
     /**
