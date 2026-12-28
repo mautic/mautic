@@ -258,27 +258,18 @@ final readonly class ExportHelper
     {
         if ('' === $path) {
             // Use a unique name, so that exports running at the same time do not overwrite or delete each other's files.
-            $filePath     = sprintf('%s/entity_data_%s', sys_get_temp_dir(), bin2hex(random_bytes(16)));
-            $jsonFilePath = $filePath.'.json';
-            $zipFilePath  = $filePath.'.zip';
+            $zipFilePath = sprintf('%s/entity_data_%s.zip', sys_get_temp_dir(), bin2hex(random_bytes(16)));
         } else {
-            $jsonFilePath = sprintf('%s/entity_data.json', $path);
-            $zipFilePath  = sprintf('%s/entity_data.zip', $path);
-        }
-
-        if (file_exists($jsonFilePath)) {
-            unlink($jsonFilePath);
+            $zipFilePath = sprintf('%s/entity_data.zip', $path);
         }
 
         if (file_exists($zipFilePath)) {
             unlink($zipFilePath);
         }
 
-        file_put_contents($jsonFilePath, $jsonOutput);
-
         $zip = new \ZipArchive();
         if (true === $zip->open($zipFilePath, \ZipArchive::CREATE)) {
-            $zip->addFile($jsonFilePath, 'entity_data.json');
+            $zip->addFromString('entity_data.json', $jsonOutput);
             foreach ($assetList as $assetPath) {
                 if (file_exists($assetPath)) {
                     $zip->addFile($assetPath, 'assets/'.basename($assetPath));
@@ -294,9 +285,6 @@ final readonly class ExportHelper
 
             $zip->close();
         }
-
-        // The JSON file must not stay behind, even if the ZIP file could not be created.
-        @unlink($jsonFilePath);
 
         return $zipFilePath;
     }
