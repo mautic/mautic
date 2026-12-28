@@ -16,16 +16,22 @@ use Mautic\PluginBundle\Tests\Integration\AbstractIntegrationTestCase;
 use MauticPlugin\MauticCrmBundle\Integration\SalesforceIntegration;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\RequestInterface;
+use Random\RandomException;
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Form\Extension\Validator\ValidatorExtension;
 use Symfony\Component\Form\FormBuilder;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\Forms;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
+use Symfony\Component\Validator\Validation;
 
 final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
 {
+    private const ERROR_PAGE = '/plugins/integrations/authstatus/Salesforce';
+
     private Session $userSession;
 
     /**
@@ -37,6 +43,8 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
 
     private Response|ConnectException|null $generatorFailure = null;
 
+    private bool $localGenerationFails = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -45,7 +53,9 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
 
         $this->encryptionHelper->method('encrypt')->willReturnArgument(0);
         $this->encryptionHelper->method('decrypt')->willReturnArgument(0);
-        $this->router->method('generate')->willReturn('https://mautic.test/plugins/integrations/authcallback/Salesforce');
+        $this->router->method('generate')->willReturnCallback(
+            static fn (string $route): string => 'mautic_integration_auth_postauth' === $route ? self::ERROR_PAGE : 'https://mautic.test/plugins/integrations/authcallback/Salesforce'
+        );
     }
 
     public function testLoginAndCodeExchangeUseThePairGeneratedBySalesforce(): void
@@ -53,6 +63,7 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
         $login = $this->startLogin();
 
         $this->assertSame('challenge_1', $login['code_challenge']);
+        $this->assertSame('method_from_salesforce', $login['code_challenge_method']);
         $this->assertFalse($this->handleCallback($login['state']));
 
         $this->assertSame(
@@ -60,7 +71,7 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
                 'https://mycompany.my.salesforce.com/services/oauth2/pkce/generator',
                 'https://mycompany.my.salesforce.com/services/oauth2/token',
             ],
-            array_map(static fn (RequestInterface $request): string => (string) $request->getUri(), $this->sentRequests)
+            $this->getSentUrls()
         );
 
         $parameters = $this->getTokenParameters()[0];
@@ -95,17 +106,16 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
     }
 
     #[DataProvider('failingGeneratorProvider')]
-    public function testFailingGeneratorDoesNotLeaveAnOldVerifierBehind(Response|ConnectException $failure): void
+    public function testMauticGeneratesThePairWhenTheSalesforceGeneratorFails(Response|ConnectException $failure): void
     {
         $this->startLogin();
         $this->generatorFailure = $failure;
-        $this->logger->expects($this->once())->method('error');
+        $this->logger->expects($this->once())->method('warning');
 
         $login = $this->startLogin();
         $this->handleCallback($login['state']);
 
-        $this->assertArrayNotHasKey('code_challenge', $login);
-        $this->assertArrayNotHasKey('code_verifier', $this->getTokenParameters()[0]);
+        $this->assertChallengeMatchesVerifier($login, $this->getTokenParameters()[0]['code_verifier']);
     }
 
     /**
@@ -116,7 +126,23 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
         yield 'not found' => [new Response(404, [], 'Not found')];
         yield 'no JSON' => [new Response(200, [], '<html></html>')];
         yield 'incomplete pair' => [new Response(200, [], '{"code_challenge":"challenge"}')];
+        yield 'no method' => [new Response(200, [], '{"code_verifier":"verifier","code_challenge":"challenge"}')];
         yield 'unreachable' => [new ConnectException('Could not resolve host', new GuzzleRequest('GET', 'https://mycompany.my.salesforce.com'))];
+    }
+
+    public function testLoginShowsAnErrorWhenNoPairCanBeGenerated(): void
+    {
+        $this->startLogin();
+        $this->generatorFailure     = new Response(404);
+        $this->localGenerationFails = true;
+        $this->logger->expects($this->once())->method('error');
+
+        $this->assertSame(self::ERROR_PAGE, $this->createIntegration(new Request())->getAuthLoginUrl());
+
+        $message = $this->userSession->get('mautic.integration.postauth.message');
+        $this->assertSame('mautic.integration.error.oauthfail', $message[0]);
+        $this->assertSame('error', $message[2]);
+        $this->assertNotContains('verifier_1', $this->userSession->all());
     }
 
     #[DataProvider('domainProvider')]
@@ -137,19 +163,78 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
         yield 'URL' => [' https://MyCompany.my.salesforce.com/home?a=b ', 'mycompany.my.salesforce.com'];
         yield 'Lightning URL' => ['https://mycompany.lightning.force.com/lightning/page/home', 'mycompany.my.salesforce.com'];
         yield 'sandbox' => ['mycompany--test.sandbox.my.salesforce.com', 'mycompany--test.sandbox.my.salesforce.com'];
-        yield 'other host' => ['https://example.com/', 'example.com.my.salesforce.com'];
+        yield 'other Salesforce partition' => ['mycompany-dev-ed.develop.my.salesforce.com', 'mycompany-dev-ed.develop.my.salesforce.com'];
+        yield 'sandbox Lightning URL' => ['https://mycompany--test.sandbox.lightning.force.com/', 'mycompany--test.sandbox.my.salesforce.com'];
     }
 
-    public function testConnectionWithoutDomainKeepsWorkingWithoutPkce(): void
+    #[DataProvider('invalidDomainProvider')]
+    public function testInvalidDomainIsRejectedWithoutSendingRequests(string $domain): void
+    {
+        $this->startLogin();
+        $this->sentRequests = [];
+
+        $this->assertSame(self::ERROR_PAGE, $this->createIntegration(new Request(), $domain)->getAuthLoginUrl());
+        $this->assertSame('error', $this->userSession->get('mautic.integration.postauth.message')[2]);
+
+        $this->assertIsString($this->createIntegration(new Request(['code' => 'the_code']), $domain)->authCallback());
+        $this->assertIsString($this->createIntegration(new Request(), $domain)->authCallback(['use_refresh_token' => true]));
+
+        $this->assertSame([], $this->sentRequests);
+    }
+
+    #[DataProvider('invalidDomainProvider')]
+    public function testInvalidDomainIsRejectedInTheForm(string $domain): void
+    {
+        $this->assertCount(1, $this->submitDomain($domain)->getErrors());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidDomainProvider(): iterable
+    {
+        yield 'other host' => ['example.com'];
+        yield 'other URL' => ['https://example.com/'];
+        yield 'Salesforce host in the path' => ['https://example.com/mycompany.my.salesforce.com'];
+        yield 'Salesforce host as a subdomain' => ['mycompany.my.salesforce.com.example.com'];
+        yield 'backslash' => ['example.com\\'];
+        yield 'user info' => ['https://user@mycompany.my.salesforce.com'];
+        yield 'other scheme' => ['ftp://mycompany.my.salesforce.com'];
+        yield 'shared login host' => ['login.salesforce.com'];
+        yield 'partition without suffix' => ['mycompany--test.sandbox'];
+        yield 'only the suffix' => ['.my.salesforce.com'];
+        yield 'space' => ['my company'];
+        yield 'line break' => ["mycompany\nexample"];
+    }
+
+    #[DataProvider('domainProvider')]
+    public function testValidDomainIsAcceptedInTheForm(string $domain): void
+    {
+        $this->assertCount(0, $this->submitDomain($domain)->getErrors());
+    }
+
+    public function testDomainIsOptionalInTheForm(): void
+    {
+        $field = $this->submitDomain('');
+
+        $this->assertFalse($field->isRequired());
+        $this->assertCount(0, $field->getErrors());
+    }
+
+    public function testLoginWithoutDomainUsesAPairGeneratedByMautic(): void
     {
         $integration = $this->createIntegration(new Request(), null);
-
         $this->assertTrue($integration->isConfigured());
-        $url = $integration->getAuthLoginUrl();
+        $this->logger->expects($this->never())->method('warning');
 
+        $url = $integration->getAuthLoginUrl();
         $this->assertStringStartsWith('https://login.salesforce.com/services/oauth2/authorize?', $url);
-        $this->assertStringNotContainsString('code_challenge', $url);
-        $this->assertSame([], $this->sentRequests);
+
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $login);
+        $this->createIntegration(new Request(['code' => 'the_code', 'state' => $login['state']]), null)->authCallback();
+
+        $this->assertSame(['https://login.salesforce.com/services/oauth2/token'], $this->getSentUrls());
+        $this->assertChallengeMatchesVerifier($login, $this->getTokenParameters()[0]['code_verifier']);
     }
 
     public function testRemovingTheDomainDiscardsTheVerifierOfAnEarlierLogin(): void
@@ -159,15 +244,31 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
         parse_str((string) parse_url($this->createIntegration(new Request(), null)->getAuthLoginUrl(), PHP_URL_QUERY), $login);
         $this->handleCallback($login['state']);
 
-        $this->assertArrayNotHasKey('code_verifier', $this->getTokenParameters()[0]);
+        $this->assertChallengeMatchesVerifier($login, $this->getTokenParameters()[0]['code_verifier']);
     }
 
-    public function testDomainIsAnOptionalKeyField(): void
+    /**
+     * @param array<mixed> $login
+     */
+    private function assertChallengeMatchesVerifier(array $login, string $verifier): void
     {
-        $builder = new FormBuilder(null, null, new EventDispatcher(), Forms::createFormFactory());
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $verifier);
+        $this->assertSame(rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='), $login['code_challenge']);
+        $this->assertSame('S256', $login['code_challenge_method']);
+    }
+
+    /**
+     * @return FormInterface<mixed>
+     */
+    private function submitDomain(string $domain): FormInterface
+    {
+        $factory = Forms::createFormFactoryBuilder()
+            ->addExtension(new ValidatorExtension(Validation::createValidator()))
+            ->getFormFactory();
+        $builder = new FormBuilder(null, null, new EventDispatcher(), $factory);
         $this->createIntegration(new Request())->appendToForm($builder, [], 'keys');
 
-        $this->assertFalse($builder->get('auth_domain')->getRequired());
+        return $builder->get('auth_domain')->getForm()->submit($domain);
     }
 
     /**
@@ -183,6 +284,14 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
     private function handleCallback(string $state): bool|string
     {
         return $this->createIntegration(new Request(['code' => 'the_code', 'state' => $state]))->authCallback();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function getSentUrls(): array
+    {
+        return array_map(static fn (RequestInterface $request): string => (string) $request->getUri(), $this->sentRequests);
     }
 
     /**
@@ -216,8 +325,9 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
         ++$this->generatedPairs;
 
         return Create::promiseFor($this->generatorFailure ?? new Response(200, [], (string) json_encode([
-            'code_verifier'  => 'verifier_'.$this->generatedPairs,
-            'code_challenge' => 'challenge_'.$this->generatedPairs,
+            'code_verifier'         => 'verifier_'.$this->generatedPairs,
+            'code_challenge'        => 'challenge_'.$this->generatedPairs,
+            'code_challenge_method' => 'method_from_salesforce',
         ])));
     }
 
@@ -230,7 +340,7 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
 
         $requestStack = new RequestStack([$request]);
 
-        $integration = new SalesforceIntegration(
+        $arguments = [
             new EventDispatcher(),
             $this->cache,
             $this->em,
@@ -247,7 +357,15 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
             $this->integrationEntityModel,
             $this->doNotContact,
             $this->fieldsWithUniqueIdentifier,
-        );
+        ];
+        $integration = $this->localGenerationFails
+            ? new class(...$arguments) extends SalesforceIntegration {
+                protected function generatePkcePair(): array
+                {
+                    throw new RandomException('No source of randomness');
+                }
+            }
+        : new SalesforceIntegration(...$arguments);
         $this->autowireIntegrationRepositories($integration);
 
         $handler = HandlerStack::create($this->respond(...));
