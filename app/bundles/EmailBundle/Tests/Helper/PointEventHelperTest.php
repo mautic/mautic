@@ -52,7 +52,7 @@ final class PointEventHelperTest extends \PHPUnit\Framework\TestCase
 
     private function getMockEmail(bool $published = true, bool $success = true): EmailModel&MockObject
     {
-        $mock =$this->getMockBuilder(EmailModel::class)
+        $mock = $this->getMockBuilder(EmailModel::class)
             ->disableOriginalConstructor()
             ->onlyMethods(['getEntity', 'sendEmail'])
             ->getMock();
