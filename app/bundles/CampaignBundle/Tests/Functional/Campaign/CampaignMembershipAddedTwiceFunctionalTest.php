@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Tests\Functional\Campaign;
 
+use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Lead as CampaignMember;
+use Mautic\CampaignBundle\Entity\LeadRepository;
+use Mautic\CampaignBundle\Event\CampaignLeadChangeEvent;
 use Mautic\CampaignBundle\Membership\Action\Adder;
+use Mautic\CampaignBundle\Membership\Action\Remover;
+use Mautic\CampaignBundle\Membership\EventDispatcher;
 use Mautic\CampaignBundle\Membership\Exception\ContactCannotBeAddedToCampaignException;
+use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\LeadBundle\Entity\Lead;
+use Psr\Log\NullLogger;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 final class CampaignMembershipAddedTwiceFunctionalTest extends MauticMysqlTestCase
@@ -78,6 +86,46 @@ final class CampaignMembershipAddedTwiceFunctionalTest extends MauticMysqlTestCa
 
         $this->assertTrue($this->em->isOpen(), 'The entity manager stays open for the rest of the request.');
         $this->assertSame($membershipBefore, $this->fetchMemberships($campaignId, $contactId), 'The existing membership is left as it was.');
+    }
+
+    /**
+     * The API and the form submissions add one contact at a time. When another request adds the contact between the lookup
+     * and the insert, the add ends without an error and without a second event.
+     */
+    public function testASingleAddThatLosesTheRaceEndsWithoutAnErrorAndWithoutASecondEvent(): void
+    {
+        $campaign = new Campaign();
+        $campaign->setName('Campaign');
+        $campaign->setIsPublished(true);
+        $this->em->persist($campaign);
+        $contact = new Lead();
+        $contact->setEmail('twice@example.com');
+        $this->em->persist($contact);
+        $this->em->flush();
+
+        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+        $events     = new \ArrayObject();
+        $dispatcher->addListener(CampaignEvents::CAMPAIGN_ON_LEADCHANGE, function (CampaignLeadChangeEvent $event) use ($events): void {
+            $events->append($event);
+        });
+
+        $emptyLookup = $this->createStub(LeadRepository::class);
+        $emptyLookup->method('findOneBy')->willReturn(null);
+        $manager = new MembershipManager(
+            self::getContainer()->get(Adder::class),
+            self::getContainer()->get(Remover::class),
+            new EventDispatcher($dispatcher),
+            $emptyLookup,
+            new NullLogger()
+        );
+
+        $manager->addContact($contact, $campaign);
+        $this->assertCount(1, $events, 'The request that adds the contact first sends the event.');
+
+        $manager->addContact($contact, $campaign);
+        $this->assertCount(1, $events, 'The request that loses the race sends no event.');
+        $this->assertTrue($this->em->isOpen(), 'The entity manager stays open for the rest of the request.');
+        $this->assertCount(1, $this->fetchMemberships((int) $campaign->getId(), $contact->getId()));
     }
 
     /**
