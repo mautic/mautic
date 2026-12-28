@@ -59,6 +59,36 @@ final class ForwardTokenHelperTest extends TestCase
         $this->assertSame($expected, ForwardTokenHelper::removeRecipientLinks($content));
     }
 
+    /**
+     * @return iterable<string, array{array<mixed>, bool}>
+     */
+    public static function slotProvider(): iterable
+    {
+        $name = 'Dynamic Content 1';
+
+        yield 'default content' => [[['tokenName' => $name, 'content' => '{forward_text}', 'filters' => []]], true];
+        yield 'content of a variant' => [[['tokenName' => $name, 'content' => 'Hello', 'filters' => [['content' => '{forward_url}', 'filters' => []]]]], true];
+        yield 'default slot without variant content' => [[['tokenName' => $name, 'content' => '{forward_text}', 'filters' => [['content' => null, 'filters' => []]]]], true];
+        yield 'no forward token' => [[['tokenName' => $name, 'content' => 'Hello', 'filters' => []]], false];
+        yield 'another slot' => [[['tokenName' => 'Dynamic Content 2', 'content' => '{forward_text}', 'filters' => []]], false];
+        yield 'slot that is a text' => [['{forward_text}'], false];
+        yield 'content that is a list' => [[['tokenName' => $name, 'content' => ['{forward_text}'], 'filters' => []]], false];
+        yield 'content that is a number' => [[['tokenName' => $name, 'content' => 1, 'filters' => []]], false];
+        yield 'variants that are a text' => [[['tokenName' => $name, 'content' => 'Hello', 'filters' => '{forward_text}']], false];
+        yield 'variant content that is a list' => [[['tokenName' => $name, 'content' => 'Hello', 'filters' => [['content' => ['{forward_text}']]]]], false];
+        yield 'name that is a list' => [[['tokenName' => [$name], 'content' => '{forward_text}', 'filters' => []]], false];
+        yield 'no name' => [[['content' => '{forward_text}', 'filters' => []]], false];
+    }
+
+    /**
+     * @param array<mixed> $slots
+     */
+    #[DataProvider('slotProvider')]
+    public function testSlotOffersTheCopyOnlyWhenItIsUsedAndWellFormed(array $slots, bool $expected): void
+    {
+        $this->assertSame($expected, ForwardTokenHelper::isOfferedInSlots($slots, '<p>{dynamiccontent="Dynamic Content 1"}</p>', null));
+    }
+
     public function testContentThatCannotBeSearchedIsReturnedAsItIs(): void
     {
         $content = '<a href="{unsubscribe_url}">'.str_repeat('<b>x</b>', 5000).'</a>';

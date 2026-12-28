@@ -43,15 +43,26 @@ final class ForwardTokenHelper
     /**
      * A slot offers the copy only while the email shows it. A token left behind in a slot that the email no longer
      * uses was sent to nobody. Every variant of a used slot counts, because the recipients it matched got the link.
+     * The slot is looked for the way sending finds it: in any case, and with its braces or quotes encoded.
+     * The slots are stored as they were sent to the API, so one that isn't what a slot looks like offers nothing.
      *
-     * @param array<int|string, array<string, mixed>> $slots
+     * @param array<mixed> $slots
      */
     public static function isOfferedInSlots(array $slots, ?string ...$contents): bool
     {
         $used = implode('', array_filter($contents, is_string(...)));
+        $used .= html_entity_decode((string) preg_replace('/%7B(.*?)(?:%3D|=)(.*?)%7D/i', '{$1=$2}', $used));
 
-        return array_any($slots, fn(array $slot): bool => str_contains($used, '{dynamiccontent="'.($slot['tokenName'] ?? '').'"}')
-            && self::isOfferedIn($slot['content'] ?? null, ...array_column($slot['filters'] ?? [], 'content')));
+        return array_any($slots, static function (mixed $slot) use ($used): bool {
+            if (!is_array($slot) || !is_string($slot['tokenName'] ?? null)) {
+                return false;
+            }
+
+            $variants = is_array($slot['filters'] ?? null) ? array_filter($slot['filters'], is_array(...)) : [];
+            $contents = array_filter([$slot['content'] ?? null, ...array_column($variants, 'content')], is_string(...));
+
+            return false !== stripos($used, '{dynamiccontent="'.$slot['tokenName'].'"}') && self::isOfferedIn(...array_values($contents));
+        });
     }
 
     /**

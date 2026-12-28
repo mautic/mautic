@@ -26,6 +26,8 @@ final class EmailForwardFunctionalTest extends MauticMysqlTestCase
 
     private const string PUBLIC_LINK = 'https://example.test/public-page';
 
+    private const string SLOT_TOKEN = '{dynamiccontent="Dynamic Content 1"}';
+
     private const string CONFIGURED_FORWARD_TEXT = '<a href="|URL|">Share with a colleague</a>';
 
     private const string EMAIL_HTML = '<html><body>'
@@ -219,19 +221,27 @@ final class EmailForwardFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return iterable<string, array{string, bool}>
+     * @return iterable<string, array{0: string, 1: bool, 2?: string, 3?: string}>
      */
     public static function slotOfferProvider(): iterable
     {
-        yield 'a slot the email no longer shows' => ['<html><body><p>No slot here</p></body></html>', false];
-        yield 'a slot whose variant for some contacts offers the copy' => ['<html><body>{dynamiccontent="Dynamic Content 1"}</body></html>', true];
+        $noSlot = '<html><body><p>No slot here</p></body></html>';
+
+        yield 'a slot the email no longer shows' => [$noSlot, false];
+        yield 'a slot whose variant for some contacts offers the copy' => ['<html><body>'.self::SLOT_TOKEN.'</body></html>', true];
+        yield 'a slot written in another case' => ['<html><body>{DynamicContent="dynamic content 1"}</body></html>', true];
+        yield 'a slot with encoded braces' => ['<html><body>%7Bdynamiccontent="Dynamic Content 1"%7D</body></html>', true];
+        yield 'a slot with encoded quotes' => ['<html><body>{dynamiccontent=&quot;Dynamic Content 1&quot;}</body></html>', true];
+        yield 'a slot only in the plain text' => [$noSlot, true, self::SLOT_TOKEN];
+        yield 'a slot only in the subject' => [$noSlot, true, '', 'News '.self::SLOT_TOKEN];
     }
 
     #[DataProvider('slotOfferProvider')]
-    public function testCopyOfAnEmailWithATokenOnlyInASlotDependsOnTheSlotBeingShown(string $html, bool $offered): void
+    public function testCopyOfAnEmailWithATokenOnlyInASlotDependsOnTheSlotBeingShown(string $html, bool $offered, string $plainText = '', string $subject = 'Forward test email'): void
     {
-        $email = $this->createEmail();
+        $email = $this->createEmail($subject);
         $email->setCustomHtml($html);
+        $email->setPlainText($plainText);
         $email->setDynamicContent([
             [
                 'tokenName' => 'Dynamic Content 1',
