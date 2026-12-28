@@ -438,6 +438,16 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
+     * Loads the contact again with its points and custom fields, and drops its unsaved changes.
+     */
+    public function reloadContact(Lead $contact): void
+    {
+        $this->getEntityManager()->refresh($contact);
+        $contact->resetPointChanges();
+        $contact->setFields($this->getFieldValues($contact->getId()));
+    }
+
+    /**
      * Get a contact entity with the primary company data populated.
      *
      * The primary company data will be a flat array on the entity
