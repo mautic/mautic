@@ -138,6 +138,35 @@ final class PointTriggerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(0, $this->countTriggerLogs($triggerEvent, $lead));
     }
 
+    /**
+     * The same for a trigger that is saved for the existing contacts.
+     */
+    public function testPointsForAnEmailToAnExistingContactDoNotSendItAgain(): void
+    {
+        $lead = $this->createLeadWithFivePoints();
+        $this->createSentEmailPointAction(1, true);
+        $triggerEventForNewPoints = $this->createSendEmailEvent($this->createTrigger('Trigger', 6));
+
+        $triggerEvent = $this->saveTriggerForExistingLeads();
+
+        $this->assertSame(7, $lead->getPoints());
+        $this->assertQueuedEmailCount(2);
+        $this->assertSame(1, $this->countTriggerLogs($triggerEvent, $lead));
+        $this->assertSame(1, $this->countTriggerLogs($triggerEventForNewPoints, $lead));
+    }
+
+    public function testPointsForAFailedEmailToAnExistingContactDoNotSendItAgain(): void
+    {
+        $lead = $this->createLeadWithFivePoints();
+        $this->createSentEmailPointAction(1, true);
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(MessageEvent::class, fn (): never => throw new TransportException('The mail server is down.'));
+
+        $triggerEvent = $this->saveTriggerForExistingLeads();
+
+        $this->assertSame(6, $lead->getPoints());
+        $this->assertSame(0, $this->countTriggerLogs($triggerEvent, $lead));
+    }
+
     public function testGroupPointsTriggerWithTagAction(): void
     {
         /** @var LeadModel $model */
@@ -246,6 +275,29 @@ final class PointTriggerFunctionalTest extends MauticMysqlTestCase
         $this->assertFalse($this->leadHasTag($lead, 'tagC'));
         $this->assertFalse($this->leadHasTag($lead, 'tagB'));
         $this->assertTrue($this->leadHasTag($lead, 'tagA'));
+    }
+
+    private function createLeadWithFivePoints(): Lead
+    {
+        $leadModel = self::getContainer()->get(LeadModel::class);
+        $lead      = new Lead();
+        $leadModel->setFieldValues($lead, ['email' => 'pointtest@example.com', 'points' => 5], false, true, true);
+        $leadModel->saveEntity($lead);
+
+        return $lead;
+    }
+
+    /**
+     * Saves a trigger at 5 points that sends an email to the leads who already have the points.
+     */
+    private function saveTriggerForExistingLeads(): TriggerEvent
+    {
+        $trigger      = $this->createTrigger('Trigger', 5, null, true);
+        $triggerEvent = $this->createSendEmailEvent($trigger);
+        $trigger->addTriggerEvent(0, $triggerEvent);
+        self::getContainer()->get(TriggerModel::class)->saveEntity($trigger);
+
+        return $triggerEvent;
     }
 
     /**
