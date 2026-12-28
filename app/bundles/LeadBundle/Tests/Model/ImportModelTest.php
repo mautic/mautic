@@ -232,14 +232,13 @@ final class ImportModelTest extends StandardImportTestHelper
     }
 
     /**
-     * At least two of the three names are made in the same second.
+     * The names are compared without their 14 digits of the time, because the test can run into the next second.
      */
     public function testFileNamesOfTheSameSecondAreDifferent(): void
     {
-        $model     = $this->initImportModel();
-        $fileNames = [$model->getUniqueFileName(), $model->getUniqueFileName(), $model->getUniqueFileName()];
+        $model = $this->initImportModel();
 
-        $this->assertSame($fileNames, array_unique($fileNames));
+        $this->assertNotSame(substr($model->getUniqueFileName(), 14), substr($model->getUniqueFileName(), 14));
     }
 
     public function testIsEmptyCsvRow(): void
