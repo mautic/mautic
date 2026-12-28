@@ -50,21 +50,24 @@ class SummaryModel extends AbstractCommonModel
                 continue;
             }
 
-            $timestamp = $log->getDateTriggered()->getTimestamp();
-            $timestamp -= ($timestamp % 3600);
-            $dateFrom = $now->setTimestamp($timestamp);
-            $dateTo   = (clone $dateFrom)->modify('+1 hour -1 second');
+            $campaign = $log->getCampaign();
+            $event    = $log->getEvent();
 
-            $campaign  = $log->getCampaign();
-            $event     = $log->getEvent();
-            $key       = $campaign->getId().'.'.$event->getId().'.'.$timestamp;
+            // A scheduled log leaves the hour it was created in when it is executed
+            foreach (array_filter([$log->getPreviousDateTriggered(), $log->getDateTriggered()]) as $dateTriggered) {
+                $timestamp = $dateTriggered->getTimestamp();
+                $timestamp -= ($timestamp % 3600);
+                $dateFrom = $now->setTimestamp($timestamp);
+                $dateTo   = (clone $dateFrom)->modify('+1 hour -1 second');
+                $key      = $campaign->getId().'.'.$event->getId().'.'.$timestamp;
 
-            $this->logData[$key] = [
-                'campaignId' => $campaign->getId(),
-                'eventId'    => $event->getId(),
-                'dateFrom'   => clone $dateFrom,
-                'dateTo'     => clone $dateTo,
-            ];
+                $this->logData[$key] = [
+                    'campaignId' => $campaign->getId(),
+                    'eventId'    => $event->getId(),
+                    'dateFrom'   => clone $dateFrom,
+                    'dateTo'     => clone $dateTo,
+                ];
+            }
         }
 
         if (count($this->logData) >= 100) {
@@ -163,6 +166,7 @@ class SummaryModel extends AbstractCommonModel
             $campaignId = $log['campaignId'];
             $eventId    = $log['eventId'];
             $this->summaryRepository->summarize($dateFrom, $dateTo, $campaignId, $eventId);
+            $this->summaryRepository->deleteWithoutLogs($dateFrom, $dateTo, $campaignId, $eventId);
         }
 
         $this->logData = [];

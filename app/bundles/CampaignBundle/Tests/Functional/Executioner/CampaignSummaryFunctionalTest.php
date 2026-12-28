@@ -8,6 +8,7 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\SummaryRepository;
+use Mautic\CampaignBundle\Model\SummaryModel;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
@@ -82,6 +83,44 @@ final class CampaignSummaryFunctionalTest extends MauticMysqlTestCase
         $this->assertSummarizedOnce($addPoints);
     }
 
+    public function testExecutedEventIsNotPendingInTheHourItWasScheduled(): void
+    {
+        $addPoints = $this->createChildEvent('Adjust points', 'lead.changepoints', Event::TYPE_ACTION, $this->sendEmail);
+        $this->createExecutedLog($this->sendEmail);
+        $log = $this->createScheduledLog($addPoints);
+        $log->setTriggerDate(new \DateTime('+1 hour'));
+
+        $otherContact = $this->createLead('Jane', '', 'jane@example.com');
+        $this->addContactToCampaign($otherContact, $this->campaign);
+        $otherEvent   = $this->createChildEvent('Adjust more points', 'lead.changepoints', Event::TYPE_ACTION, $this->sendEmail);
+        $otherLog     = $this->createScheduledLog($otherEvent);
+        $remainingLog = $this->createCampaignLeadEventLog($otherContact, $otherEvent, $this->campaign);
+        $remainingLog->setDateTriggered(new \DateTime('-1 day'));
+        $remainingLog->setTriggerDate(new \DateTime('+1 hour'));
+        $otherLog->setTriggerDate(new \DateTime('+1 hour'));
+        $this->em->flush();
+
+        $summaryModel = self::getContainer()->get(SummaryModel::class);
+        $summaryModel->updateSummary([$log, $otherLog, $remainingLog]);
+        $summaryModel->persistSummaries();
+        $this->assertSame([0, 1, 0], $this->getSummary($addPoints));
+        $this->assertSame([0, 2, 0], $this->getSummary($otherEvent));
+
+        foreach ([$log, $otherLog] as $dueLog) {
+            $this->connection->update(
+                MAUTIC_TABLE_PREFIX.'campaign_lead_event_log',
+                ['trigger_date' => date('Y-m-d H:i:s', strtotime('-1 minute'))],
+                ['id' => $dueLog->getId()]
+            );
+        }
+        $this->em->clear();
+
+        $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $this->campaign->getId(), '--scheduled-only' => true]);
+
+        $this->assertSame([0, 1, 1], $this->getSummary($addPoints));
+        $this->assertSame([0, 2, 1], $this->getSummary($otherEvent));
+    }
+
     public function testEventExecutedByLogIdIsCounted(): void
     {
         $addPoints = $this->createChildEvent('Adjust points', 'lead.changepoints', Event::TYPE_ACTION, $this->sendEmail);
@@ -150,9 +189,18 @@ final class CampaignSummaryFunctionalTest extends MauticMysqlTestCase
 
     private function assertSummarizedOnce(Event $event): void
     {
+        $this->assertSame(1, $this->getSummary($event)[2], sprintf('"%s" should be counted as completed once.', $event->getName()));
+    }
+
+    /**
+     * @return array<int|string, int|string>
+     */
+    private function getSummary(Event $event): array
+    {
         $counts = self::getContainer()->get(SummaryRepository::class)->getCampaignLogCounts($this->campaign->getId());
 
         $this->assertArrayHasKey($event->getId(), $counts, sprintf('"%s" has no summary.', $event->getName()));
-        $this->assertSame(1, $counts[$event->getId()][2], sprintf('"%s" should be counted as completed once.', $event->getName()));
+
+        return $counts[$event->getId()];
     }
 }

@@ -442,7 +442,11 @@ class EventExecutioner
         try {
             $this->eventLogger->getSummaryModel()->persistSummaries();
         } catch (DBALException|OptimisticLockException $exception) {
-            $this->logger->error('CAMPAIGN: Could not update the campaign summary: '.$exception->getMessage());
+            try {
+                $this->logger->error('CAMPAIGN: Could not update the campaign summary: '.$exception->getMessage());
+            } catch (\Throwable) {
+                // Not being able to write to the log must not replace them either
+            }
         }
     }
 }

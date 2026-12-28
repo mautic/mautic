@@ -335,4 +335,20 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
 
         $this->getEventExecutioner($logger)->persistSummaries();
     }
+
+    public function testFailedLoggingOfAFailedSummaryUpdateIsIgnored(): void
+    {
+        $summaryModel = $this->createStub(SummaryModel::class);
+        $summaryModel->method('persistSummaries')
+            ->willThrowException(new DBALInvalidArgumentException('Update failed'));
+        $this->eventLogger->method('getSummaryModel')
+            ->willReturn($summaryModel);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())
+            ->method('error')
+            ->willThrowException(new \UnexpectedValueException('The log file could not be opened'));
+
+        $this->getEventExecutioner($logger)->persistSummaries();
+    }
 }

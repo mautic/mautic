@@ -139,4 +139,27 @@ final class SummaryRepository extends CommonRepository
             $this->getEntityManager()->getConnection()->executeStatement($sql);
         }
     }
+
+    /**
+     * Delete the summary of an event for an hour that has no logs anymore.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function deleteWithoutLogs(\DateTimeInterface $dateFrom, \DateTimeInterface $dateTo, int $campaignId, int $eventId): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM '.MAUTIC_TABLE_PREFIX.'campaign_summary
+            WHERE campaign_id = :campaignId AND event_id = :eventId AND date_triggered = :dateFrom
+            AND NOT EXISTS (
+                SELECT 1 FROM '.MAUTIC_TABLE_PREFIX.'campaign_lead_event_log
+                WHERE campaign_id = :campaignId AND event_id = :eventId AND date_triggered BETWEEN :dateFrom AND :dateTo
+            )',
+            [
+                'campaignId' => $campaignId,
+                'eventId'    => $eventId,
+                'dateFrom'   => date('Y-m-d H:i:s', $dateFrom->getTimestamp()),
+                'dateTo'     => date('Y-m-d H:i:s', $dateTo->getTimestamp()),
+            ]
+        );
+    }
 }
