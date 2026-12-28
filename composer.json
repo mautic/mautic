@@ -262,8 +262,7 @@
       },
       "lightsaml2/lightsaml": {
         "Declare getIterator() return type for IteratorAggregate compatibility": "patches/lightsaml-getiterator-return-type.patch",
-        "Load keys kept as PEM text, as xmlseclibs 4 does": "patches/lightsaml-castkey-pem-keys.patch",
-        "Accept AES-CBC and SHA-1, which xmlseclibs 5 rejects by default": "patches/lightsaml-xmlseclibs-5-algorithms.patch"
+        "Load keys kept as PEM text, as xmlseclibs 4 does": "patches/lightsaml-castkey-pem-keys.patch"
       }
     }
   }

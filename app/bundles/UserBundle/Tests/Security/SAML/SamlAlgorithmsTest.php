@@ -20,7 +20,7 @@ use RobRichards\XMLSecLibs\XMLSecurityDSig;
 use RobRichards\XMLSecLibs\XMLSecurityKey;
 
 /**
- * Identity providers choose these algorithms, so an xmlseclibs update that stops accepting one of them breaks SAML login.
+ * Identity providers choose these algorithms, so a change in what xmlseclibs accepts can break SAML login and belongs in the UPGRADE file.
  */
 final class SamlAlgorithmsTest extends TestCase
 {
@@ -47,18 +47,10 @@ final class SamlAlgorithmsTest extends TestCase
         $this->certificate->loadPem($certificate);
     }
 
-    #[DataProvider('provideDataEncryptionAlgorithms')]
+    #[DataProvider('provideAcceptedEncryptionAlgorithms')]
     public function testEncryptedAssertionIsDecrypted(string $algorithm): void
     {
-        $writer = new EncryptedAssertionWriter($algorithm, XMLSecurityKey::RSA_OAEP_MGF1P);
-        $writer->encrypt($this->createAssertion(), KeyHelper::createPublicKey($this->certificate));
-        $serialization = new SerializationContext();
-        $writer->serialize($serialization->getDocument(), $serialization);
-
-        $deserialization = $this->reload($serialization);
-        $reader          = new EncryptedAssertionReader();
-        $reader->deserialize($deserialization->getDocument()->documentElement, $deserialization);
-        $assertion = $reader->decryptAssertion(KeyHelper::createPrivateKey($this->privateKey, ''), new DeserializationContext());
+        $assertion = $this->encryptAndDecrypt($algorithm, XMLSecurityKey::RSA_OAEP_MGF1P);
 
         $this->assertSame(self::ISSUER, $assertion->getIssuer()->getValue());
     }
@@ -66,15 +58,83 @@ final class SamlAlgorithmsTest extends TestCase
     /**
      * @return iterable<string, array{string}>
      */
-    public static function provideDataEncryptionAlgorithms(): iterable
+    public static function provideAcceptedEncryptionAlgorithms(): iterable
     {
-        yield 'AES-128-CBC' => [XMLSecurityKey::AES128_CBC];
-        yield 'AES-256-CBC' => [XMLSecurityKey::AES256_CBC];
+        yield 'AES-128-GCM' => [XMLSecurityKey::AES128_GCM];
         yield 'AES-256-GCM' => [XMLSecurityKey::AES256_GCM];
     }
 
-    #[DataProvider('provideSignatureAlgorithms')]
+    #[DataProvider('provideRefusedEncryptionAlgorithms')]
+    public function testEncryptedAssertionIsRefused(string $algorithm, string $keyTransport, string $message): void
+    {
+        $this->expectExceptionMessageIsOrContains($message);
+
+        $this->encryptAndDecrypt($algorithm, $keyTransport);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function provideRefusedEncryptionAlgorithms(): iterable
+    {
+        yield 'AES-128-CBC' => [XMLSecurityKey::AES128_CBC, XMLSecurityKey::RSA_OAEP_MGF1P, 'not allowed'];
+        yield 'AES-192-CBC' => [XMLSecurityKey::AES192_CBC, XMLSecurityKey::RSA_OAEP_MGF1P, 'not allowed'];
+        yield 'AES-256-CBC' => [XMLSecurityKey::AES256_CBC, XMLSecurityKey::RSA_OAEP_MGF1P, 'not allowed'];
+        yield 'Triple DES'  => [XMLSecurityKey::TRIPLEDES_CBC, XMLSecurityKey::RSA_OAEP_MGF1P, 'not allowed'];
+        yield 'RSA-1.5'     => [XMLSecurityKey::AES256_GCM, XMLSecurityKey::RSA_1_5, 'RSA-1.5 key transport is disabled'];
+    }
+
+    #[DataProvider('provideAcceptedSignatureAlgorithms')]
     public function testSignatureIsVerified(string $signatureAlgorithm, string $digestAlgorithm): void
+    {
+        $signature = $this->signAndReload($signatureAlgorithm, $digestAlgorithm);
+
+        $this->assertSame($signatureAlgorithm, $signature->getAlgorithm());
+        $this->assertTrue($signature->validate(KeyHelper::createPublicKey($this->certificate)));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideAcceptedSignatureAlgorithms(): iterable
+    {
+        yield 'RSA-SHA256 with SHA-256 digest' => [XMLSecurityKey::RSA_SHA256, XMLSecurityDSig::SHA256];
+        yield 'RSA-SHA512 with SHA-512 digest' => [XMLSecurityKey::RSA_SHA512, XMLSecurityDSig::SHA512];
+    }
+
+    #[DataProvider('provideRefusedSignatureAlgorithms')]
+    public function testSignatureIsRefused(string $signatureAlgorithm, string $digestAlgorithm, string $message): void
+    {
+        $signature = $this->signAndReload($signatureAlgorithm, $digestAlgorithm);
+
+        $this->expectExceptionMessageIsOrContains($message);
+        $signature->validate(KeyHelper::createPublicKey($this->certificate));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function provideRefusedSignatureAlgorithms(): iterable
+    {
+        yield 'RSA-SHA256 with SHA-1 digest' => [XMLSecurityKey::RSA_SHA256, XMLSecurityDSig::SHA1, 'DigestMethod algorithm is not allowed'];
+        yield 'RSA-SHA1 with SHA-256 digest' => [XMLSecurityKey::RSA_SHA1, XMLSecurityDSig::SHA256, 'not allowed'];
+    }
+
+    private function encryptAndDecrypt(string $algorithm, string $keyTransport): Assertion
+    {
+        $writer = new EncryptedAssertionWriter($algorithm, $keyTransport);
+        $writer->encrypt($this->createAssertion(), KeyHelper::createPublicKey($this->certificate));
+        $serialization = new SerializationContext();
+        $writer->serialize($serialization->getDocument(), $serialization);
+
+        $deserialization = $this->reload($serialization);
+        $reader          = new EncryptedAssertionReader();
+        $reader->deserialize($deserialization->getDocument()->documentElement, $deserialization);
+
+        return $reader->decryptAssertion(KeyHelper::createPrivateKey($this->privateKey, ''), new DeserializationContext());
+    }
+
+    private function signAndReload(string $signatureAlgorithm, string $digestAlgorithm): SignatureXmlReader
     {
         $assertion = $this->createAssertion();
         $assertion->setSignature(new SignatureWriter(
@@ -91,18 +151,8 @@ final class SamlAlgorithmsTest extends TestCase
 
         $signature = $signed->getSignature();
         $this->assertInstanceOf(SignatureXmlReader::class, $signature);
-        $this->assertSame($signatureAlgorithm, $signature->getAlgorithm());
-        $this->assertTrue($signature->validate(KeyHelper::createPublicKey($this->certificate)));
-    }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function provideSignatureAlgorithms(): iterable
-    {
-        yield 'RSA-SHA256 with SHA-256 digest' => [XMLSecurityKey::RSA_SHA256, XMLSecurityDSig::SHA256];
-        yield 'RSA-SHA256 with SHA-1 digest'   => [XMLSecurityKey::RSA_SHA256, XMLSecurityDSig::SHA1];
-        yield 'RSA-SHA1 with SHA-1 digest'     => [XMLSecurityKey::RSA_SHA1, XMLSecurityDSig::SHA1];
+        return $signature;
     }
 
     private function createAssertion(): Assertion
