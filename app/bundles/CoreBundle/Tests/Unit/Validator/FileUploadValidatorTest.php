@@ -300,4 +300,30 @@ final class FileUploadValidatorTest extends TestCase
             }
         }
     }
+    #[TestDox('Remote asset: document classification does not vouch for an unallowed suffix')]
+    public function testRemoteDocumentClassificationRejectedForZipSuffix(): void
+    {
+        $translatorMock = $this->createMock(TranslatorInterface::class);
+        $translatorMock->method('trans')
+            ->willReturn('Invalid mimetype');
+
+        $fileUploadValidator = new FileUploadValidator($translatorMock);
+
+        // Even a genuine spreadsheet, declared and detected as one,
+        // must not pass behind a .zip URL when zip is excluded: the
+        // document classification is gated to its own extension.
+        foreach (['zip', null] as $extension) {
+            try {
+                $fileUploadValidator->checkRemoteMimeTypes(
+                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    $extension,
+                    ['xlsx', 'docx', 'pdf']
+                );
+                $this->fail('Expected FileInvalidException for extension '.var_export($extension, true));
+            } catch (FileInvalidException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

@@ -93,7 +93,9 @@ final class UploadValidator extends ConstraintValidator
             return;
         }
 
-        $magicMimeType = $asset->getRemoteMimeTypeFromMagicBytes();
+        $magicMimeType = $asset->getRemoteMimeTypeFromMagicBytes(
+            $this->fileUploadValidator->isAllowedZipBasedDocumentExtension($extension, $this->getAllowedExtensions())
+        );
 
         // An unresolved mimetype keeps its dedicated violation. Otherwise
         // both signals are judged together: a generic application/zip

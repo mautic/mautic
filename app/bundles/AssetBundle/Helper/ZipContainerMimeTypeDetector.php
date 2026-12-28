@@ -13,9 +13,15 @@ namespace Mautic\AssetBundle\Helper;
  * entries, so the identifying markers can sit beyond any fixed prefix.
  * Instead, this reads the zip central directory (located via the
  * end-of-central-directory record in the file tail) and then verifies
- * the format from entry contents: the main-part content type declared
- * in [Content_Types].xml for OOXML, or the stored mimetype entry for
- * ODF and EPUB. Entry names alone are not trusted.
+ * the format from entry contents. For OOXML, [Content_Types].xml must
+ * declare the main part itself (an Override for that exact part with
+ * the main-part content type -- a token appearing anywhere in the file
+ * is not evidence) and the main part must actually start with the
+ * named document's root element. For ODF, the stored mimetype entry
+ * must be accompanied by a content.xml whose root is the ODF document
+ * content element; for EPUB, META-INF/container.xml must declare a
+ * rootfile that exists in the archive. Entry names alone, and marker
+ * strings alone, are not trusted.
  *
  * Every read goes through the caller-supplied range fetcher and is
  * bounded: the tail, the central directory and each inspected entry
@@ -37,13 +43,17 @@ final class ZipContainerMimeTypeDetector
     /** Decompressed size cap for an inspected entry. */
     private const MAX_ENTRY_CONTENT_SIZE = 1048576;
 
+    /** Compressed prefix read to identify an entry's root element. */
+    private const MAX_ENTRY_PREFIX_SIZE = 16384;
+
     /**
-     * OOXML main-part content type => [mimetype, required main part].
+     * OOXML main-part content type => [mimetype, main part, root element
+     * local name, root element namespace].
      */
     private const OOXML_MAIN_PARTS = [
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'   => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'word/document.xml'],
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml'         => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xl/workbook.xml'],
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'ppt/presentation.xml'],
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'   => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'word/document.xml', 'document', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'],
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml'         => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xl/workbook.xml', 'workbook', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'],
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'ppt/presentation.xml', 'presentation', 'http://schemas.openxmlformats.org/presentationml/2006/main'],
     ];
 
     /**
@@ -210,13 +220,62 @@ final class ZipContainerMimeTypeDetector
             return null;
         }
 
-        foreach (self::OOXML_MAIN_PARTS as $mainPartContentType => [$mimeType, $mainPart]) {
-            if (str_contains($contentTypes, $mainPartContentType) && isset($entries[$mainPart])) {
+        $declaredParts = self::parseDeclaredParts($contentTypes);
+
+        if (null === $declaredParts) {
+            return null;
+        }
+
+        foreach (self::OOXML_MAIN_PARTS as $mainPartContentType => [$mimeType, $mainPart, $rootName, $rootNamespace]) {
+            // The declaration must name this exact part: a main-part
+            // content type token appearing elsewhere in
+            // [Content_Types].xml (another part, a comment, an
+            // unrelated attribute) does not declare the main part.
+            if (($declaredParts[$mainPart] ?? null) !== $mainPartContentType || !isset($entries[$mainPart])) {
+                continue;
+            }
+
+            // And the part itself must be the named document, not just
+            // an entry with the right name.
+            if (self::entryRootMatches($fetchRange, $entries[$mainPart], $rootName, $rootNamespace)) {
                 return $mimeType;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Parses [Content_Types].xml into part name (without the leading
+     * slash) => declared content type, from Override elements only.
+     *
+     * @return array<string, string>|null
+     */
+    private static function parseDeclaredParts(string $contentTypes): ?array
+    {
+        $xml = self::parseXml($contentTypes);
+
+        if (null === $xml || 'Types' !== $xml->getName()) {
+            return null;
+        }
+
+        $parts = [];
+
+        foreach ($xml->children('http://schemas.openxmlformats.org/package/2006/content-types') as $child) {
+            if ('Override' !== $child->getName()) {
+                continue;
+            }
+
+            $attributes = $child->attributes();
+            $partName   = isset($attributes['PartName']) ? ltrim((string) $attributes['PartName'], '/') : '';
+            $type       = isset($attributes['ContentType']) ? (string) $attributes['ContentType'] : '';
+
+            if ('' !== $partName && '' !== $type && !isset($parts[$partName])) {
+                $parts[$partName] = $type;
+            }
+        }
+
+        return $parts;
     }
 
     /**
@@ -240,11 +299,170 @@ final class ZipContainerMimeTypeDetector
 
         $mimeType = self::STORED_MIMETYPES[trim($mimetype)] ?? null;
 
-        if ('application/epub+zip' === $mimeType && !isset($entries['META-INF/container.xml'])) {
+        if (null === $mimeType) {
             return null;
         }
 
-        return $mimeType;
+        if ('application/epub+zip' === $mimeType) {
+            return self::epubRootfileExists($fetchRange, $entries) ? $mimeType : null;
+        }
+
+        // ODF: the stored marker alone is not a document. content.xml
+        // must be present and actually be ODF document content.
+        if (!isset($entries['content.xml'])) {
+            return null;
+        }
+
+        return self::entryRootMatches(
+            $fetchRange,
+            $entries['content.xml'],
+            'document-content',
+            'urn:oasis:names:tc:opendocument:xmlns:office:1.0'
+        ) ? $mimeType : null;
+    }
+
+    /**
+     * EPUB: META-INF/container.xml must parse as a container document
+     * and declare a rootfile that exists in the archive.
+     *
+     * @param callable(int, int): ?string                                                    $fetchRange
+     * @param array<string, array{method: int, compressedSize: int, localHeaderOffset: int}> $entries
+     */
+    private static function epubRootfileExists(callable $fetchRange, array $entries): bool
+    {
+        if (!isset($entries['META-INF/container.xml'])) {
+            return false;
+        }
+
+        $container = self::readEntryContent($fetchRange, $entries['META-INF/container.xml']);
+        $xml       = null !== $container ? self::parseXml($container) : null;
+
+        if (null === $xml || 'container' !== $xml->getName()) {
+            return false;
+        }
+
+        $namespace = 'urn:oasis:names:tc:opendocument:xmlns:container';
+
+        if (!in_array($namespace, $xml->getNamespaces(true), true)) {
+            return false;
+        }
+
+        foreach ($xml->children($namespace) as $rootfiles) {
+            if ('rootfiles' !== $rootfiles->getName()) {
+                continue;
+            }
+
+            foreach ($rootfiles->children($namespace) as $rootfile) {
+                $attributes = $rootfile->attributes();
+                $fullPath   = isset($attributes['full-path']) ? (string) $attributes['full-path'] : '';
+
+                if ('rootfile' === $rootfile->getName() && '' !== $fullPath && isset($entries[$fullPath])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static function parseXml(string $xml): ?\SimpleXMLElement
+    {
+        if (!function_exists('simplexml_load_string') || str_contains(strtoupper($xml), '<!DOCTYPE')) {
+            // These parts never need a DOCTYPE; refusing one keeps
+            // entity declarations out of the parse entirely.
+            return null;
+        }
+
+        $previous = libxml_use_internal_errors(true);
+        $parsed   = simplexml_load_string($xml, \SimpleXMLElement::class, LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        return false === $parsed ? null : $parsed;
+    }
+
+    /**
+     * Whether an entry starts with the given root element. Only a
+     * bounded prefix is read and inflated, so a large main part does
+     * not have to be transferred or decompressed in full.
+     *
+     * @param callable(int, int): ?string                                         $fetchRange
+     * @param array{method: int, compressedSize: int, localHeaderOffset: int} $entry
+     */
+    private static function entryRootMatches(callable $fetchRange, array $entry, string $rootName, string $rootNamespace): bool
+    {
+        $prefix = self::readEntryPrefix($fetchRange, $entry);
+
+        if (null === $prefix) {
+            return false;
+        }
+
+        $root = self::parseRootElement($prefix);
+
+        return null !== $root && $rootName === $root[0] && $rootNamespace === $root[1];
+    }
+
+    /**
+     * Extracts [local name, namespace] of the first element in an XML
+     * prefix, skipping the XML declaration, processing instructions
+     * and comments. Returns null when the root start-tag is not
+     * complete within the prefix.
+     *
+     * @return array{string, string|null}|null
+     */
+    private static function parseRootElement(string $prefix): ?array
+    {
+        $offset = 0;
+        $length = strlen($prefix);
+
+        while ($offset < $length) {
+            $tagStart = strpos($prefix, '<', $offset);
+
+            if (false === $tagStart) {
+                return null;
+            }
+
+            if (str_starts_with(substr($prefix, $tagStart), '<?')) {
+                $tagEnd = strpos($prefix, '?>', $tagStart);
+            } elseif (str_starts_with(substr($prefix, $tagStart), '<!--')) {
+                $tagEnd = strpos($prefix, '-->', $tagStart);
+                $tagEnd = false === $tagEnd ? false : $tagEnd + 2;
+            } elseif (str_starts_with(substr($prefix, $tagStart), '<!')) {
+                return null;
+            } else {
+                $tagEnd = strpos($prefix, '>', $tagStart);
+
+                if (false === $tagEnd) {
+                    return null;
+                }
+
+                $tag = substr($prefix, $tagStart + 1, $tagEnd - $tagStart - 1);
+
+                if (!preg_match('/^([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)/', $tag, $matches)) {
+                    return null;
+                }
+
+                $qualifiedName = $matches[1];
+                $prefixName    = str_contains($qualifiedName, ':') ? explode(':', $qualifiedName, 2)[0] : null;
+                $localName     = null !== $prefixName ? explode(':', $qualifiedName, 2)[1] : $qualifiedName;
+                $attribute     = null !== $prefixName ? 'xmlns:'.$prefixName : 'xmlns';
+                $namespace     = null;
+
+                if (preg_match('/\b'.preg_quote($attribute, '/').'\s*=\s*(["\'])(.*?)\1/s', $tag, $nsMatches)) {
+                    $namespace = $nsMatches[2];
+                }
+
+                return [$localName, $namespace];
+            }
+
+            if (false === $tagEnd) {
+                return null;
+            }
+
+            $offset = $tagEnd + 1;
+        }
+
+        return null;
     }
 
     /**
@@ -257,15 +475,11 @@ final class ZipContainerMimeTypeDetector
             return null;
         }
 
-        $localHeader = $fetchRange($entry['localHeaderOffset'], 30);
+        $dataOffset = self::entryDataOffset($fetchRange, $entry);
 
-        if (null === $localHeader || 30 !== strlen($localHeader) || "PK\x03\x04" !== substr($localHeader, 0, 4)) {
+        if (null === $dataOffset) {
             return null;
         }
-
-        $dataOffset = $entry['localHeaderOffset'] + 30
-            + self::unpackShort($localHeader, 26)
-            + self::unpackShort($localHeader, 28);
 
         $data = 0 === $entry['compressedSize'] ? '' : $fetchRange($dataOffset, $entry['compressedSize']);
 
@@ -278,6 +492,64 @@ final class ZipContainerMimeTypeDetector
             8       => self::inflate($data),
             default => null,
         };
+    }
+
+    /**
+     * Reads and inflates only a bounded prefix of an entry, enough to
+     * see its root element, however large the entry itself is.
+     *
+     * @param callable(int, int): ?string                                         $fetchRange
+     * @param array{method: int, compressedSize: int, localHeaderOffset: int} $entry
+     */
+    private static function readEntryPrefix(callable $fetchRange, array $entry): ?string
+    {
+        $dataOffset = self::entryDataOffset($fetchRange, $entry);
+
+        if (null === $dataOffset || 0 === $entry['compressedSize']) {
+            return null;
+        }
+
+        $prefixSize = min($entry['compressedSize'], self::MAX_ENTRY_PREFIX_SIZE);
+        $data       = $fetchRange($dataOffset, $prefixSize);
+
+        if (null === $data || strlen($data) !== $prefixSize) {
+            return null;
+        }
+
+        if (0 === $entry['method']) {
+            return substr($data, 0, self::MAX_ENTRY_PREFIX_SIZE);
+        }
+
+        if (8 !== $entry['method'] || !function_exists('inflate_init')) {
+            return null;
+        }
+
+        $context = inflate_init(ZLIB_ENCODING_RAW);
+
+        if (false === $context) {
+            return null;
+        }
+
+        $content = @inflate_add($context, $data, ZLIB_NO_FLUSH);
+
+        return false === $content ? null : substr($content, 0, self::MAX_ENTRY_PREFIX_SIZE);
+    }
+
+    /**
+     * @param callable(int, int): ?string                                         $fetchRange
+     * @param array{method: int, compressedSize: int, localHeaderOffset: int} $entry
+     */
+    private static function entryDataOffset(callable $fetchRange, array $entry): ?int
+    {
+        $localHeader = $fetchRange($entry['localHeaderOffset'], 30);
+
+        if (null === $localHeader || 30 !== strlen($localHeader) || "PK\x03\x04" !== substr($localHeader, 0, 4)) {
+            return null;
+        }
+
+        return $entry['localHeaderOffset'] + 30
+            + self::unpackShort($localHeader, 26)
+            + self::unpackShort($localHeader, 28);
     }
 
     private static function inflate(string $data): ?string

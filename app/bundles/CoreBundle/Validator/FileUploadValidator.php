@@ -185,6 +185,25 @@ final readonly class FileUploadValidator
             return;
         }
 
+        // A zip-based document classification is only meaningful for
+        // the document extension it names. Without this, a genuine
+        // spreadsheet behind a .zip URL (declared as a spreadsheet)
+        // would pass on both signals even when zip is excluded --
+        // the supported-suffix restriction must gate the document
+        // classification itself, not just the generic-zip header
+        // exception.
+        $magicExtensions = array_intersect(
+            $this->getExtensionsByMimeType(strtolower($magicBytesMimeType)),
+            ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'epub']
+        );
+
+        if ([] !== $magicExtensions && (null === $extension || !in_array($extension, $magicExtensions, true))) {
+            $this->throwException('mautic.asset.asset.error.mimetype.not.match.extension', [
+                '%fileMimetype%'  => strtolower($magicBytesMimeType),
+                '%fileExtension%' => (string) $extension,
+            ]);
+        }
+
         // Any other remote asset: apply the plain allowed-extension rule to
         // both signals.
         $this->checkMimeType($headerMimeType, $allowedExtensions);
@@ -266,6 +285,27 @@ final readonly class FileUploadValidator
             && in_array(strtolower($mimeType), ['application/zip', 'application/x-zip', 'application/x-zip-compressed'], true)
             && $this->isZipBasedDocumentExtension($extension)
             && in_array($extension, $allowedExtensions, true);
+    }
+
+    /**
+     * Whether container inspection may resolve a generic zip result
+     * for this remote asset: only for a zip-based document extension
+     * that is itself allowed. Gating the inspection itself (not just
+     * the verdict) keeps unallowed-suffix URLs from being promoted
+     * to a document type and from spending extra outbound reads.
+     *
+     * @param string[] $allowedExtensions
+     */
+    public function isAllowedZipBasedDocumentExtension(?string $extension, array $allowedExtensions): bool
+    {
+        if (null === $extension) {
+            return false;
+        }
+
+        $extension = strtolower($extension);
+
+        return $this->isZipBasedDocumentExtension($extension)
+            && in_array($extension, array_map(strtolower(...), $allowedExtensions), true);
     }
 
     private function isZipBasedDocumentExtension(string $extension): bool
