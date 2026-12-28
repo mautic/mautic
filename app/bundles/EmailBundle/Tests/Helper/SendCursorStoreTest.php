@@ -85,6 +85,22 @@ final class SendCursorStoreTest extends TestCase
     }
 
     /**
+     * Checks that the finished mark is stored, and that a finished cursor waits for the next slot.
+     */
+    public function testFinishedCursorWaitsForTheNextSlot(): void
+    {
+        $key = 'mautic.email.send_cursor.1.2.0.0';
+        $now = 1_800_000_000;
+        $this->store->save($key, new SendCursor(42, $this->store->getRescanSlot($key, $now))->withFinished());
+
+        $cursor = $this->store->load($key);
+
+        $this->assertTrue($cursor->isFinished());
+        $this->assertFalse($this->store->isRescanDue($cursor, $key, $now, null));
+        $this->assertTrue($this->store->isRescanDue($cursor, $key, $now + self::INTERVAL, null));
+    }
+
+    /**
      * Checks that an exhausted cursor makes a rescan due within its own slot.
      */
     public function testRescanIsDueForAnExhaustedCursor(): void

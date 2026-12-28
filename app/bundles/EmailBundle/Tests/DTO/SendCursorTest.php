@@ -129,6 +129,32 @@ final class SendCursorTest extends TestCase
     }
 
     /**
+     * Checks that a cursor is not finished until it is marked so, and that the mark replaces the exhausted one.
+     */
+    public function testIsFinishedOnlyWhenMarked(): void
+    {
+        $exhausted = new SendCursor(20, 9)->withExhausted();
+        $finished  = $exhausted->withFinished();
+
+        $this->assertFalse($exhausted->isFinished());
+        $this->assertTrue($finished->isFinished());
+        $this->assertFalse($finished->isExhausted());
+        $this->assertSame(20, $finished->getContactId());
+        $this->assertSame(9, $finished->getRescanSlot());
+    }
+
+    /**
+     * Checks that moving up to the segment top keeps the finished mark, and a sent batch clears it.
+     */
+    public function testSentBatchClearsTheFinishedMark(): void
+    {
+        $finished = new SendCursor(20, 9)->withFinished();
+
+        $this->assertTrue($finished->withContactIdAtLeast(30)->isFinished());
+        $this->assertFalse($finished->withSentBatch([21], [])->isFinished());
+    }
+
+    /**
      * Checks that contact ids read from the database as strings move the cursor as numbers.
      */
     public function testAcceptsContactIdsAsStrings(): void

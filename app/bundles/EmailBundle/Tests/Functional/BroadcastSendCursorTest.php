@@ -14,6 +14,7 @@ use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -28,6 +29,12 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
      * A rescan interval shorter than the time left before an end date two years ahead, so a run with that end date starts from the cursor.
      */
     private const int END_DATE_RESCAN_INTERVAL = 31536000;
+
+    private const array TESTS_WITH_AN_END_DATE = [
+        'testPassReadsBelowTheCursorBeforeItEndsWhenTheEmailHasAnEndDate',
+        'testFinishedEmailIsReadFromTheLowestContactOncePerInterval',
+        'testFinishedEmailSendsToNewContactsAtOnce',
+    ];
 
     /**
      * Enables the query logger, so the tests can read the bounds of each fetch.
@@ -45,7 +52,7 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
         if ('testCursorIsOffByDefault' !== $this->name()) {
             $this->configParams['email_broadcast_cursor_enabled'] = true;
         }
-        $this->configParams['email_broadcast_cursor_rescan_interval'] = 'testPassReadsBelowTheCursorBeforeItEndsWhenTheEmailHasAnEndDate' === $this->name() ? self::END_DATE_RESCAN_INTERVAL : self::RESCAN_INTERVAL;
+        $this->configParams['email_broadcast_cursor_rescan_interval'] = in_array($this->name(), self::TESTS_WITH_AN_END_DATE, true) ? self::END_DATE_RESCAN_INTERVAL : self::RESCAN_INTERVAL;
 
         parent::setUp();
 
@@ -240,6 +247,54 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
     }
 
     /**
+     * @return iterable<string, array{?string}> the end date of the email
+     */
+    public static function provideEndDates(): iterable
+    {
+        yield 'no end date' => [null];
+        yield 'end date in two years' => ['+2 years'];
+    }
+
+    /**
+     * Checks that once a read from the lowest contact finds nothing to send, the next runs read only above the cursor until the next rescan.
+     */
+    #[DataProvider('provideEndDates')]
+    public function testFinishedEmailIsReadFromTheLowestContactOncePerInterval(?string $endDate): void
+    {
+        [$email, $segment, $contactIds] = $this->createFinishedSend($endDate);
+        $this->deleteStat($email, $contactIds[2]);
+
+        $this->debugDataHolder->reset();
+        for ($run = 1; $run <= 3; ++$run) {
+            $this->assertSame([0, 0, []], $this->emailModel->sendEmailToLists($email, [$segment], 10, 10, new BufferedOutput()));
+        }
+        $this->assertSame(array_fill(0, 3, $contactIds[4] + 1), $this->getCursorFetchBounds());
+
+        $this->ageStoredCursor($email, $segment);
+        [$sentCount] = $this->emailModel->sendEmailToLists($email, [$segment], 10, 10, new BufferedOutput());
+
+        $this->assertSame(1, $sentCount);
+        $this->assertTrue($this->hasStat($email, $contactIds[2]));
+    }
+
+    /**
+     * Checks that a new contact above the cursor of a finished email is sent on the next run, and that a read from the lowest contact follows again.
+     */
+    #[DataProvider('provideEndDates')]
+    public function testFinishedEmailSendsToNewContactsAtOnce(?string $endDate): void
+    {
+        [$email, $segment, $contactIds] = $this->createFinishedSend($endDate);
+        $newContactId                   = $this->addContactToSegment($segment);
+        $this->deleteStat($email, $contactIds[2]);
+
+        $this->emailModel->sendEmailToLists($email, [$segment], 10, 10, new BufferedOutput());
+        $this->assertTrue($this->hasStat($email, $newContactId));
+
+        $this->emailModel->sendEmailToLists($email, [$segment], 10, 10, new BufferedOutput());
+        $this->assertTrue($this->hasStat($email, $contactIds[2]));
+    }
+
+    /**
      * Checks that a cursor run counts no pending contacts, and prints the email's name once it sends.
      */
     public function testCursorRunsSkipThePendingCount(): void
@@ -349,6 +404,27 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
         $this->em->flush();
 
         sort($contactIds);
+
+        return [$email, $segment, $contactIds];
+    }
+
+    /**
+     * Creates a segment email that all its 5 contacts got, and runs it until a read from the lowest contact found nothing to send.
+     *
+     * @param string|null $endDate the end date of the email, null for none
+     *
+     * @return array{Email, LeadList, int[]} the email, the segment and the contact ids in ascending order
+     */
+    private function createFinishedSend(?string $endDate): array
+    {
+        [$email, $segment, $contactIds] = $this->createSend(5);
+        $email->setPublishDown($endDate ? new \DateTime($endDate) : null);
+        $this->em->flush();
+
+        for ($run = 1; $run <= 3; ++$run) {
+            $this->emailModel->sendEmailToLists($email, [$segment], 10, 10, new BufferedOutput());
+        }
+        $this->assertSame([5, 5], $this->countStats($email));
 
         return [$email, $segment, $contactIds];
     }
@@ -465,7 +541,7 @@ final class BroadcastSendCursorTest extends MauticMysqlTestCase
 
         $key    = $store->getKey($email->getId(), $segmentId, null, null);
         $stored = $store->load($key);
-        $store->save($key, new SendCursor($stored->getContactId(), $stored->getRescanSlot() - 1));
+        $store->save($key, new SendCursor($stored->getContactId(), $stored->getRescanSlot() - 1, $stored->isExhausted(), $stored->isFinished()));
     }
 
     /**
