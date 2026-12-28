@@ -82,13 +82,25 @@ final class UploadValidator extends ConstraintValidator
             return;
         }
 
+        // Reject a recognized disallowed header before requesting the body:
+        // only a generic zip header for an allowed zip-based document
+        // extension is inconclusive enough to need magic-bytes detection.
+        try {
+            $this->fileUploadValidator->checkRemoteHeaderMimeType($headerMimeType, $extension, $this->getAllowedExtensions());
+        } catch (FileInvalidException $fileInvalidException) {
+            $this->addViolation($fileInvalidException);
+
+            return;
+        }
+
         $magicMimeType = $asset->getRemoteMimeTypeFromMagicBytes();
 
         // An unresolved mimetype keeps its dedicated violation. Otherwise
-        // both signals are judged together: a generic application/zip from
-        // either the header or the sampled magic bytes is inconclusive for
-        // zip-based formats (docx/xlsx/pptx, ODF, EPUB), and the remaining
-        // signal must identify the file specifically. See
+        // both signals are judged together: a generic application/zip
+        // header is inconclusive for zip-based formats (docx/xlsx/pptx, ODF,
+        // EPUB), and the sampled content must identify the file
+        // specifically; a specific header cannot vouch for generic zip
+        // content. See
         // FileUploadValidator::checkRemoteMimeTypes().
         if (!$magicMimeType) {
             $this->validateMimeType('');

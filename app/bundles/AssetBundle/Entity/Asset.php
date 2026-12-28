@@ -1090,16 +1090,36 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
             return '';
         }
 
+        // Sample enough of the file for magic-bytes detection to see the
+        // container structure of zip-based documents (OOXML, ODF, EPUB):
+        // a 1 KiB prefix only shows the zip signature. The transfer is
+        // capped at the sample size even if the server ignores the range
+        // request, so a large or endless body cannot consume unbounded
+        // worker time or memory during validation.
+        $sampleSize = 65536;
+        $chunk      = '';
+
         $ch = $this->buildRemoteCurl();
-        curl_setopt($ch, CURLOPT_RANGE, '0-1023');
+        curl_setopt($ch, CURLOPT_RANGE, '0-'.($sampleSize - 1));
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($ch, string $data) use (&$chunk, $sampleSize): int {
+            $remaining = $sampleSize - strlen($chunk);
 
-        $chunk = curl_exec($ch);
+            if ($remaining <= 0) {
+                return 0;
+            }
 
-        if (false === $chunk) {
+            $chunk .= substr($data, 0, $remaining);
+
+            return strlen($chunk) >= $sampleSize ? 0 : strlen($data);
+        });
+
+        curl_exec($ch);
+
+        if ('' === $chunk) {
             return '';
         }
 
-        $mimeType = (string) new \finfo(FILEINFO_MIME_TYPE)->buffer($chunk);
+        $mimeType = (string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($chunk);
 
         return $this->extractMimeType($mimeType);
     }
@@ -1115,6 +1135,7 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
         curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
 
         return $ch;

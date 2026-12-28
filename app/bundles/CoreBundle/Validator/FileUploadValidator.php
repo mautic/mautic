@@ -114,22 +114,51 @@ final readonly class FileUploadValidator
     }
 
     /**
+     * Judge the remote Content-Type header on its own, before the response
+     * body is requested for magic-bytes detection. A generic zip header for
+     * an allowed zip-based document extension is inconclusive and passes
+     * here; checkRemoteMimeTypes() then requires the content to identify
+     * itself. Any other header must already map to an allowed extension,
+     * so a recognized disallowed type is rejected without fetching the body.
+     *
+     * @param string[] $allowedExtensions
+     *
+     * @throws FileInvalidException
+     */
+    public function checkRemoteHeaderMimeType(string $headerMimeType, ?string $extension, array $allowedExtensions): void
+    {
+        $extension         = null !== $extension ? strtolower($extension) : null;
+        $allowedExtensions = array_map(strtolower(...), $allowedExtensions);
+
+        if ($this->isInconclusiveZipMimeType($headerMimeType, $extension, $allowedExtensions)) {
+            return;
+        }
+
+        $this->checkMimeType($headerMimeType, $allowedExtensions);
+    }
+
+    /**
      * Validate the two mimetype signals available for a remote asset: the
      * server-declared Content-Type and magic-bytes detection on a sampled
      * prefix of the file.
      *
-     * OOXML, ODF and EPUB files are zip containers, so either signal can
-     * legitimately come back as a generic zip mimetype: a server may declare
-     * application/zip for a .xlsx download, and magic-bytes detection on a
-     * truncated sample cannot tell the container apart from a plain zip.
-     * A generic zip result is therefore treated as inconclusive in this
-     * remote flow only, and the other signal must then identify the file
-     * specifically: it has to map to an allowed extension and match the
-     * extension in the remote URL. The URL extension on its own is never
-     * proof of the format, so when both signals are generic zip the asset
-     * is rejected (unless zip itself is allowed). Local uploads do not use
-     * this method and keep the strict checkMimeTypesMatchExtension() rule,
-     * so a plain zip renamed to .xlsx is still rejected there.
+     * OOXML, ODF and EPUB files are zip containers, so a server may declare
+     * application/zip for a .xlsx download even though the content is a
+     * spreadsheet. That generic zip header is therefore treated as
+     * inconclusive in this remote flow only, and the magic-bytes signal
+     * must then identify the file specifically: it has to map to an allowed
+     * extension and match the extension in the remote URL.
+     *
+     * The reverse is not accepted: a specific Content-Type is only the
+     * remote server's declaration, so it cannot vouch for content that
+     * magic-bytes detection could only identify as a generic zip. The
+     * sampled prefix is large enough for detection to see the container
+     * structure of a real document; if it still comes back generic zip,
+     * the asset is rejected unless zip itself is allowed. The URL
+     * extension on its own is never proof of the format either. Local
+     * uploads do not use this method and keep the strict
+     * checkMimeTypesMatchExtension() rule, so a plain zip renamed to .xlsx
+     * is still rejected there.
      *
      * @param string[] $allowedExtensions
      *
@@ -140,24 +169,22 @@ final readonly class FileUploadValidator
         $extension         = null !== $extension ? strtolower($extension) : null;
         $allowedExtensions = array_map(strtolower(...), $allowedExtensions);
 
-        $headerIsGenericZip = $this->isInconclusiveZipMimeType($headerMimeType, $extension, $allowedExtensions);
-        $magicIsGenericZip  = $this->isInconclusiveZipMimeType($magicBytesMimeType, $extension, $allowedExtensions);
-
-        if ($headerIsGenericZip && !$magicIsGenericZip) {
+        if (null !== $extension && $this->isZipBasedDocumentExtension($extension) && in_array($extension, $allowedExtensions, true)) {
+            // The content itself has to prove it is the document format the
+            // URL names: a specific header cannot vouch for generic zip
+            // content, and specific content for another format cannot vouch
+            // for this extension either.
             $this->checkSpecificRemoteMimeType($magicBytesMimeType, $extension, $allowedExtensions);
 
-            return;
-        }
-
-        if ($magicIsGenericZip && !$headerIsGenericZip) {
-            $this->checkSpecificRemoteMimeType($headerMimeType, $extension, $allowedExtensions);
+            if (!$this->isInconclusiveZipMimeType($headerMimeType, $extension, $allowedExtensions)) {
+                $this->checkMimeType($headerMimeType, $allowedExtensions);
+            }
 
             return;
         }
 
-        // Neither signal is inconclusive, or both are generic zip and there
-        // is no specific signal left to prove the format: apply the plain
-        // allowed-extension rule to both.
+        // Any other remote asset: apply the plain allowed-extension rule to
+        // both signals.
         $this->checkMimeType($headerMimeType, $allowedExtensions);
         $this->checkMimeType($magicBytesMimeType, $allowedExtensions);
     }
@@ -191,7 +218,7 @@ final readonly class FileUploadValidator
     }
 
     /**
-     * The specific signal left over when the other remote signal was a
+     * The content signal left over when the remote header was a
      * generic zip: it must map to an allowed extension and match the
      * extension in the remote URL, so a specific mimetype for a different
      * format cannot vouch for the file either.
@@ -203,10 +230,15 @@ final readonly class FileUploadValidator
     private function checkSpecificRemoteMimeType(string $mimeType, ?string $extension, array $allowedExtensions): void
     {
         // The shared helpers accept a mimetype with no known extension
-        // mapping, but that is not a specific signal: an unknown header
-        // must not vouch for generic zip content. Require a nonempty
+        // mapping, but that is not a specific signal: unknown content
+        // must not vouch for a generic zip header. Require a nonempty
         // mapping containing the URL extension.
         $extensions = $this->getExtensionsByMimeType(strtolower($mimeType));
+
+        if (in_array('zip', $allowedExtensions, true) && in_array('zip', $extensions, true)) {
+            // Generic zip content is fine when zip itself is allowed.
+            return;
+        }
 
         if (null === $extension || !in_array($extension, $extensions, true)) {
             $this->throwException('mautic.asset.asset.error.mimetype.not.match.extension', [
@@ -230,8 +262,13 @@ final readonly class FileUploadValidator
     {
         return null !== $extension
             && in_array(strtolower($mimeType), ['application/zip', 'application/x-zip', 'application/x-zip-compressed'], true)
-            && in_array($extension, ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'epub'], true)
+            && $this->isZipBasedDocumentExtension($extension)
             && in_array($extension, $allowedExtensions, true);
+    }
+
+    private function isZipBasedDocumentExtension(string $extension): bool
+    {
+        return in_array($extension, ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'epub'], true);
     }
 
     /**
