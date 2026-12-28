@@ -12,9 +12,13 @@ use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PointBundle\Entity\Group;
 use Mautic\PointBundle\Entity\LeadTriggerLog;
+use Mautic\PointBundle\Entity\Trigger;
 use Mautic\PointBundle\Entity\TriggerEvent;
 use Mautic\PointBundle\Model\PointGroupModel;
 use Mautic\PointBundle\Model\TriggerModel;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Mailer\Event\MessageEvent;
+use Symfony\Component\Mailer\Exception\TransportException;
 
 final class PointTriggerFunctionalTest extends MauticMysqlTestCase
 {
@@ -46,19 +50,7 @@ final class PointTriggerFunctionalTest extends MauticMysqlTestCase
 
     public function testPointsTriggerSendsAnEmail(): void
     {
-        $email = new Email();
-        $email->setName('Welcome');
-        $email->setSubject('Welcome');
-        $email->setCustomHtml('Hello');
-        $this->em->persist($email);
-        $this->em->flush();
-
-        $triggerEvent = new TriggerEvent();
-        $triggerEvent->setTrigger($this->createTrigger('Trigger', 5));
-        $triggerEvent->setName('Send the welcome email');
-        $triggerEvent->setType('email.send');
-        $triggerEvent->setProperties(['email' => $email->getId()]);
-        $this->em->persist($triggerEvent);
+        $triggerEvent = $this->createSendEmailEvent($this->createTrigger('Trigger', 5));
 
         $leadModel = self::getContainer()->get(LeadModel::class);
         $lead      = new Lead();
@@ -66,8 +58,36 @@ final class PointTriggerFunctionalTest extends MauticMysqlTestCase
         $leadModel->saveEntity($lead);
 
         $this->assertQueuedEmailCount(1);
-        $this->assertSame(1, $this->em->getRepository(Stat::class)->count(['email' => $email->getId(), 'lead' => $lead->getId()]));
-        $this->assertSame(1, $this->em->getRepository(LeadTriggerLog::class)->count(['event' => $triggerEvent->getId(), 'lead' => $lead->getId()]));
+        $this->assertSame(1, $this->em->getRepository(Stat::class)->count(['email' => $triggerEvent->getProperties()['email'], 'lead' => $lead->getId()]));
+        $this->assertSame(1, $this->countTriggerLogs($triggerEvent, $lead));
+    }
+
+    /**
+     * An email that fails to send does not mark the trigger as done, so the next points change sends it, and only once.
+     */
+    public function testPointsTriggerSendsAFailedEmailOnTheNextPointsChange(): void
+    {
+        $triggerEvent = $this->createSendEmailEvent($this->createTrigger('Trigger', 5));
+        $dispatcher   = self::getContainer()->get(EventDispatcherInterface::class);
+        $failSend     = fn (): never => throw new TransportException('The mail server is down.');
+        $dispatcher->addListener(MessageEvent::class, $failSend);
+
+        $leadModel = self::getContainer()->get(LeadModel::class);
+        $lead      = new Lead();
+        $leadModel->setFieldValues($lead, ['email' => 'pointtest@example.com', 'points' => 5], false, true, true);
+        $leadModel->saveEntity($lead);
+
+        $this->assertQueuedEmailCount(0);
+        $this->assertSame(0, $this->countTriggerLogs($triggerEvent, $lead));
+
+        $dispatcher->removeListener(MessageEvent::class, $failSend);
+        foreach ([1, 1] as $points) {
+            $lead->adjustPoints($points);
+            $leadModel->saveEntity($lead);
+
+            $this->assertQueuedEmailCount(1);
+            $this->assertSame(1, $this->countTriggerLogs($triggerEvent, $lead));
+        }
     }
 
     public function testGroupPointsTriggerWithTagAction(): void
@@ -178,6 +198,36 @@ final class PointTriggerFunctionalTest extends MauticMysqlTestCase
         $this->assertFalse($this->leadHasTag($lead, 'tagC'));
         $this->assertFalse($this->leadHasTag($lead, 'tagB'));
         $this->assertTrue($this->leadHasTag($lead, 'tagA'));
+    }
+
+    /**
+     * Creates an email and the event of the trigger that sends it.
+     */
+    private function createSendEmailEvent(Trigger $trigger): TriggerEvent
+    {
+        $email = new Email();
+        $email->setName('Welcome');
+        $email->setSubject('Welcome');
+        $email->setCustomHtml('Hello');
+        $this->em->persist($email);
+        $this->em->flush();
+
+        $triggerEvent = new TriggerEvent();
+        $triggerEvent->setTrigger($trigger);
+        $triggerEvent->setName('Send the welcome email');
+        $triggerEvent->setType('email.send');
+        $triggerEvent->setProperties(['email' => $email->getId()]);
+        $this->em->persist($triggerEvent);
+
+        return $triggerEvent;
+    }
+
+    /**
+     * Counts how often the event is marked as done for the contact.
+     */
+    private function countTriggerLogs(TriggerEvent $triggerEvent, Lead $lead): int
+    {
+        return $this->em->getRepository(LeadTriggerLog::class)->count(['event' => $triggerEvent->getId(), 'lead' => $lead->getId()]);
     }
 
     private function createGroup(
