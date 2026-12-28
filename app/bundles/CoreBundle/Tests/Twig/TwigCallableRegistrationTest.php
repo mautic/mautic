@@ -171,7 +171,7 @@ final class TwigCallableRegistrationTest extends TestCase
             ->files()
             ->in([$projectDirectory.'/app/bundles', $projectDirectory.'/plugins'])
             ->name('*.php')
-            ->notPath('Tests')
+            ->exclude('Tests')
             ->contains('/AsTwigFilter|AsTwigFunction|AsTwigTest|ExtensionInterface|AbstractExtension/');
 
         $twigClasses = [];
