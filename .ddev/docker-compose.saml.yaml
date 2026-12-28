@@ -1,0 +1,23 @@
+# Optional SAML identity provider for testing SAML login, see .ddev/commands/host/saml.
+# It only starts with "ddev saml on" (or "ddev start --profiles=saml").
+services:
+  saml:
+    container_name: ddev-${DDEV_SITENAME}-saml
+    image: kenchan0130/simplesamlphp:1.19.9
+    profiles:
+      - saml
+    restart: "no"
+    expose:
+      - 8080
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: $DDEV_APPROOT
+    environment:
+      - VIRTUAL_HOST=$DDEV_HOSTNAME
+      - HTTP_EXPOSE=8086:8080
+      - HTTPS_EXPOSE=8087:8080
+      - SIMPLESAMLPHP_SP_ENTITY_ID=${DDEV_PRIMARY_URL}
+      - SIMPLESAMLPHP_SP_ASSERTION_CONSUMER_SERVICE=${DDEV_PRIMARY_URL}/s/saml/login_check
+      - SIMPLESAMLPHP_IDP_BASE_URL=${DDEV_PRIMARY_URL_WITHOUT_PORT}:8087/simplesaml/
+    volumes:
+      - "./saml/authsources.php:/var/www/simplesamlphp/config/authsources.php:ro"

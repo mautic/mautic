@@ -26,5 +26,16 @@ services:
       - 8036:80
 EOF
 
+cat << EOF > .ddev/docker-compose.saml_norouter.yaml
+services:
+  saml:
+    ports:
+      - 8087:8080
+    environment:
+      - SIMPLESAMLPHP_SP_ENTITY_ID=https://${CODESPACE_NAME}-8443.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}
+      - SIMPLESAMLPHP_SP_ASSERTION_CONSUMER_SERVICE=https://${CODESPACE_NAME}-8443.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}/s/saml/login_check
+      - SIMPLESAMLPHP_IDP_BASE_URL=https://${CODESPACE_NAME}-8087.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}/simplesaml/
+EOF
+
 wait_for_docker
 ddev start -y || ddev restart -y
