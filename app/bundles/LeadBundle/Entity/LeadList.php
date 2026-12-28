@@ -342,12 +342,12 @@ class LeadList extends FormEntity implements UuidInterface, IdentifierInterface
 
     /**
      * Only a segment with a rebuild interval stores when its rebuild starts, so the last rebuild of any other segment
-     * counts as finished.
+     * counts as finished. With an interval, no stored start means that no rebuild has read its current filters yet.
      */
     public function isLastRebuildFinished(): bool
     {
         if (null === $this->lastRebuildStartDate) {
-            return true;
+            return null === $this->rebuildIntervalMinutes;
         }
 
         return null !== $this->lastBuiltDate && $this->lastBuiltDate->getTimestamp() >= $this->lastRebuildStartDate->getTimestamp();
