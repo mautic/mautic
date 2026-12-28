@@ -87,7 +87,14 @@ class SendEmailToContact
     public function finalFlush(): void
     {
         $this->flush();
+        $this->cleanUp();
+    }
 
+    /**
+     * Deletes the stats of the contacts who did not get the email and creates the DNC entries. Call it after the last flush().
+     */
+    public function cleanUp(): void
+    {
         try {
             $this->statHelper->deletePending();
         } finally {
