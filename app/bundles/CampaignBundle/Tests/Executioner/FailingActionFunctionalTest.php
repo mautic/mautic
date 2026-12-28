@@ -132,6 +132,40 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($expectedNumberOfCalls, $this->numberOfCalls);
     }
 
+    public function testRunOfOneContactStopsAfterErrorThatClosesEntityManager(): void
+    {
+        $this->createCampaignWithContacts('lead.changepoints', false);
+        $this->failForOneContact(LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION, new \RuntimeException('Made up'), true, false);
+        $this->em->clear();
+
+        try {
+            $this->testSymfonyCommand('mautic:campaigns:trigger', [
+                '--campaign-id' => $this->campaign->getId(),
+                '--contact-id'  => $this->contactIds['failing'],
+            ]);
+            $this->fail('The run must stop.');
+        } catch (EntityManagerClosed) {
+        }
+
+        $this->assertSame(['before' => 0, 'failing' => 1, 'after' => 0], $this->numberOfCalls);
+    }
+
+    public function testRunOfChosenLogsStopsAfterErrorThatClosesEntityManager(): void
+    {
+        $this->createCampaignWithContacts('lead.changepoints', true);
+        $this->failForOneContact(LeadEvents::ON_CAMPAIGN_TRIGGER_ACTION, new \RuntimeException('Made up'), true, false);
+        $logs   = $this->em->getRepository(LeadEventLog::class)->findBy(['campaign' => $this->campaign->getId()]);
+        $logIds = array_map(static fn (LeadEventLog $log): int => $log->getId(), $logs);
+
+        try {
+            $this->testSymfonyCommand('mautic:campaigns:execute', ['--scheduled-log-ids' => implode(',', $logIds)]);
+            $this->fail('The run must stop.');
+        } catch (EntityManagerClosed) {
+        }
+
+        $this->assertSame(['before' => 1, 'failing' => 1, 'after' => 0], $this->numberOfCalls);
+    }
+
     private function createCampaignWithContacts(string $actionType, bool $isScheduled): void
     {
         $this->campaign = new Campaign();

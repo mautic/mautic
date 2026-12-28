@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Executioner;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\ORM\Exception\EntityManagerClosed;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadRepository;
@@ -127,6 +128,22 @@ final class InactiveExecutionerTest extends \PHPUnit\Framework\TestCase
             ->willReturn([]);
 
         $this->getExecutioner()->execute($campaign, $limiter, new BufferedOutput());
+    }
+
+    public function testRunOfOneContactStopsWhenEntityManagerIsClosed(): void
+    {
+        $campaign = $this->createConfiguredStub(Campaign::class, [
+            'getId'           => 1,
+            'getEventsByType' => new ArrayCollection([new Event()]),
+        ]);
+        $this->inactiveContactFinder->method('getContactCount')->willReturn(1);
+        $this->inactiveContactFinder->method('getContacts')->willReturn(new ArrayCollection([3 => new Lead()]));
+        $this->inactiveHelper->method('getEarliestInactiveDateTime')->willReturn(new \DateTime());
+        $this->eventScheduler->method('getSortedExecutionDates')->willReturn([]);
+        $this->eventExecutioner->method('throwExceptionIfEntityManagerIsClosed')->willThrowException(EntityManagerClosed::create());
+
+        $this->expectException(EntityManagerClosed::class);
+        $this->getExecutioner()->execute($campaign, new ContactLimiter(0, 3), new BufferedOutput());
     }
 
     public function testValidationExecutesNothingIfCampaignUnpublished(): void
