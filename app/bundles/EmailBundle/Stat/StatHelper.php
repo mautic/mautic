@@ -20,7 +20,7 @@ final class StatHelper
     private array $deleteUs = [];
 
     /**
-     * @var array<int, array{Stat, string}> the stats of the contacts in the batch, each with its email address
+     * @var array<string, Stat[]> the stats of the contacts in the batch, by email address
      */
     private array $queuedStats = [];
 
@@ -45,19 +45,22 @@ final class StatHelper
      */
     public function queueStat(Stat $stat, string $emailAddress): void
     {
-        $this->queuedStats[] = [$stat, $emailAddress];
+        $this->queuedStats[$emailAddress][] = $stat;
     }
 
     /**
-     * Saves the stats of the batch. Call it right before the batch is sent. After an error the batch must not be sent, so none of its stats stays saved.
+     * Saves the stats of the contacts with these email addresses. Call it right before their message is sent. After an error it must not be sent, so none of these stats stays saved.
+     *
+     * @param string[] $emailAddresses
      */
-    public function saveQueuedStats(): void
+    public function saveQueuedStats(array $emailAddresses): void
     {
-        if ([] === $this->queuedStats) {
+        $queuedStats = array_intersect_key($this->queuedStats, array_flip($emailAddresses));
+        if ([] === $queuedStats) {
             return;
         }
 
-        $stats      = array_column($this->queuedStats, 0);
+        $stats      = array_merge(...array_values($queuedStats));
         $repository = $this->emailStatModel->getRepository();
 
         try {
@@ -73,11 +76,11 @@ final class StatHelper
             $repository->detachEntities($stats);
         }
 
-        foreach ($this->queuedStats as [$stat, $emailAddress]) {
-            $this->stats[$emailAddress] = new Reference($stat);
+        foreach ($queuedStats as $emailAddress => $statsOfAddress) {
+            $this->stats[$emailAddress] = new Reference(end($statsOfAddress));
         }
 
-        $this->queuedStats = [];
+        $this->queuedStats = array_diff_key($this->queuedStats, $queuedStats);
     }
 
     public function deletePending(): void

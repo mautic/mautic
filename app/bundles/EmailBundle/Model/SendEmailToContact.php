@@ -54,15 +54,12 @@ class SendEmailToContact
     {
         // Flushes the batch in case of using API mailers
         if ($this->emailEntityId) {
-            $this->statHelper->saveQueuedStats();
-            $this->mailer->flushQueue();
-            if ($sendFailures = $this->mailer->getErrors()) {
-                // Check to see if failed recipients were stored by the transport
-                if (!empty($sendFailures['failures'])) {
-                    $this->processSendFailures($sendFailures);
-                    $this->statHelper->deletePending();
-                }
+            foreach ($this->mailer->splitQueueBySender() as $emailAddresses) {
+                $this->statHelper->saveQueuedStats($emailAddresses);
+                $this->flushMailerQueue([]);
             }
+
+            $this->flushMailerQueue(['To', 'Cc', 'Bcc']);
         }
 
         if ($resetMailer) {
@@ -70,6 +67,23 @@ class SendEmailToContact
         }
 
         return $this;
+    }
+
+    /**
+     * Every sender's message needs the Bcc address, so only the last flush, of an empty queue, clears the recipients.
+     *
+     * @param string[] $resetEmailTypes
+     */
+    private function flushMailerQueue(array $resetEmailTypes): void
+    {
+        $this->mailer->flushQueue($resetEmailTypes);
+        if ($sendFailures = $this->mailer->getErrors()) {
+            // Check to see if failed recipients were stored by the transport
+            if (!empty($sendFailures['failures'])) {
+                $this->processSendFailures($sendFailures);
+                $this->statHelper->deletePending();
+            }
+        }
     }
 
     /**

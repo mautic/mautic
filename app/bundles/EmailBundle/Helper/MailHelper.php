@@ -612,6 +612,27 @@ class MailHelper
     }
 
     /**
+     * Leaves the contacts of one sender at a time in the queue, so that flushQueue() sends one message. When the loop stops early, the contacts of the other senders go back to the queue.
+     *
+     * @return iterable<string[]> the email addresses of the contacts of each sender
+     */
+    public function splitQueueBySender(): iterable
+    {
+        $remainingMetadata = $this->metadata;
+
+        try {
+            foreach ($remainingMetadata as $sender => $metadatum) {
+                unset($remainingMetadata[$sender]);
+                $this->metadata = [$sender => $metadatum];
+
+                yield array_keys($metadatum['contacts']);
+            }
+        } finally {
+            $this->metadata += $remainingMetadata;
+        }
+    }
+
+    /**
      * Resets the mailer.
      *
      * @param bool $cleanSlate
