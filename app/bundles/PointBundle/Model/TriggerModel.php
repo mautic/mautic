@@ -52,6 +52,13 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
      */
     private array $leadsWithRunningEvents = [];
 
+    /**
+     * The leads whose points changed while their trigger events ran, by lead ID.
+     *
+     * @var array<int, Lead>
+     */
+    private array $leadsWithNewPoints = [];
+
     public function __construct(
         protected IpLookupHelper $ipLookupHelper,
         protected LeadModel $leadModel,
@@ -107,6 +114,8 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
+     * A new trigger can run its events for the existing leads. When an event changes the points of its lead, the triggers for the new points run after all these events are done and logged.
+     *
      * @param Trigger $entity
      * @param bool    $unlock
      */
@@ -121,8 +130,11 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
             $events      = $entity->getEvents();
 
             $persist     = [];
+            $triedEvents = [];
             $ipAddress   = $this->ipLookupHelper->getIpAddress();
             $pointGroup  = $entity->getGroup();
+
+            $this->leadsWithNewPoints = [];
 
             foreach ($events as $event) {
                 $args = [
@@ -175,7 +187,8 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
 
                 /** @var Lead $l */
                 foreach ($leads as $l) {
-                    if ($this->triggerEvent($event->convertToArray(), $l, true)) {
+                    $triedEvents[$l->getId()][$event->getId()] = true;
+                    if ($this->triggerEventForExistingLead($event, $l)) {
                         $log = new LeadTriggerLog();
                         $log->setIpAddress($ipAddress);
                         $log->setEvent($event);
@@ -190,6 +203,25 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
             if ([] !== $persist) {
                 $this->triggerEventRepository->saveEntities($persist);
             }
+
+            foreach ($this->leadsWithNewPoints as $leadId => $lead) {
+                $this->triggerEventsExceptTried($lead, $triedEvents[$leadId] ?? []);
+            }
+        }
+    }
+
+    /**
+     * Triggers an event of a saved trigger without the triggers for the points that the event gives.
+     *
+     * @phpstan-impure
+     */
+    private function triggerEventForExistingLead(TriggerEvent $event, Lead $lead): bool
+    {
+        $this->leadsWithRunningEvents[$lead->getId()] = true;
+        try {
+            return (bool) $this->triggerEvent($event->convertToArray(), $lead, true);
+        } finally {
+            unset($this->leadsWithRunningEvents[$lead->getId()]);
         }
     }
 
@@ -399,20 +431,31 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
      */
     public function triggerEvents(Lead $lead): void
     {
-        $leadId = $lead->getId();
-        if (isset($this->leadsWithRunningEvents[$leadId])) {
+        if (isset($this->leadsWithRunningEvents[$lead->getId()])) {
+            $this->leadsWithNewPoints[$lead->getId()] = $lead;
+
             return;
         }
 
+        $this->triggerEventsExceptTried($lead, []);
+    }
+
+    /**
+     * Triggers the events for the lead's points until its points reach no new event.
+     *
+     * @param array<int, true> $triedEvents the events that must not run, by event ID
+     */
+    private function triggerEventsExceptTried(Lead $lead, array $triedEvents): void
+    {
+        $leadId                                = $lead->getId();
         $this->leadsWithRunningEvents[$leadId] = true;
-        $triedEvents                           = [];
         try {
             do {
                 $newlyTriedEvents = $this->triggerUntriedEvents($lead, $triedEvents);
                 $triedEvents += $newlyTriedEvents;
             } while ([] !== $newlyTriedEvents);
         } finally {
-            unset($this->leadsWithRunningEvents[$leadId]);
+            unset($this->leadsWithRunningEvents[$leadId], $this->leadsWithNewPoints[$leadId]);
         }
     }
 
