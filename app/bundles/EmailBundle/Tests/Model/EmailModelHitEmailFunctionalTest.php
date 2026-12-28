@@ -11,9 +11,12 @@ use Doctrine\ORM\Events;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
+use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Event\EmailOpenEvent;
 use Mautic\EmailBundle\Model\EmailModel;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
@@ -134,6 +137,30 @@ final class EmailModelHitEmailFunctionalTest extends MauticMysqlTestCase
         $this->hitEmailOutsideTheQueue($request);
 
         $this->assertSame(1, $this->fetchReadCount($email));
+    }
+
+    /**
+     * A queued hit whose read count update fails and the tracking pixel's open right after it are one open:
+     * the listeners run once and the stat gets one open detail.
+     */
+    public function testQueuedHitWhoseCountUpdateFailedIsNotRecordedAsAnOpen(): void
+    {
+        $email      = $this->createSentEmail();
+        $request    = $this->createOpenRequest();
+        $openEvents = new \ArrayObject();
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_ON_OPEN, function (EmailOpenEvent $event) use ($openEvents): void {
+            $openEvents->append($event);
+        });
+
+        $this->assertTrue($this->isHitFailedWhileTheEmailRowIsLocked($email, fn () => $this->hitEmailFromTheQueue($request)));
+        $this->hitEmailOutsideTheQueue($request);
+        $this->em->clear();
+
+        $this->assertCount(1, $openEvents);
+        $stat = self::getContainer()->get(EmailModel::class)->getEmailStatus(self::TRACKING_HASH);
+        $this->assertInstanceOf(Stat::class, $stat);
+        $this->assertSame(1, $stat->getOpenCount());
+        $this->assertCount(1, $stat->getOpenDetails());
     }
 
     /**
