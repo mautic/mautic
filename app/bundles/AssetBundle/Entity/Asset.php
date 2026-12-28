@@ -12,6 +12,7 @@ use ApiPlatform\Metadata\Put;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
+use Mautic\AssetBundle\ApiPlatform\AssetProcessor;
 use Mautic\AssetBundle\Validator\Constraints\Upload;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
@@ -33,7 +34,7 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('asset:assets:viewown')"),
-        new Post(security: "is_granted('asset:assets:create')"),
+        new Post(security: "is_granted('asset:assets:create')", processor: AssetProcessor::class),
         new Get(security: "is_granted('asset:assets:viewown', object)"),
         new Put(security: "is_granted('asset:assets:editown', object)"),
         new Patch(security: "is_granted('asset:assets:editother', object)"),

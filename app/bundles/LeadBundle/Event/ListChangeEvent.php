@@ -13,12 +13,12 @@ class ListChangeEvent extends Event
     private ?Lead $lead = null;
 
     /**
-     * @var Lead[]|null
+     * @var array<Lead|array<string, mixed>>|null
      */
     private ?array $leads = null;
 
     /**
-     * @param Lead[]|Lead $leads
+     * @param array<Lead|array<string, mixed>>|Lead $leads contacts as entities, or as rows with an "id" key as a segment rebuild sends them
      */
     public function __construct(
         Lead|array $leads,
@@ -48,6 +48,8 @@ class ListChangeEvent extends Event
 
     /**
      * Returns batch array of leads.
+     *
+     * @return array<Lead|array<string, mixed>>|null
      */
     public function getLeads(): ?array
     {
