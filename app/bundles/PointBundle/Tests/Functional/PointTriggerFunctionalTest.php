@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\PointBundle\Tests\Functional;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
@@ -12,6 +13,7 @@ use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PointBundle\Entity\Group;
 use Mautic\PointBundle\Entity\LeadTriggerLog;
+use Mautic\PointBundle\Entity\Point;
 use Mautic\PointBundle\Entity\Trigger;
 use Mautic\PointBundle\Entity\TriggerEvent;
 use Mautic\PointBundle\Model\PointGroupModel;
@@ -88,6 +90,52 @@ final class PointTriggerFunctionalTest extends MauticMysqlTestCase
             $this->assertQueuedEmailCount(1);
             $this->assertSame(1, $this->countTriggerLogs($triggerEvent, $lead));
         }
+    }
+
+    /**
+     * When sent emails give points, each trigger sends its email once, also a trigger that only these points reach.
+     */
+    public function testPointsForATriggerEmailDoNotSendItAgain(): void
+    {
+        $this->createSentEmailPointAction(2, false);
+        $triggerEvents = [];
+        foreach ([5, 5, 7] as $points) {
+            $triggerEvents[] = $this->createSendEmailEvent($this->createTrigger('Trigger', $points));
+        }
+
+        $leadModel = self::getContainer()->get(LeadModel::class);
+        $lead      = new Lead();
+        $leadModel->setFieldValues($lead, ['email' => 'pointtest@example.com', 'points' => 5], false, true, true);
+        $leadModel->saveEntity($lead);
+
+        $this->assertSame(7, $lead->getPoints());
+        $this->assertQueuedEmailCount(3);
+        foreach ($triggerEvents as $triggerEvent) {
+            $this->assertSame(1, $this->em->getRepository(Stat::class)->count(['email' => $triggerEvent->getProperties()['email'], 'lead' => $lead->getId()]));
+            $this->assertSame(1, $this->countTriggerLogs($triggerEvent, $lead));
+        }
+    }
+
+    /**
+     * An email that fails to send but gives points is not sent again because of its own points.
+     */
+    public function testPointsForAFailedTriggerEmailDoNotSendItAgain(): void
+    {
+        $this->createSentEmailPointAction(1, true);
+        $triggerEvent = $this->createSendEmailEvent($this->createTrigger('Trigger', 5));
+        $lead         = new Lead();
+        $dispatcher   = self::getContainer()->get(EventDispatcherInterface::class);
+        $dispatcher->addListener(EmailEvents::EMAIL_ON_SEND, function () use ($lead): void {
+            $this->assertSame(5, $lead->getPoints(), 'The email is sent only for the first points.');
+        }, 1);
+        $dispatcher->addListener(MessageEvent::class, fn (): never => throw new TransportException('The mail server is down.'));
+
+        $leadModel = self::getContainer()->get(LeadModel::class);
+        $leadModel->setFieldValues($lead, ['email' => 'pointtest@example.com', 'points' => 5], false, true, true);
+        $leadModel->saveEntity($lead);
+
+        $this->assertSame(6, $lead->getPoints());
+        $this->assertSame(0, $this->countTriggerLogs($triggerEvent, $lead));
     }
 
     public function testGroupPointsTriggerWithTagAction(): void
@@ -220,6 +268,19 @@ final class PointTriggerFunctionalTest extends MauticMysqlTestCase
         $this->em->persist($triggerEvent);
 
         return $triggerEvent;
+    }
+
+    /**
+     * Creates a point action that gives points for a sent email, for each email or only once for each contact.
+     */
+    private function createSentEmailPointAction(int $points, bool $isRepeatable): void
+    {
+        $pointAction = new Point();
+        $pointAction->setName('Points for a sent email');
+        $pointAction->setType('email.send');
+        $pointAction->setDelta($points);
+        $pointAction->setRepeatable($isRepeatable);
+        $this->em->persist($pointAction);
     }
 
     /**
