@@ -6,7 +6,6 @@ namespace Mautic\UserBundle\Event;
 
 use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
 use Mautic\UserBundle\Entity\User;
-use Mautic\UserBundle\Security\Authentication\Token\PluginToken;
 use Mautic\UserBundle\Security\Provider\UserProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -90,8 +89,6 @@ abstract class AuthenticationEvent extends Event
 
     /**
      * Get the token that has credentials, etc used to login.
-     *
-     * @return PluginToken
      */
     public function getToken(): TokenInterface
     {
