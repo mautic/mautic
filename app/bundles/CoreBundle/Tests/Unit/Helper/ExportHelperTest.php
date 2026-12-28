@@ -127,6 +127,18 @@ final class ExportHelperTest extends TestCase
         unlink($zipFilePath);
     }
 
+    public function testWriteToZipFileUsesSeparateFileForEachExport(): void
+    {
+        $firstZipFilePath  = $this->exportHelper->writeToZipFile('{"export":"first"}', [], '');
+        $this->filePaths[] = $firstZipFilePath;
+        $secondZipFilePath = $this->exportHelper->writeToZipFile('{"export":"second"}', [], '');
+        $this->filePaths[] = $secondZipFilePath;
+
+        $this->assertNotSame($firstZipFilePath, $secondZipFilePath);
+        $this->assertSame('{"export":"first"}', file_get_contents('zip://'.$firstZipFilePath.'#entity_data.json'));
+        $this->assertSame('{"export":"second"}', file_get_contents('zip://'.$secondZipFilePath.'#entity_data.json'));
+    }
+
     public function testWriteToZipFileIncludesAssetsWithCustomPath(): void
     {
         $filesystem = new Filesystem();

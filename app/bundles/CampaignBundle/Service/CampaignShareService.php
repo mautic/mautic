@@ -77,8 +77,7 @@ final readonly class CampaignShareService
 
         $jsonOutput = json_encode([$exportData], JSON_PRETTY_PRINT);
 
-        // Each share/export gets its own directory, never the shared ExportHelper default
-        // (sys_get_temp_dir().'/entity_data.zip'), so concurrent requests can't unlink or
+        // Each share/export gets its own directory, so concurrent requests can't unlink or
         // overwrite one another's archive.
         $tempDir = sys_get_temp_dir().'/mautic_campaign_share_'.bin2hex(random_bytes(16));
         $this->filesystem->mkdir($tempDir, 0700);

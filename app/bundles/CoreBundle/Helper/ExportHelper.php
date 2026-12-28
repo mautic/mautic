@@ -251,13 +251,16 @@ class ExportHelper
 
     /**
      * @param array<string|int, string> $assetList
+     * @param string                    $path      Directory for entity_data.zip. If empty, a uniquely named file is created in the
+     *                                             system temporary directory, and the caller has to delete it.
      */
     public function writeToZipFile(string $jsonOutput, array $assetList, string $path): string
     {
         if ('' === $path) {
-            $tempDir      = sys_get_temp_dir();
-            $jsonFilePath = sprintf('%s/entity_data.json', $tempDir);
-            $zipFilePath  = sprintf('%s/entity_data.zip', $tempDir);
+            // Use a unique name, so that exports running at the same time do not overwrite or delete each other's files.
+            $filePath     = sprintf('%s/entity_data_%s', sys_get_temp_dir(), bin2hex(random_bytes(16)));
+            $jsonFilePath = $filePath.'.json';
+            $zipFilePath  = $filePath.'.zip';
         } else {
             $jsonFilePath = sprintf('%s/entity_data.json', $path);
             $zipFilePath  = sprintf('%s/entity_data.zip', $path);
