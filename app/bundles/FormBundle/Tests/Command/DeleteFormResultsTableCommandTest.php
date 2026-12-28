@@ -11,7 +11,6 @@ use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Tests\FormTestHelperTrait;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -99,26 +98,22 @@ final class DeleteFormResultsTableCommandTest extends MauticMysqlTestCase
         $this->assertSame('The forms cannot be read.', $errorMessage);
     }
 
-    #[DataProvider('provideOtherTableNameFormats')]
-    public function testOnlyTablesOfDeletedFormsAreDropped(string $otherTableNameFormat): void
+    /**
+     * Another Mautic in the same database has its own table prefix, and its form IDs can be missing in this one.
+     */
+    public function testOnlyTablesOfDeletedFormsAreDropped(): void
     {
-        $tableName      = $this->createFormWithResultsTable();
-        $otherTableName = sprintf($otherTableNameFormat, $tableName);
-        $this->connection->executeStatement("CREATE TABLE {$otherTableName} LIKE {$tableName}");
+        $tableName              = $this->createFormWithResultsTable();
+        $tableNameOfDeletedForm = $this->getFormRepository()->getResultsTableName(999999, 'deleted');
+        $tableNamesToKeep       = [$tableName, $tableName.'_copy', 'other_'.$tableName, 'other_'.$tableNameOfDeletedForm];
+        foreach ([$tableNameOfDeletedForm, ...array_slice($tableNamesToKeep, 1)] as $newTableName) {
+            $this->connection->executeStatement("CREATE TABLE {$newTableName} LIKE {$tableName}");
+        }
 
         $this->executeCommand($this->getFormRepository());
 
-        $this->assertTableExists($tableName);
-        $this->assertTableExists($otherTableName);
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function provideOtherTableNameFormats(): iterable
-    {
-        yield 'another Mautic with its own prefix in the same database' => ['other_%s'];
-        yield 'a copy of the results table of an existing form' => ['%s_copy'];
+        array_map($this->assertTableExists(...), $tableNamesToKeep);
+        $this->assertFalse($this->connection->createSchemaManager()->tablesExist([$tableNameOfDeletedForm]), 'The table of a deleted form is dropped.');
     }
 
     public function testTableOfFormCreatedDuringTheRunIsNotDropped(): void
