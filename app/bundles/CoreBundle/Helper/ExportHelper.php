@@ -293,8 +293,10 @@ class ExportHelper
             }
 
             $zip->close();
-            @unlink($jsonFilePath);
         }
+
+        // The JSON file must not stay behind, even if the ZIP file could not be created.
+        @unlink($jsonFilePath);
 
         return $zipFilePath;
     }
