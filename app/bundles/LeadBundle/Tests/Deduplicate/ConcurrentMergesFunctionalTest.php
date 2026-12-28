@@ -139,6 +139,38 @@ final class ConcurrentMergesFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals([['id' => $thirdContact->getId(), 'points' => 15, 'city' => 'Madrid']], $this->fetchContacts());
     }
 
+    /**
+     * Another request merged the same two contacts in the other direction, so only the loser is left.
+     */
+    public function testAMergeReturnsTheLoserWhenAnotherRequestDeletedTheWinner(): void
+    {
+        $winner = $this->createContact('winner@example.com', 10);
+        $loser  = $this->createContact('loser@example.com', 5);
+        $this->mergeInAnotherRequest($loser, $winner, 'Madrid');
+
+        $contact = self::getContainer()->get(ContactMerger::class)->merge($winner, $loser);
+
+        $this->assertSame($loser, $contact);
+        $this->assertSame(['Madrid', 15], [$contact->getProfileFields()['city'], $contact->getPoints()]);
+        $this->assertEquals([['id' => $loser->getId(), 'points' => 15, 'city' => 'Madrid']], $this->fetchContacts());
+    }
+
+    /**
+     * Another request merged the second of three duplicates into the first one. The third one must still get the points
+     * and the city of both.
+     */
+    public function testDuplicatesAreMergedWhenAnotherRequestDeletedOneInTheMiddle(): void
+    {
+        $firstContact  = $this->createContact('first@example.com', 5);
+        $secondContact = $this->createContact('second@example.com', 10);
+        $thirdContact  = $this->createContact('third@example.com');
+        $this->mergeInAnotherRequest($firstContact, $secondContact, 'Madrid');
+
+        self::getContainer()->get(ContactDeduper::class)->mergeContacts([$firstContact, $secondContact, $thirdContact]);
+
+        $this->assertEquals([['id' => $thirdContact->getId(), 'points' => 15, 'city' => 'Madrid']], $this->fetchContacts());
+    }
+
     private function getDispatcher(): EventDispatcherInterface
     {
         return self::getContainer()->get(EventDispatcherInterface::class);
