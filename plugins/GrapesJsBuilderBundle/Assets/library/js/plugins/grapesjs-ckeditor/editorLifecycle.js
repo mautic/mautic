@@ -5,7 +5,8 @@ import { createHtmlElem } from './dom';
 import { injectDataStorage, injectEditorInstant, setElementProperty } from './iframe';
 import { isOpenPanelOverlapGjsToolbar } from './overlap';
 
-const ARABIC_CHARACTER_PATTERN = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+// Letters only, Arabic digits and punctuation also appear in left to right text
+const ARABIC_LETTER_PATTERN = /(?=\p{Script=Arabic})\p{L}/u;
 const RTL_LIST_CLASS = 'grapesjs-ckeditor-rtl-list';
 
 export const editorLifecycleMixin = {
@@ -415,6 +416,7 @@ export const editorLifecycleMixin = {
    */
   updateListDirection(ckeditor) {
     const { domConverter } = ckeditor.editing.view;
+    const isContainerLtr = this.getContainerDirection() === 'ltr';
 
     this.getEditorEditableElement(ckeditor)
       ?.querySelectorAll('ul, ol')
@@ -426,7 +428,7 @@ export const editorLifecycleMixin = {
 
         list.classList.toggle(
           RTL_LIST_CLASS,
-          !this.hasContentDirection(viewList) && this.hasArabicItems(list)
+          !isContainerLtr && !this.hasContentDirection(viewList) && this.hasArabicItems(list)
         );
       });
   },
@@ -452,6 +454,25 @@ export const editorLifecycleMixin = {
   },
 
   /**
+   * Gets the direction set on the edited component or on the closest of its parents. It is read from
+   * the components because MJML renders a default direction on elements that have none in the content.
+   *
+   * @returns {string|undefined}
+   */
+  getContainerDirection() {
+    for (let element = this.el; element; element = element.parentElement) {
+      const component = element.__gjsv?.model;
+      const { dir, direction } = component?.getAttributes() ?? {};
+      const value = component?.getStyle().direction || direction || dir;
+      if (value) {
+        return `${value}`.trim().toLowerCase();
+      }
+    }
+
+    return undefined;
+  },
+
+  /**
    * Checks if the items of a list contain Arabic text, leaving out its nested lists.
    *
    * @param {HTMLElement} list
@@ -462,7 +483,7 @@ export const editorLifecycleMixin = {
 
     while (walker.nextNode()) {
       const { data, parentElement } = walker.currentNode;
-      if (ARABIC_CHARACTER_PATTERN.test(data) && parentElement.closest('ul, ol') === list) {
+      if (ARABIC_LETTER_PATTERN.test(data) && parentElement.closest('ul, ol') === list) {
         return true;
       }
     }
