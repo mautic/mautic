@@ -8,6 +8,7 @@ use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\OptimisticLockException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Test\ReflectionHelper;
+use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
@@ -21,6 +22,7 @@ use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Model\RoleModel;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mailer\Mailer;
@@ -796,6 +798,31 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         };
 
         $testCustomReplyTo();
+    }
+
+    /**
+     * An unexpected error can hold SQL and table names, so the API answers with its generic error.
+     */
+    public function testSendToContactHidesAnUnexpectedError(): void
+    {
+        $contact = new Lead();
+        $contact->setEmail('jane@api.test');
+        $this->em->persist($contact);
+        $email = new Email();
+        $email->setName('API email');
+        $email->setSubject('API email');
+        $email->setCustomHtml('Hello');
+        $this->em->persist($email);
+        $this->em->flush();
+        $this->client->disableReboot();
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_ON_SEND, static function (): never {
+            throw new \RuntimeException('Made up');
+        });
+
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$email->getId()}/contact/{$contact->getId()}/send");
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_INTERNAL_SERVER_ERROR);
+        $this->assertStringNotContainsString('Made up', (string) $this->client->getResponse()->getContent());
     }
 
     public function testGetEmails(): void
