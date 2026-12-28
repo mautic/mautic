@@ -41,8 +41,9 @@ final class EmailModelHitEmailFunctionalTest extends MauticMysqlTestCase
             /**
              * Takes the message of the error thrown on the first stat update.
              */
-            public function __construct(private readonly string $errorMessage)
-            {
+            public function __construct(
+                private readonly string $errorMessage,
+            ) {
             }
 
             /**
@@ -113,10 +114,9 @@ final class EmailModelHitEmailFunctionalTest extends MauticMysqlTestCase
         $email   = $this->createSentEmail();
         $request = $this->createOpenRequest();
 
-        if ($this->isHitFailedWhileTheEmailRowIsLocked($email, fn () => $this->hitEmailFromTheQueue($request))) {
-            self::getContainer()->get(ManagerRegistry::class)->resetManager();
-            $this->hitEmailFromTheQueue($request);
-        }
+        $this->assertTrue($this->isHitFailedWhileTheEmailRowIsLocked($email, fn () => $this->hitEmailFromTheQueue($request)));
+        self::getContainer()->get(ManagerRegistry::class)->resetManager();
+        $this->hitEmailFromTheQueue($request);
 
         $this->assertSame(1, $this->fetchReadCount($email));
     }
