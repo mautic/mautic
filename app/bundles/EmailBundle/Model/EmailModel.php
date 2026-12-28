@@ -418,6 +418,10 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
+     * Records an open of the email.
+     * The read is counted before the stat changes and before the listeners run, so a hit whose count fails leaves nothing behind for its retry.
+     * Outside the queue nothing retries the hit, so its stat stays unread and the next open counts the read.
+     *
      * @param Stat|string|null $stat                    The null is just for BC reasons, should be Stat|string
      * @param bool             $throwDoctrineExceptions in asynchronous processing; we do not wish to ignore the error, rather let the messenger do the handling
      *
@@ -481,9 +485,28 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             }
         }
 
-        $firstTime = false;
-        if (!$stat->getIsRead()) {
-            $firstTime = true;
+        $firstTime     = !$stat->getIsRead();
+        $isCountFailed = false;
+
+        // Only up counts if associated with both an email and lead
+        if ($firstTime && $email && $lead) {
+            try {
+                $this->em->getConnection()->transactional(function () use ($stat, $email, $readDateTime): void {
+                    if ($this->getStatRepository()->markReadIfUnread($stat->getId(), $readDateTime->getDateTime())) {
+                        $this->emailRepository->incrementReadCount($email->getId(), $email->isVariant());
+                    }
+                });
+            } catch (\Exception $exception) {
+                if ($throwDoctrineExceptions) {
+                    throw $exception;
+                }
+
+                $isCountFailed = true;
+                error_log($exception);
+            }
+        }
+
+        if ($firstTime) {
             $stat->setIsRead(true);
             $stat->setDateRead($readDateTime->getDateTime());
         }
@@ -507,25 +530,11 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             $this->dispatcher->dispatch($event, EmailEvents::EMAIL_ON_OPEN);
         }
 
-        // Only up counts if associated with both an email and lead
-        if ($firstTime && $email && $lead) {
-            try {
-                $this->em->getConnection()->transactional(function () use ($stat, $email, $readDateTime): void {
-                    if ($this->getStatRepository()->markReadIfUnread($stat->getId(), $readDateTime->getDateTime())) {
-                        $this->emailRepository->incrementReadCount($email->getId(), $email->isVariant());
-                    }
-                });
-            } catch (\Exception $exception) {
-                $stat->setIsRead(false);
-                $stat->setDateRead(null);
-
-                if ($throwDoctrineExceptions) {
-                    throw $exception;
-                }
-
-                error_log($exception);
-            }
+        if ($isCountFailed) {
+            $stat->setIsRead(false);
+            $stat->setDateRead(null);
         }
+
         if ($email) {
             $this->em->persist($email);
         }
