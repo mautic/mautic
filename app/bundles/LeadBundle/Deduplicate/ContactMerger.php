@@ -51,9 +51,9 @@ class ContactMerger
     }
 
     /**
-     * Merges the loser into the winner and deletes the loser. When another request has already done it, only the custom
-     * fields and the points of the winner are loaded again. Points that are not saved yet stay, and the save of the winner
-     * adds them.
+     * Merges the loser into the winner and deletes the loser. When another request has already merged or deleted one of
+     * them, the other one is returned, the loser too, and only its custom fields and its points are loaded again. Its
+     * points that are not saved yet stay, and its next save adds them.
      *
      * @throws SameContactException
      */
@@ -70,15 +70,17 @@ class ContactMerger
 
     private function performMerge(Lead $winner, Lead $loser): Lead
     {
-        if ([$winner->getId()] === $this->repo->lockContacts($winner, $loser)) {
-            $this->logger->debug('CONTACT: ID# '.$loser->getId().' is not merged into ID# '.$winner->getId().' because another request has already merged or deleted it');
-            $winner->setFields($this->leadRepository->getFieldValues($winner->getId()));
+        $existingContactIds = $this->repo->lockContacts($winner, $loser);
+        if (1 === count($existingContactIds)) {
+            $this->logger->debug('CONTACT: ID# '.$loser->getId().' is not merged into ID# '.$winner->getId().' because another request has already merged or deleted one of them');
+            $remainingContact = [$winner->getId()] === $existingContactIds ? $winner : $loser;
+            $remainingContact->setFields($this->leadRepository->getFieldValues($remainingContact->getId()));
 
-            if ([] === $winner->getPointChanges()) {
-                $winner->setActualPoints($winner->getField('points')['value'] ?? $winner->getPoints());
+            if ([] === $remainingContact->getPointChanges()) {
+                $remainingContact->setActualPoints($remainingContact->getField('points')['value'] ?? $remainingContact->getPoints());
             }
 
-            return $winner;
+            return $remainingContact;
         }
 
         $this->logger->debug('CONTACT: ID# '.$loser->getId().' will be merged into ID# '.$winner->getId());
