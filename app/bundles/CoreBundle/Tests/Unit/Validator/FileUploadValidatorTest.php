@@ -208,6 +208,28 @@ final class FileUploadValidatorTest extends TestCase
         $fileUploadValidator->checkRemoteMimeTypes('application/pdf', 'application/zip', 'xlsx', ['xlsx', 'docx', 'pdf']);
     }
 
+    #[TestDox('Remote asset: unknown mimetype does not vouch for generic zip content')]
+    public function testRemoteUnknownMimeTypeDoesNotVouchForGenericZip(): void
+    {
+        $translatorMock = $this->createMock(TranslatorInterface::class);
+        $translatorMock->method('trans')
+            ->willReturn('Invalid mimetype');
+
+        $fileUploadValidator = new FileUploadValidator($translatorMock);
+
+        foreach ([
+            ['application/x-remote-unknown', 'application/zip'],
+            ['application/zip', 'application/x-remote-unknown'],
+        ] as [$headerMimeType, $magicMimeType]) {
+            try {
+                $fileUploadValidator->checkRemoteMimeTypes($headerMimeType, $magicMimeType, 'xlsx', ['xlsx', 'pdf']);
+                $this->fail('Expected FileInvalidException for '.$headerMimeType.' / '.$magicMimeType);
+            } catch (FileInvalidException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     #[TestDox('Remote asset: generic zip stays rejected for plain zip and other extensions')]
     public function testRemoteGenericZipRejectedForOtherExtensions(): void
     {

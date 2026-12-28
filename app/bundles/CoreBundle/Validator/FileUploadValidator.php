@@ -202,11 +202,20 @@ final readonly class FileUploadValidator
      */
     private function checkSpecificRemoteMimeType(string $mimeType, ?string $extension, array $allowedExtensions): void
     {
-        $this->checkMimeType($mimeType, $allowedExtensions);
+        // The shared helpers accept a mimetype with no known extension
+        // mapping, but that is not a specific signal: an unknown header
+        // must not vouch for generic zip content. Require a nonempty
+        // mapping containing the URL extension.
+        $extensions = $this->getExtensionsByMimeType(strtolower($mimeType));
 
-        if (null !== $extension) {
-            $this->checkMimeTypesMatchExtension([$mimeType], $extension);
+        if (null === $extension || !in_array($extension, $extensions, true)) {
+            $this->throwException('mautic.asset.asset.error.mimetype.not.match.extension', [
+                '%fileMimetype%'  => strtolower($mimeType),
+                '%fileExtension%' => (string) $extension,
+            ]);
         }
+
+        $this->checkMimeType($mimeType, $allowedExtensions);
     }
 
     /**

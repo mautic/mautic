@@ -71,8 +71,17 @@ final class UploadValidator extends ConstraintValidator
                 ->addViolation();
         }
 
-        $extension       = $this->parseExtension(parse_url((string) $asset->getRemotePath(), PHP_URL_PATH) ?: null);
-        $headerMimeType  = $asset->getRemoteMimeTypeFromHeader();
+        $extension      = $this->parseExtension(parse_url((string) $asset->getRemotePath(), PHP_URL_PATH) ?: null);
+        $headerMimeType = $asset->getRemoteMimeTypeFromHeader();
+
+        // An unresolved header (e.g. HEAD returned 404) already fails
+        // validation, so reject before requesting the body for magic bytes.
+        if (!$headerMimeType) {
+            $this->validateMimeType('');
+
+            return;
+        }
+
         $magicMimeType = $asset->getRemoteMimeTypeFromMagicBytes();
 
         // An unresolved mimetype keeps its dedicated violation. Otherwise
@@ -81,7 +90,7 @@ final class UploadValidator extends ConstraintValidator
         // zip-based formats (docx/xlsx/pptx, ODF, EPUB), and the remaining
         // signal must identify the file specifically. See
         // FileUploadValidator::checkRemoteMimeTypes().
-        if (!$headerMimeType || !$magicMimeType) {
+        if (!$magicMimeType) {
             $this->validateMimeType('');
 
             return;
