@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Command;
 
 use Doctrine\DBAL\Exception\InvalidArgumentException as DBALInvalidArgumentException;
+use Doctrine\ORM\OptimisticLockException;
 use Mautic\CampaignBundle\Command\ResumeStuckCampaignCommand;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
@@ -23,6 +24,7 @@ use Mautic\CoreBundle\ProcessSignal\Exception\SignalCaughtException;
 use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 use Mautic\LeadBundle\Model\LeadModel;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -32,22 +34,33 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ResumeStuckCampaignSummaryFailureTest extends TestCase
 {
-    public function testFailedSummaryUpdateKeepsTheExitCodeOfASignal(): void
+    /**
+     * @return iterable<string, array{\Exception}>
+     */
+    public static function provideSummaryExceptions(): iterable
     {
-        $exitCode = $this->runCommand(new SignalCaughtException(ProcessSignalService::SIGTERM));
+        yield 'database error' => [new DBALInvalidArgumentException('Update failed')];
+        yield 'optimistic lock' => [new OptimisticLockException('Update failed', null)];
+    }
+
+    #[DataProvider('provideSummaryExceptions')]
+    public function testFailedSummaryUpdateKeepsTheExitCodeOfASignal(\Exception $summaryException): void
+    {
+        $exitCode = $this->runCommand(new SignalCaughtException(ProcessSignalService::SIGTERM), $summaryException);
 
         $this->assertSame(ExitCode::TERMINATED, $exitCode);
     }
 
-    public function testFailedSummaryUpdateKeepsTheExceptionOfTheProcessing(): void
+    #[DataProvider('provideSummaryExceptions')]
+    public function testFailedSummaryUpdateKeepsTheExceptionOfTheProcessing(\Exception $summaryException): void
     {
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Processing failed');
 
-        $this->runCommand(new \RuntimeException('Processing failed'));
+        $this->runCommand(new \RuntimeException('Processing failed'), $summaryException);
     }
 
-    private function runCommand(\Exception $processingException): int
+    private function runCommand(\Exception $processingException, \Exception $summaryException): int
     {
         $campaignRepository = $this->createStub(CampaignRepository::class);
         $campaignRepository->method('getEntity')
@@ -56,7 +69,7 @@ final class ResumeStuckCampaignSummaryFailureTest extends TestCase
         $summaryModel = $this->createMock(SummaryModel::class);
         $summaryModel->expects($this->once())
             ->method('persistSummaries')
-            ->willThrowException(new DBALInvalidArgumentException('Deadlock found'));
+            ->willThrowException($summaryException);
 
         $eventLogger = $this->createStub(EventLogger::class);
         $eventLogger->method('getSummaryModel')

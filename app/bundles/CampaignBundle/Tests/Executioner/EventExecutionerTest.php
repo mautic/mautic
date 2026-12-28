@@ -6,6 +6,7 @@ namespace Mautic\CampaignBundle\Tests\Executioner;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Exception\InvalidArgumentException as DBALInvalidArgumentException;
+use Doctrine\ORM\OptimisticLockException;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
@@ -32,6 +33,7 @@ use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Form\Type\EmailSendType;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Form\Type\PointActionType;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 
@@ -308,18 +310,28 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
         $this->getEventExecutioner()->executeLogs($event, $logs);
     }
 
-    public function testFailedSummaryUpdateIsLogged(): void
+    /**
+     * @return iterable<string, array{\Exception}>
+     */
+    public static function provideSummaryExceptions(): iterable
+    {
+        yield 'database error' => [new DBALInvalidArgumentException('Update failed')];
+        yield 'optimistic lock' => [new OptimisticLockException('Update failed', null)];
+    }
+
+    #[DataProvider('provideSummaryExceptions')]
+    public function testFailedSummaryUpdateIsLogged(\Exception $summaryException): void
     {
         $summaryModel = $this->createStub(SummaryModel::class);
         $summaryModel->method('persistSummaries')
-            ->willThrowException(new DBALInvalidArgumentException('Deadlock found'));
+            ->willThrowException($summaryException);
         $this->eventLogger->method('getSummaryModel')
             ->willReturn($summaryModel);
 
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects($this->once())
             ->method('error')
-            ->with('CAMPAIGN: Could not update the campaign summary: Deadlock found');
+            ->with('CAMPAIGN: Could not update the campaign summary: Update failed');
 
         $this->getEventExecutioner($logger)->persistSummaries();
     }
