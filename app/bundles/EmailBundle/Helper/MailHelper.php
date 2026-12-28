@@ -1034,6 +1034,27 @@ class MailHelper
     }
 
     /**
+     * Empties the batch without sending it.
+     *
+     * @return array<string, int[]> the IDs of the contacts who were in the batch, by email address
+     */
+    public function discardQueue(): array
+    {
+        $contactIdsByAddress = [];
+        foreach ($this->metadata as $metadatum) {
+            foreach ($metadatum['contactIds'] ?? [] as $address => $contactIds) {
+                $contactIdsByAddress[$address] = array_merge($contactIdsByAddress[$address] ?? [], $contactIds);
+            }
+        }
+
+        $this->metadata = [];
+        $this->removeQueuedRecipients();
+        $this->message->to();
+
+        return $contactIdsByAddress;
+    }
+
+    /**
      * Helper method to set CC or BCC recipients.
      *
      * @param string                    $type      Type of recipient (cc or bcc)
