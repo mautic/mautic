@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Mautic\ChannelBundle\EventListener;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\EntityManagerClosed;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
@@ -39,6 +41,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
         private readonly EventCollector $eventCollector,
         private readonly LoggerInterface $logger,
         private readonly TranslatorInterface $translator,
+        private readonly EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -82,6 +85,9 @@ final class CampaignSubscriber implements EventSubscriberInterface
     }
 
     /**
+     * A closed entity manager stops the message, so that the contacts without a result wait for the next run instead of failing.
+     *
+     * @throws EntityManagerClosed
      * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException
      * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException
      * @throws \ReflectionException
@@ -129,6 +135,10 @@ final class CampaignSubscriber implements EventSubscriberInterface
                 $successfullyExecuted = $this->sendChannelMessage($channelLogs, $channel, $this->messageChannels[$id][$channel]);
 
                 $this->passExecutedLogs($pendingEvent, $successfullyExecuted, $preferenceBuilder);
+
+                if (!$this->entityManager->isOpen()) {
+                    throw EntityManagerClosed::create();
+                }
             }
             ++$priority;
         }

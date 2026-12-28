@@ -150,7 +150,8 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
             $eventDispatcher,
             $eventCollector,
             new NullLogger(),
-            $this->createStub(Translator::class)
+            $this->createStub(Translator::class),
+            $entityManager
         );
 
         $this->dispatcher->addSubscriber($campaignSubscriber);
