@@ -60,7 +60,7 @@ final class SAMLSubscriberTest extends TestCase
 
         $this->event->expects($this->once())
             ->method('setResponse')
-            ->with(new RedirectResponse($redirect));
+            ->with(self::callback(static fn (RedirectResponse $response): bool => $redirect === $response->getTargetUrl()));
 
         $subscriber->onKernelRequest($this->event);
     }
