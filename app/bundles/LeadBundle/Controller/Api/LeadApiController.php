@@ -606,6 +606,9 @@ final class LeadApiController extends CommonApiController
     }
 
     /**
+     * When another request merged or deleted the edited contact after this one loaded it, nothing is saved and the answer
+     * is a conflict. The next request finds the contact it was merged into.
+     *
      * @param Lead                 $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
@@ -621,7 +624,9 @@ final class LeadApiController extends CommonApiController
 
             if ($entity->getId() && $existingEntity->getId()) {
                 try {
-                    $entity = $this->contactMerger->merge($entity, $existingEntity);
+                    if ($entity !== $this->contactMerger->merge($entity, $existingEntity)) {
+                        return $this->returnError('mautic.lead.api.error.contact.merged', Response::HTTP_CONFLICT);
+                    }
                 } catch (SameContactException) {
                 }
             } elseif ($existingEntity->getId()) {
