@@ -7,6 +7,7 @@ namespace Mautic\UserBundle\Tests\Security;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Tests\Traits\CreateEntityTrait;
 use Ramsey\Uuid\Uuid;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
 final class UserLoginTest extends MauticMysqlTestCase
@@ -50,5 +51,30 @@ final class UserLoginTest extends MauticMysqlTestCase
         // user has logged in
         $title = $crawler->filterXPath('//head/title')->text();
         $this->assertStringContainsString('Dashboard |', $title);
+    }
+
+    /**
+     * The login is shown inside the page when the session has expired.
+     */
+    public function testInPageLoginWithWeakPasswordShowsPasswordReset(): void
+    {
+        $this->logoutUser();
+        $user = $this->createUser($this->createRole(), 'weak@example.com', '123456');
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/login');
+        $form    = $crawler->filter('form')->form([
+            '_username' => $user->getUserIdentifier(),
+            '_password' => '123456',
+        ]);
+        $this->client->xmlHttpRequest(Request::METHOD_POST, $form->getUri(), $form->getPhpValues());
+
+        $this->assertResponseIsSuccessful();
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertStringContainsString('Your password is too weak. Please reset it.', (string) $response['flashes']);
+
+        $content = new Crawler($response['newContent']);
+        $this->assertCount(1, $content->filter('form[name="passwordreset"]'));
+        $this->assertSame('Reset password', $content->filter('h1.page-header-title')->text());
     }
 }
