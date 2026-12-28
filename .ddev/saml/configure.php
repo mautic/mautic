@@ -29,7 +29,18 @@ $providerUrl  = $isCodespaces
     ? str_replace('-8443.', '-8087.', $mauticUrl)
     : preg_replace('/:\d+$/', '', $mauticUrl).':8087';
 
-$settings = [];
+// Only these settings are changed, so that a saved SAML certificate and private key are kept.
+$settings = [
+    'saml_idp_metadata'            => '',
+    'saml_idp_entity_id'           => $mauticUrl,
+    'saml_idp_email_attribute'     => 'email',
+    'saml_idp_username_attribute'  => 'username',
+    'saml_idp_firstname_attribute' => 'firstname',
+    'saml_idp_lastname_attribute'  => 'lastname',
+    // The Administrator role, so that users created by SAML can open every page.
+    'saml_idp_default_role'        => 1,
+];
+
 if ('on' === $action) {
     $metadata = false;
     for ($try = 0; $try < 30 && false === $metadata; ++$try) {
@@ -43,16 +54,7 @@ if ('on' === $action) {
         fail('Could not read the metadata of '.$providerUrl.'. Is the "saml" service running?');
     }
 
-    $settings = [
-        'saml_idp_metadata'            => base64_encode($metadata),
-        'saml_idp_entity_id'           => $mauticUrl,
-        'saml_idp_email_attribute'     => 'email',
-        'saml_idp_username_attribute'  => 'username',
-        'saml_idp_firstname_attribute' => 'firstname',
-        'saml_idp_lastname_attribute'  => 'lastname',
-        // The Administrator role, so that users created by SAML can open every page.
-        'saml_idp_default_role'        => 1,
-    ];
+    $settings['saml_idp_metadata'] = base64_encode($metadata);
 }
 
 $parameters = [];
@@ -64,14 +66,17 @@ if ('' !== $current && !str_contains($current, 'entityID="'.$providerUrl.METADAT
     fail('Mautic is already set up with another SAML identity provider. Remove it in Configuration > User/Authentication Settings first.');
 }
 
-foreach (array_keys($parameters) as $name) {
-    if (str_starts_with((string) $name, 'saml_idp_')) {
-        unset($parameters[$name]);
-    }
+if ('off' === $action && '' === $current) {
+    exit(0);
+}
+
+$parameters = array_diff_key($parameters, $settings);
+if ('on' === $action) {
+    $parameters += $settings;
 }
 
 // Write to a temporary file first, so that a failed write does not damage the configuration.
-$content       = "<?php\n\$parameters = ".var_export($parameters + $settings, true).";\n";
+$content       = "<?php\n\$parameters = ".var_export($parameters, true).";\n";
 $temporaryFile = $configFile.'.tmp';
 if (strlen($content) !== @file_put_contents($temporaryFile, $content)
     || !chmod($temporaryFile, fileperms($configFile) & 0777)
