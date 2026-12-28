@@ -34,6 +34,8 @@ To test a pull request that changes SAML login, run
 
 in the terminal. It starts a local identity provider and turns SAML login on in Mautic. Open Mautic in a private window and log in as `user1` (a new user, which Mautic creates) or `admin` (the existing administrator). The password is `password` for both. Run `ddev saml off` to turn SAML login off again.
 
+If you created your Codespace before `ddev saml` was added, run `.devcontainer/setup-project.sh` once first. It sets up the port of the identity provider.
+
 ### CLI
 
 This environment allows you to run all the Mautic command lines which can get handy if you need to emulate a cron job.

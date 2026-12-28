@@ -6,18 +6,27 @@
 
 set -e
 
+stop_provider() {
+    if [ -n "$(docker ps -q --filter "name=^ddev-${DDEV_SITENAME}-saml$")" ]; then
+        docker stop "ddev-${DDEV_SITENAME}-saml" > /dev/null
+    fi
+}
+
 case "$1" in
     on)
         ddev start -y --profiles=saml
-        ddev exec php .ddev/saml/configure.php on
+        if ! ddev exec php .ddev/saml/configure.php on; then
+            stop_provider
+            exit 1
+        fi
         echo "SAML login is on. Open Mautic in a private window and log in as:"
         echo "  user1 / password  (new user, Mautic creates it)"
         echo "  admin / password  (existing Mautic administrator)"
         echo "Edit the users in .ddev/saml/authsources.php. Run \"ddev saml off\" to turn it off."
         ;;
     off)
+        stop_provider
         ddev exec php .ddev/saml/configure.php off
-        docker stop "ddev-${DDEV_SITENAME}-saml" > /dev/null 2>&1 || true
         echo "SAML login is off."
         ;;
     *)
