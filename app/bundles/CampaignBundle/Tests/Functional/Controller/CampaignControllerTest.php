@@ -22,6 +22,7 @@ use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -333,6 +334,8 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('application/zip', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('.zip', (string) $response->headers->get('Content-Disposition'));
+        $this->assertInstanceOf(BinaryFileResponse::class, $response);
+        $this->assertFileDoesNotExist($response->getFile()->getPathname());
     }
 
     public function testBatchExportAction(): void
@@ -354,6 +357,8 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
         $this->assertEquals('application/zip', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('.zip', (string) $response->headers->get('Content-Disposition'));
+        $this->assertInstanceOf(BinaryFileResponse::class, $response);
+        $this->assertFileDoesNotExist($response->getFile()->getPathname());
     }
 
     public function testExportActionAccessDenied(): void

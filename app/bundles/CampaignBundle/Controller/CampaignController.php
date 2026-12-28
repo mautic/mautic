@@ -201,7 +201,7 @@ final class CampaignController extends AbstractStandardFormController
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        return $exportHelper->downloadAsZip($filePath, $exportFileName);
+        return $exportHelper->downloadAsZip($filePath, $exportFileName)->deleteFileAfterSend();
     }
 
     public function exportAction(ExportHelper $exportHelper, CampaignModel $campaignModel, int $objectId): JsonResponse|BinaryFileResponse|Response
