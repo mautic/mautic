@@ -53,6 +53,30 @@ final class TweetControllerTest extends MauticMysqlTestCase
         $this->assertSame(1, $this->tweetsRepo->count(['name' => $name]));
     }
 
+    /**
+     * A list of tweets opens this window for a new tweet, and gets the tweet when it is saved.
+     */
+    public function testCreateTweetInTheWindowOfAList(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/tweets/new?modal=1&contentOnly=1&updateSelect=list_of_tweets');
+        $this->assertResponseIsSuccessful();
+        $form = $crawler->selectButton('Save & Close')->form();
+        $form['twitter_tweet[name]']->setValue('Tweet of the window');
+        $form['twitter_tweet[text]']->setValue('Here is the tweet of the window');
+
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest($form->getMethod(), $form->getUri(), $form->getPhpValues());
+
+        $this->assertResponseIsSuccessful();
+        $tweet = $this->tweetsRepo->findOneBy(['name' => 'Tweet of the window']);
+        $this->assertInstanceOf(Tweet::class, $tweet);
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame(
+            [true, 'list_of_tweets', $tweet->getId(), 'Tweet of the window'],
+            [$response['closeModal'], $response['updateSelect'], $response['id'], $response['name']]
+        );
+    }
+
     public function testEditAction(): void
     {
         $tweet = $this->tweetsRepo->findOneBy([]);
