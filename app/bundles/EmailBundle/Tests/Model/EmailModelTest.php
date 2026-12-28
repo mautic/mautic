@@ -674,7 +674,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->mailHelper->method('queue')->willReturn([true, []]);
         $this->statRepository->expects($this->never())->method('deleteStats');
 
-        $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true]);
+        $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
 
         $this->assertSame([$checkedContactIds[1] => 'Made up'], $errors);
     }
@@ -687,7 +687,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $email->getTranslationChildren()->set(2, $translation);
         $this->mailHelper->expects($this->once())->method('queue')->willReturn([true, []]);
 
-        $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true]);
+        $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
 
         $this->assertSame([2 => 'Made up'], $errors);
     }
@@ -704,7 +704,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->statRepository->expects($this->never())->method('deleteStats');
         $this->emailRepository->expects($this->once())->method('upCountSent')->with(2, 1);
 
-        $errors = $this->emailModel->sendEmail($email, $contacts, ['return_errors' => true]);
+        $errors = $this->emailModel->sendEmail($email, $contacts, ['return_errors' => true, 'continue_on_error' => true]);
 
         $this->assertSame([1 => 'Made up'], $errors);
     }
@@ -725,9 +725,55 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             ->method('deleteStats')
             ->willThrowException(new \RuntimeException('Made up'));
 
-        $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true]);
+        $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
 
         $this->assertSame([2 => 'Not sent'], $errors);
+    }
+
+    /**
+     * @return iterable<string, array{?int, bool}>
+     */
+    public static function provideUnexpectedErrors(): iterable
+    {
+        yield 'the email cannot be prepared' => [1, false];
+        yield 'the stats cannot be deleted' => [null, true];
+    }
+
+    /**
+     * @param ?int $failingEmailId The mailer throws an error when it gets the email with this ID
+     */
+    #[DataProvider('provideUnexpectedErrors')]
+    public function testUnexpectedErrorIsThrownWithoutContinueOnError(?int $failingEmailId, bool $isStatDeletionFailing): void
+    {
+        $email = $this->prepareEmailToTwoContacts($failingEmailId);
+        $this->mailHelper->method('queue')->willReturn([false, ['Not sent']]);
+        if ($isStatDeletionFailing) {
+            $this->statRepository->method('deleteStats')->willThrowException(new \RuntimeException('Made up'));
+        }
+
+        $this->expectExceptionObject(new \RuntimeException('Made up'));
+        $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true]);
+    }
+
+    public function testMailerThrowsUnexpectedErrorsWithoutContinueOnError(): void
+    {
+        $email = $this->prepareEmailToTwoContacts();
+        $this->mailHelper->method('queue')->willReturn([true, []]);
+        $this->mailHelper->expects($this->atLeastOnce())->method('setShouldReturnErrors')->with(false);
+
+        $this->assertSame([], $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true]));
+    }
+
+    /**
+     * The mailer skips the flush after a fatal error and keeps the contacts. A second flush would send them an empty email.
+     */
+    public function testLastBatchIsFlushedOnce(): void
+    {
+        $email = $this->prepareEmailToTwoContacts();
+        $this->mailHelper->method('queue')->willReturn([true, []]);
+        $this->mailHelper->expects($this->once())->method('flushQueue')->willReturn(false);
+
+        $this->emailModel->sendEmail($email, self::TWO_CONTACTS);
     }
 
     public function testErrorWhileLastBatchIsSentIsNotLost(): void
@@ -737,7 +783,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->mailHelper->method('flushQueue')->willThrowException(new \RuntimeException('Made up'));
 
         $this->expectExceptionObject(new \RuntimeException('Made up'));
-        $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true]);
+        $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
     }
 
     /**
