@@ -6,6 +6,8 @@ namespace Mautic\EmailBundle\Tests\EventListener;
 
 use Doctrine\ORM\Exception\EntityManagerClosed;
 use Doctrine\Persistence\ManagerRegistry;
+use Mautic\AssetBundle\Entity\Asset;
+use Mautic\AssetBundle\Model\AssetModel;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
@@ -222,6 +224,59 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
         $contactIdsWithoutEmail = array_keys($this->getNamesInEmails($contactNames, $batchTransport), [], true);
         $this->assertCount(3, $contactIdsWithoutEmail);
         $this->assertOnlyTheseContactsAreRetried($contactIdsWithoutEmail, $contactNames, $batchTransport);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideErrorsAfterDelivery(): iterable
+    {
+        yield 'marketing email, entity manager stays open' => ['marketing', false];
+        yield 'marketing email, entity manager is closed' => ['marketing', true];
+        yield 'transactional email, entity manager stays open' => ['transactional', false];
+        yield 'transactional email, entity manager is closed' => ['transactional', true];
+    }
+
+    /**
+     * The download of the attached asset is counted after the email is sent.
+     */
+    #[DataProvider('provideErrorsAfterDelivery')]
+    public function testErrorAfterTheDeliveryDoesNotRepeatTheEmail(string $emailType, bool $isEntityManagerClosed): void
+    {
+        [$campaign, $contactNames] = $this->createCampaignWithEmailAction($emailType);
+        $asset                     = new Asset();
+        $asset->setTitle('Asset');
+        $asset->setAlias('asset');
+        $asset->setPath('asset.pdf');
+        $this->em->persist($asset);
+        $email = $this->em->getRepository(Email::class)->findOneBy([]);
+        $email->addAssetAttachment($asset);
+        $this->em->persist($email);
+        $this->em->flush();
+        $this->em->clear();
+        $numberOfDownloads = 0;
+        $assetModel        = $this->createStub(AssetModel::class);
+        $assetModel->method('upDownloadCount')->willReturnCallback(function () use (&$numberOfDownloads, $isEntityManagerClosed): void {
+            if (3 === ++$numberOfDownloads) {
+                if ($isEntityManagerClosed) {
+                    $this->em->close();
+                }
+
+                throw new \RuntimeException('Made up');
+            }
+        });
+        self::getContainer()->set(AssetModel::class, $assetModel);
+
+        if ($isEntityManagerClosed) {
+            $this->triggerCampaignUntilItStops($campaign);
+            $this->assertSame(3, $numberOfDownloads);
+            $this->connection->executeStatement('UPDATE '.$this->em->getClassMetadata(LeadEventLog::class)->getTableName().' SET trigger_date = ? WHERE is_scheduled = 1', ['2020-01-01 00:00:00']);
+            $this->em->clear();
+        }
+        $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+
+        $this->assertSame(count($contactNames), $numberOfDownloads);
+        $this->assertOnlyTheseContactsAreRetried([], $contactNames, null);
     }
 
     /**
