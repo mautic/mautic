@@ -217,16 +217,64 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
             }
         });
 
+        $this->triggerCampaignUntilItStops($campaign);
+
+        $contactIdsWithoutEmail = array_keys($this->getNamesInEmails($contactNames, $batchTransport), [], true);
+        $this->assertCount(3, $contactIdsWithoutEmail);
+        $this->assertOnlyTheseContactsAreRetried($contactIdsWithoutEmail, $contactNames, $batchTransport);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool, int}>
+     */
+    public static function provideStoppedSends(): iterable
+    {
+        yield 'marketing email, one message for each contact' => ['marketing', false, 5];
+        yield 'marketing email, one message for four contacts' => ['marketing', true, 4];
+        yield 'transactional email, one message for each contact' => ['transactional', false, 5];
+        yield 'transactional email, one message for four contacts' => ['transactional', true, 4];
+    }
+
+    /**
+     * The sixth of seven contacts closes the entity manager. Those who got the email do not get it again, and the others, also those who waited in a message that was not sent, get it in the next run.
+     */
+    #[DataProvider('provideStoppedSends')]
+    public function testEachContactGetsTheEmailOnceWhenAnErrorClosesEntityManager(string $emailType, bool $isSentInBatches, int $numberOfSentEmails): void
+    {
+        $batchTransport            = $isSentInBatches ? $this->useBatchTransport() : null;
+        [$campaign, $contactNames] = $this->createCampaignWithEmailAction($emailType);
+        $numberOfSavedStats        = 0;
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::ON_EMAIL_STAT_POST_SAVE, function () use (&$numberOfSavedStats): void {
+            if (6 === ++$numberOfSavedStats) {
+                $this->em->close();
+
+                throw new \RuntimeException('Made up');
+            }
+        }, 9999);
+
+        $this->triggerCampaignUntilItStops($campaign);
+
+        $contactIdsWithoutEmail = array_keys($this->getNamesInEmails($contactNames, $batchTransport), [], true);
+        $waitingLogs            = self::getContainer()->get(LeadEventLogRepository::class)->findBy(['isScheduled' => true], ['lead' => 'ASC']);
+        $this->assertCount(7 - $numberOfSentEmails, $contactIdsWithoutEmail);
+        $this->assertSame($contactIdsWithoutEmail, array_map(static fn (LeadEventLog $log): int => (int) $log->getLead()->getId(), $waitingLogs));
+        $this->assertSame($numberOfSentEmails, $this->em->getRepository(Stat::class)->count([]));
+
+        $this->connection->executeStatement('UPDATE '.$this->em->getClassMetadata(LeadEventLog::class)->getTableName().' SET trigger_date = ? WHERE is_scheduled = 1', ['2020-01-01 00:00:00']);
+        $this->em->clear();
+        $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+
+        $this->assertOnlyTheseContactsAreRetried([], $contactNames, $batchTransport);
+    }
+
+    private function triggerCampaignUntilItStops(Campaign $campaign): void
+    {
         try {
             $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
             $this->fail('The run must stop.');
         } catch (EntityManagerClosed) {
         }
         self::getContainer()->get(ManagerRegistry::class)->resetManager();
-
-        $contactIdsWithoutEmail = array_keys($this->getNamesInEmails($contactNames, $batchTransport), [], true);
-        $this->assertCount(3, $contactIdsWithoutEmail);
-        $this->assertOnlyTheseContactsAreRetried($contactIdsWithoutEmail, $contactNames, $batchTransport);
     }
 
     private function useBatchTransport(): BatchTransport
@@ -240,14 +288,14 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
     /**
      * @return array{Campaign, array<int, string>} the campaign and the first names of its contacts by contact ID
      */
-    private function createCampaignWithEmailAction(): array
+    private function createCampaignWithEmailAction(string $emailType = 'transactional'): array
     {
         $campaign = $this->createCampaign('Campaign');
         $email    = $this->createEmail('Email');
         $email->setEmailType('template');
         $email->setCustomHtml('<html><body>Hello {contactfield=firstname}</body></html>');
         $this->em->flush();
-        $this->createEvent('Send', $campaign, 'email.send', 'action', ['email' => $email->getId()]);
+        $this->createEvent('Send', $campaign, 'email.send', 'action', ['email' => $email->getId(), 'email_type' => $emailType]);
 
         $contactNames = [];
         foreach (['Anna', 'Bea', 'Carl', 'Dora', 'Eric', 'Fay', 'Gus'] as $name) {
