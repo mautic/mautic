@@ -86,12 +86,12 @@ trait FormTestHelperTrait
         $sql  = "SELECT Table_name  from information_schema.tables where Table_name like '%form_results%' and table_schema in (SELECT DATABASE())";
         $stmt = $conn->prepare($sql);
 
-        $tables = $stmt->executeQuery()->fetchAllAssociative();
+        $tableNames = $stmt->executeQuery()->fetchFirstColumn();
 
         $sm = $conn->createSchemaManager();
 
-        foreach ($tables as $table) {
-            $sm->dropTable($table['Table_name']);
+        foreach ($tableNames as $tableName) {
+            $sm->dropTable($tableName);
         }
     }
 }
