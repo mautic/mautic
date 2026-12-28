@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "97b1a05c4e806a838533a1a0e696cb01",
+    "content-hash": "1c9caaa773703b76e2b7171058eac3e4",
     "packages": [
         {
             "name": "api-platform/core",
@@ -5599,7 +5599,7 @@
                 "ext-json": "*",
                 "php": "^8.0",
                 "psr/log": "^1 || ^2 || ^3",
-                "robrichards/xmlseclibs": "^4.0.1",
+                "robrichards/xmlseclibs": "^5.0.3",
                 "symfony/event-dispatcher": "^6.4 || ^7.0 || ^8.0",
                 "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0"
             },
@@ -6175,7 +6175,7 @@
             "dist": {
                 "type": "path",
                 "url": "app",
-                "reference": "4ef697d700b36b97c65d640e3081315874dc7047"
+                "reference": "f84238a7ce02dc6e489bc2819018d0d4b922a5eb"
             },
             "require": {
                 "api-platform/core": "^5.1",
@@ -7395,16 +7395,16 @@
         },
         {
             "name": "phpseclib/phpseclib",
-            "version": "3.0.59",
+            "version": "3.0.60",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phpseclib/phpseclib.git",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9"
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/527959f6f26591d532c07cf1c426585ef7279fa9",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9",
+                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
                 "shasum": ""
             },
             "require": {
@@ -7413,6 +7413,7 @@
                 "php": ">=5.6.1"
             },
             "require-dev": {
+                "brianium/paratest": "*",
                 "phpunit/phpunit": "*"
             },
             "suggest": {
@@ -7485,7 +7486,7 @@
             ],
             "support": {
                 "issues": "https://github.com/phpseclib/phpseclib/issues",
-                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.59"
+                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.60"
             },
             "funding": [
                 {
@@ -7501,7 +7502,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-20T07:39:42+00:00"
+            "time": "2026-12-21T05:12:34+00:00",
+            "published-time": "2026-12-21T05:20:24+00:00"
         },
         {
             "name": "phpstan/phpdoc-parser",
@@ -8358,24 +8360,24 @@
         },
         {
             "name": "robrichards/xmlseclibs",
-            "version": "4.0.2",
+            "version": "5.0.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/robrichards/xmlseclibs.git",
-                "reference": "a8c54900b91d9cd6569b0c87a8f3809bec6d8170"
+                "reference": "2a3e7c60badbbee3094d5cd46ac600afe128e4d8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/robrichards/xmlseclibs/zipball/a8c54900b91d9cd6569b0c87a8f3809bec6d8170",
-                "reference": "a8c54900b91d9cd6569b0c87a8f3809bec6d8170",
+                "url": "https://api.github.com/repos/robrichards/xmlseclibs/zipball/2a3e7c60badbbee3094d5cd46ac600afe128e4d8",
+                "reference": "2a3e7c60badbbee3094d5cd46ac600afe128e4d8",
                 "shasum": ""
             },
             "require": {
-                "php": ">= 8.0",
-                "phpseclib/phpseclib": "^3.0.57"
-            },
-            "suggest": {
-                "ext-openssl": "Improves phpseclib performance when available"
+                "ext-dom": "*",
+                "ext-libxml": "*",
+                "ext-openssl": "*",
+                "php": ">= 8.3",
+                "phpseclib/phpseclib": "^3.0.60"
             },
             "type": "library",
             "autoload": {
@@ -8397,9 +8399,10 @@
             ],
             "support": {
                 "issues": "https://github.com/robrichards/xmlseclibs/issues",
-                "source": "https://github.com/robrichards/xmlseclibs/tree/4.0.2"
+                "source": "https://github.com/robrichards/xmlseclibs/tree/5.0.3"
             },
-            "time": "2026-11-07T08:54:15+00:00"
+            "time": "2026-12-26T15:44:31+00:00",
+            "published-time": "2026-12-26T15:45:42+00:00"
         },
         {
             "name": "seld/jsonlint",
@@ -17057,7 +17060,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-04T09:27:29+00:00"
+            "time": "2026-12-04T09:27:29+00:00",
+            "published-time": "2026-12-04T09:28:08+00:00"
         },
         {
             "name": "phpstan/phpstan-deprecation-rules",
@@ -19784,5 +19788,5 @@
     "platform-overrides": {
         "php": "8.4.1"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
