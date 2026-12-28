@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Tests\Functional\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Twig\Environment;
+use Twig\Error\RuntimeError;
 
 final class NavbarControllerTest extends MauticMysqlTestCase
 {
@@ -31,26 +31,29 @@ final class NavbarControllerTest extends MauticMysqlTestCase
         $this->assertNotSame('', trim($crawler->filter('#searchCommandsPanel-heading')->text()));
     }
 
-    /**
-     * @param array<string, string> $variables
-     */
-    #[DataProvider('provideOffcanvasLabels')]
-    public function testOffcanvasWithoutHeadingNeverHasEmptyLabel(array $variables, ?string $expected): void
+    public function testOffcanvasWithoutHeadingUsesItsAriaLabel(): void
     {
-        $html = self::getContainer()->get(Environment::class)->render(
-            '@MauticCore/Components/offcanvas.html.twig',
-            ['id' => 'panel'] + $variables
-        );
+        $html = $this->renderOffcanvas(['offcanvasAriaLabel' => 'Details']);
 
-        $this->assertSame($expected, new Crawler($html)->filter('#panel')->attr('aria-label'));
+        $this->assertSame('Details', new Crawler($html)->filter('#panel')->attr('aria-label'));
+    }
+
+    public function testOffcanvasWithoutAnyNameFailsToRender(): void
+    {
+        $this->expectException(RuntimeError::class);
+        $this->expectExceptionMessage('offcanvasAriaLabel');
+
+        $this->renderOffcanvas([]);
     }
 
     /**
-     * @return iterable<string, array{array<string, string>, ?string}>
+     * @param array<string, string> $variables
      */
-    public static function provideOffcanvasLabels(): iterable
+    private function renderOffcanvas(array $variables): string
     {
-        yield 'with a label' => [['offcanvasAriaLabel' => 'Details'], 'Details'];
-        yield 'without a label' => [[], null];
+        return self::getContainer()->get(Environment::class)->render(
+            '@MauticCore/Components/offcanvas.html.twig',
+            ['id' => 'panel'] + $variables
+        );
     }
 }
