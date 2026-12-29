@@ -11,6 +11,7 @@ use Mautic\UserBundle\Entity\UserInvite;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\Transport\TransportInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class PublicControllerTest extends MauticMysqlTestCase
 {
@@ -86,7 +87,10 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $this->client->submit($form);
 
         $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('We encountered an unexpected error while sending the password reset instructions', (string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString(
+            self::getContainer()->get(TranslatorInterface::class)->trans('mautic.user.user.notice.passwordreset.error', [], 'flashes'),
+            (string) $this->client->getResponse()->getContent()
+        );
     }
 
     public function testPasswordResetActionWithoutUserWithSaml(): void
