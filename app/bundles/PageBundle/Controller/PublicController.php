@@ -460,6 +460,8 @@ final class PublicController extends AbstractFormController
     }
 
     /**
+     * A link to an asset gets the clickthrough value also when it is broken, so the download isn't tracked either.
+     *
      * @throws \Exception
      */
     public function redirectAction(
@@ -507,13 +509,13 @@ final class PublicController extends AbstractFormController
         // simulated clicks from 3rd party services such as URL shorteners out, or carries a privacy signal.
         // With link click tracking off, every click is handled as untracked.
         // The visitor is only looked up when the click is tracked, since the lookup stores their IP address.
-        $isRequestTrackable = $ipLookupHelper->isRequestTrackable();
-        $isClickTrackable   = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
-        $clickthrough       = $this->decodeClickthrough($ct);
+        $isRequestTrackable   = $ipLookupHelper->isRequestTrackable();
+        $isClickTrackable     = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
+        $clickthrough         = $this->decodeClickthrough($ct);
         $isClickthroughBroken = $isClickTrackable && null !== $ct && '' !== $ct && [] === $clickthrough;
 
         if ($isClickthroughBroken) {
-            $logger->warning('Invalid clickthrough value', ['clickthrough' => $ct]);
+            $logger->warning('Invalid clickthrough value: '.$this->getClickthroughError($ct), ['redirectId' => $redirectId]);
             $isClickTrackable = false;
         }
 
@@ -535,12 +537,8 @@ final class PublicController extends AbstractFormController
                 $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
             }
 
-            if (is_string($ct) && str_contains($url, $this->generateUrl('mautic_asset_download'))) {
-                if (str_contains($url, '?')) {
-                    $url .= '&ct='.$ct;
-                } else {
-                    $url .= '?ct='.$ct;
-                }
+            if (str_contains($url, $this->generateUrl('mautic_asset_download'))) {
+                $url .= (str_contains($url, '?') ? '&' : '?').(is_string($ct) ? 'ct='.$ct : http_build_query(['ct' => $ct]));
             }
         }
 
@@ -589,6 +587,24 @@ final class PublicController extends AbstractFormController
         } catch (InvalidDecodedStringException) {
             return [];
         }
+    }
+
+    /**
+     * Says why a clickthrough value gives nothing. The value and the message of the exception stay out, because they can hold the IDs of a contact and a message.
+     */
+    private function getClickthroughError(mixed $ct): string
+    {
+        if (!is_string($ct)) {
+            return 'it is a list';
+        }
+
+        try {
+            ClickthroughHelper::decodeArrayFromUrl($ct);
+        } catch (InvalidDecodedStringException) {
+            return 'it is not a serialized array';
+        }
+
+        return 'it is empty';
     }
 
     /**
