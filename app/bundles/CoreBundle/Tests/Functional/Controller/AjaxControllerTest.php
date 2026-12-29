@@ -11,6 +11,7 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\ChannelBundle\Entity\Channel;
 use Mautic\ChannelBundle\Entity\Message;
 use Mautic\CoreBundle\Entity\IdentifierInterface;
+use Mautic\CoreBundle\IpLookup\MaxmindDownloadLookup;
 use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
@@ -550,6 +551,28 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('ip_lookup_config', $content['html']);
 
         $this->assertStringNotContainsString('_token', $content['html']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function dataIpLookupAttribution(): iterable
+    {
+        yield 'translation key is translated' => ['ipwho', "<a href='https://www.ipwho.org/' target='_blank'>IPWho.org</a> offers free and paid lookup plans. API key required."];
+        yield 'plain string is returned as is' => ['maxmind_download', new MaxmindDownloadLookup()->getAttribution()];
+    }
+
+    #[DataProvider('dataIpLookupAttribution')]
+    public function testGetIpLookupFormAttribution(string $service, string $expectedAttribution): void
+    {
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/ajax?action=getIpLookupForm&service='.$service);
+        $response = $this->client->getResponse();
+        $this->assertTrue($response->isOk());
+
+        $content = \json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame($expectedAttribution, $content['attribution']);
     }
 
     private function loginOtherUser(string $name): void

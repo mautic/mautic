@@ -6,9 +6,12 @@ namespace Mautic\CoreBundle\IpLookup;
 
 final class IpwhoLookup extends AbstractRemoteDataLookup
 {
+    /**
+     * Translation key; the configuration UI passes it through the translator.
+     */
     public function getAttribution(): string
     {
-        return '<a href="https://www.ipwho.org/" target="_blank">IPWho.org</a> offers free and paid lookup plans. API key required.';
+        return 'mautic.core.ip_lookup.ipwho.attribution';
     }
 
     protected function shouldPerformLookup(): bool
