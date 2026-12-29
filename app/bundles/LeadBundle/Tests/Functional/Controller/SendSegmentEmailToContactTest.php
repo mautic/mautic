@@ -42,6 +42,8 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
         $email->addList($segment);
         $email->setFromAddress('stored@example.com');
         $email->setFromName('Stored name');
+        $email->setBccAddress('stored-bcc@example.com');
+        $email->setPlainText('Stored plain text');
         $this->em->flush();
 
         $emailRepository = $this->getService(EmailRepository::class);
@@ -70,6 +72,9 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
         $this->assertInstanceOf(\Symfony\Component\Mime\Email::class, $message);
         $this->assertSame('Changed subject', $message->getSubject());
         $this->assertSame('changed@example.com', $message->getFrom()[0]->getAddress());
+        $this->assertStringContainsString('Changed body', (string) $message->getHtmlBody());
+        $this->assertSame('Changed body', trim((string) $message->getTextBody()));
+        $this->assertSame([], $message->getBcc(), 'The BCC address is meant for the send to the segment.');
 
         $this->em->clear();
         $this->assertCount(1, $this->getService(StatRepository::class)->findBy(['email' => $email->getId(), 'lead' => $contact->getId()]));
@@ -81,8 +86,34 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
         $this->assertSame('<html><body>Stored body</body></html>', $storedEmail->getCustomHtml());
         $this->assertSame('stored@example.com', $storedEmail->getFromAddress());
         $this->assertSame('Stored name', $storedEmail->getFromName());
+        $this->assertSame('stored-bcc@example.com', $storedEmail->getBccAddress());
+        $this->assertSame('Stored plain text', $storedEmail->getPlainText());
         $this->assertNull($storedEmail->getReplyToAddress());
         $this->assertFalse($storedEmail->getSendToDnc());
+    }
+
+    public function testAStoredPlainTextIsSentWhenTheBodyIsNotEdited(): void
+    {
+        $contact = $this->createContact();
+        $email   = $this->createEmail('Newsletter', 'list');
+        $email->setPlainText('Stored plain text');
+        $this->em->flush();
+
+        $form = $this->getEmailForm($contact)->filter('form')->form();
+        $form->setValues([
+            'lead_quickemail[from]'      => 'sender@example.com',
+            'lead_quickemail[subject]'   => 'Changed subject',
+            'lead_quickemail[body]'      => $email->getCustomHtml(),
+            'lead_quickemail[list]'      => 0,
+            'lead_quickemail[templates]' => $email->getId(),
+        ]);
+        $this->client->submit($form);
+        $this->assertResponseIsSuccessful();
+
+        $message = $this->getMailerMessage();
+        $this->assertInstanceOf(\Symfony\Component\Mime\Email::class, $message);
+        $this->assertStringContainsString('Stored body', (string) $message->getHtmlBody());
+        $this->assertSame('Stored plain text', trim((string) $message->getTextBody()));
     }
 
     public function testTheSegmentEmailStaysPickedAfterAnError(): void
