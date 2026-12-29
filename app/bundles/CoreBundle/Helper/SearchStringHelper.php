@@ -235,7 +235,7 @@ final class SearchStringHelper
             $string = trim($string);
 
             // remove operators and empty values
-            if (in_array($string, ['', 'OR', 'AND'])) {
+            if (in_array($string, ['', 'OR', 'AND'], true)) {
                 if ($setUpNext) {
                     // keep the current filter so the next term has a filter to write to
                     $string = '';

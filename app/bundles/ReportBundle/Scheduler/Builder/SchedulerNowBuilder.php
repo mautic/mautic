@@ -19,8 +19,8 @@ final class SchedulerNowBuilder implements BuilderInterface
     {
         try {
             $rule->setFreq('SECONDLY');
-        } catch (InvalidArgument) {
-            throw new InvalidSchedulerException();
+        } catch (InvalidArgument $e) {
+            throw new InvalidSchedulerException(message: $e->getMessage(), code: $e->getCode(), previous: $e);
         }
 
         return $rule;

@@ -424,10 +424,10 @@ final class WebhookModel extends FormModel
     /**
      * Add a log for the webhook response HTTP status and save it.
      *
-     * @param int    $statusCode
-     * @param float  $runtime    in seconds
-     * @param string $note
-     *                           $runtime variable unit is in seconds
+     * @param int|string $statusCode
+     * @param float      $runtime    in seconds
+     * @param string     $note
+     *                               $runtime variable unit is in seconds
      */
     public function addLog(Webhook $webhook, $statusCode, $runtime, ?string $note = null): void
     {

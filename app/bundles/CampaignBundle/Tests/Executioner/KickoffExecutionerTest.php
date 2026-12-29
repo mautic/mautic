@@ -116,7 +116,7 @@ final class KickoffExecutionerTest extends TestCase
             ->method('validateAndScheduleEventForContacts')
             ->willReturnCallback(function () use (&$callbackCounter): void {
                 ++$callbackCounter;
-                if (in_array($callbackCounter, [3, 4])) {
+                if (in_array($callbackCounter, [3, 4], true)) {
                     throw new NotSchedulableException();
                 }
             });

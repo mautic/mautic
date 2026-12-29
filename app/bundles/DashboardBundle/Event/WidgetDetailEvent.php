@@ -279,8 +279,8 @@ abstract class WidgetDetailEvent extends CommonEvent
 
         try {
             $value = strval($value);
-        } catch (\Exception) {
-            throw new CouldNotFormatDateTimeException();
+        } catch (\Exception $e) {
+            throw new CouldNotFormatDateTimeException(code: $e->getCode(), throwable: $e);
         }
 
         return $value;
