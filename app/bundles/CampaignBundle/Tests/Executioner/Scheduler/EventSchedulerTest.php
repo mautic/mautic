@@ -329,39 +329,16 @@ final class EventSchedulerTest extends \PHPUnit\Framework\TestCase
             ->method('get')
             ->with('campaign_time_wait_on_event_false')
             ->willReturn('PT1H');
-        $matcher = $this->exactly(3);
 
-        $this->dispatcher->expects($matcher)
-            ->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher, $now): object {
-                if (1 === $matcher->numberOfInvocations()) {
-                    $callback = function (ScheduledBatchEvent $event) use ($now): void {
-                        // The first log was scheduled to 10 minutes.
-                        $this->assertCount(1, $event->getScheduled());
-                        $this->assertGreaterThan($now->modify('+9 minutes'), $event->getScheduled()->first()->getTriggerDate());
-                        $this->assertLessThan($now->modify('+11 minutes'), $event->getScheduled()->first()->getTriggerDate());
-                    };
-                    $callback($parameters[0]);
-                    $this->assertSame(CampaignEvents::ON_EVENT_SCHEDULED_BATCH, $parameters[1]);
-                }
-                if (2 === $matcher->numberOfInvocations()) {
-                    $callback = function (ScheduledBatchEvent $event) use ($now): void {
-                        // The second log was not scheduled so the default interval is used.
-                        $this->assertCount(1, $event->getScheduled());
-                        $this->assertGreaterThan($now->modify('+59 minutes'), $event->getScheduled()->first()->getTriggerDate());
-                        $this->assertLessThan($now->modify('+61 minutes'), $event->getScheduled()->first()->getTriggerDate());
-                    };
-                    $callback($parameters[0]);
-                    $this->assertSame(CampaignEvents::ON_EVENT_SCHEDULED_BATCH, $parameters[1]);
-                }
-                if (3 === $matcher->numberOfInvocations()) {
-                    $callback = function (ScheduledBatchEvent $event): void {
-                        $this->assertCount(2, $event->getScheduled());
-                    };
-                    $callback($parameters[0]);
-                    $this->assertSame(CampaignEvents::ON_EVENT_SCHEDULED_BATCH, $parameters[1]);
-                }
+        /** @var ScheduledBatchEvent[] $dispatchedEvents */
+        $dispatchedEvents = [];
+        $this->dispatcher->expects($this->exactly(3))
+            ->method('dispatch')
+            ->with($this->isInstanceOf(ScheduledBatchEvent::class), CampaignEvents::ON_EVENT_SCHEDULED_BATCH)
+            ->willReturnCallback(function (ScheduledBatchEvent $event) use (&$dispatchedEvents): ScheduledBatchEvent {
+                $dispatchedEvents[] = $event;
 
-                return $parameters[0];
+                return $event;
             });
 
         $scheduler         = new EventScheduler(
@@ -378,6 +355,16 @@ final class EventSchedulerTest extends \PHPUnit\Framework\TestCase
         );
 
         $scheduler->rescheduleFailures(new ArrayCollection([$logWithRescheduleInterval, $logWithNoRescheduleInterval]));
+
+        $this->assertSame([1, 1, 2], array_map(static fn (ScheduledBatchEvent $event): int => $event->getScheduled()->count(), $dispatchedEvents));
+
+        $configuredDate = $dispatchedEvents[0]->getScheduled()->first()->getTriggerDate();
+        $this->assertGreaterThan($now->modify('+9 minutes'), $configuredDate);
+        $this->assertLessThan($now->modify('+11 minutes'), $configuredDate);
+
+        $defaultDate = $dispatchedEvents[1]->getScheduled()->first()->getTriggerDate();
+        $this->assertGreaterThan($now->modify('+59 minutes'), $defaultDate);
+        $this->assertLessThan($now->modify('+61 minutes'), $defaultDate);
     }
 
     /**
@@ -400,10 +387,11 @@ final class EventSchedulerTest extends \PHPUnit\Framework\TestCase
             ->willReturn('null');
         $this->eventCollector->method('getEventConfig')
             ->willReturn(new ActionAccessor([]));
+        $scheduledLogs = [];
         $this->dispatcher->expects($this->exactly(2))
             ->method('dispatch')
-            ->willReturnCallback(function (ScheduledBatchEvent $scheduledEvent) use ($logWithWaitTime): ScheduledBatchEvent {
-                $this->assertSame([43 => $logWithWaitTime], $scheduledEvent->getScheduled()->toArray());
+            ->willReturnCallback(function (ScheduledBatchEvent $scheduledEvent) use (&$scheduledLogs): ScheduledBatchEvent {
+                $scheduledLogs[] = $scheduledEvent->getScheduled()->toArray();
 
                 return $scheduledEvent;
             });
@@ -422,5 +410,7 @@ final class EventSchedulerTest extends \PHPUnit\Framework\TestCase
         );
 
         $scheduler->rescheduleFailures(new ArrayCollection([42 => $logWithoutWaitTime, 43 => $logWithWaitTime]));
+
+        $this->assertSame([[43 => $logWithWaitTime], [43 => $logWithWaitTime]], $scheduledLogs);
     }
 }
