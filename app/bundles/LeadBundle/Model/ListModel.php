@@ -671,6 +671,18 @@ class ListModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * Deletes the contact counts that other requests stored for the segments while a new member was not saved yet, so the next read counts that member too.
+     *
+     * @param int[] $segmentIds
+     */
+    private function deleteSegmentContactCounts(array $segmentIds): void
+    {
+        foreach ($segmentIds as $segmentId) {
+            $this->segmentCountCacheHelper->deleteSegmentContactCount($segmentId);
+        }
+    }
+
+    /**
      * Add lead to lists.
      *
      * @param array|int|Lead $lead
@@ -734,8 +746,9 @@ class ListModel extends FormModel implements GlobalSearchInterface
             $lists = [$lists];
         }
 
-        $persistLists   = [];
-        $dispatchEvents = [];
+        $persistLists        = [];
+        $dispatchEvents      = [];
+        $listIdsWithoutCount = [];
 
         foreach ($lists as $listId) {
             if (!isset($this->leadChangeLists[$listId])) {
@@ -794,14 +807,18 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
             if ($this->coreParametersHelper->get('update_segment_contact_count_in_background', false)) {
                 $this->segmentCountCacheHelper->invalidateSegmentContactCount($listId);
-            } else {
+            } elseif ($this->segmentCountCacheHelper->hasSegmentContactCount($listId)) {
                 $this->segmentCountCacheHelper->incrementSegmentContactCount($listId);
+            } else {
+                $listIdsWithoutCount[] = $listId;
             }
         }
 
         if ([] !== $persistLists) {
             $this->getRepository()->saveEntities($persistLists);
         }
+
+        $this->deleteSegmentContactCounts($listIdsWithoutCount);
 
         // Clear ListLead entities from Doctrine memory
         $this->getRepository()->detachEntities($persistLists);
