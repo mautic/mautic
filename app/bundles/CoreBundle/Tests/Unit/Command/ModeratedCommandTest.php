@@ -143,7 +143,8 @@ final class ModeratedCommandTest extends TestCase
         $this->fakeModeratedCommand->run($this->input, $this->output);
     }
 
-    public function testPidLockRejectsFailedOwnerWrite(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('failedWriteLimits')]
+    public function testPidLockRejectsFailedOwnerWrite(int $limit): void
     {
         if (!function_exists('posix_setrlimit') || !function_exists('pcntl_signal')) {
             $this->markTestSkipped('POSIX resource limits and signal handling are required.');
@@ -158,8 +159,16 @@ final class ModeratedCommandTest extends TestCase
         $handler = pcntl_signal_get_handler(SIGXFSZ);
         pcntl_signal(SIGXFSZ, SIG_IGN);
         try {
-            $this->assertTrue(posix_setrlimit(POSIX_RLIMIT_FSIZE, 0, $hardLimit));
+            $this->assertTrue(posix_setrlimit(POSIX_RLIMIT_FSIZE, $limit, $hardLimit));
             $result = (new \ReflectionMethod(ModeratedCommand::class, 'checkPid'))->invoke($this->fakeModeratedCommand, 'owned-write-failure', false);
+            posix_setrlimit(POSIX_RLIMIT_FSIZE, $softLimit, $hardLimit);
+            foreach (glob($directory.'/*') ?: [] as $file) {
+                $this->assertSame('', file_get_contents($file));
+            }
+            $this->assertFalse($result);
+            $this->assertSame([], (new \ReflectionProperty(ModeratedCommand::class, 'lockFiles'))->getValue($this->fakeModeratedCommand));
+            $this->assertTrue((new \ReflectionMethod(ModeratedCommand::class, 'checkPid'))->invoke($this->fakeModeratedCommand, 'owned-write-failure', false));
+            $this->fakeModeratedCommand->forceCompleteRun();
         } finally {
             posix_setrlimit(POSIX_RLIMIT_FSIZE, $softLimit, $hardLimit);
             pcntl_signal(SIGXFSZ, $handler);
@@ -170,6 +179,49 @@ final class ModeratedCommandTest extends TestCase
         }
         $this->assertFalse($result);
         $this->assertSame([], (new \ReflectionProperty(ModeratedCommand::class, 'lockFiles'))->getValue($this->fakeModeratedCommand));
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function failedWriteLimits(): iterable
+    {
+        yield 'no bytes written' => [0];
+        yield 'partial PID written' => [1];
+    }
+
+    public function testFileCleanupContinuesAndPreservesTheFirstReleaseError(): void
+    {
+        $directory = sys_get_temp_dir().'/mautic-unlink-failure-'.bin2hex(random_bytes(6));
+        mkdir($directory);
+        $file = $directory.'/later.lock';
+        file_put_contents($file, 'owned');
+        file_put_contents($this->lockFilePath, 'owned main');
+        $failure = new \RuntimeException('release failed first');
+        $lock = $this->createMock(LockInterface::class);
+        $lock->expects($this->once())->method('release')->willThrowException($failure);
+        $this->fakeModeratedCommand->setLock($lock);
+        (new \ReflectionProperty(ModeratedCommand::class, 'lockFiles'))->setValue($this->fakeModeratedCommand, [$directory, $file]);
+        set_error_handler(static function (int $severity, string $message): never {
+            throw new \ErrorException($message, 0, $severity);
+        });
+        try {
+            try {
+                $this->fakeModeratedCommand->forceCompleteRun();
+                $this->fail('The release error must be reported after all cleanup attempts');
+            } catch (\RuntimeException $exception) {
+                $this->assertSame($failure, $exception);
+            }
+            $this->assertFileDoesNotExist($file);
+            $this->assertFileDoesNotExist($this->lockFilePath);
+            $this->assertSame([], (new \ReflectionProperty(ModeratedCommand::class, 'lockFiles'))->getValue($this->fakeModeratedCommand));
+        } finally {
+            restore_error_handler();
+            if (file_exists($file)) {
+                unlink($file);
+            }
+            rmdir($directory);
+        }
     }
 
     public function testPidLock(): void

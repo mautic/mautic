@@ -154,19 +154,21 @@ abstract class ModeratedCommand extends Command
         $this->locks = [];
         $this->heldKeys = [];
 
-        // Attempt to keep things tidy
         $lockFiles = $this->lockFiles;
-        foreach ($lockFiles as $lockFile) {
-            if (file_exists($lockFile)) {
-                unlink($lockFile);
-            }
+        if (null !== $this->lockFile) {
+            $lockFiles[] = $this->lockFile;
         }
         $this->lockFiles = [];
-
-        if ($this->lockFile && !in_array($this->lockFile, $lockFiles, true) && file_exists($this->lockFile)) {
-            unlink($this->lockFile);
-        }
         $this->lockFile = null;
+        foreach (array_unique($lockFiles) as $lockFile) {
+            try {
+                if (file_exists($lockFile)) {
+                    unlink($lockFile);
+                }
+            } catch (\Throwable $exception) {
+                $firstReleaseError ??= $exception;
+            }
+        }
 
         if (null !== $firstReleaseError) {
             throw $firstReleaseError;
@@ -334,6 +336,10 @@ abstract class ModeratedCommand extends Command
         $written = ftruncate($fp, 0) && rewind($fp)
             && strlen($currentPid) === @fwrite($fp, $currentPid) && fflush($fp);
         if (!$written) {
+            // Do not leave a truncated PID that could identify another process.
+            // Clear it while ownership of the file is still exclusive.
+            ftruncate($fp, 0);
+            fflush($fp);
             flock($fp, LOCK_UN);
             fclose($fp);
             $this->output->writeln("<error>Failed to lock {$lockFile}.</error>");

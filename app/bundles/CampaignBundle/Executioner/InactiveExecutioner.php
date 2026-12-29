@@ -14,11 +14,13 @@ use Mautic\CampaignBundle\Executioner\Helper\EventRedirectionHelper;
 use Mautic\CampaignBundle\Executioner\Helper\InactiveHelper;
 use Mautic\CampaignBundle\Executioner\Result\Counter;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
+use Mautic\CoreBundle\Event\JobExtendTimeEvent;
 use Mautic\CoreBundle\Helper\ProgressBarHelper;
 use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 class InactiveExecutioner implements ExecutionerInterface
@@ -50,6 +52,7 @@ class InactiveExecutioner implements ExecutionerInterface
         private readonly ProcessSignalService $processSignalService,
         private readonly EventRedirectionHelper $redirectionHelper,
         private readonly LeadRepository $leadRepository,
+        private readonly ?EventDispatcherInterface $eventDispatcher = null,
     ) {
     }
 
@@ -207,6 +210,7 @@ class InactiveExecutioner implements ExecutionerInterface
 
                 // Loop over all contacts till we've processed all those applicable for this decision
                 while ($contacts->count()) {
+                    $this->eventDispatcher?->dispatch(new JobExtendTimeEvent());
                     // Get the max contact ID before any are removed
                     $batchMinContactId = max($contacts->getKeys()) + 1;
 
