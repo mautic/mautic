@@ -22,7 +22,7 @@ use PHPStan\Rules\RuleErrorBuilder;
  */
 final class NullableObjectPropertyMustHaveNativeTypeRule implements Rule
 {
-    private const SCALAR_TYPES = ['array', 'string', 'int', 'integer', 'bool', 'boolean', 'float',
+    private const array SCALAR_TYPES = ['array', 'string', 'int', 'integer', 'bool', 'boolean', 'float',
         'double', 'mixed', 'object', 'callable', 'iterable', 'void', 'false', 'true', 'null',
         'self', 'static', 'parent', 'resource', 'scalar', 'list', 'never'];
 
@@ -39,7 +39,7 @@ final class NullableObjectPropertyMustHaveNativeTypeRule implements Rule
     public function processNode(Node $node, Scope $scope): array
     {
         $classDocComment = $node->getDocComment();
-        $templateNames = $this->resolveTemplateNames(null === $classDocComment ? null : $classDocComment->getText());
+        $templateNames = $this->resolveTemplateNames($classDocComment?->getText());
 
         $ruleErrors = [];
 

@@ -81,7 +81,7 @@ final readonly class NoUselessReferenceForeachRule implements Rule
      */
     private function isWalkedByNestedForeach(string $valueName, array $stmts): bool
     {
-        foreach ((new NodeFinder())->findInstanceOf($stmts, Foreach_::class) as $nestedForeach) {
+        foreach (new NodeFinder()->findInstanceOf($stmts, Foreach_::class) as $nestedForeach) {
             $expr = $nestedForeach->expr;
             while ($expr instanceof ArrayDimFetch) {
                 $expr = $expr->var;
