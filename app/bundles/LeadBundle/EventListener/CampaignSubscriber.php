@@ -799,7 +799,7 @@ final class CampaignSubscriber
         $triggerIntervalUnit = strtoupper($triggerIntervalUnit);
         $timeNotation        = '';
         // add T for Time units
-        if (in_array($triggerIntervalUnit, ['H', 'I'])) {
+        if (in_array($triggerIntervalUnit, ['H', 'I'], true)) {
             $timeNotation = 'T';
             // DateInterval Minutes notation is 'M'
             $triggerIntervalUnit = ('I' === $triggerIntervalUnit) ? 'M' : $triggerIntervalUnit;

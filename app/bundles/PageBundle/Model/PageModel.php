@@ -1238,7 +1238,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         }
         $pageURL .= '://';
 
-        if (!in_array((int) $request->server->get('SERVER_PORT', 80), [80, 8080, 443])) {
+        if (!in_array((int) $request->server->get('SERVER_PORT', 80), [80, 8080, 443], true)) {
             return $pageURL.$request->server->get('SERVER_NAME').':'.$request->server->get('SERVER_PORT').
                 $request->server->get('REQUEST_URI');
         }
