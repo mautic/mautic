@@ -1,15 +1,18 @@
 name: Label new contributors
 
+# Runs from the default branch after "New contributor check" (new-contributor-check.yml)
+# ran for an opened or reopened PR. It reads no artifacts and no code from the PR:
+# the PR is looked up by the head repository owner and branch of that run.
 on:
-  pull_request_target:
-    types: [opened, reopened]
+  workflow_run:
+    workflows: [New contributor check]
+    types: [completed]
 
 permissions: {}
 
 jobs:
   label:
-    # Bots (Dependabot, all-contributors) never go into the hall of fame.
-    if: github.event.pull_request.user.type != 'Bot'
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read # to read .all-contributorsrc
@@ -20,8 +23,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR: ${{ github.event.pull_request.number }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           gh api -H 'Accept: application/vnd.github.raw+json' \
             "repos/$REPO/contents/.all-contributorsrc?ref=$DEFAULT_BRANCH" > contributors.json
@@ -29,10 +32,18 @@ jobs:
           # Fail on a broken file instead of treating every author as new.
           jq -e '.contributors | type == "array" and all(.login | type == "string")' contributors.json > /dev/null
 
-          if jq -e --arg login "$AUTHOR" \
-              '.contributors | any(.login | ascii_downcase == ($login | ascii_downcase))' \
-              contributors.json > /dev/null; then
-            echo "$AUTHOR is already in .all-contributorsrc"
-          else
-            gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=new-contributor'
-          fi
+          # Bots (Dependabot, all-contributors) never go into the hall of fame.
+          prs=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" \
+            --jq '.[] | select(.user.type != "Bot") | "\(.number) \(.user.login)"')
+
+          while read -r pr author; do
+            [ -n "$pr" ] || continue
+            if jq -e --arg login "$author" \
+                '.contributors | any(.login | ascii_downcase == ($login | ascii_downcase))' \
+                contributors.json > /dev/null; then
+              echo "$author is already in .all-contributorsrc"
+            else
+              gh api "repos/$REPO/issues/$pr/labels" -f 'labels[]=new-contributor'
+              echo "Labeled #$pr ($author)"
+            fi
+          done <<< "$prs"

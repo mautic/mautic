@@ -125,7 +125,7 @@ final readonly class ObjectParamDocblockCollector implements Collector
      */
     private function hasInstanceofOnVariable(array $stmts, string $parameterName): bool
     {
-        $instanceofs = (new NodeFinder())->find($stmts, static function (Node $subNode) use ($parameterName): bool {
+        $instanceofs = new NodeFinder()->find($stmts, static function (Node $subNode) use ($parameterName): bool {
             if (!$subNode instanceof Instanceof_) {
                 return false;
             }
