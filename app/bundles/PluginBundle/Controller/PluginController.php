@@ -105,11 +105,11 @@ final class PluginController extends FormController
 
         $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
 
+        $selectedPlugin = false;
         if (!empty($pluginFilter)) {
             foreach ($plugins as $plugin) {
                 if ($plugin['id'] == $pluginFilter) {
-                    $pluginName = $plugin['name'];
-                    $pluginId   = $plugin['id'];
+                    $selectedPlugin = ['id' => $plugin['id'], 'name' => $plugin['name']];
                     break;
                 }
             }
@@ -120,7 +120,7 @@ final class PluginController extends FormController
                 'viewParameters' => [
                     'items'        => $integrations,
                     'tmpl'         => $tmpl,
-                    'pluginFilter' => ($pluginFilter) ? ['id' => $pluginId, 'name' => $pluginName] : false,
+                    'pluginFilter' => $selectedPlugin,
                     'plugins'      => $plugins,
                 ],
                 'contentTemplate' => '@MauticPlugin/Integration/grid.html.twig',
@@ -183,8 +183,8 @@ final class PluginController extends FormController
             ]
         );
 
+        $valid = false;
         if ('POST' === $request->getMethod()) {
-            $valid = false;
             if (!$cancelled = $this->isFormCancelled($form)) {
                 $currentKeys            = $integrationObject->getDecryptedApiKeys($entity);
                 $currentFeatureSettings = $entity->getFeatureSettings();
@@ -299,7 +299,7 @@ final class PluginController extends FormController
                 return new JsonResponse(
                     [
                         'closeModal'    => 1,
-                        'enabled'       => $entity->getIsPublished(),
+                        'enabled'       => $entity->isPublished(),
                         'name'          => $integrationObject->getName(),
                         'mauticContent' => 'integrationConfig',
                         'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
@@ -361,6 +361,7 @@ final class PluginController extends FormController
                     'route'         => false,
                     'sidebar'       => $this->renderView('@MauticCore/LeftPanel/index.html.twig'),
                     'pluginVersion' => $version,
+                    ...($valid ? ['name' => $integrationObject->getName(), 'enabled' => $entity->isPublished()] : []),
                 ],
             ]
         );

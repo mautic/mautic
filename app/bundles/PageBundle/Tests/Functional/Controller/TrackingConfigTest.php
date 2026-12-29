@@ -6,6 +6,7 @@ namespace Mautic\PageBundle\Tests\Functional\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use PHPUnit\Framework\Assert;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
 final class TrackingConfigTest extends MauticMysqlTestCase
@@ -17,11 +18,26 @@ final class TrackingConfigTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
 
         $getSnippet = static function (string $ariaLabel) use ($crawler): string {
-            $snippet = $crawler->filter(sprintf('[role="group"][aria-label="%s"]', $ariaLabel));
+            $block = $crawler->filter('[data-code-block]')->reduce(
+                static fn (Crawler $figure): bool => 1 === $figure->filter(sprintf('[role="group"][aria-label="%s"]', $ariaLabel))->count()
+            );
+            Assert::assertCount(1, $block);
+            $snippet    = $block->filter('[role="group"]');
+            $copyButton = $block->filter('[data-copy]');
             Assert::assertCount(1, $snippet);
+            Assert::assertCount(1, $copyButton);
+            $snippetText = implode("\n", $snippet->filter('.code-block__line code')->each(
+                static fn (Crawler $line): string => $line->text(null, false)
+            ));
+            Assert::assertSame($snippetText, $copyButton->attr('data-copy'));
+            Assert::assertStringNotContainsString('&lt;', $snippetText);
 
-            return $snippet->text();
+            return $snippetText;
         };
+
+        $this->assertCount(0, $crawler->filter('[data-code-block] script'));
+        $this->assertCount(0, $crawler->filter('input[name="config[trackingconfig][focus_uses_mautic_tracking_consent]"]'));
+        $this->assertStringContainsString('Focus Items follow this consent too.', $crawler->filter('#tracking-snippet-consent')->text());
 
         $essential = $getSnippet('Before consent');
         $this->assertStringContainsString('/mautic-essential.js', $essential);

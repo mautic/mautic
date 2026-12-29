@@ -20,6 +20,7 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\FormBundle\Entity\FormRepository;
 use Mautic\FormBundle\Model\FormModel;
+use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -93,6 +94,7 @@ abstract class CampaignTestAbstract extends TestCase
             $this->createStub(LeadEventLogRepository::class), // $leadEventLogRepository
             $this->createStub(StatRepository::class), // $statRepository
             $formRepository, // $formRepository
+            $this->createStub(TagRepository::class),
         );
     }
 }

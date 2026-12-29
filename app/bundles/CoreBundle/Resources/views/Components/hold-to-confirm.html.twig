@@ -1,0 +1,24 @@
+{% set size = size|default('md') in ['sm', 'md', 'lg'] ? size|default('md') : 'md' %}
+{% set dimensions = {'sm': {'icon': 12, 'ring': 20, 'stroke': 2}, 'md': {'icon': 14, 'ring': 24, 'stroke': 2}, 'lg': {'icon': 17, 'ring': 30, 'stroke': 2.5}}[size] %}
+{% set duration = duration is defined ? max(0, duration) : 1200 %}
+{% set resetDelay = resetDelay is defined ? max(0, resetDelay) : 1500 %}
+{% set label = label|default('mautic.core.hold_to_confirm.label') %}
+{% set confirmedLabel = confirmedLabel|default('mautic.core.hold_to_confirm.confirmed') %}
+{% set variant = variant|default('danger') %}
+{% set variant = variant == 'destructive' ? 'danger' : (variant in ['danger', 'neutral'] ? variant : 'danger') %}
+<span class="hold-to-confirm" data-component="hold-to-confirm" data-size="{{ size|e('html_attr') }}" data-variant="{{ variant|e('html_attr') }}" data-duration="{{ duration|e('html_attr') }}" data-reset-delay="{{ resetDelay|e('html_attr') }}" data-action="{{ action|default('')|e('html_attr') }}" data-error-label="{{ 'mautic.core.hold_to_confirm.error'|trans|e('html_attr') }}" data-state="idle" data-instructions="{{ 'mautic.core.hold_to_confirm.instructions'|trans|e('html_attr') }}">
+    <button type="button" class="btn btn-tertiary btn-nospin {{ variant == 'danger' ? 'btn-danger' : '' }} hold-to-confirm__button {{ className|default('')|e('html_attr') }}" size="{{ size|e('html_attr') }}" aria-label="{{ 'mautic.core.hold_to_confirm.instructions'|trans({'%label%': label|trans, '%seconds%': (duration / 1000)|number_format(1, '.', '')|trim('0', 'right')|trim('.', 'right')})|e('html_attr') }}"{% if id is defined %} id="{{ id|e('html_attr') }}"{% endif %}{% if disabled|default(false) %} disabled{% endif %}>
+        <span class="hold-to-confirm__symbol" aria-hidden="true" style="width: {{ dimensions.ring|e('html_attr') }}px; height: {{ dimensions.ring|e('html_attr') }}px;">
+            <span class="hold-to-confirm__icon">
+                {% block icon %}<i class="{{ icon|default('ri-delete-bin-line')|e('html_attr') }}" data-default-icon aria-hidden="true"></i>{% endblock %}
+            </span>
+            <span class="hold-to-confirm__check"><svg viewBox="0 0 24 24" width="{{ dimensions.icon|e('html_attr') }}" height="{{ dimensions.icon|e('html_attr') }}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M20 6 9 17l-5-5"/></svg></span>
+            <svg class="hold-to-confirm__ring" viewBox="0 0 {{ dimensions.ring|e('html_attr') }} {{ dimensions.ring|e('html_attr') }}" width="{{ dimensions.ring|e('html_attr') }}" height="{{ dimensions.ring|e('html_attr') }}">
+                <circle cx="{{ (dimensions.ring / 2)|e('html_attr') }}" cy="{{ (dimensions.ring / 2)|e('html_attr') }}" r="{{ ((dimensions.ring - dimensions.stroke) / 2)|e('html_attr') }}" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="{{ dimensions.stroke|e('html_attr') }}"/>
+                <circle class="hold-to-confirm__progress" pathLength="1" cx="{{ (dimensions.ring / 2)|e('html_attr') }}" cy="{{ (dimensions.ring / 2)|e('html_attr') }}" r="{{ ((dimensions.ring - dimensions.stroke) / 2)|e('html_attr') }}" fill="none" stroke="currentColor" stroke-width="{{ dimensions.stroke|e('html_attr') }}" stroke-linecap="round" stroke-dasharray="1" stroke-dashoffset="1"/>
+            </svg>
+        </span>
+        <span class="hold-to-confirm__label"><span data-idle-label>{{ label|trans }}</span><span data-confirmed-label aria-hidden="true">{{ confirmedLabel|trans }}</span></span>
+    </button>
+    <span class="sr-only hold-to-confirm__status" role="status" aria-live="polite"></span>
+</span>

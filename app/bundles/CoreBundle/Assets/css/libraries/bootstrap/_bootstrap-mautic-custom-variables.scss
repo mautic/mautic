@@ -69,8 +69,8 @@ $line-height-base:        1.3856;
 $line-height-computed:    floor(($font-size-base * $line-height-base)); // ~20px
 
 //** By default, this inherits from the `<body>`.
-$headings-font-family:    inherit;
-$headings-font-weight:    400;
+$headings-font-family:    'Titillium Web', sans-serif !default;
+$headings-font-weight:    500 !default;
 $headings-line-height:    1.2;
 $headings-color:          inherit;
 
