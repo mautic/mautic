@@ -39,6 +39,7 @@ final class Version20260616075543Test extends TestCase
         $pointInsights->addColumn('category_id', 'integer', ['unsigned' => true, 'notnull' => false]);
 
         $migration = $this->createMigration();
+        $migration->preUp($schema);
         $migration->up($schema);
 
         $this->assertCount(3, $migration->getSql());
