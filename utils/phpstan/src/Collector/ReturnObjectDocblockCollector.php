@@ -139,7 +139,7 @@ final readonly class ReturnObjectDocblockCollector implements Collector
         if ($docType->isObject()->yes()) {
             $objectClassNames = $docType->getObjectClassNames();
             if (count($objectClassNames) >= 2) {
-                $intersectionType = $this->buildIntersectionType($docType, $objectClassNames, $declaringClass);
+                $intersectionType = $this->buildIntersectionType($docType, $objectClassNames);
                 if (null !== $intersectionType) {
                     return $intersectionType;
                 }
@@ -186,7 +186,7 @@ final readonly class ReturnObjectDocblockCollector implements Collector
      *
      * @param string[] $objectClassNames
      */
-    private function buildIntersectionType(Type $docType, array $objectClassNames, string $declaringClass): ?string
+    private function buildIntersectionType(Type $docType, array $objectClassNames): ?string
     {
         $plainMembers = array_map(static fn (string $className): ObjectType => new ObjectType($className), $objectClassNames);
         if (!$docType->equals(new IntersectionType($plainMembers))) {
@@ -255,13 +255,7 @@ final readonly class ReturnObjectDocblockCollector implements Collector
             return false;
         }
 
-        foreach (self::SERVICE_SUFFIXES as $suffix) {
-            if (str_ends_with($className, $suffix)) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_all(self::SERVICE_SUFFIXES, fn(string $suffix): bool => !str_ends_with($className, $suffix));
     }
 
     private function rawReturnTag(MethodReturnStatementsNode $node): ?string
