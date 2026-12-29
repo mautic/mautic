@@ -11,7 +11,8 @@ final class EditorHtmlCest
     private const EMAIL_SOURCE_BUTTON = self::EMAIL_BODY_EDITOR.' .ck-source-editing-button:not(.ck-disabled)';
     private const EMAIL_SOURCE_TEXT   = self::EMAIL_BODY_EDITOR.' .ck-source-editing-area textarea';
     private const STYLE_BLOCK         = '<style>.notice { color: #123456; }</style>';
-    private const TEMPLATE_HTML       = '<!DOCTYPE html><html><head>'.self::STYLE_BLOCK.'</head><body><table width="600"><tr><td class="notice"><p>Template text</p></td></tr></table></body></html>';
+    private const TEMPLATE_BODY       = '<table width="600"><tr><td class="notice"><p>Template text</p></td></tr></table>';
+    private const TEMPLATE_HTML       = '<!DOCTYPE html><html><head>'.self::STYLE_BLOCK.'</head><body>'.self::TEMPLATE_BODY.'</body></html>';
 
     public function _before(AcceptanceTester $I): void
     {
@@ -28,7 +29,7 @@ final class EditorHtmlCest
 
         $I->assertStringContainsString('<!DOCTYPE html>', $sentHtml);
         $I->assertStringContainsString(self::STYLE_BLOCK, $sentHtml);
-        $I->assertStringContainsString('<table width="600"><tr><td class="notice"><p>Template text</p></td></tr></table>', $sentHtml);
+        $I->assertStringContainsString(self::TEMPLATE_BODY, $sentHtml);
     }
 
     public function textTypedInTemplateIsSent(AcceptanceTester $I): void
@@ -66,6 +67,45 @@ final class EditorHtmlCest
 
         $I->assertStringContainsString('<p>Source text</p>', $sentHtml);
         $I->assertStringNotContainsString('Template text', $sentHtml);
+    }
+
+    public function sourceEditWithTheSameBodyIsSentWithoutTheTemplateStyles(AcceptanceTester $I): void
+    {
+        $subject = 'Template with its body typed in source mode';
+        $this->pickTemplateOnContactPage($I, $subject);
+        $this->editInSourceMode($I, self::TEMPLATE_BODY);
+
+        $sentHtml = $this->sendEmail($I, $subject);
+
+        $I->assertStringContainsString('Template text', $sentHtml);
+        $I->assertStringNotContainsString(self::STYLE_BLOCK, $sentHtml);
+    }
+
+    public function openSourceEditWithTheSameBodyIsSentWithoutTheStylesOfAnotherTemplate(AcceptanceTester $I): void
+    {
+        $subject      = 'Template with the same body picked second';
+        $otherEmailId = $this->createTemplate($I, $subject);
+        $this->pickTemplateOnContactPage($I, 'Template with the same body picked first');
+        $this->editInSourceMode($I, self::TEMPLATE_BODY);
+        $this->pickTemplate($I, $otherEmailId, $subject);
+
+        $sentHtml = $this->sendEmail($I, $subject);
+
+        $I->assertStringContainsString('Template text', $sentHtml);
+        $I->assertStringNotContainsString(self::STYLE_BLOCK, $sentHtml);
+    }
+
+    public function templatePickedAfterASourceEditIsSentAsStored(AcceptanceTester $I): void
+    {
+        $subject      = 'Template picked after a source edit';
+        $otherEmailId = $this->createTemplate($I, $subject);
+        $this->pickTemplateOnContactPage($I, 'Template edited before');
+        $this->editInSourceMode($I, self::TEMPLATE_BODY);
+        $I->click(self::EMAIL_SOURCE_BUTTON);
+        $I->waitForElementNotVisible(self::EMAIL_SOURCE_TEXT, AcceptanceTester::TIMEOUT);
+        $this->pickTemplate($I, $otherEmailId, $subject);
+
+        $I->assertStringContainsString(self::STYLE_BLOCK, $this->sendEmail($I, $subject));
     }
 
     public function uneditedDescriptionIsSavedAsStored(AcceptanceTester $I): void
