@@ -176,6 +176,26 @@ final class RemoteAssetDomainFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * Checks that the MIME type and the size of a redirect that was not followed are not taken as those of the file.
+     */
+    public function testFileInfoIsUnknownAfterARedirectToADomainThatIsNotAllowed(): void
+    {
+        $this->assertSame(['mime' => false, 'extension' => 'jpg', 'size' => -1.0], $this->readRedirectedAsset()->getFileInfo());
+    }
+
+    /**
+     * Checks that an asset does not keep the size of a redirect that was not followed, and asks for it only once.
+     */
+    public function testSizeIsUnknownAfterARedirectToADomainThatIsNotAllowed(): void
+    {
+        $asset = $this->readRedirectedAsset();
+        $asset->getSize(false);
+
+        $this->assertSame(-1.0, $asset->getSize(false));
+        $this->assertSame(['HEAD /redirect.php/image.jpg'], $this->getRemoteFileRequests());
+    }
+
+    /**
      * @return iterable<string, array{}>
      */
     public static function provideSettingsThatAllowTheRedirect(): iterable
@@ -252,6 +272,20 @@ final class RemoteAssetDomainFunctionalTest extends MauticMysqlTestCase
 
         $this->em->persist($asset);
         $this->em->flush();
+
+        return $asset;
+    }
+
+    /**
+     * Saves an asset whose URL redirects to a domain that is not allowed, and reads it from the database.
+     */
+    private function readRedirectedAsset(): Asset
+    {
+        $assetId = $this->createRemoteAsset($this->serveRemoteFile('redirect.php/image.jpg'), null)->getId();
+        $this->em->clear();
+
+        $asset = $this->em->find(Asset::class, $assetId);
+        $this->assertInstanceOf(Asset::class, $asset);
 
         return $asset;
     }
