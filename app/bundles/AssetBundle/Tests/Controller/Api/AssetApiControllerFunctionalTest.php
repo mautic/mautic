@@ -40,8 +40,11 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
             $this->configParams['allowed_remote_domains']  = [
                 'first-allowed.tld',
                 'second-allowed.tld',
-                '127.0.0.1',
             ];
+
+            if ('Is in allowed domains' === $this->dataName()) {
+                $this->configParams['allowed_remote_domains'][] = '127.0.0.1';
+            }
         }
 
         parent::setUp();
@@ -103,7 +106,7 @@ final class AssetApiControllerFunctionalTest extends MauticMysqlTestCase
      */
     public static function dataCreateNewRemoteAssetWithValidateRemoteDomainsEnabled(): iterable
     {
-        yield 'Not in allowed domains' => ['https://some-domain.com/foo.jpg', false];
+        yield 'Not in allowed domains' => [self::LOCAL_IMAGE_PLACEHOLDER, false];
         yield 'Is in allowed domains' => [self::LOCAL_IMAGE_PLACEHOLDER, true];
         yield 'Using site URL' => [self::LOCAL_SITE_IMAGE_PLACEHOLDER, true];
     }
