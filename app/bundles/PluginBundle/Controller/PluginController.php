@@ -105,11 +105,11 @@ final class PluginController extends FormController
 
         $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
 
+        $selectedPlugin = false;
         if (!empty($pluginFilter)) {
             foreach ($plugins as $plugin) {
                 if ($plugin['id'] == $pluginFilter) {
-                    $pluginName = $plugin['name'];
-                    $pluginId   = $plugin['id'];
+                    $selectedPlugin = ['id' => $plugin['id'], 'name' => $plugin['name']];
                     break;
                 }
             }
@@ -120,7 +120,7 @@ final class PluginController extends FormController
                 'viewParameters' => [
                     'items'        => $integrations,
                     'tmpl'         => $tmpl,
-                    'pluginFilter' => ($pluginFilter) ? ['id' => $pluginId, 'name' => $pluginName] : false,
+                    'pluginFilter' => $selectedPlugin,
                     'plugins'      => $plugins,
                 ],
                 'contentTemplate' => '@MauticPlugin/Integration/grid.html.twig',
