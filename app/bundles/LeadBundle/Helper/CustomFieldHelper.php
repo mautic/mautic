@@ -83,8 +83,13 @@ final class CustomFieldHelper
             $type = OperatorOptions::IN_LAST;
         }
 
-        if ('time' === $type && null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($value))) {
-            return $normalizedTime;
+        if ('time' === $type) {
+            $normalizedTime = DateTimeHelper::normalizeTimeValue($value);
+            // Reject invalid clock-shaped input instead of letting DateTime roll it over.
+            // Relative expressions retain the existing fallback parser below.
+            if (null !== $normalizedTime || (is_string($value) && preg_match('/^(?:\d{4}-\d{2}-\d{2}[ T])?\d{1,2}:\d{2}(?::\d{2})?$/D', $value))) {
+                return $normalizedTime;
+            }
         }
 
         $dtHelper = $dateTimeHelper ?: new DateTimeHelper($value, null, 'local');

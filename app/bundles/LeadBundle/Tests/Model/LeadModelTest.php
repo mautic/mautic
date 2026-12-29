@@ -484,16 +484,28 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         yield 'invalid midnight time' => ['00:99:99'];
     }
 
-    public function testTransformedZeroDateDoesNotOverwriteExistingTime(): void
+    #[DataProvider('transformedInvalidClockProvider')]
+    public function testTransformedInvalidClockDoesNotOverwriteExistingTime(string $invalidTime): void
     {
         $lead = new Lead();
         $lead->setFields(['core' => ['custom_time' => ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00']]]);
         $values = \Mautic\LeadBundle\Helper\CustomFieldHelper::fieldsValuesTransformer(
             ['custom_time' => ['type' => 'time']],
-            ['custom_time' => '0000-00-00 00:00:00']
+            ['custom_time' => $invalidTime]
         );
         $this->leadModel->setFieldValues($lead, $values, false, false);
         $this->assertSame('12:00:00', $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function transformedInvalidClockProvider(): iterable
+    {
+        yield 'zero datetime' => ['0000-00-00 00:00:00'];
+        yield 'clock rollover' => ['24:00:00'];
+        yield 'dated clock rollover' => ['2025-03-30 24:00:00'];
+        yield 'invalid local date' => ['2025-02-31 12:00:00'];
     }
 
     public function testSetFieldValuesWithStage(): void

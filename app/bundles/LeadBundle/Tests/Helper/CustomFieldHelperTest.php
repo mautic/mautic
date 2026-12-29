@@ -306,6 +306,13 @@ final class CustomFieldHelperTest extends TestCase
         }
     }
 
+    public function testInvalidClockIsRejectedBeforeFallbackParsing(): void
+    {
+        foreach (['24:00:00', '2025-03-30 24:00:00', '2025-02-31 12:00:00'] as $value) {
+            $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value));
+        }
+    }
+
     public function testZeroDateTimePlaceholderIsRejectedBeforeParsing(): void
     {
         $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '0000-00-00 00:00:00'));
