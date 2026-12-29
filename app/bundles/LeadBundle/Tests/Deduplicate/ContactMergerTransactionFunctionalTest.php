@@ -135,6 +135,7 @@ final class ContactMergerTransactionFunctionalTest extends MauticMysqlTestCase
             'Both contacts keep their points.'
         );
         $this->assertInstanceOf(LockWaitTimeoutException::class, $exception);
+        $this->assertStringContainsString('SET points = points +', (string) $exception->getQuery()?->getSQL());
     }
 
     private function createContact(?string $email, int $points): int

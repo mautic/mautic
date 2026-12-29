@@ -52,18 +52,65 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(15, $contact->getPoints());
     }
 
-    public function testNoHistoryEntryIsLeftWhenThePointsQueryFails(): void
+    public function testRepeatedSaveAfterAFailedPointsQuerySavesTheHistoryEntryToo(): void
     {
         $contact = $this->createContact();
-        $this->addPoints($contact, 2147483647);
+        $this->addPoints($contact, 10);
+        $this->updateStoredPoints(2147483647);
 
         try {
             $this->leadModel->saveEntity($contact);
             $this->fail('The points do not fit in the column.');
-        } catch (DriverException) {
+        } catch (DriverException $exception) {
+            $this->assertStringContainsString("column 'points'", $exception->getMessage());
         }
 
-        $this->assertPointsAndHistory(5, []);
+        $this->assertPointsAndHistory(2147483647, []);
+
+        $this->updateStoredPoints(5);
+        $this->leadModel->saveEntity($contact);
+
+        $this->assertPointsAndHistory(15, [10]);
+    }
+
+    public function testRepeatedSaveAfterAFailedCustomFieldAddsThePointsOnce(): void
+    {
+        $contact = $this->createContact();
+        $this->addPoints($contact, 10);
+        $contact->addUpdatedField('fax', str_repeat('1', 1000));
+
+        try {
+            $this->leadModel->saveEntity($contact);
+            $this->fail('The value does not fit in the column.');
+        } catch (DriverException $exception) {
+            $this->assertStringContainsString("column 'fax'", $exception->getMessage());
+        }
+
+        $contact->addUpdatedField('fax', '1');
+        $this->leadModel->saveEntity($contact);
+
+        $this->assertPointsAndHistory(15, [10]);
+    }
+
+    public function testPointsOfANewContactAreSavedWithTheirHistoryEntry(): void
+    {
+        $contact = new Lead();
+        $this->addPoints($contact, 10);
+        $this->leadModel->saveEntity($contact);
+
+        $this->assertPointsAndHistory(10, [10]);
+        $this->assertSame(10, $contact->getPoints());
+    }
+
+    public function testPointsAddedToPointsThatWereJustSetAreSaved(): void
+    {
+        $contact = $this->createContact();
+        $contact->setPoints(20);
+        $this->addPoints($contact, 10);
+        $this->leadModel->saveEntity($contact);
+
+        $this->assertPointsAndHistory(30, [10]);
+        $this->assertSame(30, $contact->getPoints());
     }
 
     /**
@@ -82,6 +129,11 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
     {
         $contact->adjustPoints($points);
         $contact->addPointsChangeLogEntry('test', 'Test', 'points added', $points, new IpAddress('127.0.0.1'));
+    }
+
+    private function updateStoredPoints(int $points): void
+    {
+        $this->connection->executeStatement('UPDATE '.MAUTIC_TABLE_PREFIX.'leads SET points = ?', [$points]);
     }
 
     /**
