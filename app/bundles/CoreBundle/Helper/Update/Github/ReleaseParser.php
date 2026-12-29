@@ -82,8 +82,8 @@ final readonly class ReleaseParser
             }
 
             return new Metadata($metadata);
-        } catch (GuzzleException) {
-            throw new MetadataNotFoundException();
+        } catch (GuzzleException $e) {
+            throw new MetadataNotFoundException(message: $e->getMessage(), code: $e->getCode(), previous: $e);
         }
     }
 }
