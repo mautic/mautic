@@ -13,6 +13,7 @@ use Mautic\CoreBundle\IpLookup\IP2LocationAPILookup;
 use Mautic\CoreBundle\IpLookup\IP2LocationBinLookup;
 use Mautic\CoreBundle\IpLookup\IpinfodbLookup;
 use Mautic\CoreBundle\IpLookup\IpstackLookup;
+use Mautic\CoreBundle\IpLookup\IpwhoLookup;
 use Mautic\CoreBundle\IpLookup\MaxmindCountryLookup;
 use Mautic\CoreBundle\IpLookup\MaxmindDownloadLookup;
 use Mautic\CoreBundle\IpLookup\MaxmindOmniLookup;
@@ -163,6 +164,10 @@ return [
         'ip2loctionapi' => [
             'display_name' => 'IP2Location Web Service',
             'class'        => IP2LocationAPILookup::class,
+        ],
+        'ipwho' => [
+            'display_name' => 'IPWho.org',
+            'class'        => IpwhoLookup::class,
         ],
     ],
 
