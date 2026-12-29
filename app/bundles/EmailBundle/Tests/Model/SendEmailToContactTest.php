@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\EmailBundle\Entity\CopyRepository;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Exception\FailedToSendToContactException;
 use Mautic\EmailBundle\Helper\DTO\AddressDTO;
@@ -19,6 +20,7 @@ use Mautic\EmailBundle\Helper\FromEmailHelper;
 use Mautic\EmailBundle\Helper\MailHashHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Helper\SMimeHelper;
+use Mautic\EmailBundle\Mailer\Exception\BatchQueueMaxException;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\Model\SendEmailToContact;
@@ -832,6 +834,113 @@ final class SendEmailToContactTest extends \PHPUnit\Framework\TestCase
         $failedContacts = $model->getFailedContacts();
         $this->assertCount(1, $failedContacts);
         $this->assertEquals('failed@example.com', $failedContacts[123]);
+    }
+
+    #[TestDox('Test that no contact is tried after the email queue did not take a full batch')]
+    public function testContactsFailWithoutATryAfterTheEmailQueueDidNotTakeABatch(): void
+    {
+        $isEmailQueueUnavailable = false;
+        $this->mailHelper->method('setEmail')->willReturn(true);
+        $this->mailHelper->method('inTokenizationMode')->willReturn(true);
+        $this->mailHelper->method('queue')->willReturn([true, []]);
+        $this->mailHelper->method('createEmailStat')->willReturn($this->createEmailStat(1, 1));
+        $this->mailHelper->expects($this->exactly(2))
+            ->method('addTo')
+            ->willReturnCallback(static fn (string $address): bool => 'contact1@somewhere.com' === $address ? true : throw new BatchQueueMaxException());
+        $this->mailHelper->method('flushQueue')->willReturnCallback(static function () use (&$isEmailQueueUnavailable): bool {
+            $isEmailQueueUnavailable = true;
+
+            return false;
+        });
+        $this->mailHelper->method('getErrors')->willReturnOnConsecutiveCalls(['failures' => ['contact1@somewhere.com'], 'Connection refused'], []);
+        $this->mailHelper->method('isEmailQueueUnavailable')->willReturnCallback(static function () use (&$isEmailQueueUnavailable): bool {
+            return $isEmailQueueUnavailable;
+        });
+
+        $model = $this->sendToContacts($this->contacts);
+
+        $this->assertSame(array_column($this->contacts, 'email', 'id'), $model->getFailedContacts());
+        $this->assertSame(array_fill_keys([1, 2, 3, 4], 'mautic.email.queue.unavailable'), $model->getErrors());
+        $this->assertSame([1 => 0], $model->getSentCounts());
+        $this->assertTrue($model->isEmailQueueUnavailable());
+    }
+
+    #[TestDox('Test that a contact who is not tried does not take back the email of another contact with the same address')]
+    public function testUnavailableEmailQueueKeepsTheStatOfTheSameAddress(): void
+    {
+        $isEmailQueueUnavailable = false;
+        $this->mailHelper->method('setEmail')->willReturn(true);
+        $this->mailHelper->method('addTo')->willReturn(true);
+        $this->mailHelper->method('createEmailStat')->willReturnOnConsecutiveCalls($this->createEmailStat(11, 1), $this->createEmailStat(12, 2));
+        $this->mailHelper->expects($this->exactly(2))
+            ->method('queue')
+            ->willReturnCallback(function () use (&$isEmailQueueUnavailable): array {
+                static $callCount        = 0;
+                $isEmailQueueUnavailable = ++$callCount > 1;
+
+                return [!$isEmailQueueUnavailable, $isEmailQueueUnavailable ? ['Connection refused'] : []];
+            });
+        $this->mailHelper->method('isEmailQueueUnavailable')->willReturnCallback(static function () use (&$isEmailQueueUnavailable): bool {
+            return $isEmailQueueUnavailable;
+        });
+
+        $statRepository = $this->createMock(StatRepository::class);
+        $statRepository->expects($this->once())
+            ->method('deleteStats')
+            ->with(['12']);
+        $this->emailStatModel->method('getRepository')->willReturn($statRepository);
+
+        $contacts             = array_slice($this->contacts, 0, 3);
+        $contacts[2]['email'] = $contacts[0]['email'];
+
+        $model = $this->sendToContacts($contacts);
+
+        $this->assertSame([2 => 'contact2@somewhere.com', 3 => 'contact1@somewhere.com'], $model->getFailedContacts());
+        $this->assertSame([1 => 1], $model->getSentCounts());
+    }
+
+    /**
+     * Sends an email to the contacts, with translations that return their own key.
+     *
+     * @param array<array<string,int|string>> $contacts
+     */
+    private function sendToContacts(array $contacts): SendEmailToContact
+    {
+        $translator = $this->createStub(TranslatorInterface::class);
+        $translator->method('trans')->willReturnArgument(0);
+        $email = $this->createStub(Email::class);
+        $email->method('getId')->willReturn(1);
+
+        $model = new SendEmailToContact($this->mailHelper, $this->statHelper, $this->dncModel, $translator);
+        $model->setEmail($email);
+        foreach ($contacts as $contact) {
+            try {
+                $model->setContact($contact)->send();
+            } catch (FailedToSendToContactException) {
+                continue;
+            }
+        }
+        $model->finalFlush();
+
+        return $model;
+    }
+
+    /**
+     * Creates the stat of a contact for the email with the ID 1.
+     */
+    private function createEmailStat(int $statId, int $contactId): Stat
+    {
+        $email = $this->createStub(Email::class);
+        $email->method('getId')->willReturn(1);
+        $contact = $this->createStub(Lead::class);
+        $contact->method('getId')->willReturn($contactId);
+
+        $stat = $this->createStub(Stat::class);
+        $stat->method('getId')->willReturn((string) $statId);
+        $stat->method('getEmail')->willReturn($email);
+        $stat->method('getLead')->willReturn($contact);
+
+        return $stat;
     }
 
     #[TestDox('Test that flush skips getErrors when emailEntityId is not set')]

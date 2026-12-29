@@ -11,63 +11,133 @@ use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Model\EmailModel;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\Transport\TransportInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
 
+    private const QUEUE_ERROR = 'Connection to queue.example.com refused';
+
+    private const MAX_QUEUE_CALLS = 10;
+
+    private int $queueCallCount = 0;
+
+    private int $queuedEmailCount = 0;
+
     protected function setUp(): void
     {
         parent::setUp();
 
-        $emailQueue = $this->createStub(TransportInterface::class);
-        $emailQueue->method('send')->willThrowException(new TransportException('The queue is unavailable'));
-        self::getContainer()->set('messenger.transport.email', $emailQueue);
+        $this->setEmailQueue();
     }
 
     public function testSegmentEmailLeavesItsContactsPending(): void
     {
-        $segment = $this->createSegment('newsletter', []);
-        $this->createListLead($segment, $this->createLead('Ada', 'One', 'ada@example.com'));
-        $this->createListLead($segment, $this->createLead('Bob', 'Two', 'bob@example.com'));
-
-        $email = $this->createEmail('Newsletter');
-        $email->setEmailType('list');
-        $email->setPublishUp(new \DateTime('-1 hour'));
-        $email->setContinueSending(true);
-        $email->addList($segment);
-        $this->em->flush();
+        $email = $this->createSegmentEmail(2);
 
         $commandTester = $this->testSymfonyCommand('mautic:broadcasts:send', ['--channel' => 'email', '--id' => $email->getId(), '--limit' => 2]);
 
         $this->assertMatchesRegularExpression('/Email: Newsletter\s*\|\s*0\s*\|\s*2\s*\|/', $commandTester->getDisplay());
         $this->assertNotCountedAsSent($email);
-        $this->assertSame(2, (int) self::getContainer()->get(EmailModel::class)->getPendingLeads($email, null, true));
+        $this->assertPendingContactCount(2, $email);
+    }
+
+    public function testBatchedBroadcastStops(): void
+    {
+        $email = $this->createSegmentEmail(3);
+
+        $commandTester = $this->testSymfonyCommand('mautic:broadcasts:send', ['--channel' => 'email', '--id' => $email->getId(), '--limit' => 100, '--batch' => 1]);
+
+        $this->assertSame(1, $this->queueCallCount);
+        $this->assertStringNotContainsString('100%', $commandTester->getDisplay());
+        $this->assertPendingContactCount(3, $email);
+    }
+
+    public function testManualSendStopsAndLeavesTheContactsPending(): void
+    {
+        $email = $this->createSegmentEmail(3);
+
+        $response = $this->sendBatchManually($email, 3, 2);
+
+        $this->assertSame([0, 3], $response['progress']);
+        $this->assertSame(['sent' => 0, 'failed' => 0, 'failedRecipients' => []], $response['stats']);
+        $this->assertSame($this->translate('mautic.email.send.stopped.queue_unavailable'), $response['error'] ?? null);
+        $this->assertSame(1, $this->queueCallCount);
+        $this->assertNotCountedAsSent($email);
+        $this->assertPendingContactCount(3, $email);
+    }
+
+    public function testManualSendCountsOnlyTheEmailsOfTheQueue(): void
+    {
+        $this->setEmailQueue(1);
+        $email = $this->createSegmentEmail(3);
+
+        $response = $this->sendBatchManually($email, 3, 3);
+
+        $this->assertSame([1, 3], $response['progress']);
+        $this->assertSame(['sent' => 1, 'failed' => 0, 'failedRecipients' => []], $response['stats']);
+        $this->assertSame(2, $this->queueCallCount);
+        $this->assertPendingContactCount(2, $email);
+    }
+
+    public function testManualSendGoesOnWhenTheQueueIsBack(): void
+    {
+        $email = $this->createSegmentEmail(2);
+        $this->sendBatchManually($email, 2, 2);
+        $this->setEmailQueue(2);
+
+        $response = $this->sendBatchManually($email, 2, 2);
+
+        $this->assertArrayNotHasKey('error', $response);
+        $this->assertSame([2, 2], $response['progress']);
+        $this->assertPendingContactCount(0, $email);
+    }
+
+    public function testApiSendToSegmentsAnswersThatTheQueueIsUnavailable(): void
+    {
+        $this->setEmailQueue(1);
+        $email = $this->createSegmentEmail(3);
+
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$email->getId()}/send", ['batch' => 1]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_SERVICE_UNAVAILABLE);
+        $error = json_decode((string) $this->client->getResponse()->getContent(), true)['errors'][0];
+        $this->assertSame($this->translate('mautic.email.queue.unavailable'), $error['message']);
+        $this->assertSame(['sentCount' => 1], $error['details']);
+        $this->assertSame(2, $this->queueCallCount);
+        $this->assertPendingContactCount(2, $email);
     }
 
     public function testCampaignEmailIsScheduledAgain(): void
     {
         $email    = $this->createEmail('Welcome');
         $campaign = $this->createCampaign('Onboarding');
-        $contact  = $this->createLead('Ada', 'One', 'ada@example.com');
+        $this->addContactToCampaign($this->createLead('Ada', 'One', 'ada@example.com'), $campaign);
+        $this->addContactToCampaign($this->createLead('Bob', 'Two', 'bob@example.com'), $campaign);
         $this->em->flush();
 
         $event = $this->createEvent('Send the welcome email', $campaign, 'email.send', 'action', ['email' => $email->getId()]);
-        $this->addContactToCampaign($contact, $campaign);
         $this->em->flush();
         $this->em->clear();
 
         $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
 
         $this->assertNotCountedAsSent($email);
-        $this->em->clear();
-        $log = $this->em->getRepository(LeadEventLog::class)->findOneBy(['event' => $event->getId(), 'lead' => $contact->getId()]);
-        $this->assertInstanceOf(LeadEventLog::class, $log);
-        $this->assertTrue($log->getIsScheduled());
-        $this->assertSame('The queue is unavailable', $log->getMetadata()['reason'] ?? null);
+        $logs = $this->em->getRepository(LeadEventLog::class)->findBy(['event' => $event->getId()]);
+        $this->assertCount(2, $logs);
+        foreach ($logs as $log) {
+            $this->assertTrue($log->getIsScheduled());
+            $this->assertSame($this->translate('mautic.email.queue.unavailable'), $log->getMetadata()['reason'] ?? null);
+        }
     }
 
     public function testApiReportsTheFailedSend(): void
@@ -75,14 +145,19 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
         $email   = $this->createEmail('Receipt');
         $contact = $this->createLead('Ada', 'One', 'ada@example.com');
         $this->em->flush();
+        $logger = self::getContainer()->get(LoggerInterface::class);
+        $this->assertInstanceOf(Logger::class, $logger);
+        $logHandler = new TestHandler();
+        $logger->pushHandler($logHandler);
 
         $this->client->request(Request::METHOD_POST, "/api/emails/{$email->getId()}/contact/{$contact->getId()}/send");
 
         $this->assertResponseIsSuccessful();
         $this->assertSame(
-            ['success' => false, 'failed' => 'The queue is unavailable'],
+            ['success' => false, 'failed' => $this->translate('mautic.email.queue.unavailable')],
             json_decode((string) $this->client->getResponse()->getContent(), true)
         );
+        $this->assertTrue($logHandler->hasErrorThatContains(self::QUEUE_ERROR));
         $this->assertNotCountedAsSent($email);
     }
 
@@ -103,12 +178,88 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_POST, "/api/emails/{$email->getId()}/contact/{$contact->getId()}/send");
 
         $this->assertResponseIsSuccessful();
-        $this->assertSame(0, (int) $this->connection->fetchOne('SELECT download_count FROM '.MAUTIC_TABLE_PREFIX.'assets WHERE id = ?', [$asset->getId()]));
+        $this->em->clear();
+        $this->assertSame(0, $this->em->find(Asset::class, $asset->getId())?->getDownloadCount());
+    }
+
+    /**
+     * Replaces the email queue with one that takes the given number of emails and is unavailable after that.
+     * It ends a send that never stops.
+     */
+    private function setEmailQueue(int $availableEmailCount = 0): void
+    {
+        $this->queueCallCount   = 0;
+        $this->queuedEmailCount = 0;
+
+        $emailQueue = $this->createStub(TransportInterface::class);
+        $emailQueue->method('send')->willReturnCallback(function (Envelope $envelope) use ($availableEmailCount): Envelope {
+            if (++$this->queueCallCount > self::MAX_QUEUE_CALLS) {
+                throw new \LogicException('The send does not stop');
+            }
+
+            if ($this->queuedEmailCount >= $availableEmailCount) {
+                throw new TransportException(self::QUEUE_ERROR);
+            }
+
+            ++$this->queuedEmailCount;
+
+            return $envelope;
+        });
+        self::getContainer()->set('messenger.transport.email', $emailQueue);
+    }
+
+    /**
+     * Creates a published segment email with the given number of pending contacts.
+     */
+    private function createSegmentEmail(int $contactCount): Email
+    {
+        $segment = $this->createSegment('newsletter', []);
+        for ($number = 1; $number <= $contactCount; ++$number) {
+            $this->createListLead($segment, $this->createLead('Contact', (string) $number, "contact{$number}@example.com"));
+        }
+
+        $email = $this->createEmail('Newsletter');
+        $email->setEmailType('list');
+        $email->setPublishUp(new \DateTime('-1 hour'));
+        $email->setContinueSending(true);
+        $email->addList($segment);
+        $this->em->flush();
+
+        return $email;
+    }
+
+    /**
+     * Sends one batch as the page of the manual send does, and returns its answer.
+     *
+     * @return array<string, mixed>
+     */
+    private function sendBatchManually(Email $email, int $pendingCount, int $batchLimit): array
+    {
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest(Request::METHOD_POST, '/s/ajax?action=email:sendBatch', [
+            'id'         => $email->getId(),
+            'pending'    => $pendingCount,
+            'batchlimit' => $batchLimit,
+        ]);
+        $this->assertResponseIsSuccessful();
+
+        return json_decode((string) $this->client->getResponse()->getContent(), true);
+    }
+
+    private function translate(string $messageId): string
+    {
+        return self::getContainer()->get(TranslatorInterface::class)->trans($messageId);
+    }
+
+    private function assertPendingContactCount(int $expectedCount, Email $email): void
+    {
+        $this->assertSame($expectedCount, (int) self::getContainer()->get(EmailModel::class)->getPendingLeads($email, null, true));
     }
 
     private function assertNotCountedAsSent(Email $email): void
     {
+        $this->em->clear();
         $this->assertSame(0, $this->em->getRepository(Stat::class)->count(['email' => $email->getId()]));
-        $this->assertSame(0, (int) $this->connection->fetchOne('SELECT sent_count FROM '.MAUTIC_TABLE_PREFIX.'emails WHERE id = ?', [$email->getId()]));
+        $this->assertSame(0, $this->em->find(Email::class, $email->getId())?->getSentCount());
     }
 }
