@@ -101,12 +101,7 @@ class EventScheduler
      */
     public function rescheduleLogs(ArrayCollection $logs, \DateTimeInterface $toBeExecutedOn): void
     {
-        foreach ($logs as $log) {
-            $log->setTriggerDate($toBeExecutedOn, 'Bulk rescheduling of events');
-            $log->setDateQueued(null);
-        }
-
-        $this->eventLogger->persistCollection($logs);
+        $this->saveTriggerDate($logs, $toBeExecutedOn);
 
         $event  = $logs->first()->getEvent();
         $config = $this->collector->getEventConfig($event);
@@ -114,6 +109,9 @@ class EventScheduler
         $this->dispatchBatchScheduledEvent($config, $event, $logs, true);
     }
 
+    /**
+     * All logs are saved with their new date and unlocked before the listeners get to know about them. So an error in a listener leaves no log locked.
+     */
     public function rescheduleFailures(ArrayCollection $logs): void
     {
         if (!$logs->count()) {
@@ -123,7 +121,7 @@ class EventScheduler
         $rescheduledLogs = new ArrayCollection();
         foreach ($logs as $key => $log) {
             try {
-                $this->rescheduleLogs(new ArrayCollection([$key => $log]), \DateTime::createFromInterface($this->getRescheduleDate($log)));
+                $this->saveTriggerDate(new ArrayCollection([$key => $log]), \DateTime::createFromInterface($this->getRescheduleDate($log)));
                 $this->optimisticLockService->resetVersion($log);
                 $rescheduledLogs->set($key, $log);
             } catch (IntervalNotConfiguredException) {
@@ -131,11 +129,43 @@ class EventScheduler
             }
         }
 
-        // Send out a batch event
-        $event  = $logs->first()->getEvent();
-        $config = $this->collector->getEventConfig($event);
+        foreach ($rescheduledLogs as $key => $log) {
+            $this->dispatchRetriesScheduledEvent(new ArrayCollection([$key => $log]));
+        }
 
-        $this->dispatchBatchScheduledEvent($config, $event, $rescheduledLogs, true);
+        // Send out a batch event
+        $this->dispatchRetriesScheduledEvent($rescheduledLogs);
+    }
+
+    /**
+     * @param ArrayCollection|LeadEventLog[] $logs
+     */
+    private function saveTriggerDate(ArrayCollection $logs, \DateTimeInterface $toBeExecutedOn): void
+    {
+        foreach ($logs as $log) {
+            $log->setTriggerDate($toBeExecutedOn, 'Bulk rescheduling of events');
+            $log->setDateQueued(null);
+        }
+
+        $this->eventLogger->persistCollection($logs);
+    }
+
+    /**
+     * An error in a listener is only logged, because the retries are already scheduled and the other contacts have to go on.
+     */
+    private function dispatchRetriesScheduledEvent(ArrayCollection $logs): void
+    {
+        if (!$logs->count()) {
+            return;
+        }
+
+        $event = $logs->first()->getEvent();
+
+        try {
+            $this->dispatchBatchScheduledEvent($this->collector->getEventConfig($event), $event, $logs, true);
+        } catch (\Throwable $error) {
+            $this->logger->error('CAMPAIGN: Error in a listener that was told about the retry of event ID '.$event->getId().' - '.$error->getMessage());
+        }
     }
 
     /**
@@ -228,6 +258,8 @@ class EventScheduler
     }
 
     /**
+     * A step is never due before its scheduled date. The date of a retry is later than the one that the settings of the step give.
+     *
      * @return \DateTimeInterface
      *
      * @throws NotSchedulableException
@@ -238,6 +270,20 @@ class EventScheduler
             throw new NotSchedulableException();
         }
 
+        $executionDateTime = $this->getExecutionDateTimeFromSettings($log, $scheduledDateTime, $currentDateTime);
+
+        if ($executionDateTime < $scheduledDateTime) {
+            return $scheduledDateTime;
+        }
+
+        return $executionDateTime;
+    }
+
+    /**
+     * @throws NotSchedulableException
+     */
+    private function getExecutionDateTimeFromSettings(LeadEventLog $log, \DateTimeInterface $scheduledDateTime, \DateTime $currentDateTime): \DateTimeInterface
+    {
         $event = $log->getEvent();
 
         switch ($event->getTriggerMode()) {
