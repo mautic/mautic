@@ -87,6 +87,8 @@ final class PRedisConnectionHelper
      * Predis ignores these options when it gets one address, and rejects a list of addresses without them.
      * The address of one server goes to Predis as it is, so its password, its database and the host name that TLS checks are kept.
      *
+     * The replication option of sentinels does not go to Predis. It would use it in place of the aggregate, and "primaryOnly" would have no effect.
+     *
      * @param mixed[]|string $endpoints    one address or a list of them
      * @param mixed[]        $inputOptions
      */
@@ -101,6 +103,7 @@ final class PRedisConnectionHelper
                 $options->connections,
                 new MasterOnlyStrategy(StrategyConfig::fromArray($inputOptions))
             );
+            unset($inputOptions['replication']);
         }
 
         $inputOptions['commands'] = array_merge(
