@@ -76,5 +76,6 @@ final class LeadSubscriberFunctionalTest extends MauticMysqlTestCase
         $subscriber->onLeadMerge($leadMergeEvent);
 
         $this->assertCount(1, $leadModel->getCampaignLeads($campaign));
+        $this->assertCount(1, $leadModel->getCampaignLeads($campaign, []));
     }
 }

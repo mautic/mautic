@@ -5,7 +5,7 @@ namespace Mautic\StatsBundle\Aggregate;
 use Mautic\StatsBundle\Aggregate\Collection\StatCollection;
 use Mautic\StatsBundle\Event\AggregateStatRequestEvent;
 use Mautic\StatsBundle\Event\Options\FetchOptions;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final readonly class Collector
 {

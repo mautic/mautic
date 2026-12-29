@@ -15,7 +15,7 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 class Widget extends FormEntity
 {
     /**
-     * @var int
+     * @var int|null
      */
     #[ORM\Id]
     #[ORM\Column(type: 'integer', options: ['unsigned' => true])]

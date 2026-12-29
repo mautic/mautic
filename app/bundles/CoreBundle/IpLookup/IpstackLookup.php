@@ -24,7 +24,7 @@ final class IpstackLookup extends AbstractRemoteDataLookup
         return 'http://api.ipstack.com/'.$this->ip.'?access_key='.$this->auth.'&output=json&legacy=1';
     }
 
-    protected function parseResponse($response): void
+    protected function parseResponse(mixed $response): void
     {
         $data = json_decode($response);
 

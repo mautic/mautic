@@ -14,6 +14,8 @@ final readonly class Config
 
     public const string MARKETPLACE_REGISTRY_URL      = 'marketplace_registry_url';
 
+    public const string MARKETPLACE_MEDIA_URL         = 'marketplace_media_url';
+
     public function __construct(
         private CoreParametersHelper $coreParametersHelper,
     ) {
@@ -39,6 +41,23 @@ final readonly class Config
     public function getRegistryUrl(): string
     {
         return rtrim((string) $this->coreParametersHelper->get(self::MARKETPLACE_REGISTRY_URL), '/');
+    }
+
+    public function getBannerUrl(?string $banner): ?string
+    {
+        if (null === $banner || '' === $banner) {
+            return null;
+        }
+
+        if (filter_var($banner, FILTER_VALIDATE_URL) && 'https' === strtolower((string) parse_url($banner, PHP_URL_SCHEME))) {
+            return $banner;
+        }
+
+        if (!str_starts_with($banner, 'package-media/')) {
+            return null;
+        }
+
+        return rtrim((string) $this->coreParametersHelper->get(self::MARKETPLACE_MEDIA_URL), '/').'/'.$banner;
     }
 
     public function isComposerEnabled(): bool

@@ -6,7 +6,7 @@ namespace Mautic\FormBundle\Collector;
 
 use Mautic\FormBundle\Collection\ObjectCollection;
 use Mautic\FormBundle\Event\ObjectCollectEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class ObjectCollector implements ObjectCollectorInterface
 {

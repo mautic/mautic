@@ -57,11 +57,11 @@ final class FileUploader
                 $file->move($uploadDir, $fileName);
 
                 return $fileName;
-            } catch (FileException) {
-                throw new FileUploadException($this->translator->trans('mautic.core.fileuploader.upload_error'));
+            } catch (FileException $e) {
+                throw new FileUploadException($this->translator->trans('mautic.core.fileuploader.upload_error'), previous: $e);
             }
-        } catch (FilePathException $e) {
-            throw new FileUploadException($e->getMessage(), $e->getCode(), $e);
+        } catch (FilePathException $filePathException) {
+            throw new FileUploadException($filePathException->getMessage(), $filePathException->getCode(), $filePathException);
         }
     }
 

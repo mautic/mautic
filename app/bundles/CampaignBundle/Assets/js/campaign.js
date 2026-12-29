@@ -54,7 +54,7 @@ Mautic.campaignOnLoad = function (container, response) {
             mQuery("[data-campaign-event-insert-button]").off('click.ajax').on('click.ajax', Mautic.handleCampaignEventAjaxClick);
 
             // adding delete option ajax for sources
-            mQuery("#CampaignCanvas .list-campaign-source a[data-toggle='ajax-delete']").on("click.ajax", function (event) {
+            mQuery("#CampaignCanvas .list-campaign-source a[data-toggle='ajax-delete']").off('click.ajax').on("click.ajax", function (event) {
                 event.preventDefault();
                 mQuery('.btns-builder').find('button').prop('disabled', true);
                 extraData = {
@@ -192,31 +192,28 @@ Mautic.campaignOnLoad = function (container, response) {
     }
 
     const campaignEmailStats = mQuery(container).find('[data-load="campaign-email-stats"]').first();
-    if(campaignEmailStats.length) {
-        mQuery(campaignEmailStats).on('click', () => {
-            const $campaignWeekdaysContainer = mQuery('[data-campaign-email-stats-weekdays]');
-            const $campaignHoursContainer = mQuery('[data-campaign-email-stats-hours]');
+    if (campaignEmailStats.length) {
+        const loadEmailStats = () => {
+            const panel = mQuery(campaignEmailStats.attr('data-bs-target'));
+            ['weekdays', 'hours'].forEach((period) => {
+                const container = panel.find('[data-campaign-email-stats-' + period + ']');
+                const url = container.data('campaign-email-stats-' + period);
+                if (!url || container.data('statsLoading') || container.find('canvas').length) {
+                    return;
+                }
 
-            if ($campaignWeekdaysContainer.find('canvas').length === 0) {
-                mQuery.ajax({
-                    url: $campaignWeekdaysContainer.data('campaign-email-stats-weekdays'),
-                    success: function (response) {
-                        $campaignWeekdaysContainer.html(response);
-                        Mautic.renderCharts($campaignWeekdaysContainer);
-                    }
-                });
-            }
+                container.data('statsLoading', true);
+                mQuery.ajax({url}).done((response) => {
+                    container.html(response);
+                    Mautic.renderCharts(container);
+                }).always(() => container.removeData('statsLoading'));
+            });
+        };
 
-            if ($campaignHoursContainer.find('canvas').length === 0) {
-                mQuery.ajax({
-                    url: $campaignHoursContainer.data('campaign-email-stats-hours'),
-                    success: function (response) {
-                        $campaignHoursContainer.html(response);
-                        Mautic.renderCharts($campaignHoursContainer);
-                    }
-                });
-            }
-        });
+        campaignEmailStats.off('shown.bs.tab.emailStats').on('shown.bs.tab.emailStats', loadEmailStats);
+        if (campaignEmailStats.hasClass('active')) {
+            loadEmailStats();
+        }
     }
 
     Mautic.campaignAuditlogOnLoad(container, response);
@@ -392,23 +389,19 @@ Mautic.campaignBuilderUpdateEventListTooltips = function(theSelect, onlyDestroy)
     const $select = mQuery('#'+theSelect);
     const dataAttribute = 'tooltips';
 
-    // create a stack
-    if (undefined === $select.data(dataAttribute)) {
-        $select.data(dataAttribute, []);
-    }
-
     // remove existing tooltips before we create new ones.
-    const tooltips = $select.data(dataAttribute);
+    const tooltips = $select.data(dataAttribute) || [];
+
+    // Clear the stack first so another teardown cannot process the same tooltips.
+    $select.data(dataAttribute, []);
 
     mQuery.each(tooltips, function (index, $tooltip) {
         if (undefined === $tooltip) {
             return;
         }
 
-        $tooltip.tooltip('hide');
-        $tooltip.tooltip('destroy');
+        $tooltip.each((index, element) => bootstrap.Tooltip.getInstance(element)?.dispose());
     });
-    $select.data(dataAttribute, []);
 
     if (true === onlyDestroy) {
         return;
@@ -420,7 +413,7 @@ Mautic.campaignBuilderUpdateEventListTooltips = function(theSelect, onlyDestroy)
             // Initiate a tooltip on each option since chosen doesn't copy over the data attributes
             const chosenOption = '#' + theSelect + '_chosen .option_' + mQuery(this).attr('id');
 
-            const $tooltip = mQuery(chosenOption).tooltip({html: true, container: 'body', placement: 'left'});
+            const $tooltip = mQuery(chosenOption).each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {animation: false, html: true, container: 'body', placement: 'left'}));
             $select.data(dataAttribute).push($tooltip);
         }
     });
@@ -573,7 +566,8 @@ Mautic.campaignEventOnLoad = function (container, response) {
             });
 
         //initialize tooltips
-        mQuery(eventId).find("*[data-bs-toggle='tooltip'], *[data-toggle='tooltip']").tooltip({html: true});
+        window.MauticBootstrapCompatibility?.mirrorLegacyMarkup(mQuery(eventId)[0]);
+        mQuery(eventId).find("*[data-bs-toggle='tooltip'], *[data-toggle='tooltip']").each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {html: true}));
 
         // Connect into last anchor clicked
         Mautic.campaignBuilderInstance.connect({
@@ -732,7 +726,7 @@ Mautic.campaignSourceOnLoad = function (container, response) {
         Mautic.campaignBuilderInstance.draggable(domEventId, Mautic.campaignDragOptions);
 
         //activate new stuff
-        mQuery(eventId + " a[data-toggle='ajax']").click(function (event) {
+        mQuery(eventId + " a[data-toggle='ajax-delete']").off('click.ajax').on('click.ajax', function (event) {
             event.preventDefault();
             const extraData = {
                 'modifiedSources': JSON.stringify(Mautic.campaignBuilderCampaignElements.modifiedSources),
@@ -763,7 +757,8 @@ Mautic.campaignSourceOnLoad = function (container, response) {
             });
 
         //initialize tooltipslist-campaign-event
-        mQuery(eventId).find("*[data-bs-toggle='tooltip'], *[data-toggle='tooltip']").tooltip({html: true});
+        window.MauticBootstrapCompatibility?.mirrorLegacyMarkup(mQuery(eventId)[0]);
+        mQuery(eventId).find("*[data-bs-toggle='tooltip'], *[data-toggle='tooltip']").each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {html: true}));
         if (autoConnect) {
             // Connect into last anchor clicked
             if (Mautic.campaignBuilderAnchorClicked.search('left') !== -1) {

@@ -10,9 +10,9 @@ use Mautic\UserBundle\Security\OIDC\Client\OpenIDConnectBridge;
 use Mautic\UserBundle\Security\OIDC\ClientCredentials;
 use Mautic\UserBundle\Security\OIDC\RegisterScopesEvent;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 #[AsAlias(id: ClientFactoryInterface::class)]
 final readonly class ClientFactory implements ClientFactoryInterface

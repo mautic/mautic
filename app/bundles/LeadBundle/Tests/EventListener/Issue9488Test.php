@@ -86,7 +86,7 @@ final class Issue9488Test extends MauticMysqlTestCase
     }
 
     /**
-     * @return int[]
+     * @return array{int, int, int}
      */
     private function createContacts(): array
     {

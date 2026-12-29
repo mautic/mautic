@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Event;
 
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Event\LeadEvent;
+use Mautic\LeadBundle\Event\LeadIdentifiedEvent;
 use PHPUnit\Framework\TestCase;
 
 final class LeadEventTest extends TestCase
@@ -13,15 +13,15 @@ final class LeadEventTest extends TestCase
     public function testConstructGettersSetters(): void
     {
         $lead  = new Lead();
-        $event = new LeadEvent($lead);
+        $event = new LeadIdentifiedEvent($lead, false, []);
 
         $this->assertEquals($lead, $event->getLead());
         $this->assertFalse($event->isNew());
 
-        $event = new LeadEvent($lead, false);
+        $event = new LeadIdentifiedEvent($lead, false, []);
         $this->assertFalse($event->isNew());
 
-        $event = new LeadEvent($lead, true);
+        $event = new LeadIdentifiedEvent($lead, true, []);
         $this->assertTrue($event->isNew());
     }
 }

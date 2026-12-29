@@ -84,7 +84,7 @@ final class UserProviderTest extends TestCase
         $provider = new UserProvider($repository, $this->createStub(PermissionRepository::class), new EventDispatcher(), $this->createStub(UserPasswordHasherInterface::class), $this->createStub(TranslatorInterface::class));
 
         $this->expectException(AuthenticationException::class);
-        $this->expectExceptionMessage('mautic.integration.sso.error.no_role');
+        $this->expectExceptionMessageIsOrContains('mautic.integration.sso.error.no_role');
         $provider->createUser(new User());
     }
 

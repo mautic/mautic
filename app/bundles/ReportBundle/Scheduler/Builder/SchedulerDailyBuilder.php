@@ -19,8 +19,8 @@ final class SchedulerDailyBuilder implements BuilderInterface
     {
         try {
             $rule->setFreq('DAILY');
-        } catch (InvalidArgument) {
-            throw new InvalidSchedulerException();
+        } catch (InvalidArgument $e) {
+            throw new InvalidSchedulerException(message: $e->getMessage(), code: $e->getCode(), previous: $e);
         }
 
         return $rule;

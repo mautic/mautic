@@ -24,7 +24,7 @@ use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 use Mautic\LeadBundle\Entity\Lead;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 class EventScheduler
 {
@@ -416,9 +416,9 @@ class EventScheduler
 
         try {
             return $rescheduleDate->add(new \DateInterval($defaultIntervalString));
-        } catch (\Exception) {
+        } catch (\Exception $e) {
             // Bad interval
-            throw new IntervalNotConfiguredException("'{$defaultIntervalString}' is not valid interval string for campaign_time_wait_on_event_false config key.");
+            throw new IntervalNotConfiguredException("'{$defaultIntervalString}' is not valid interval string for campaign_time_wait_on_event_false config key.", previous: $e);
         }
     }
 }

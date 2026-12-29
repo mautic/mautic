@@ -356,7 +356,7 @@ final class UserController extends AbstractFormController
 
         $userActivity       = $this->auditLogRepository->getLogsForUser($user);
         $users              = $this->userModel->getEntities();
-        $roles              = $this->roleRepository->getEntities();
+        $roles              = $this->roleRepository->getEntitiesForRecentActivity();
 
         // set the page we came from
         $page = $request->getSession()->get('mautic.user.page', 1);
@@ -590,7 +590,8 @@ final class UserController extends AbstractFormController
 
                     $reEntity = $form->get('entity')->getData();
                     if (empty($reEntity)) {
-                        $bundle   = $object   = 'user';
+                        $bundle   = 'user';
+                        $object   = 'user';
                         $entityId = $user->getId();
                     } else {
                         $bundle = $object = $reEntity;

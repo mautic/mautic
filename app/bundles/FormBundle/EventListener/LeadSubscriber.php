@@ -2,8 +2,10 @@
 
 namespace Mautic\FormBundle\EventListener;
 
+use Mautic\CoreBundle\Event\EntityPreDelete;
 use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Model\FormModel;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Event\LeadMergeEvent;
 use Mautic\LeadBundle\Event\LeadPostMergeEvent;
 use Mautic\LeadBundle\Event\LeadTimelineEvent;
@@ -83,5 +85,20 @@ final readonly class LeadSubscriber
     public function onLeadMerge(LeadMergeEvent $event): void
     {
         $this->submissionRepository->updateLead($event->getLoser()->getId(), $event->getVictor()->getId());
+    }
+
+    /**
+     * Records the contact in its submissions before the foreign key sets lead_id to NULL,
+     * so that mautic:forms:delete-submissions-of-deleted-contacts can find them.
+     */
+    #[AsEventListener]
+    public function onLeadPreDelete(EntityPreDelete $event): void
+    {
+        $lead = $event->getEntity();
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
+        $this->submissionRepository->recordDeletedContact($lead->getId());
     }
 }

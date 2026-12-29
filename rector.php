@@ -18,10 +18,10 @@ return RectorConfig::configure()
         codeQuality: true,
         typeDeclarations: true,
         privatization: true,
-        symfonyCodeQuality: true,
         phpunitCodeQuality: true,
-        phpunitMockToStub: true,
         phpunitNarrowAsserts: true,
+        phpunitMockToStub: true,
+        symfonyCodeQuality: true,
     )
     ->withPhpSets(php84: true)
     // ->withImportNames(importShortClasses: false)
@@ -60,6 +60,11 @@ return RectorConfig::configure()
             __DIR__.'/app/bundles/CoreBundle/Tests/Unit/Test/AttributeEventListenerRegistrarTest.php',
         ],
 
+        // a return type on the public getIpAddressFromRequest() would break plugins that override it
+        Rector\TypeDeclaration\Rector\ClassMethod\StringReturnTypeFromStrictStringReturnsRector::class => [
+            __DIR__.'/app/bundles/CoreBundle/Helper/IpLookupHelper.php',
+        ],
+
         // Rector\Symfony\CodeQuality\Rector\Class_\LoadValidatorMetadataToAttributeRector::class,
         Utils\Rector\ModelGetRepositoryToRepositoryServiceRector::class => [
             __DIR__.'/app/bundles/PageBundle/Form/Type/PreferenceCenterListType.php',
@@ -95,6 +100,12 @@ return RectorConfig::configure()
         // modified with reflection
         Rector\Php81\Rector\Property\ReadOnlyPropertyRector::class => [
             __DIR__.'/app/bundles/EmailBundle/Helper/MailHelper.php',
+        ],
+
+        // asserts in data provider closures and in CampaignControllerTrait, which the rule does not detect
+        Rector\PHPUnit\PHPUnit60\Rector\ClassMethod\AddDoesNotPerformAssertionToNonAssertingTestRector::class => [
+            __DIR__.'/app/bundles/CampaignBundle/Tests/Functional/Campaign/CampaignActionJumpToEventWithIntervalTriggerModeFunctionalTest.php',
+            __DIR__.'/app/bundles/CampaignBundle/Tests/Functional/Validator/OrphanEventsValidationFunctionalTest.php',
         ],
     ])
     ->reportUnusedSkips();

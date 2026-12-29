@@ -99,7 +99,7 @@ final class ConfigBuilderEvent extends Event
         return $this->allBundles[$bundle]['config']['parameters'] ?? [];
     }
 
-    public function addFileFields($fields): static
+    public function addFileFields(array|string $fields): static
     {
         $this->encodedFields = array_merge($this->encodedFields, (array) $fields);
 

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Mautic\PluginBundle\Form\Constraint;
 
 use Mautic\PluginBundle\Event\PluginIsPublishedEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedTypeException;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class CanPublishValidator extends ConstraintValidator
 {

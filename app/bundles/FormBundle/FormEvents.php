@@ -10,14 +10,6 @@ namespace Mautic\FormBundle;
 final class FormEvents
 {
     /**
-     * The mautic.form_on_build event is dispatched before displaying the form builder form to allow adding of custom form
-     * fields and submit actions.
-     *
-     * The event listener receives a Mautic\FormBundle\Event\FormBuilderEvent instance.
-     */
-    public const string FORM_ON_BUILD = 'mautic.form_on_build';
-
-    /**
      * The mautic.on_form_validate event is dispatched when a form is validated.
      *
      * The event listener receives a Mautic\FormBundle\Event\ValidationEvent instance.
@@ -62,20 +54,4 @@ final class FormEvents
      * Mautic\CoreBundles\Event\DetermineWinnerEvent
      */
     public const string ON_DETERMINE_SUBMISSION_RATE_WINNER = 'mautic.form.on_submission_rate_winner';
-
-    /**
-     * The mautic.form.on_object_collect event is fired when there is a call for all available objects that can provide fields for mapping.
-     *
-     * The event listener receives a
-     * Mautic\CoreBundles\Event\ObjectCollectEvent
-     */
-    public const string ON_OBJECT_COLLECT = 'mautic.form.on_object_collect';
-
-    /**
-     * The mautic.form.on_field_collect event is fired when there is a call for all available fields for specific object that can be provided for mapping.
-     *
-     * The event listener receives a
-     * Mautic\CoreBundles\Event\FieldCollectEvent
-     */
-    public const string ON_FIELD_COLLECT = 'mautic.form.on_field_collect';
 }

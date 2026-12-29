@@ -3,20 +3,16 @@
 }
 
     .toolbar--toolbar-content {
-    .input-group .twitter-typeahead:last-child .tt-input, .input-group .twitter-typeahead:last-child .tt-hint,
     .form-control.search,
     .search-scope-select,
-    .input-group .input-group-btn button,
     .btn,
     div {
       height: 48px;
       border-radius: unset;
       margin: 0;
     }
-    .input-group .twitter-typeahead:last-child .tt-input, .input-group .twitter-typeahead:last-child .tt-hint,
     .form-control.search,
     .search-scope-select,
-    .input-group .input-group-btn button,
     .btn-ghost {
         border: var(--border-no-width);
         &:hover { background-color: var(--field-hover); }
@@ -269,6 +265,16 @@
             inline-size: 48px;
             max-inline-size: 48px;
             min-inline-size: 48px;
+
+            // Chosen leaves the native select in place on phones. Limit its tap area to the icon.
+            .search-scope-select {
+                inline-size: 100%;
+                opacity: 0;
+            }
+
+            &:has(.search-scope-select:focus-visible) {
+                outline: var(--spacing-01) solid var(--focus);
+            }
 
             .chosen-container-single .chosen-single {
                 opacity: 0;

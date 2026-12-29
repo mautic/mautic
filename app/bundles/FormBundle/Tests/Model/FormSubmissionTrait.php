@@ -107,7 +107,7 @@ trait FormSubmissionTrait
     /**
      * @param mixed[] $payload
      *
-     * @return array<int, mixed>
+     * @return array{int, string}
      */
     private function createForm(array $payload): array
     {

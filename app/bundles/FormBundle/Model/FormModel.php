@@ -128,7 +128,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         return $entity;
     }
 
-    public function setFields(Form $entity, $sessionFields): void
+    public function setFields(Form $entity, array $sessionFields): void
     {
         $order          = 1;
         $existingFields = $entity->getFields()->toArray();
@@ -174,9 +174,9 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         }
     }
 
-    public function deleteFields(Form $entity, $sessionFields): void
+    public function deleteFields(Form $entity, array $sessionFields): void
     {
-        if (empty($sessionFields)) {
+        if ($sessionFields === []) {
             return;
         }
 
@@ -206,7 +206,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         $this->formUploader->deleteAllFilesOfFormField($field);
     }
 
-    public function setActions(Form $entity, $sessionActions): void
+    public function setActions(Form $entity, array $sessionActions): void
     {
         $order           = 1;
         $existingActions = $entity->getActions()->toArray();
@@ -359,6 +359,14 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
+     * Looking up the visitor while rendering a form would track them, so it is skipped when form submitters are not tracked.
+     */
+    private function tracksVisitors(): bool
+    {
+        return (bool) $this->coreParametersHelper->get('form_track_submitters');
+    }
+
+    /**
      * Generate the form's html.
      */
     public function generateHtml(Form $entity, bool $persist = true): string
@@ -366,7 +374,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         // Use specific template or system-wide default theme
         $theme         = $entity->getTemplate() ?? $this->coreParametersHelper->get('theme');
         $submissions   = null;
-        $lead          = ($this->requestStack->getCurrentRequest()) ? $this->contactTracker->getContact() : null;
+        $lead          = ($this->requestStack->getCurrentRequest() && $this->tracksVisitors()) ? $this->contactTracker->getContact() : null;
         $style         = '';
         $styleToRender = '@MauticForm/Builder/_style.html.twig';
         $formToRender  = '@MauticForm/Builder/form.html.twig';
@@ -435,14 +443,14 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * @param Field[] $fields
      *
-     * @return array<int, int|string|array<string, array<string|int, int>>|bool>
+     * @return array{array{open: array<array-key, int>, close: array<array-key, int>}, int|string|false}
      */
     public function getPages(array $fields): array
     {
         $pages = ['open' => [], 'close' => []];
 
-        $openFieldId  =
-        $previousId   =
+        $openFieldId  = false;
+        $previousId   = false;
         $lastPage     = false;
         $pageCount    = 1;
 
@@ -584,7 +592,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
-     * Gets array of custom fields and submit actions from bundles subscribed FormEvents::FORM_ON_BUILD.
+     * Gets array of custom fields and submit actions from bundles subscribed to FormBuilderEvent.
      *
      * @return mixed
      */
@@ -612,6 +620,11 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         }
 
         return $customComponents;
+    }
+
+    public function isFieldTypeRegistered(string $type): bool
+    {
+        return 'button' === $type || isset($this->fieldHelper->getTypes()[$type]);
     }
 
     /**
@@ -687,7 +700,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
     /**
      * Writes in form values from get parameters.
      */
-    public function populateValuesWithGetParameters(Form $form, &$formHtml): void
+    public function populateValuesWithGetParameters(Form $form, string &$formHtml): void
     {
         $formName = $form->generateFormName();
         $request  = $this->requestStack->getCurrentRequest();
@@ -735,7 +748,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
             return;
         }
 
-        $lead = $this->contactTracker->getContact();
+        $lead = $this->tracksVisitors() ? $this->contactTracker->getContact() : null;
         if (!$lead instanceof Lead) {
             return;
         }

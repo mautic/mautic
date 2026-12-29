@@ -91,7 +91,7 @@ final class AuthenticatorTest extends TestCase
         $authenticator = new OidcAuthenticator($parameters, $credentialsFactory, $userProvider, $urlGenerator, $flashBag, $translator);
 
         $this->expectException(AuthenticationException::class);
-        $this->expectExceptionMessage('OIDC error');
+        $this->expectExceptionMessageIsOrContains('OIDC error');
         $authenticator->authenticate($request);
     }
 
@@ -117,7 +117,7 @@ final class AuthenticatorTest extends TestCase
         $authenticator = new OidcAuthenticator($parameters, $credentialsFactory, $userProvider, $urlGenerator, $flashBag, $translator);
 
         $this->expectException(AuthenticationException::class);
-        $this->expectExceptionMessage('Translated error message');
+        $this->expectExceptionMessageIsOrContains('Translated error message');
         $authenticator->authenticate($request);
     }
 

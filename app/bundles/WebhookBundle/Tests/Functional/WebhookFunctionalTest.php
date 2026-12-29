@@ -223,7 +223,7 @@ final class WebhookFunctionalTest extends MauticMysqlTestCase
      * Creating some contacts via API so all the listeners are triggered.
      * It's closer to a real world contact creation.
      *
-     * @return int[]|string[]
+     * @return array{int|string, int|string, int|string}
      */
     private function createContacts(): array
     {

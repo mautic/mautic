@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Provider;
 
 use Mautic\LeadBundle\Event\FormAdjustmentEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final readonly class FormAdjustmentsProvider implements FormAdjustmentsProviderInterface
 {

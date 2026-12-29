@@ -5797,19 +5797,6 @@
         },
         "requirements": []
     },
-    "mautic_segment_contacts": {
-        "path": "/s/segment/view/{objectId}/contact/{page}",
-        "methods": [],
-        "defaults": {
-            "_controller": "Mautic\\LeadBundle\\Controller\\ListController::contactsAction",
-            "objectId": 0,
-            "page": 0
-        },
-        "requirements": {
-            "objectId": "[a-zA-Z0-9_-]+",
-            "page": "\\d+"
-        }
-    },
     "mautic_segment_index": {
         "path": "/s/segments/{page}",
         "methods": [],

@@ -33,7 +33,7 @@ trait FilterTrait
     /**
      * @param string $eventName
      */
-    public function buildFiltersForm($eventName, FormEvent $event, TranslatorInterface $translator, $currentListId = null): void
+    public function buildFiltersForm($eventName, FormEvent $event, TranslatorInterface $translator, int|string|null $currentListId = null): void
     {
         $data    = $event->getData();
         $form    = $event->getForm();

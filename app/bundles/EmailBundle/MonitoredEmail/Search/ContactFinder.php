@@ -17,7 +17,7 @@ class ContactFinder
     ) {
     }
 
-    public function find($contactEmail, ?string $returnPathEmail = null): Result
+    public function find(?string $contactEmail, ?string $returnPathEmail = null): Result
     {
         $this->logger->debug("MONITORED EMAIL: Searching for a contact {$contactEmail}/{$returnPathEmail}");
 
@@ -52,9 +52,13 @@ class ContactFinder
         return $result;
     }
 
-    public function findByAddress($address): Result
+    public function findByAddress(?string $address): Result
     {
         $result = new Result();
+        if (null === $address) {
+            return $result;
+        }
+
         // Search by email address
         if ($contacts = $this->leadRepository->getContactsByEmail($address)) {
             $result->setContacts($contacts);

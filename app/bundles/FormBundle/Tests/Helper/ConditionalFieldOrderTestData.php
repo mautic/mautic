@@ -7,7 +7,7 @@ namespace Mautic\FormBundle\Tests\Helper;
 final class ConditionalFieldOrderTestData
 {
     /**
-     * @return string[]
+     * @return array{string, string, string}
      */
     public static function getExpectedChildLabels(): array
     {

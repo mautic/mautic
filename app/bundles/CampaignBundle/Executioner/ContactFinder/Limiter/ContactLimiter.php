@@ -30,7 +30,7 @@ final class ContactLimiter
     private ?int $campaignLimitUsed = null;
 
     /**
-     * @param int      $batchLimit
+     * @param int|null $batchLimit
      * @param int|null $contactId
      * @param int|null $minContactId
      * @param int|null $maxContactId
@@ -165,7 +165,7 @@ final class ContactLimiter
     /**
      * @throws \Exception
      */
-    public function reduceCampaignLimitRemaining($reduction): static
+    public function reduceCampaignLimitRemaining(int $reduction): static
     {
         if (!$this->hasCampaignLimit()) {
             throw new \Exception('Campaign Limit was not set');

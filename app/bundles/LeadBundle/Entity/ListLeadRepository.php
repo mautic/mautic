@@ -32,7 +32,7 @@ final class ListLeadRepository extends CommonRepository
 
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'lead_lists_leads')
-            ->set('lead_id', $toLeadId)
+            ->set('lead_id', (string) $toLeadId)
             ->where('lead_id = '.$fromLeadId);
 
         if ([] !== $lists) {

@@ -44,10 +44,8 @@ final class LeadTimelineEvent extends Event
 
     /**
      * Time unit to group counts by (M = month, D = day, Y = year, null = no grouping).
-     *
-     * @var string
      */
-    private $groupUnit;
+    private ?string $groupUnit = null;
 
     private ?ChartQuery $chartQuery = null;
 
@@ -393,10 +391,8 @@ final class LeadTimelineEvent extends Event
 
     /**
      * Get the unit counts are to be grouped by.
-     *
-     * @return string
      */
-    public function getCountGroupingUnit()
+    public function getCountGroupingUnit(): ?string
     {
         return $this->groupUnit;
     }
@@ -460,7 +456,7 @@ final class LeadTimelineEvent extends Event
     /**
      * Calculate engagement counts only.
      */
-    public function setCountOnly(\DateTime $dateFrom, \DateTime $dateTo, $groupUnit = null, ?ChartQuery $chartQuery = null): void
+    public function setCountOnly(\DateTime $dateFrom, \DateTime $dateTo, ?string $groupUnit = null, ?ChartQuery $chartQuery = null): void
     {
         $this->countOnly  = true;
         $this->dateFrom   = $dateFrom;
@@ -487,8 +483,10 @@ final class LeadTimelineEvent extends Event
 
     /**
      * Add a serializer group for API formatting.
+     *
+     * @param string|string[] $group
      */
-    public function addSerializerGroup($group): void
+    public function addSerializerGroup(string|array $group): void
     {
         if (is_array($group)) {
             $this->serializerGroups = array_merge(

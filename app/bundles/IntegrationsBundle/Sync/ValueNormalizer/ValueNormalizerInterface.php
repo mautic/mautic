@@ -8,7 +8,7 @@ use Mautic\IntegrationsBundle\Sync\DAO\Value\NormalizedValueDAO;
 
 interface ValueNormalizerInterface
 {
-    public function normalizeForMautic(string $value, $type): NormalizedValueDAO;
+    public function normalizeForMautic(string $value, mixed $type): NormalizedValueDAO;
 
     /**
      * @return mixed

@@ -23,7 +23,7 @@ final readonly class ButtonExtension
     }
 
     #[AsTwigFunction(name: 'buttonReset', isSafe: ['all'])]
-    public function reset(string $location, string $groupType = ButtonHelper::TYPE_GROUP, $item = null): void
+    public function reset(string $location, string $groupType = ButtonHelper::TYPE_GROUP, mixed $item = null): void
     {
         $this->buttonHelper->reset(
             $this->requestStack->getCurrentRequest(),

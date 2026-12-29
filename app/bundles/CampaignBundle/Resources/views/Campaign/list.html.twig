@@ -27,6 +27,7 @@
 
         {{- include('@MauticCore/Helper/list_toolbar.html.twig', {
             'searchValue': searchValue,
+            'searchPlaceholder': 'mautic.campaign.search.placeholder',
             'action': currentRoute,
             'actionRoute': actionRoute,
             'indexRoute': indexRoute,
@@ -68,13 +69,13 @@
                         },
                         {
                             'search': 'mautic.campaign.campaign.searchcommand.isexpired',
-                            'label': 'mautic.core.form.no_longer_available',
+                            'label': 'mautic.campaign.campaign.searchcommand.isexpired.label',
                             'tooltip': 'mautic.campaign.campaign.searchcommand.isexpired.description',
                             'icon': 'ri-time-line'
                         },
                         {
                             'search': 'mautic.campaign.campaign.searchcommand.ispending',
-                            'label': 'mautic.core.form.not_yet_available',
+                            'label': 'mautic.campaign.campaign.searchcommand.ispending.label',
                             'tooltip': 'mautic.campaign.campaign.searchcommand.ispending.description',
                             'icon': 'ri-timer-line'
                         }
@@ -88,6 +89,23 @@
                             'label': 'mautic.core.searchcommand.ismine.label',
                             'tooltip': 'mautic.core.searchcommand.ismine.description',
                             'icon': 'ri-user-line'
+                        }
+                    ]
+                },
+                'mautic.campaign.campaign.quick_filters.source': {
+                    'conflictGroup': true,
+                    'filters': [
+                        {
+                            'search': 'mautic.campaign.campaign.searchcommand.source.segment',
+                            'label': 'mautic.campaign.leadsource.lists',
+                            'tooltip': 'mautic.campaign.campaign.searchcommand.source.segment.description',
+                            'icon': 'ri-group-line'
+                        },
+                        {
+                            'search': 'mautic.campaign.campaign.searchcommand.source.form',
+                            'label': 'mautic.campaign.leadsource.forms',
+                            'tooltip': 'mautic.campaign.campaign.searchcommand.source.form.description',
+                            'icon': 'ri-file-list-line'
                         }
                     ]
                 },
@@ -253,23 +271,7 @@
     {% if searchValue is not empty %}
         {{- include('@MauticCore/Helper/noresults.html.twig', {'tip' : 'mautic.campaign.noresults.tip'}) -}}
     {% else %}
-        <div class="mt-80 col-md-offset-2 col-lg-offset-3 col-md-8 col-lg-5 height-auto">
-            {% set childContainer %}
-                <div class="mt-32 mb-16">
-                    {% include '@MauticCore/Components/pictogram.html.twig' with {
-                        'pictogram': 'ibm--automation-platform',
-                        'size': '80'
-                    } %}
-                </div>
-            {% endset %}
-
-            {{ include('@MauticCore/Components/content-block.html.twig', {
-                heading: 'mautic.campaign.contentblock.heading',
-                subheading: 'mautic.campaign.contentblock.subheading',
-                copy: 'mautic.campaign.contentblock.copy',
-                childContainer: childContainer,
-            }) }}
-        </div>
+        {{ include('@MauticCampaign/Campaign/List/introduction.html.twig') }}
     {% endif %}
   {% endif %}
 

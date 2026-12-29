@@ -98,13 +98,13 @@ class CorePermissions implements ResetInterface
 
         try {
             $permissionObject = $this->findPermissionObject($bundle);
-        } catch (\UnexpectedValueException $e) {
+        } catch (\UnexpectedValueException $unexpectedValueException) {
             try {
                 $permissionObject = $this->instantiatePermissionObject($bundle); // @phpstan-ignore method.deprecated
                 $this->setPermissionObject($permissionObject);
-            } catch (\InvalidArgumentException $e) {
+            } catch (\InvalidArgumentException $unexpectedValueException) {
                 if ($throwException) {
-                    throw $e;
+                    throw $unexpectedValueException;
                 }
 
                 return false;
@@ -219,7 +219,7 @@ class CorePermissions implements ResetInterface
             }
 
             $parts = explode(':', $permission);
-            if (false === in_array(count($parts), [3, 4])) {
+            if (false === in_array(count($parts), [3, 4], true)) {
                 throw new PermissionBadFormatException($this->translator->trans('mautic.core.permissions.badformat', ['%permission%' => $permission]));
             }
 

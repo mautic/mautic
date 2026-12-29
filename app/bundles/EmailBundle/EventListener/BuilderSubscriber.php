@@ -237,15 +237,17 @@ final class BuilderSubscriber
             return;
         }
 
-        $disableTrackableUrls = $this->coreParametersHelper->get('disable_trackable_urls');
-        $shortenEnabled       = $this->coreParametersHelper->get('shortener_email_enable', false);
+        $email                = $event->getEmail();
+        $trackingOff          = $email instanceof Email && !$email->allowsTracking();
+        $disableTrackableUrls = $trackingOff || $this->coreParametersHelper->get('disable_trackable_urls');
+        // A shortened link goes through the shortener service, so an email with tracking off keeps its direct links
+        $shortenEnabled       = !$trackingOff && $this->coreParametersHelper->get('shortener_email_enable', false);
 
-        $email          = $event->getEmail();
         $emailId        = $email instanceof Email ? $email->getId() : null;
         $utmTags        = $email instanceof Email ? $email->getUtmTags() : [];
 
         $clickthrough = $event->generateClickthrough();
-        $trackables   = $this->parseContentForUrls($event, $emailId);
+        $trackables   = $this->parseContentForUrls($event, $emailId, !$disableTrackableUrls);
 
         foreach ($trackables as $token => $trackable) {
             if ($disableTrackableUrls) {
@@ -262,6 +264,11 @@ final class BuilderSubscriber
                     $this->pageRedirectModel->generateRedirectUrl($trackable, $clickthrough);
             }
 
+            if ($trackingOff) {
+                // No contact data goes into a link for another site, so contact tokens fall back to their default or to nothing
+                $url = TokenHelper::findLeadTokens($url, ['id' => null], true);
+            }
+
             if ($utmTags !== []) {
                 $url = $this->pageRedirectModel->applyUtmTags($url, $utmTags);
             }
@@ -272,6 +279,40 @@ final class BuilderSubscriber
 
             $event->addToken($token, $url);
         }
+
+        if ($trackingOff) {
+            // A link that is kept out of click tracking is a link for another site too, so it follows the same rule
+            $event->setContent($this->removeContactDataFromLinks($event->getContent()));
+
+            $plainText = (string) $event->getPlainText();
+            if ('' !== $plainText) {
+                $event->setPlainText($this->removeContactDataFromTextLinks($plainText));
+            }
+        }
+    }
+
+    /**
+     * Gives the contact tokens that are still in a link their default, or nothing.
+     */
+    private function removeContactDataFromLinks(string $content): string
+    {
+        return preg_replace_callback(
+            '/(<a\b[^>]*?\bhref\s*=\s*)(["\'])(.*?)\2/is',
+            static fn (array $link): string => $link[1].$link[2].TokenHelper::findLeadTokens($link[3], ['id' => null], true).$link[2],
+            $content
+        ) ?? $content;
+    }
+
+    /**
+     * Does the same for the plain text version, where a link is the address itself.
+     */
+    private function removeContactDataFromTextLinks(string $text): string
+    {
+        return preg_replace_callback(
+            '/\bhttps?:\/\/(?:\{[^{}]*\}|[^\s\[\]<>"\'{}])+/i',
+            static fn (array $link): string => TokenHelper::findLeadTokens($link[0], ['id' => null], true),
+            $text
+        ) ?? $text;
     }
 
     /**
@@ -281,18 +322,19 @@ final class BuilderSubscriber
      *
      * @throws MappingException
      */
-    private function parseContentForUrls(EmailSendEvent $event, ?int $emailId): array
+    private function parseContentForUrls(EmailSendEvent $event, ?int $emailId, bool $persistTrackables): array
     {
-        $cacheKey = $event->getContentHash().'-'.$emailId;
+        // The same content parsed with and without saving the entities must not share a cache entry
+        $cacheKey = $event->getContentHash().'-'.$emailId.'-'.($persistTrackables ? 'saved' : 'unsaved');
 
         // Prevent parsing the exact same content over and over
         if (!isset($this->convertedContent[$cacheKey])) {
-            [$content, $trackables] = $this->pageTrackableModel->parseContentForTrackables(
-                [$event->getContent(), $event->getPlainText()],
-                $event->getTokens(),
-                ($emailId) ? 'email' : null,
-                $emailId
-            );
+            $contents = [$event->getContent(), $event->getPlainText()];
+            $channel  = ($emailId) ? 'email' : null;
+            // Links that aren't tracked leave no trackable or redirect rows behind
+            [$content, $trackables] = $persistTrackables
+                ? $this->pageTrackableModel->parseContentForTrackables($contents, $event->getTokens(), $channel, $emailId)
+                : $this->pageTrackableModel->parseContentForTrackablesWithoutSaving($contents, $event->getTokens(), $channel, $emailId);
             $this->convertedContent[$cacheKey] = [$content, $trackables];
 
             foreach ($trackables as $trackable) {

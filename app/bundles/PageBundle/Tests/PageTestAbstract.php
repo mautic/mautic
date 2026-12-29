@@ -25,6 +25,7 @@ use Mautic\LeadBundle\Helper\ContactRequestHelper;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\LeadBundle\Tests\Helper\ContactTrackingPreferenceHelperTrait;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
 use Mautic\PageBundle\Entity\Hit;
@@ -34,6 +35,7 @@ use Mautic\PageBundle\Entity\PageRepository;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\RedirectRepository;
 use Mautic\PageBundle\Entity\TrackableRepository;
+use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
 use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\RedirectModel;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -48,9 +50,11 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 abstract class PageTestAbstract extends TestCase
 {
-    protected static $mockId   = 123;
+    use ContactTrackingPreferenceHelperTrait;
 
-    protected static $mockName = 'Mock test name';
+    protected static int $mockId   = 123;
+
+    protected static string $mockName = 'Mock test name';
 
     protected string $mockTrackingId;
 
@@ -155,7 +159,9 @@ abstract class PageTestAbstract extends TestCase
             $this->createStub(RedirectRepository::class),
             $this->createStub(TrackableRepository::class),
             $this->createStub(LeadRepository::class),
-            $this->createStub(CompanyLeadRepository::class)
+            $this->createStub(CompanyLeadRepository::class),
+            new AggregateAnalyticsHelper($coreParametersHelper),
+            $this->createTrackingPreferenceHelper(),
         );
     }
 

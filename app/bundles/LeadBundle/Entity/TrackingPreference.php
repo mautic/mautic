@@ -23,6 +23,8 @@ class TrackingPreference
      */
     public const string PURPOSE_ACTIVITY = 'activity';
 
+    public const string SOURCE_PREFERENCE_CENTRE = 'preference_centre';
+
     public const string SOURCE_CONTACT_MERGE = 'contact_merge';
 
     #[ORM\Id]

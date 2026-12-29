@@ -69,7 +69,7 @@ final class IcontactClientTest extends TestCase
         $client = new IcontactClient(new MockHttpClient(new MockResponse('{"errors":["Invalid AppId"]}', ['http_code' => 401])));
 
         $this->expectException(ApiException::class);
-        $this->expectExceptionMessage('Invalid AppId');
+        $this->expectExceptionMessageIsOrContains('Invalid AppId');
 
         $client->getLists(self::KEYS + ['accountId' => '1', 'clientFolderId' => '2']);
     }
@@ -80,7 +80,7 @@ final class IcontactClientTest extends TestCase
         $client = new IcontactClient(new MockHttpClient(array_filter([$first, $second])));
 
         $this->expectException(ApiException::class);
-        $this->expectExceptionMessage($message);
+        $this->expectExceptionMessageIsOrContains($message);
 
         $client->getLists(self::KEYS);
     }
@@ -103,7 +103,7 @@ final class IcontactClientTest extends TestCase
         $client = new IcontactClient(new MockHttpClient());
 
         $this->expectException(ApiException::class);
-        $this->expectExceptionMessage('iContact is not configured.');
+        $this->expectExceptionMessageIsOrContains('iContact is not configured.');
 
         $client->getLists(['API-AppId' => 'app']);
     }

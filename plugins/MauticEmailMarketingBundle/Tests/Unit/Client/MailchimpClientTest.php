@@ -7,6 +7,7 @@ namespace MauticPlugin\MauticEmailMarketingBundle\Tests\Unit\Client;
 use MauticPlugin\MauticEmailMarketingBundle\Client\MailchimpClient;
 use MauticPlugin\MauticEmailMarketingBundle\Exception\ApiException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -61,13 +62,12 @@ final class MailchimpClientTest extends TestCase
         );
     }
 
+    #[DoesNotPerformAssertions]
     public function testSubscribingAContactAlreadyOnTheListSucceeds(): void
     {
         $client = new MailchimpClient(new MockHttpClient(new MockResponse('{"title":"Member Exists","status":400,"detail":"john@example.com is already a list member."}', ['http_code' => 400])));
 
         $client->subscribe(['password' => 'key-us7'], 'a1', 'john@example.com', [], true, true);
-
-        $this->expectNotToPerformAssertions();
     }
 
     public function testSubscribeReportsOtherErrors(): void
@@ -75,7 +75,7 @@ final class MailchimpClientTest extends TestCase
         $client = new MailchimpClient(new MockHttpClient(new MockResponse('{"title":"Invalid Resource","status":400,"detail":"Please provide a valid email address."}', ['http_code' => 400])));
 
         $this->expectException(ApiException::class);
-        $this->expectExceptionMessage('Please provide a valid email address.');
+        $this->expectExceptionMessageIsOrContains('Please provide a valid email address.');
 
         $client->subscribe(['password' => 'key-us7'], 'a1', 'john@example', [], true, true);
     }
@@ -89,7 +89,7 @@ final class MailchimpClientTest extends TestCase
         $client = new MailchimpClient(new MockHttpClient($response));
 
         $this->expectException(ApiException::class);
-        $this->expectExceptionMessage($message);
+        $this->expectExceptionMessageIsOrContains($message);
 
         $client->getLists($keys);
     }

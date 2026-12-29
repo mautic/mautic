@@ -16,12 +16,4 @@ final class FocusEvents
      * Mautic\CampaignBundle\Event\PendingEvent
      */
     public const string ON_CAMPAIGN_BATCH_ACTION = 'mautic.focus.on_campaign_batch_action';
-
-    /**
-     * The mautic.focus.on_open event is dispatched when an focus is opened.
-     *
-     * The event listener receives a
-     * MauticPlugin\MauticFocusBundle\Event\FocusOpenEvent instance.
-     */
-    public const string FOCUS_ON_VIEW = 'mautic.focus.on_view';
 }

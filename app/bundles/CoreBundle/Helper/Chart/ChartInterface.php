@@ -9,5 +9,5 @@ interface ChartInterface
     /**
      * Render the chart data.
      */
-    public function render();
+    public function render(): array;
 }

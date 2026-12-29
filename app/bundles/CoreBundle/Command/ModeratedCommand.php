@@ -22,15 +22,15 @@ abstract class ModeratedCommand extends Command
 
     public const string MODE_REDIS = 'redis';
 
-    protected $moderationKey;
+    protected string $moderationKey = '';
 
-    protected $moderationMode;
+    protected string $moderationMode = '';
 
-    protected $runDirectory;
+    protected ?string $runDirectory = null;
 
-    protected $lockExpiration;
+    protected ?float $lockExpiration = null;
 
-    protected $lockFile;
+    protected ?string $lockFile = null;
 
     private ?LockInterface $lock = null;
 
@@ -78,10 +78,8 @@ abstract class ModeratedCommand extends Command
 
         $this->output = $output;
 
-        $this->lockExpiration = $input->getOption('timeout');
-        if (null !== $this->lockExpiration) {
-            $this->lockExpiration = (float) $this->lockExpiration;
-        }
+        $timeout              = $input->getOption('timeout');
+        $this->lockExpiration = null !== $timeout ? (float) $timeout : null;
 
         $this->moderationMode = $input->getOption('lock_mode');
         if (!in_array($this->moderationMode, [self::MODE_PID, self::MODE_FLOCK, self::MODE_REDIS])) {

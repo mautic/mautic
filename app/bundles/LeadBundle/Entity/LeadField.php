@@ -70,7 +70,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
     public const string ENTITY_NAME        = 'lead_field';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['leadfield:read'])]
     #[ORM\Id]
@@ -290,7 +290,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
     }
 
     /**
-     * @return int
+     * @return int|null
      */
     public function getId()
     {

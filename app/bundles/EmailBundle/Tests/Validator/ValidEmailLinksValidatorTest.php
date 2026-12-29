@@ -95,8 +95,8 @@ final class ValidEmailLinksValidatorTest extends TestCase
     {
         $violationBuilder = $this->createMock(ConstraintViolationBuilderInterface::class);
         $violationBuilder->expects($this->once())
-            ->method('setParameter')
-            ->with('%url%', $url)
+            ->method('setParameters')
+            ->with(['%url%' => $url])
             ->willReturnSelf();
         $violationBuilder->expects($this->once())
             ->method('atPath')

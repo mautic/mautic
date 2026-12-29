@@ -1359,7 +1359,8 @@ final class LeadController extends AbstractFormController
             // Get a list of lists for the lead
             $leadsLists = $this->leadModel->getLists($lead, true, true);
         } else {
-            $lists = $leadsLists = [];
+            $lists = [];
+            $leadsLists = [];
         }
 
         return $this->delegateView(
@@ -1411,7 +1412,8 @@ final class LeadController extends AbstractFormController
 
     public function emailAction(Request $request, UserHelper $userHelper, MailHelper $mailHelper, EmailModel $emailModel, int|string $objectId = 0): JsonResponse|Response
     {
-        $valid = $cancelled = false;
+        $valid = false;
+        $cancelled = false;
 
         /** @var Lead $lead */
         $lead = $this->leadModel->getEntity($objectId);
@@ -2239,9 +2241,9 @@ final class LeadController extends AbstractFormController
             'withTotalCount' => true,
         ];
 
-        // First, get the total count without creating the iterator
-        $totalContacts      = $this->leadModel->getEntities($args)['count'];
-        $contactExportLimit = $this->coreParametersHelper->get('contact_export_limit', 0);
+        $contactExportLimit = (int) $this->coreParametersHelper->get('contact_export_limit', 0);
+        // Only count when a limit is configured
+        $totalContacts = $contactExportLimit > 0 ? $this->leadModel->getExportCount($args) : 0;
         // Check if export limit is exceeded
         if ($contactExportLimit > 0 && $totalContacts > $contactExportLimit) {
             $messageVars = [
@@ -2263,7 +2265,9 @@ final class LeadController extends AbstractFormController
         $iterator = new IteratorExportDataModel(
             $this->leadModel,
             $args,
-            fn (Lead $contact): array => $exportHelper->parseLeadToExport($contact)
+            fn (array $contact): array => $contact,
+            false,
+            $this->leadModel->getExportRows(...)
         );
         $response = $this->exportResultsAs($iterator, $fileType, 'contacts', $exportHelper);
 

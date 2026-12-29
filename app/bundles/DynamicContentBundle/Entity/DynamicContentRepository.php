@@ -120,7 +120,7 @@ final class DynamicContentRepository extends CommonRepository
     /**
      * Up the sent counts.
      */
-    public function upSentCount($id, int $increaseBy = 1): void
+    public function upSentCount(int|string $id, int $increaseBy = 1): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -181,7 +181,7 @@ final class DynamicContentRepository extends CommonRepository
         return $q->getQuery()->getArrayResult();
     }
 
-    public function getDynamicContentForSlotFromCampaign($slot): DynamicContent|false
+    public function getDynamicContentForSlotFromCampaign(string $slot): DynamicContent|false
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
 

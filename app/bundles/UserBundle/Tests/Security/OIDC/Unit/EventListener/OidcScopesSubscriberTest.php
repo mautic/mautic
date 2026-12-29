@@ -18,7 +18,7 @@ final class OidcScopesSubscriberTest extends TestCase
 
         $listener = $attributes[0]->newInstance();
         $this->assertSame(RegisterScopesEvent::class, $listener->event);
-        $this->assertSame(0, $listener->priority);
+        $this->assertSame(0, $listener->priority ?? 0);
     }
 
     public function testRegisterScopes(): void

@@ -20,7 +20,7 @@ final class ReflectionHelper
         foreach (new \ReflectionClass($class)->getMethods() as $method) {
             foreach ($method->getAttributes(AsEventListener::class) as $attribute) {
                 $listener = $attribute->newInstance();
-                $listeners[] = [$listener->event, $method->getName(), $listener->priority];
+                $listeners[] = [$listener->event, $method->getName(), $listener->priority ?? 0];
             }
         }
 

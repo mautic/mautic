@@ -883,7 +883,7 @@ final class PageController extends AbstractStandardFormController
                 $this->throwAccessDenied();
             }
             $entity = $model->getEntity();
-            $entity->setSessionId($objectId);
+            $entity->setSessionId((string) $objectId);
         } else {
             $isNew  = false;
             $entity = $model->getEntity($objectId);
@@ -1020,8 +1020,6 @@ final class PageController extends AbstractStandardFormController
 
     /**
      * Show submissions inside page.
-     *
-     * @param int $objectId
      */
     #[Route(
         path: '/s/pages/results/{objectId}/{page}',
@@ -1029,7 +1027,7 @@ final class PageController extends AbstractStandardFormController
         requirements: ['page' => '\d+', 'objectId' => '[a-zA-Z0-9_-]+'],
         defaults: ['page' => 0, 'objectId' => 0],
     )]
-    public function resultsAction(Request $request, PageModel $pageModel, SubmissionModel $submissionModel, $objectId, int $page = 1): Response
+    public function resultsAction(Request $request, PageModel $pageModel, SubmissionModel $submissionModel, int|string $objectId, int $page = 1): Response
     {
         $activePage   = $pageModel->getEntity($objectId);
         $session      = $request->getSession();
@@ -1160,8 +1158,6 @@ final class PageController extends AbstractStandardFormController
     /**
      * Export submissions from a page.
      *
-     * @param int    $objectId
-     *
      * @throws \Exception
      */
     #[Route(
@@ -1170,7 +1166,7 @@ final class PageController extends AbstractStandardFormController
         requirements: ['objectId' => '[a-zA-Z0-9_-]+'],
         defaults: ['format' => 'csv', 'objectId' => 0],
     )]
-    public function exportAction(Request $request, PageModel $pageModel, SubmissionModel $submissionModel, $objectId, string $format = 'csv'): Response
+    public function exportAction(Request $request, PageModel $pageModel, SubmissionModel $submissionModel, int|string $objectId, string $format = 'csv'): Response
     {
         $activePage   = $pageModel->getEntity($objectId);
         $session      = $request->getSession();

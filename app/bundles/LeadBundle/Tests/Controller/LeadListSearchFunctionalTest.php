@@ -33,6 +33,7 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $leadFour  = $this->createLead('four');
         $leadFive  = $this->createLead('five');
         $leadSix   = $this->createLead('six');
+        $leadSeven = $this->createLead('seven');
 
         // add some leads in lists
         $listOne  = $this->createLeadList('first-list', [$leadTwo], $leadOne, $leadTwo, $leadThree);
@@ -46,40 +47,76 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $previousQueries = [];
 
         // non-existent segment search
-        $this->assertSearchResult('segment%3AnonExistent', [], [$leadOne, $leadTwo, $leadThree, $leadFour, $leadFive, $leadSix]);
+        $this->assertSearchResult('segment%3AnonExistent', [], [$leadOne, $leadTwo, $leadThree, $leadFour, $leadFive, $leadSix, $leadSeven]);
         $this->assertQueries([
             "SELECT list.id FROM {$prefix}lead_lists list WHERE list.alias = 'nonexistent'",
-            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN (0)))) AND (l.date_identified IS NOT NULL)",
+            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (l.date_identified IS NOT NULL) AND (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN (0))))",
         ], $previousQueries);
 
         // first-list segment search
-        $this->assertSearchResult('segment%3A'.$listOne->getAlias(), [$leadOne, $leadTwo, $leadThree], [$leadFour, $leadFive, $leadSix]);
+        $this->assertSearchResult('segment%3A'.$listOne->getAlias(), [$leadOne, $leadTwo, $leadThree], [$leadFour, $leadFive, $leadSix, $leadSeven]);
         $this->assertQueries([
             "SELECT list.id FROM {$prefix}lead_lists list WHERE list.alias = '{$listOne->getAlias()}'",
-            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listOne->getId()})))) AND (l.date_identified IS NOT NULL)",
-            "SELECT l.* FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listOne->getId()})))) AND (l.date_identified IS NOT NULL) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
+            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (l.date_identified IS NOT NULL) AND (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listOne->getId()}))))",
+            "SELECT l.* FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (l.date_identified IS NOT NULL) AND (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listOne->getId()})))) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
         ], $previousQueries);
 
-        $this->assertSearchResult('!segment%3A'.$listOne->getAlias(), [$leadFour, $leadFive, $leadSix], [$leadOne, $leadTwo, $leadThree]);
+        $this->assertSearchResult('!segment%3A'.$listOne->getAlias(), [$leadFour, $leadFive, $leadSix, $leadSeven], [$leadOne, $leadTwo, $leadThree]);
         $this->assertQueries([
             "SELECT list.id FROM {$prefix}lead_lists list WHERE list.alias = '{$listOne->getAlias()}'",
-            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (NOT EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listOne->getId()})))) AND (l.date_identified IS NOT NULL)",
-            "SELECT l.* FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (NOT EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listOne->getId()})))) AND (l.date_identified IS NOT NULL) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
+            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (l.date_identified IS NOT NULL) AND (NOT EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listOne->getId()}))))",
+            "SELECT l.* FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (l.date_identified IS NOT NULL) AND (NOT EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listOne->getId()})))) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
         ], $previousQueries);
 
         // second-list segment search
-        $this->assertSearchResult('segment%3A'.$listTwo->getAlias(), [$leadOne, $leadFour, $leadFive, $leadSix], [$leadTwo, $leadThree]);
+        $this->assertSearchResult('segment%3A'.$listTwo->getAlias(), [$leadOne, $leadFour, $leadFive, $leadSix], [$leadTwo, $leadThree, $leadSeven]);
         $this->assertQueries([
             "SELECT list.id FROM {$prefix}lead_lists list WHERE list.alias = '{$listTwo->getAlias()}'",
-            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listTwo->getId()})))) AND (l.date_identified IS NOT NULL)",
-            "SELECT l.* FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listTwo->getId()})))) AND (l.date_identified IS NOT NULL) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
+            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (l.date_identified IS NOT NULL) AND (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listTwo->getId()}))))",
+            "SELECT l.* FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (l.date_identified IS NOT NULL) AND (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listTwo->getId()})))) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
         ], $previousQueries);
-        $this->assertSearchResult('!segment%3A'.$listTwo->getAlias(), [$leadTwo, $leadThree], [$leadOne, $leadFour, $leadFive, $leadSix]);
+        $this->assertSearchResult('!segment%3A'.$listTwo->getAlias(), [$leadTwo, $leadThree, $leadSeven], [$leadOne, $leadFour, $leadFive, $leadSix]);
         $this->assertQueries([
             "SELECT list.id FROM {$prefix}lead_lists list WHERE list.alias = '{$listTwo->getAlias()}'",
-            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (NOT EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listTwo->getId()})))) AND (l.date_identified IS NOT NULL)",
-            "SELECT l.* FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (NOT EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listTwo->getId()})))) AND (l.date_identified IS NOT NULL) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
+            "SELECT COUNT(l.id) as count FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (l.date_identified IS NOT NULL) AND (NOT EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listTwo->getId()}))))",
+            "SELECT l.* FROM {$prefix}leads l USE INDEX FOR JOIN ({$prefix}lead_date_added) WHERE (l.date_identified IS NOT NULL) AND (NOT EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads lla WHERE (l.id = lla.lead_id) AND (lla.manually_removed = 0) AND (lla.leadlist_id IN ({$listTwo->getId()})))) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
         ], $previousQueries);
+
+        $this->assertSearchResult('is%3Aunsegmented', [$leadSeven], [$leadOne, $leadTwo, $leadThree, $leadFour, $leadFive, $leadSix]);
+        $this->assertQueries([
+            "SELECT COUNT(l.id) as count FROM {$prefix}leads l WHERE (l.date_identified IS NOT NULL) AND (NOT EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads llu WHERE (l.id = llu.lead_id) AND (llu.manually_removed = 0)))",
+            "SELECT l.* FROM {$prefix}leads l WHERE (l.date_identified IS NOT NULL) AND (NOT EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads llu WHERE (l.id = llu.lead_id) AND (llu.manually_removed = 0))) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
+        ], $previousQueries);
+
+        $this->assertSearchResult('!is%3Aunsegmented', [$leadOne, $leadTwo, $leadThree, $leadFour, $leadFive, $leadSix], [$leadSeven]);
+        $this->assertQueries([
+            "SELECT COUNT(l.id) as count FROM {$prefix}leads l WHERE (l.date_identified IS NOT NULL) AND (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads llu WHERE (l.id = llu.lead_id) AND (llu.manually_removed = 0)))",
+            "SELECT l.* FROM {$prefix}leads l WHERE (l.date_identified IS NOT NULL) AND (EXISTS(SELECT 1 FROM {$prefix}lead_lists_leads llu WHERE (l.id = llu.lead_id) AND (llu.manually_removed = 0))) ORDER BY l.last_active DESC, l.id DESC LIMIT 30",
+        ], $previousQueries);
+    }
+
+    public function testUnsegmentedIgnoresManuallyRemovedMemberships(): void
+    {
+        $activeLead     = $this->createLead('kilo');
+        $removedLead    = $this->createLead('lima');
+        $unassignedLead = $this->createLead('mike');
+
+        $list = $this->createLeadList('removed-list', [], $activeLead);
+
+        $manuallyRemovedListLead = new ListLead();
+        $manuallyRemovedListLead->setLead($removedLead);
+        $manuallyRemovedListLead->setList($list);
+        $manuallyRemovedListLead->setDateAdded(new \DateTime());
+        $manuallyRemovedListLead->setManuallyAdded(false);
+        $manuallyRemovedListLead->setManuallyRemoved(true);
+        $this->em->persist($manuallyRemovedListLead);
+
+        $this->em->flush();
+        $this->em->clear();
+        $this->client->enableProfiler();
+
+        $this->assertSearchResult('is%3Aunsegmented', [$removedLead, $unassignedLead], [$activeLead]);
+        $this->assertSearchResult('!is%3Aunsegmented', [$activeLead], [$removedLead, $unassignedLead]);
     }
 
     public function testSegmentSourceSearch(): void
@@ -107,6 +144,91 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $this->assertSearchResult('segment_source%3Amanually_added', [], [$leadOne, $leadTwo, $leadThree]);
         $this->assertSearchResult('!segment%3A'.$list->getAlias().'%20segment_source%3Amanually_added', [], [$leadOne, $leadTwo, $leadThree]);
         $this->assertSearchResult('segment_source%3Amanually_added%20!segment%3A'.$list->getAlias(), [], [$leadOne, $leadTwo, $leadThree]);
+    }
+
+    public function testSegmentSourceSearchManuallyRemoved(): void
+    {
+        $leadOne   = $this->createLead('one');
+        $leadTwo   = $this->createLead('two');
+        $leadThree = $this->createLead('three');
+
+        $list = $this->createLeadList('removed-list', [], $leadOne, $leadTwo);
+
+        // Removing a filter-added contact stores manually_added=false with manually_removed=true.
+        $listLead = new ListLead();
+        $listLead->setLead($leadThree);
+        $listLead->setList($list);
+        $listLead->setDateAdded(new \DateTime());
+        $listLead->setManuallyAdded(false);
+        $listLead->setManuallyRemoved(true);
+        $this->em->persist($listLead);
+
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->assertSearchResult('segment%3A'.$list->getAlias().'%20segment_source%3Amanually_removed', [$leadThree], [$leadOne, $leadTwo]);
+        $this->assertSearchResult('segment_source%3Amanually_removed%20segment%3A'.$list->getAlias(), [$leadThree], [$leadOne, $leadTwo]);
+        $this->assertSearchResult('segment%3A'.$list->getAlias().'%20segment_source%3Afilter_added', [$leadOne, $leadTwo], [$leadThree]);
+        $this->assertSearchResult('segment%3A'.$list->getAlias().'%20!segment_source%3Amanually_removed', [$leadOne, $leadTwo], [$leadThree]);
+    }
+
+    public function testSegmentSourceSearchManuallyRemovedKeepsUnrelatedOrGroup(): void
+    {
+        $leadOne   = $this->createLead('one');
+        $leadTwo   = $this->createLead('two');
+        $leadThree = $this->createLead('three');
+        $leadFour  = $this->createLead('four');
+
+        $list = $this->createLeadList('removed-or-list', [], $leadOne, $leadTwo);
+
+        $listLead = new ListLead();
+        $listLead->setLead($leadThree);
+        $listLead->setList($list);
+        $listLead->setDateAdded(new \DateTime());
+        $listLead->setManuallyAdded(true);
+        $listLead->setManuallyRemoved(true);
+        $this->em->persist($listLead);
+
+        // Second removed contact in the same segment, with an email that matches neither filter.
+        $listLeadFour = new ListLead();
+        $listLeadFour->setLead($leadFour);
+        $listLeadFour->setList($list);
+        $listLeadFour->setDateAdded(new \DateTime());
+        $listLeadFour->setManuallyAdded(false);
+        $listLeadFour->setManuallyRemoved(true);
+        $this->em->persist($listLeadFour);
+
+        $this->em->flush();
+        $this->em->clear();
+
+        $orGroup = '%28email%3Athree%40mail.tld%20OR%20email%3Aone%40mail.tld%29';
+        $this->assertSearchResult('segment%3A'.$list->getAlias().'%20segment_source%3Amanually_removed%20email%3Athree%40mail.tld', [$leadThree], [$leadOne, $leadTwo, $leadFour]);
+        $this->assertSearchResult('segment%3A'.$list->getAlias().'%20segment_source%3Amanually_removed%20'.$orGroup, [$leadThree], [$leadOne, $leadTwo, $leadFour]);
+    }
+
+    public function testSegmentSourceSearchInsideOrGroup(): void
+    {
+        $leadOne   = $this->createLead('one');
+        $leadTwo   = $this->createLead('two');
+        $leadThree = $this->createLead('three');
+        $leadFour  = $this->createLead('four');
+
+        $list = $this->createLeadList('source-or-list', [], $leadOne, $leadTwo);
+
+        $listLead = new ListLead();
+        $listLead->setLead($leadThree);
+        $listLead->setList($list);
+        $listLead->setDateAdded(new \DateTime());
+        $listLead->setManuallyAdded(false);
+        $listLead->setManuallyRemoved(true);
+        $this->em->persist($listLead);
+
+        $this->em->flush();
+        $this->em->clear();
+
+        $orGroup = '%28email%3Aone%40mail.tld%20OR%20segment_source%3Amanually_removed%29';
+        $this->assertSearchResult('segment%3A'.$list->getAlias().'%20'.$orGroup, [$leadOne], [$leadTwo, $leadThree, $leadFour]);
+        $this->assertSearchResult('%28segment%3A'.$list->getAlias().'%20OR%20segment_source%3Amanually_removed%29', [$leadOne, $leadTwo, $leadThree], [$leadFour]);
     }
 
     /**

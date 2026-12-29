@@ -11,9 +11,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 class BuilderEvent extends Event
 {
-    protected $tokens               = [];
+    protected array $tokens               = [];
 
-    protected $abTestWinnerCriteria = [];
+    protected array $abTestWinnerCriteria = [];
 
     /**
      * @var string|string[]
@@ -118,7 +118,7 @@ class BuilderEvent extends Event
         $this->tokens = array_merge($this->tokens, $tokens);
     }
 
-    public function addToken($key, $value): void
+    public function addToken(string $key, string $value): void
     {
         $this->tokens[$key] = $value;
     }

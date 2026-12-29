@@ -16,7 +16,7 @@ use stdClass;
  */
 final class FullContact_Batch extends FullContact_Base
 {
-    protected $_resourceUri = '/batch.json';
+    protected string $_resourceUri = '/batch.json';
 
     /**
      * @throws NoCreditException

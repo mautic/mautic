@@ -26,13 +26,12 @@ final class UserSubscriberTest extends TestCase
         $auditLogModel = $this->createMock(AuditLogModel::class);
         $auditLogModel->expects($this->once())
             ->method('writeToLog')
-            ->with($this->callback(function (array $log): bool {
+            ->willReturnCallback(function (array $log): void {
                 $this->assertSame('user', $log['object']);
                 $this->assertSame('create', $log['action']);
                 $this->assertSame(10, $log['objectId']);
                 $this->assertSame(['username' => [null, 'john']], $log['details']);
-                return true;
-            }));
+            });
 
         $subscriber = $this->createSubscriber($auditLogModel);
         $entity     = $user;
@@ -48,12 +47,11 @@ final class UserSubscriberTest extends TestCase
         $auditLogModel = $this->createMock(AuditLogModel::class);
         $auditLogModel->expects($this->once())
             ->method('writeToLog')
-            ->with($this->callback(function (array $log): bool {
+            ->willReturnCallback(function (array $log): void {
                 $this->assertSame('role', $log['object']);
                 $this->assertSame('create', $log['action']);
                 $this->assertSame(5, $log['objectId']);
-                return true;
-            }));
+            });
 
         $subscriber = $this->createSubscriber($auditLogModel);
         $entity     = $role;
@@ -69,13 +67,12 @@ final class UserSubscriberTest extends TestCase
         $auditLogModel = $this->createMock(AuditLogModel::class);
         $auditLogModel->expects($this->once())
             ->method('writeToLog')
-            ->with($this->callback(function (array $log): bool {
+            ->willReturnCallback(function (array $log): void {
                 $this->assertSame('user', $log['object']);
                 $this->assertSame('delete', $log['action']);
                 $this->assertSame(10, $log['objectId']);
                 $this->assertSame(['name' => 'John Doe'], $log['details']);
-                return true;
-            }));
+            });
 
         $subscriber = $this->createSubscriber($auditLogModel);
         $entity     = $user;
@@ -91,12 +88,11 @@ final class UserSubscriberTest extends TestCase
         $auditLogModel = $this->createMock(AuditLogModel::class);
         $auditLogModel->expects($this->once())
             ->method('writeToLog')
-            ->with($this->callback(function (array $log): bool {
+            ->willReturnCallback(function (array $log): void {
                 $this->assertSame('role', $log['object']);
                 $this->assertSame('delete', $log['action']);
                 $this->assertSame(5, $log['objectId']);
-                return true;
-            }));
+            });
 
         $subscriber = $this->createSubscriber($auditLogModel);
         $entity     = $role;

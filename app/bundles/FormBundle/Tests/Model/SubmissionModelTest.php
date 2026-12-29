@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CampaignBundle\Membership\MembershipManager;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CoreBundle\Entity\IpAddress;
@@ -22,6 +23,7 @@ use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
+use Mautic\FormBundle\Entity\SubmissionTotalRepository;
 use Mautic\FormBundle\Event\Service\FieldValueTransformer;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\Helper\FormFieldHelper;
@@ -200,6 +202,12 @@ final class SubmissionModelTest extends TestCase
 
         $fieldHelper->method('getFieldFilter')->willReturn('string');
 
+        $managerRegistry = $this->createStub(ManagerRegistry::class);
+        $managerRegistry->method('getManagerForClass')->willReturn($entityManager);
+
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')->willReturnMap([['form_track_submitters', null, true]]);
+
         $this->submissionModel = new SubmissionModel(
             $this->ipLookupHelper,
             $this->createStub(Environment::class),
@@ -227,12 +235,13 @@ final class SubmissionModelTest extends TestCase
             $this->translator,
             $this->userHelper,
             $this->createStub(Logger::class),
-            $this->createStub(CoreParametersHelper::class),
+            $coreParametersHelper,
             $this->createStub(SubmissionRepository::class), // $submissionRepository
             $this->createStub(LeadRepository::class), // $leadRepository
             $this->createStub(StageRepository::class), // $stageRepository
             $this->createStub(UserRepository::class), // $userRepository
             $this->createStub(CompanyLeadRepository::class), // $companyLeadRepository
+            new SubmissionTotalRepository($managerRegistry), // $submissionTotalRepository, final so it is built for real
         );
 
         $this->submissionModelReflection = new \ReflectionClass($this->submissionModel);
@@ -498,8 +507,8 @@ final class SubmissionModelTest extends TestCase
         try {
             $getExportHeaderRef = $this->getAccessibleReflectionMethod('getExportHeader');
             $header             = $getExportHeaderRef->invokeArgs($this->submissionModel, [$form, $viewOnlyFields]);
-        } catch (\ReflectionException $e) {
-            $this->fail($e->getMessage());
+        } catch (\ReflectionException $reflectionException) {
+            $this->fail($reflectionException->getMessage());
         }
 
         $this->assertCount(6, $header);
@@ -516,8 +525,8 @@ final class SubmissionModelTest extends TestCase
             $getExportHeaderForPageRef = $this->getAccessibleReflectionMethod('getExportHeaderForPage');
             $header1                   = $getExportHeaderForPageRef->invokeArgs($this->submissionModel, []);
             $header2                   = $getExportHeaderForPageRef->invokeArgs($this->submissionModel, ['xlsx']);
-        } catch (\ReflectionException $e) {
-            $this->fail($e->getMessage());
+        } catch (\ReflectionException $reflectionException) {
+            $this->fail($reflectionException->getMessage());
         }
 
         $this->assertCount(6, $header1);
@@ -535,8 +544,8 @@ final class SubmissionModelTest extends TestCase
         try {
             $putCsvExportRowRef = $this->getAccessibleReflectionMethod('putCsvExportRow');
             $putCsvExportRowRef->invokeArgs($this->submissionModel, [$handle, $header]);
-        } catch (\ReflectionException $e) {
-            $this->fail($e->getMessage());
+        } catch (\ReflectionException $reflectionException) {
+            $this->fail($reflectionException->getMessage());
         }
 
         fclose($handle);
@@ -577,8 +586,8 @@ final class SubmissionModelTest extends TestCase
         try {
             $getExportRowRef = $this->getAccessibleReflectionMethod('getExportRow');
             $result          = $getExportRowRef->invokeArgs($this->submissionModel, [$fixture, $viewOnlyFields]);
-        } catch (\ReflectionException $e) {
-            $this->fail($e->getMessage());
+        } catch (\ReflectionException $reflectionException) {
+            $this->fail($reflectionException->getMessage());
         }
 
         $this->assertIsArray($result);
@@ -610,8 +619,8 @@ final class SubmissionModelTest extends TestCase
             $getExportRowForPageRef = $this->getAccessibleReflectionMethod('getExportRowForPage');
             $row1                   = $getExportRowForPageRef->invokeArgs($this->submissionModel, [$fixture]);
             $row2                   = $getExportRowForPageRef->invokeArgs($this->submissionModel, [$fixture, 'xlsx']);
-        } catch (\ReflectionException $e) {
-            $this->fail($e->getMessage());
+        } catch (\ReflectionException $reflectionException) {
+            $this->fail($reflectionException->getMessage());
         }
 
         $this->assertIsArray($row1);

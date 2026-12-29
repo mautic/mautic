@@ -140,6 +140,18 @@ final class FormRepository extends CommonRepository
                     ->getDql();
                 $expr = $queryBuilder->expr()->gt(sprintf('(%s)', $subquery), 0);
                 break;
+            case $this->translator->trans('mautic.form.form.searchcommand.hasactions'):
+            case $this->translator->trans('mautic.form.form.searchcommand.hasactions', [], null, 'en_US'):
+                $sq       = $this->getEntityManager()->createQueryBuilder();
+                $alias    = 'a'.$unique;
+                $subquery = $sq->select($alias.'.id')
+                    ->from(Action::class, $alias)
+                    ->where(
+                        $queryBuilder->expr()->eq($alias.'.form', 'f')
+                    )
+                    ->getDql();
+                $expr = $queryBuilder->expr()->exists($subquery);
+                break;
             case $this->translator->trans('mautic.core.searchcommand.name'):
             case $this->translator->trans('mautic.core.searchcommand.name', [], null, 'en_US'):
                 $expr            = $queryBuilder->expr()->like('f.name', ':'.$unique);
@@ -255,6 +267,7 @@ final class FormRepository extends CommonRepository
             'mautic.form.form.searchcommand.isexpired',
             'mautic.form.form.searchcommand.ispending',
             'mautic.form.form.searchcommand.hasresults',
+            'mautic.form.form.searchcommand.hasactions',
             'mautic.core.searchcommand.category',
             'mautic.core.searchcommand.name',
             'mautic.project.searchcommand.name',

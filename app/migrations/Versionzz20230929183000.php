@@ -40,7 +40,7 @@ final class Versionzz20230929183000 extends AbstractMauticMigration
     }
 
     /**
-     * @return string[]
+     * @return array{string, string}
      */
     public function getConfigDirs(): array
     {

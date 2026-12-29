@@ -26,7 +26,7 @@ final class DateTimeHelper
     private \DateTimeZone $local;
 
     /**
-     * @var \DateTimeInterface
+     * @var \DateTime
      */
     private $datetime;
 
@@ -221,7 +221,7 @@ final class DateTimeHelper
      *
      * @return \DateTimeInterface
      */
-    public function add($intervalString, bool $clone = false)
+    public function add(string $intervalString, bool $clone = false)
     {
         $interval = new \DateInterval($intervalString);
 
@@ -243,7 +243,7 @@ final class DateTimeHelper
      *
      * @return \DateTimeInterface
      */
-    public function sub($intervalString, bool $clone = false)
+    public function sub(string $intervalString, bool $clone = false)
     {
         $interval = new \DateInterval($intervalString);
 

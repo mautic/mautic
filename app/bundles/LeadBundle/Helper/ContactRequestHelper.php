@@ -16,9 +16,9 @@ use Mautic\LeadBundle\Exception\ContactNotFoundException;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class ContactRequestHelper
 {
@@ -86,6 +86,13 @@ final class ContactRequestHelper
 
         if (!$this->trackedContact) {
             return null;
+        }
+
+        if ($this->ipLookupHelper->isVisitorUntracked() && !$this->trackedContact->getId()) {
+            // The browser of a contact who turned tracking off. The contact made up for this request is never saved,
+            // so no IP address, field value or tag of the request is written to it: saving the tags would turn it
+            // into a new contact after all.
+            return $this->trackedContact;
         }
 
         $this->prepareContactFromRequest();

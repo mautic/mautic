@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\FormBundle\Event\FormResultsExportEvent;
 use Mautic\FormBundle\Helper\FormUploader;
 use Mautic\FormBundle\Model\FieldModel;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -177,6 +180,49 @@ final class ResultControllerFunctionalTest extends MauticMysqlTestCase
         foreach ($onClickHandlers as $onClickHandler) {
             $this->assertStringContainsString($expectedBaseUrl, $onClickHandler, 'Sort links must carry the viewed form ID so sorting cannot switch to another form.');
         }
+    }
+
+    #[DataProvider('exportFormatProvider')]
+    public function testExportedResultsCanBeChangedByListener(string $format): void
+    {
+        $formId = $this->createFormViaApi('Export event form', 'exporteventform');
+
+        $this->client->request(Request::METHOD_POST, "/form/submit?formId={$formId}", [
+            'mauticform' => [
+                'email'    => 'original@example.test',
+                'formId'   => $formId,
+                'formName' => 'exporteventform',
+            ],
+        ]);
+
+        $this->getService(EventDispatcherInterface::class)->addListener(
+            FormResultsExportEvent::class,
+            function (FormResultsExportEvent $event) use ($formId): void {
+                $this->assertSame($formId, $event->getForm()->getId());
+
+                $results = $event->getResults();
+                foreach ($results as &$result) {
+                    $result['results']['email']['value'] = 'changed@example.test';
+                }
+                $event->setResults($results);
+            }
+        );
+
+        $this->client->request(Request::METHOD_GET, "/s/forms/results/{$formId}/export/{$format}");
+        $this->assertResponseIsSuccessful();
+
+        $content = $this->client->getInternalResponse()->getContent();
+        $this->assertStringContainsString('changed@example.test', $content);
+        $this->assertStringNotContainsString('original@example.test', $content);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function exportFormatProvider(): iterable
+    {
+        yield 'csv' => ['csv'];
+        yield 'html' => ['html'];
     }
 
     private function createFormViaApi(string $name, string $alias): int

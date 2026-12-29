@@ -404,7 +404,7 @@ class EventRepository extends CommonRepository
     /**
      * Get an array of events that have been triggered by this lead.
      */
-    public function getLeadTriggeredEvents($leadId): array
+    public function getLeadTriggeredEvents(int $leadId): array
     {
         $q = $this->createQueryBuilder('e')
             ->select('e, c, l')
@@ -412,7 +412,7 @@ class EventRepository extends CommonRepository
             ->join('e.log', 'l');
 
         // make sure the published up and down dates are good
-        $q->where($q->expr()->eq('IDENTITY(l.lead)', (int) $leadId));
+        $q->where($q->expr()->eq('IDENTITY(l.lead)', $leadId));
 
         $results = $q->getQuery()->getArrayResult();
 

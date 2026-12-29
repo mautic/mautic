@@ -7,7 +7,7 @@ use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 
 trait DeduperTrait
 {
-    private $object = 'lead';
+    private string $object = 'lead';
 
     private FieldList $fieldList;
 

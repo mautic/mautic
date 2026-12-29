@@ -59,7 +59,7 @@ final class ColorHelper
     /**
      * Returns array of [R, G, B] of current state.
      *
-     * @return array<int, int|float>
+     * @return array{int|float, int|float, int|float}
      */
     public function getColorArray(): array
     {

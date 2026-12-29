@@ -13,7 +13,7 @@ final readonly class TokenHelper
     ) {
     }
 
-    public function findPageTokens($content, array $clickthrough = []): array
+    public function findPageTokens(string $content, array $clickthrough = []): array
     {
         preg_match_all(self::REGEX, $content, $matches);
 

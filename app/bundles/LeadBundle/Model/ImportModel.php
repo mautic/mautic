@@ -31,9 +31,7 @@ use Mautic\LeadBundle\Helper\Progress;
 use Mautic\UserBundle\Entity\User;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 
 /**
  * @extends FormModel<Import>
@@ -207,16 +205,16 @@ class ImportModel extends FormModel
             if (!$this->process($import, $progress, $limit)) {
                 throw new ImportFailedException($import->getStatusInfo());
             }
-        } catch (ORMException $e) {
+        } catch (ORMException $ormException) {
             // The EntityManager is probably closed. The entity cannot be saved.
             $info = $this->translator->trans(
                 'mautic.lead.import.database.exception',
-                ['%message%' => $e->getMessage()]
+                ['%message%' => $ormException->getMessage()]
             );
 
             $import->setStatus($import::DELAYED)->setStatusInfo($info);
 
-            throw new ImportFailedException('Database had been overloaded', $e->getCode(), $e);
+            throw new ImportFailedException('Database had been overloaded', $ormException->getCode(), $ormException);
         }
 
         $import->end();
@@ -256,8 +254,8 @@ class ImportModel extends FormModel
     {
         try {
             $file = new \SplFileObject($import->getFilePath());
-        } catch (\Exception $e) {
-            $import->setStatusInfo('SplFileObject cannot read the file. '.$e->getMessage());
+        } catch (\Exception $exception) {
+            $import->setStatusInfo('SplFileObject cannot read the file. '.$exception->getMessage());
             $import->setStatus(Import::FAILED);
             $this->logDebug('import cannot be processed because '.$import->getStatusInfo(), $import);
 
@@ -328,9 +326,9 @@ class ImportModel extends FormModel
                         $this->logDebug('Entity on line '.$lineNumber.' has been created', $import);
                         $import->increaseInsertedCount();
                     }
-                } catch (\Exception $e) {
+                } catch (\Exception $exception) {
                     // Email validation likely failed
-                    $errorMessage = $e->getMessage();
+                    $errorMessage = $exception->getMessage();
                 }
             }
 
@@ -380,7 +378,7 @@ class ImportModel extends FormModel
                 }
 
                 $this->saveEntity($import);
-                $this->dispatchEvent('batch_processed', $import);
+                $this->dispatcher->dispatch(new ImportBatchProcessedEvent($import, false));
 
                 // Stop the import loop if the import got unpublished
                 if (!$isPublished) {
@@ -515,9 +513,9 @@ class ImportModel extends FormModel
         /** @var \DateTime $dateFrom */
         /** @var \DateTime $dateTo */
         $dateFrom->modify('-1 minute');
-        $dateFrom->setTime($dateFrom->format('H'), $dateFrom->format('i'), 0);
+        $dateFrom->setTime((int) $dateFrom->format('H'), (int) $dateFrom->format('i'), 0);
         $dateTo->modify('+1 minute');
-        $dateTo->setTime($dateTo->format('H'), $dateTo->format('i'), 0);
+        $dateTo->setTime((int) $dateTo->format('H'), (int) $dateTo->format('i'), 0);
 
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo, $unit);
         $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);
@@ -576,32 +574,6 @@ class ImportModel extends FormModel
         }
 
         return parent::getEntity($id);
-    }
-
-    /**
-     * @param Import $entity
-     *
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent(string $action, object &$entity, bool $isNew = false, ?Event $event = null): ?Event
-    {
-        if ('batch_processed' !== $action) {
-            return parent::dispatchEvent($action, $entity, $isNew, $event);
-        }
-
-        if (!$entity instanceof Import) {
-            throw new MethodNotAllowedHttpException(['Import']);
-        }
-
-        $event = new ImportBatchProcessedEvent($entity, $isNew);
-
-        if (!$this->dispatcher->hasListeners($event::class)) {
-            return null;
-        }
-
-        $this->dispatcher->dispatch($event);
-
-        return $event;
     }
 
     /**

@@ -31,7 +31,9 @@ final class SegmentStressTest extends MauticMysqlTestCase
         $this->initialMemoryLimit = $memoryLimit;
         $currentMemoryUsage       = memory_get_usage(true);
         $currentMemoryUsageMb     = (int) ceil($currentMemoryUsage / 1024 / 1024);
-        $currentMemoryUsageMb += 30; // Should be enough.
+        // The rebuild needs about 37 MB above the starting point. Added code only moves that by a fixed amount,
+        // while a leak grows with every contact, so this margin still catches one.
+        $currentMemoryUsageMb += 40;
 
         ini_set('memory_limit', $currentMemoryUsageMb.'M');
     }

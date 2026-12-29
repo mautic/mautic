@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mautic\UserBundle\Model;
 
 use Mautic\UserBundle\Event\PasswordStrengthValidateEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use ZxcvbnPhp\Zxcvbn as PasswordStrengthEstimator;
 
 final readonly class PasswordStrengthEstimatorModel

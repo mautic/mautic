@@ -22,6 +22,7 @@ final class PackageDetail
         public ?string $language = null,
         public int $dependents = 0,
         public int $suggesters = 0,
+        public ?string $bannerUrl = null,
     ) {
     }
 
@@ -60,7 +61,8 @@ final class PackageDetail
             new \DateTimeImmutable($array['time']),
             $array['language'] ?? null,
             (int) ($array['dependents'] ?? 0),
-            (int) ($array['suggesters'] ?? 0)
+            (int) ($array['suggesters'] ?? 0),
+            $array['banner_url'] ?? null,
         );
     }
 }

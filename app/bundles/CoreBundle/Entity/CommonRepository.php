@@ -11,7 +11,6 @@ use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping\ClassMetadata;
-use Doctrine\ORM\Mapping\MappingException;
 use Doctrine\ORM\Proxy\DefaultProxyClassNameResolver;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\Query\Expr;
@@ -137,42 +136,6 @@ abstract class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param class-string $className
-     *
-     * @throws MappingException
-     * @throws \Exception
-     */
-    public function createFromArray(string $className, array &$data): object
-    {
-        $entity        = new $className();
-        $meta          = $this->getEntityManager()->getClassMetadata($className);
-        $ormProperties = $this->getBaseColumns($className, true);
-
-        foreach ($ormProperties as $property => $dbCol) {
-            if (isset($data[$dbCol])) {
-                $v = $data[$dbCol];
-
-                if ($v && $meta->hasAssociation($property)) {
-                    $map = $meta->getAssociationMapping($property);
-                    $v   = $this->getEntityManager()->getRepository($map['targetEntity'])->find($v);
-                    if (empty($v)) {
-                        throw new \Exception('Associate data not found');
-                    }
-                }
-
-                $method = 'set'.ucfirst($property);
-                if (method_exists($entity, $method)) {
-                    $entity->{$method}($v);
-                }
-
-                unset($data[$dbCol]);
-            }
-        }
-
-        return $entity;
-    }
-
-    /**
      * Delete an array of entities.
      */
     public function deleteEntities(array $entities): void
@@ -232,7 +195,7 @@ abstract class CommonRepository extends ServiceEntityRepository
         }
     }
 
-    public function findOneBySlugs($alias, $catAlias = null, $lang = null): ?object
+    public function findOneBySlugs(string $alias, ?string $catAlias = null, ?string $lang = null): ?object
     {
         try {
             $q = $this->createQueryBuilder($this->getTableAlias())
@@ -295,7 +258,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * Gets the properties of an ORM entity.
      *
-     * @param string $entityClass
+     * @param class-string $entityClass
      */
     public function getBaseColumns($entityClass, bool $returnColumnNames = false): array
     {
@@ -433,7 +396,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array<mixed> $filter
      *
-     * @return array<int, mixed>
+     * @return array{mixed, array<mixed>}
      */
     public function getFilterExpr(QueryBuilder|DbalQueryBuilder $q, array $filter, ?string $unique = null): array
     {
@@ -690,7 +653,8 @@ abstract class CommonRepository extends ServiceEntityRepository
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
-        $alias = $prefix = $this->getTableAlias();
+        $alias = $this->getTableAlias();
+        $prefix = $alias;
         if (!empty($prefix)) {
             $prefix .= '.';
         }
@@ -993,7 +957,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @return array<int, mixed>
+     * @return array{Orx|Andx|CompositeExpression|null, array<mixed>}
      */
     protected function addAdvancedSearchWhereClause(QueryBuilder|DbalQueryBuilder $qb, \stdClass $filters): array
     {
@@ -1047,7 +1011,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * Unique handling for $filter->not since dbal does not support the not() function with it's QueryBuilder.
      *
-     * @return array<int, Orx|CompositeExpression|Andx|non-empty-array<string, mixed>>
+     * @return array{Orx|Andx|CompositeExpression|null, non-empty-array<string, mixed>}
      */
     protected function addDbalCatchAllWhereClause(QueryBuilder|DbalQueryBuilder &$q, \stdClass $filter, array $columns): array
     {
@@ -1075,7 +1039,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @return array<int, Func|string|mixed[]|bool>
+     * @return array{mixed, array<mixed>}
      */
     protected function addSearchCommandWhereClause(QueryBuilder|TrackingQueryBuilder $queryBuilder, \stdClass $filter): array
     {
@@ -1096,7 +1060,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @return array<int, CompositeExpression|Orx|Andx|Func|non-empty-array<string, mixed>>
+     * @return array{CompositeExpression|Orx|Andx|Func|null, non-empty-array<string, mixed>}
      */
     protected function addStandardCatchAllWhereClause(QueryBuilder|TrackingQueryBuilder $q, \stdClass $filter, array $columns): array
     {
@@ -1138,7 +1102,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @return array<int, Func|Comparison|Orx|CompositeExpression|string|array<string, mixed>|bool>
+     * @return array{Func|Comparison|Orx|CompositeExpression|string|bool, array<string, mixed>}
      */
     protected function addStandardSearchCommandWhereClause(QueryBuilder|TrackingQueryBuilder $queryBuilder, \stdClass $filter): array
     {
@@ -1282,7 +1246,7 @@ abstract class CommonRepository extends ServiceEntityRepository
         return true;
     }
 
-    protected function buildDbalJoinsFromAssociations(DbalQueryBuilder $q, $associations, $alias, array $allowed): bool
+    protected function buildDbalJoinsFromAssociations(DbalQueryBuilder $q, array $associations, string $alias, array $allowed): bool
     {
         $joinAdded = false;
         foreach ($associations as $property => $association) {
@@ -1324,7 +1288,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array<string, mixed> $args
      */
-    protected function buildIndexByClause(QueryBuilder|DbalQueryBuilder $q, array $args)
+    protected function buildIndexByClause(QueryBuilder|DbalQueryBuilder $q, array $args): void
     {
         if (!empty($args['index_by'])) {
             if (is_array($args['index_by'])) {
@@ -1402,7 +1366,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array<string, mixed> $args
      */
-    protected function buildSelectClause(QueryBuilder|TrackingQueryBuilder $q, array $args)
+    protected function buildSelectClause(QueryBuilder|TrackingQueryBuilder $q, array $args): void
     {
         $isOrm = $q instanceof QueryBuilder;
         if (isset($args['select'])) {
@@ -1479,7 +1443,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array<string, mixed> $args
      */
-    protected function buildWhereClause(QueryBuilder|DbalQueryBuilder $q, array $args)
+    protected function buildWhereClause(QueryBuilder|DbalQueryBuilder $q, array $args): void
     {
         $filter                    = array_key_exists('filter', $args) ? $args['filter'] : '';
         $filterHelper              = new SearchStringHelper();
@@ -1587,7 +1551,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array $clauses [['expr' => 'expression', 'col' => 'DB column', 'val' => 'value to search for']]
      */
-    protected function buildWhereClauseFromArray(QueryBuilder|DbalQueryBuilder $query, array $clauses, ?Composite $expr = null)
+    protected function buildWhereClauseFromArray(QueryBuilder|DbalQueryBuilder $query, array $clauses, ?Composite $expr = null): void
     {
         $parts = $this->buildWhereClausePartsFromArray($query, $clauses);
 
@@ -1780,7 +1744,7 @@ abstract class CommonRepository extends ServiceEntityRepository
     /**
      * @param array<int, mixed>   $expressions
      */
-    protected function parseSearchFilters(\stdClass|array $parseFilters, QueryBuilder|DbalQueryBuilder $qb, array &$expressions, array &$parameters)
+    protected function parseSearchFilters(\stdClass|array $parseFilters, QueryBuilder|DbalQueryBuilder $qb, array &$expressions, array &$parameters): void
     {
         foreach ($parseFilters as $f) {
             [$expr, $params] = $this->getSearchFilterExpression($qb, $f);

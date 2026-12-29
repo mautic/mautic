@@ -18,6 +18,9 @@ final class LeadFieldData extends Fixture implements OrderedFixtureInterface, Fi
     ) {
     }
 
+    /**
+     * @return array{string, string}
+     */
     public static function getGroups(): array
     {
         return ['group_install', 'group_mautic_install_data'];

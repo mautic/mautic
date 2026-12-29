@@ -60,12 +60,12 @@ final class DetailController extends CommonController
 
         try {
             $packageDetail = $this->packageModel->getPackageDetail("{$vendor}/{$package}");
-        } catch (ApiException $e) {
-            if (Response::HTTP_NOT_FOUND === $e->getCode()) {
+        } catch (ApiException $apiException) {
+            if (Response::HTTP_NOT_FOUND === $apiException->getCode()) {
                 return $this->notFound();
             }
 
-            throw $e;
+            throw $apiException;
         }
 
         $packageFullName = "{$vendor}/{$package}";
@@ -79,6 +79,7 @@ final class DetailController extends CommonController
                 'returnUrl'      => $this->routeProvider->buildListRoute(),
                 'viewParameters' => [
                     'packageDetail'         => $packageDetail,
+                    'bannerUrl'             => $this->config->getBannerUrl($packageDetail->bannerUrl),
                     'isInstalled'           => $isInstalled,
                     'isComposerEnabled'     => $this->config->isComposerEnabled(),
                     'marketplaceWebsiteUrl' => $this->config->getMarketplaceWebsiteUrl(),

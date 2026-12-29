@@ -39,7 +39,7 @@ final class MergeValueHelper
         throw new ValueNotMergeableException($newerValue, $olderValue);
     }
 
-    public static function isNotEmpty($value): bool
+    public static function isNotEmpty(mixed $value): bool
     {
         return null !== $value && '' !== $value;
     }

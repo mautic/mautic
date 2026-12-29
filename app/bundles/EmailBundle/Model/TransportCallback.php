@@ -52,7 +52,7 @@ final readonly class TransportCallback
     /**
      * @param int|null $channelId
      */
-    public function addFailureByContactId($id, ?string $comments, int $dncReason = DNC::BOUNCED, $channelId = null): void
+    public function addFailureByContactId(int $id, ?string $comments, int $dncReason = DNC::BOUNCED, $channelId = null): void
     {
         $channel = ($channelId) ? ['email' => $channelId] : 'email';
         $this->dncModel->addDncForContact($id, $channel, $dncReason, $comments);

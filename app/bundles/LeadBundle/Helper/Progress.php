@@ -61,9 +61,9 @@ final class Progress
     /**
      * Set total value.
      */
-    public function setDone($done): static
+    public function setDone(int $done): static
     {
-        $this->done = (int) $done;
+        $this->done = $done;
 
         if ($this->bar) {
             $this->bar->setProgress($this->done);
@@ -116,7 +116,7 @@ final class Progress
     /**
      * Convert this object to a simple array.
      *
-     * @return array<int, int>
+     * @return array{int, int}
      */
     public function toArray(): array
     {

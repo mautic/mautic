@@ -151,8 +151,8 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
             if (!$this->security->isGranted($this->permissionBase.':view')) {
                 return $this->accessDenied();
             }
-        } catch (PermissionException $e) {
-            return $this->accessDenied($e->getMessage());
+        } catch (PermissionException $permissionException) {
+            return $this->accessDenied($permissionException->getMessage());
         }
 
         if ($this->security->checkPermissionExists($this->permissionBase.':viewother')
@@ -390,8 +390,8 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
 
         try {
             return $this->security->isGranted("{$this->permissionBase}:{$action}");
-        } catch (PermissionException $e) {
-            return $this->accessDenied($e->getMessage());
+        } catch (PermissionException $permissionException) {
+            return $this->accessDenied($permissionException->getMessage());
         }
     }
 
@@ -545,7 +545,7 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
      * @param array<mixed>|Paginator<TEntity> $results
      * @param callable|null                   $callback
      *
-     * @return array{0: array<mixed>|\ArrayObject<int,mixed>, 1: int}
+     * @return array{0: array<TEntity>|\ArrayObject<int, TEntity>, 1: int}
      */
     protected function prepareEntityResultsToArray(iterable $results, $callback = null): array
     {
@@ -612,11 +612,11 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     }
 
     /**
-     * @param array<int, array<string|int>> $errors
-     * @param TEntity|null                  $entity
-     * @param array<TEntity|null>           $entities
+     * @param array<int|string, array<string|int>> $errors
+     * @param TEntity|null                         $entity
+     * @param array<TEntity|null>                  $entities
      */
-    protected function setBatchError(int $key, string $msg, int $code, array &$errors, array &$entities = [], ?object $entity = null): void
+    protected function setBatchError(int|string $key, string $msg, int $code, array &$errors, array &$entities = [], ?object $entity = null): void
     {
         unset($entities[$key]);
         if ($entity) {

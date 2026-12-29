@@ -30,7 +30,7 @@ final class FeedbackLoopTest extends TestCase
         $contactFinder = $this->createMock(ContactFinder::class);
         $contactFinder->method('find')
             ->willReturnCallback(
-                function ($email): Result {
+                function (?string $email): Result {
                     $stat = new Stat();
 
                     $lead = new Lead();

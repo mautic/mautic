@@ -93,7 +93,7 @@ final class AuditLogRepository extends CommonRepository
         return $query->getQuery()->getArrayResult();
     }
 
-    public function getAuditLogsForLeads(array $listOfContacts, ?array $filters = null, ?array $orderBy = null, $dateAdded = null): array
+    public function getAuditLogsForLeads(array $listOfContacts, ?array $filters = null, ?array $orderBy = null, \DateTimeInterface|string|null $dateAdded = null): array
     {
         $query = $this->createQueryBuilder('al')
             ->select('al.userName, al.userId, al.bundle, al.object, al.objectId, al.action, al.details, al.dateAdded, al.ipAddress')
@@ -144,7 +144,7 @@ final class AuditLogRepository extends CommonRepository
     /**
      * Get array of objects which belongs to the object.
      */
-    public function getLogForObject(?string $object = null, int|string|null $id = null, int $limit = 10, $afterDate = null, $bundle = null): array
+    public function getLogForObject(?string $object = null, int|string|null $id = null, int $limit = 10, ?\DateTimeInterface $afterDate = null, ?string $bundle = null): array
     {
         $query = $this->createQueryBuilder('al')
             ->select('al.userName, al.userId, al.bundle, al.object, al.objectId, al.action, al.details, al.dateAdded, al.ipAddress')

@@ -32,7 +32,7 @@ final readonly class EncryptionService
     /**
      * @return array|string
      */
-    public function decrypt($keys, bool $onlyPrimaryCipher = false)
+    public function decrypt(array|string $keys, bool $onlyPrimaryCipher = false)
     {
         if (!is_array($keys)) {
             return $this->encryptionHelper->decrypt($keys, $onlyPrimaryCipher);

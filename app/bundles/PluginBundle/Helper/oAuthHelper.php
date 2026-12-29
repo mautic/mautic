@@ -8,29 +8,29 @@ use Symfony\Component\HttpFoundation\Request;
 /**
  * Portions modified from https://code.google.com/p/simple-php-oauth/.
  */
-final class oAuthHelper
+final readonly class oAuthHelper
 {
-    private $clientId;
+    private ?string $clientId;
 
-    private $clientSecret;
+    private ?string $clientSecret;
 
-    private $accessToken;
+    private string $accessToken;
 
-    private readonly string $accessTokenSecret;
+    private string $accessTokenSecret;
 
-    private $callback;
+    private string $callback;
 
     /**
      * @var array<string, mixed>
      */
-    private readonly array $settings;
+    private array $settings;
 
     /**
      * @param array<string, mixed> $settings
      */
     public function __construct(
         AbstractIntegration $integration,
-        private readonly ?Request $request = null,
+        private ?Request $request = null,
         array $settings = [],
     ) {
         $clientId                = $integration->getClientIdKey();
@@ -46,7 +46,7 @@ final class oAuthHelper
     }
 
     /**
-     * @return array<int, string>
+     * @return array{string, string}
      */
     public function getAuthorizationHeader(string $url, array $parameters, string $method): array
     {
@@ -176,7 +176,7 @@ final class oAuthHelper
     /**
      * Returns an encoded string according to the RFC3986.
      */
-    public function encode($string): string
+    public function encode(string|int|float|bool|null $string): string
     {
         return str_replace('%7E', '~', rawurlencode($string));
     }

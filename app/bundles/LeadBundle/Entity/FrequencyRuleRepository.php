@@ -44,7 +44,10 @@ final class FrequencyRuleRepository extends CommonRepository
         return $number && $time;
     }
 
-    public function getFrequencyRules($channel = null, $leadIds = null): array
+    /**
+     * @param int[]|int|null $leadIds
+     */
+    public function getFrequencyRules(?string $channel = null, array|int|null $leadIds = null): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 

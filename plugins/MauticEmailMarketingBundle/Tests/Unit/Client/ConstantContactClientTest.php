@@ -48,7 +48,7 @@ final class ConstantContactClientTest extends TestCase
         $client = new ConstantContactClient(new MockHttpClient(new MockResponse('[{"error_key":"a","error_message":"Email exists."}]', ['http_code' => 409])));
 
         $this->expectException(ApiException::class);
-        $this->expectExceptionMessage('Email exists.');
+        $this->expectExceptionMessageIsOrContains('Email exists.');
 
         $client->subscribe(self::KEYS, '1', 'john@example.com', [], 'ACTION_BY_OWNER');
     }
@@ -58,7 +58,7 @@ final class ConstantContactClientTest extends TestCase
         $client = new ConstantContactClient(new MockHttpClient(new MockResponse('{}', ['http_code' => 500])));
 
         $this->expectException(ApiException::class);
-        $this->expectExceptionMessage('Constant Contact returned HTTP 500.');
+        $this->expectExceptionMessageIsOrContains('Constant Contact returned HTTP 500.');
 
         $client->getLists(self::KEYS);
     }
@@ -68,7 +68,7 @@ final class ConstantContactClientTest extends TestCase
         $client = new ConstantContactClient(new MockHttpClient(new MockResponse('', ['error' => 'Connection refused'])));
 
         $this->expectException(ApiException::class);
-        $this->expectExceptionMessage('Connection refused');
+        $this->expectExceptionMessageIsOrContains('Connection refused');
 
         $client->getLists(self::KEYS);
     }
@@ -78,7 +78,7 @@ final class ConstantContactClientTest extends TestCase
         $client = new ConstantContactClient(new MockHttpClient());
 
         $this->expectException(ApiException::class);
-        $this->expectExceptionMessage('Constant Contact is not configured.');
+        $this->expectExceptionMessageIsOrContains('Constant Contact is not configured.');
 
         $client->getLists(['client_id' => 'api-key']);
     }

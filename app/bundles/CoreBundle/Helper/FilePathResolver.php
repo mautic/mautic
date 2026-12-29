@@ -53,8 +53,8 @@ final readonly class FilePathResolver
         }
         try {
             $this->filesystem->mkdir($directory);
-        } catch (IOException) {
-            throw new FilePathException('Could not create directory');
+        } catch (IOException $e) {
+            throw new FilePathException('Could not create directory', previous: $e);
         }
     }
 

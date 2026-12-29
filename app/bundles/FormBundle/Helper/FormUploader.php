@@ -39,11 +39,11 @@ final readonly class FormUploader
                 $uploadedFiles[] =$uploadedFile;
             }
             $submission->setResults($result);
-        } catch (FileUploadException) {
+        } catch (FileUploadException $e) {
             foreach ($uploadedFiles as $filePath) {
                 $this->fileUploader->delete($filePath);
             }
-            throw new FileUploadException($alias);
+            throw new FileUploadException($alias, previous: $e);
         }
     }
 

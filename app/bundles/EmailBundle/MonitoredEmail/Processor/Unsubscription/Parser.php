@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\EmailBundle\MonitoredEmail\Processor\Unsubscription;
 
 use Mautic\EmailBundle\MonitoredEmail\Exception\UnsubscriptionNotFound;
@@ -17,15 +19,7 @@ final readonly class Parser
      */
     public function parse(): UnsubscribedEmail
     {
-        $unsubscriptionEmail = null;
-        foreach ($this->message->to as $to => $name) {
-            if (str_contains($to, '+unsubscribe')) {
-                $unsubscriptionEmail = $to;
-
-                break;
-            }
-        }
-
+        $unsubscriptionEmail = array_find_key($this->message->to, fn($name, $to): bool => str_contains($to, '+unsubscribe'));
         if (!$unsubscriptionEmail) {
             throw new UnsubscriptionNotFound();
         }

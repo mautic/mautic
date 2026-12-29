@@ -23,6 +23,7 @@ use Mautic\CoreBundle\Model\TranslationModelTrait;
 use Mautic\CoreBundle\Model\VariantModelTrait;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Entity\StatRepository;
@@ -35,11 +36,13 @@ use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\UtmTag;
 use Mautic\LeadBundle\Entity\UtmTagRepository;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
+use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\DeviceTracker;
+use Mautic\LeadBundle\Tracker\UntrackedTrackingId;
 use Mautic\MessengerBundle\Message\PageHitNotification;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\HitRepository;
@@ -51,6 +54,7 @@ use Mautic\PageBundle\Entity\TrackableRepository;
 use Mautic\PageBundle\Event\PageBuilderEvent;
 use Mautic\PageBundle\Event\PageHitEvent;
 use Mautic\PageBundle\Form\Type\PageType;
+use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
@@ -122,6 +126,8 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         private readonly TrackableRepository $trackableRepository,
         private readonly LeadRepository $leadRepository,
         private readonly CompanyLeadRepository $companyLeadRepository,
+        private readonly AggregateAnalyticsHelper $aggregateAnalyticsHelper,
+        private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ) {
         $this->dateTimeHelper = new DateTimeHelper();
 
@@ -238,7 +244,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
     {
         if (null === $id) {
             $entity = new Page();
-            $entity->setSessionId('new_'.hash('sha1', uniqid(mt_rand())));
+            $entity->setSessionId('new_'.hash('sha1', uniqid((string) mt_rand())));
         } else {
             $entity = parent::getEntity($id);
             if ($entity instanceof Page) {
@@ -342,6 +348,37 @@ final class PageModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param array<string, mixed> $query
+     */
+    private function identifyCompanyOfContact(array $query, ?Lead $lead): void
+    {
+        if ($lead instanceof Lead && !$lead->getId()) {
+            // A contact that is not saved, such as the one of a browser that turned tracking off, can't be put into a
+            // company, and its request creates or changes none
+            return;
+        }
+
+        [$company, $leadAdded, $companyEntity] = $this->identifyCompanyHelper->identifyLeadsCompany($query, $lead);
+        $companyChangeLog                      = null;
+        if ($leadAdded) {
+            $companyChangeLog = $lead->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
+        } elseif ($companyEntity instanceof Company) {
+            $this->companyModel->setFieldValues($companyEntity, $query);
+            $this->companyModel->saveEntity($companyEntity);
+        }
+
+        if (!empty($company) && $companyEntity instanceof Company) {
+            // Save after the lead in for new leads created through the API and maybe other places
+            $this->companyModel->addLeadToCompany($companyEntity, $lead);
+            $this->leadModel->setPrimaryCompany($companyEntity->getId(), $lead->getId());
+        }
+
+        if (null !== $companyChangeLog) {
+            $this->companyLeadRepository->detachEntity($companyChangeLog);
+        }
+    }
+
+    /**
      * @param string|int $code
      *
      * @return bool If hit is tracked or not
@@ -379,25 +416,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         if (null == $lead) {
             $lead = $this->contactRequestHelper->getContactFromQuery($query);
 
-            // company
-            [$company, $leadAdded, $companyEntity] = $this->identifyCompanyHelper->identifyLeadsCompany($query, $lead);
-            $companyChangeLog                      = null;
-            if ($leadAdded) {
-                $companyChangeLog = $lead->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
-            } elseif ($companyEntity instanceof Company) {
-                $this->companyModel->setFieldValues($companyEntity, $query);
-                $this->companyModel->saveEntity($companyEntity);
-            }
-
-            if (!empty($company) && $companyEntity instanceof Company) {
-                // Save after the lead in for new leads created through the API and maybe other places
-                $this->companyModel->addLeadToCompany($companyEntity, $lead);
-                $this->leadModel->setPrimaryCompany($companyEntity->getId(), $lead->getId());
-            }
-
-            if (null !== $companyChangeLog) {
-                $this->companyLeadRepository->detachEntity($companyChangeLog);
-            }
+            $this->identifyCompanyOfContact($query, $lead);
         }
 
         if (!$lead || !$lead->getId()) {
@@ -415,14 +434,21 @@ final class PageModel extends FormModel implements GlobalSearchInterface
 
         $trackedDevice = $this->deviceTracker->createDeviceFromUserAgent($lead, $userAgent);
 
-        $hit->setTrackingId($this->limitString($trackedDevice->getTrackingId()));
+        // The device of a contact who turned tracking off has no tracking ID, so the hit gets a value that leads to no device
+        // but stays the same for the contact, which keeps counts of unique hits right
+        $hit->setTrackingId($this->limitString(
+            $trackedDevice->getTrackingId() ?? UntrackedTrackingId::forContact($lead, (string) $this->coreParametersHelper->get('secret_key'))
+        ));
         $hit->setDeviceStat($trackedDevice);
 
         // Persist first so the message carries a valid hit ID for async processing.
         $this->em->persist($hit);
         $this->em->flush();
 
-        if ($hit->getId()) {
+        if (false === $this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+            // A contact who turned tracking off keeps no hit ID, which would link their next page view to an earlier one
+            $this->cookieHelper->deleteCookie('mautic_referer_id', sameSite: Cookie::SAMESITE_NONE);
+        } elseif ($hit->getId()) {
             $this->cookieHelper->setCookie(
                 name: 'mautic_referer_id',
                 value: $hit->getId(),
@@ -474,19 +500,10 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         // Check for any clickthrough info
         $clickthrough = $this->generateClickThrough($hit);
         if (!empty($clickthrough)) {
-            if (!empty($clickthrough['channel'])) {
-                if (1 === count($clickthrough['channel'])) {
-                    $channelId = reset($clickthrough['channel']);
-                    $channel   = key($clickthrough['channel']);
-                } else {
-                    $channel   = $clickthrough['channel'][0];
-                    $channelId = (int) $clickthrough['channel'][1];
-                }
+            [$channel, $channelId] = $this->getClickthroughChannel($clickthrough);
+            if (null !== $channel) {
                 $hit->setSource($this->limitString($channel));
                 $hit->setSourceId($channelId);
-            } elseif (!empty($clickthrough['source'])) {
-                $hit->setSource($this->limitString($clickthrough['source'][0]));
-                $hit->setSourceId($clickthrough['source'][1]);
             }
 
             if (!empty($clickthrough['email'])) {
@@ -578,7 +595,8 @@ final class PageModel extends FormModel implements GlobalSearchInterface
                     ['exception' => $exception]
                 );
             }
-        } elseif ($page instanceof Redirect) {
+        } elseif ($page instanceof Redirect && $this->aggregateAnalyticsHelper->isEnabled()) {
+            // Click totals are aggregate analytics, the contact-linked hit above is recorded either way
             try {
                 $this->redirectRepository->upHitCount($page->getId(), 1, $isUnique);
 
@@ -675,6 +693,92 @@ final class PageModel extends FormModel implements GlobalSearchInterface
                 }
             }
         }
+    }
+
+    /**
+     * Counts a click on a tracked link from a visitor Mautic doesn't track, with nothing that links it to them.
+     * Without an identifier it can't count as unique. Bots, excluded addresses and prefetches aren't counted.
+     *
+     * @param array<string, mixed> $clickthrough only the channel the link was sent in is read
+     */
+    public function countUntrackedClick(Redirect $redirect, array $clickthrough = []): void
+    {
+        // Don't skew results with user clicks
+        if (!$this->security->isAnonymous() || !$this->ipLookupHelper->isRequestCountable()) {
+            return;
+        }
+
+        if (!$this->aggregateAnalyticsHelper->isEnabled()) {
+            return;
+        }
+
+        $this->redirectRepository->upHitCount($redirect->getId());
+
+        [$channel, $channelId] = $this->getClickthroughChannel($clickthrough);
+        if (null !== $channel && null !== $channelId) {
+            $this->trackableRepository->upHitCount($redirect->getId(), $channel, $channelId);
+        }
+    }
+
+    /**
+     * Whether the link that was clicked comes from an email that has tracking off, or from a copy that was sent with it
+     * off. Such a click is only redirected: no hit, no count and nothing about the visitor is recorded.
+     *
+     * @param array<string, mixed> $clickthrough
+     */
+    public function isClickFromUntrackedEmail(array $clickthrough): bool
+    {
+        // The clickthrough comes from the URL, so anything that isn't the expected shape is ignored
+        $trackingHash = $clickthrough['stat'] ?? null;
+
+        if (is_string($trackingHash) && '' !== $trackingHash) {
+            if (Stat::isHashUntracked($trackingHash)) {
+                return true;
+            }
+
+            $stat = $this->statRepository->findOneBy(['trackingHash' => $trackingHash]);
+
+            if ($stat instanceof Stat) {
+                return !$stat->allowsTracking();
+            }
+        }
+
+        $emailId = $clickthrough['email'] ?? null;
+
+        if (!is_numeric($emailId)) {
+            return false;
+        }
+
+        $email = $this->emailRepository->getEntity((int) $emailId);
+
+        return $email instanceof Email && !$email->allowsTracking();
+    }
+
+    /**
+     * @param array<string, mixed> $clickthrough
+     *
+     * @return array{0: ?string, 1: ?int}
+     */
+    private function getClickthroughChannel(array $clickthrough): array
+    {
+        // The clickthrough comes from the URL, so anything that isn't the expected shape is ignored
+        $channel = $clickthrough['channel'] ?? null;
+        $source  = $clickthrough['source'] ?? null;
+        if (is_array($channel) && 1 === count($channel)) {
+            [$name, $id] = [key($channel), reset($channel)];
+        } elseif (is_array($channel) && [] !== $channel) {
+            [$name, $id] = [$channel[0] ?? null, $channel[1] ?? null];
+        } elseif (is_array($source) && [] !== $source) {
+            [$name, $id] = [$source[0] ?? null, $source[1] ?? null];
+        } else {
+            return [null, null];
+        }
+
+        if (!is_string($name) || '' === $name || !is_numeric($id)) {
+            return [null, null];
+        }
+
+        return [$name, (int) $id];
     }
 
     public function getHitQuery(Request $request, Redirect|Page|null $page = null): array
@@ -1134,7 +1238,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         }
         $pageURL .= '://';
 
-        if (!in_array((int) $request->server->get('SERVER_PORT', 80), [80, 8080, 443])) {
+        if (!in_array((int) $request->server->get('SERVER_PORT', 80), [80, 8080, 443], true)) {
             return $pageURL.$request->server->get('SERVER_NAME').':'.$request->server->get('SERVER_PORT').
                 $request->server->get('REQUEST_URI');
         }

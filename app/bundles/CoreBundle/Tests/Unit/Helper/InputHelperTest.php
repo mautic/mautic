@@ -9,6 +9,10 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Exception\InvalidOptionException;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Input\InputDefinition;
+use Symfony\Component\Console\Input\InputOption;
 
 #[CoversClass(InputHelper::class)]
 final class InputHelperTest extends TestCase
@@ -173,7 +177,7 @@ final class InputHelperTest extends TestCase
         ];
 
         // PHP 7.3.26 changed behavior for this type of URL but in either case, the <img> tag is sanitized
-        $sanitizedUrl = (\version_compare(PHP_VERSION, '7.3.26', '>=')) ?
+        $sanitizedUrl = (PHP_VERSION_ID >= 70326) ?
             'http://&#60;img&#62;:&#60;img&#62;@www.mautic.org' :
             'http://:@www.mautic.org';
         yield [
@@ -383,5 +387,73 @@ final class InputHelperTest extends TestCase
             $rawResult = InputHelper::raw($originalValue);
             $this->assertEquals($originalValue, $rawResult, "Raw filter should preserve: {$originalValue}");
         }
+    }
+
+    /**
+     * @param array<string, string> $parameters
+     */
+    #[DataProvider('validPositiveIntegerOptionProvider')]
+    public function testPositiveIntegerOptionReturnsTheValue(array $parameters, string $option, ?int $expected): void
+    {
+        $this->assertSame($expected, InputHelper::positiveIntegerOption($this->createInput($parameters), $option));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, string, ?int}>
+     */
+    public static function validPositiveIntegerOptionProvider(): iterable
+    {
+        yield 'option is not set' => [[], 'id', null];
+        yield 'number' => [['--id' => '12'], 'id', 12];
+        yield 'number with spaces' => [['--id' => ' 12 '], 'id', 12];
+        yield 'default value' => [[], 'limit', 1000];
+    }
+
+    #[DataProvider('invalidPositiveIntegerProvider')]
+    public function testPositiveIntegerOptionRejectsAnInvalidValue(string $value): void
+    {
+        $this->expectException(InvalidOptionException::class);
+        $this->expectExceptionMessageIsOrContains(sprintf('The "--id" option must be a positive integer, "%s" given.', $value));
+
+        InputHelper::positiveIntegerOption($this->createInput(['--id' => $value]), 'id');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidPositiveIntegerProvider(): iterable
+    {
+        yield 'zero' => ['0'];
+        yield 'negative number' => ['-3'];
+        yield 'decimal number' => ['1.5'];
+        yield 'text' => ['abc'];
+        yield 'comma-separated list' => ['3,7'];
+        yield 'empty string' => [''];
+    }
+
+    public function testPositiveIntegerArrayOptionReturnsTheValues(): void
+    {
+        $this->assertSame([], InputHelper::positiveIntegerArrayOption($this->createInput([]), 'ids'));
+        $this->assertSame([3, 7], InputHelper::positiveIntegerArrayOption($this->createInput(['--ids' => ['3', '7']]), 'ids'));
+    }
+
+    public function testPositiveIntegerArrayOptionRejectsAnInvalidValue(): void
+    {
+        $this->expectException(InvalidOptionException::class);
+        $this->expectExceptionMessageIsOrContains('The "--ids" option must be a positive integer, "abc" given.');
+
+        InputHelper::positiveIntegerArrayOption($this->createInput(['--ids' => ['3', 'abc']]), 'ids');
+    }
+
+    /**
+     * @param array<string, string|string[]> $parameters
+     */
+    private function createInput(array $parameters): ArrayInput
+    {
+        return new ArrayInput($parameters, new InputDefinition([
+            new InputOption('id', null, InputOption::VALUE_REQUIRED),
+            new InputOption('ids', null, InputOption::VALUE_IS_ARRAY | InputOption::VALUE_REQUIRED),
+            new InputOption('limit', null, InputOption::VALUE_OPTIONAL, '', 1000),
+        ]));
     }
 }
