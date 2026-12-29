@@ -427,6 +427,61 @@ final class MailHelperTest extends TestCase
         $this->assertSame(['contact2@somewhere.com'], array_keys($metadatas[1]));
     }
 
+    public function testQueuedOwnerAsMailerWithTokenizedFromUsesResolvedFromAsReplyToWhenReplyToSettingsAreEmpty(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(4))->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'sales@example.com'],
+            ['mailer_from_name', null, 'Sales'],
+            ['mailer_reply_to_email', null, null],
+            ['mailer_address_length_limit', null, 320],
+        ]);
+
+        $this->contactRepository->expects($this->never())->method('getLeadOwner');
+
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithTransport($transport);
+
+        $email = new Email();
+        $email->setUseOwnerAsMailer(true);
+        $email->setFromAddress('{contactfield=other_email}');
+        $email->setFromName('{contactfield=other_name}');
+        $email->setSubject('Subject');
+        $email->setCustomHtml('content');
+
+        $mailer->setEmail($email);
+        $mailer->enableQueue();
+        $mailer->setFrom('{contactfield=other_email}', '{contactfield=other_name}');
+
+        $contacts = [
+            [
+                'id'          => 1,
+                'email'       => 'contact1@somewhere.com',
+                'other_email' => 'sender1@somewhere.com',
+                'other_name'  => 'Sender 1',
+                'owner_id'    => 1,
+            ],
+            [
+                'id'          => 2,
+                'email'       => 'contact2@somewhere.com',
+                'other_email' => 'sender2@somewhere.com',
+                'other_name'  => 'Sender 2',
+                'owner_id'    => 0,
+            ],
+        ];
+
+        foreach ($contacts as $contact) {
+            $mailer->addTo($contact['email']);
+            $mailer->setLead($contact);
+            $mailer->queue();
+        }
+
+        $this->assertTrue($mailer->flushQueue([]));
+
+        $this->assertSame(['sender1@somewhere.com', 'sender2@somewhere.com'], $transport->getFromAddresses());
+        $this->assertSame(['sender1@somewhere.com', 'sender2@somewhere.com'], $transport->getReplyToAddresses());
+        $this->assertEmpty($mailer->getErrors()['failures']);
+    }
+
     public function testMailAsOwnerWithEncodedCharactersInName(): void
     {
         $this->coreParametersHelper->expects($this->atLeast(2))->method('get')

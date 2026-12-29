@@ -568,7 +568,8 @@ class MailHelper
                 }
                 $this->setReplyToForQueueMessage(
                     $email,
-                    ($email && $email->getUseOwnerAsMailer()) ? $metadatum['ownerEmail'] : null
+                    ($email && $email->getUseOwnerAsMailer()) ? $metadatum['ownerEmail'] : null,
+                    ($email && $email->getUseOwnerAsMailer() && !empty($metadatum['from'])) ? $metadatum['from']->getEmail() : null,
                 );
 
                 foreach ($metadatum['contacts'] as $email => $contact) {
@@ -2035,7 +2036,7 @@ class MailHelper
         $this->setMessageReplyTo($this->getReplyTo());
     }
 
-    private function setReplyToForQueueMessage(?Email $emailToSend, ?string $ownerEmailFromBatch = null): void
+    private function setReplyToForQueueMessage(?Email $emailToSend, ?string $ownerEmailFromBatch = null, ?string $fromEmailFromBatch = null): void
     {
         // 1. Set the reply to address from the email "reply-to" setting if set.
         if ($emailToSend && null !== $emailToSend->getReplyToAddress()) {
@@ -2051,11 +2052,19 @@ class MailHelper
             return;
         }
 
-        // 3. Set the reply to address from the email "from" setting if set and global reply-to is not configured.
-        if ($emailToSend && null !== $emailToSend->getFromAddress() && empty($this->coreParametersHelper->get('mailer_reply_to_email'))) {
-            $this->setMessageReplyTo($emailToSend->getFromAddress());
+        // 3. Set the reply to address from the email "from" setting (or resolved batch "from") if set and global reply-to is not configured.
+        if (empty($this->coreParametersHelper->get('mailer_reply_to_email'))) {
+            $emailFromAddress = $emailToSend?->getFromAddress();
+            if (null !== $emailFromAddress && !(new AddressDTO($emailFromAddress))->isEmailTokenized()) {
+                $this->setMessageReplyTo($emailFromAddress);
 
-            return;
+                return;
+            }
+            if (!empty($fromEmailFromBatch) && !(new AddressDTO($fromEmailFromBatch))->isEmailTokenized()) {
+                $this->setMessageReplyTo($fromEmailFromBatch);
+
+                return;
+            }
         }
 
         // 4. Set the reply to address from the global config if nothing from above is set.
