@@ -7,6 +7,7 @@ namespace Utils\PHPStan\Rule;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\CollectedDataNode;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -85,7 +86,7 @@ final class NoUselessReferenceParamRule implements Rule
 
             $familyKey = $this->classMethodKey($rootClass, $entry['method']);
             foreach ($entry['params'] as $param) {
-                if (true !== ($uselessByFamilyPosition[$familyKey.'#'.$param['position']] ?? false)) {
+                if (!($uselessByFamilyPosition[$familyKey.'#'.$param['position']] ?? false)) {
                     continue;
                 }
 
@@ -138,14 +139,7 @@ final class NoUselessReferenceParamRule implements Rule
 
         $roots = [];
         foreach ($declarers as $name => $declarer) {
-            $hasDeclaringSupertype = false;
-            foreach ([...$declarer->getParents(), ...$declarer->getInterfaces()] as $supertype) {
-                if (isset($declarers[$supertype->getName()])) {
-                    $hasDeclaringSupertype = true;
-                    break;
-                }
-            }
-
+            $hasDeclaringSupertype = array_any([...$declarer->getParents(), ...$declarer->getInterfaces()], fn(ClassReflection $supertype): bool => isset($declarers[$supertype->getName()]));
             if (!$hasDeclaringSupertype) {
                 $roots[] = $name;
             }

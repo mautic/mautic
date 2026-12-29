@@ -473,6 +473,7 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
             'dateFrom'       => $options['dateFrom'] ?? null,
             'dateTo'         => $options['dateTo'] ?? null,
             'dynamicFilters' => $options['dynamicFilters'] ?? [],
+            'isExport'       => !empty($options['isExport']),
         ];
 
         $query                 = $reportGenerator->getQuery($dataOptions);
