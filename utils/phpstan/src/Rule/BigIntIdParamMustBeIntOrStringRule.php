@@ -277,13 +277,7 @@ final readonly class BigIntIdParamMustBeIntOrStringRule implements Rule
             return false;
         }
 
-        foreach ($entityType->getObjectClassNames() as $entityClassName) {
-            if ($this->isBigIntIdEntityClass($entityClassName)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($entityType->getObjectClassNames(), fn(string $entityClassName): bool => $this->isBigIntIdEntityClass($entityClassName));
     }
 
     private function isBigIntIdEntityClass(string $entityClassName): bool
