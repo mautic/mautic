@@ -13,6 +13,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\StageBundle\Entity\Stage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -157,21 +158,61 @@ final class ExportHelperTest extends TestCase
         }
     }
 
-    public function testWriteToZipFileFailsIfJsonCannotBeWritten(): void
-    {
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessageIsOrContains('Could not write the export data');
-
-        $this->exportHelper->writeToZipFile('{}', [], sys_get_temp_dir().'/missing_'.bin2hex(random_bytes(8)));
-    }
-
-    public function testWriteToZipFileFailsIfZipCannotBeSaved(): void
+    public function testWriteToZipFileFailsIfDirectoryDoesNotExist(): void
     {
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessageIsOrContains('Could not save');
 
-        // A directory cannot be added as a file, so saving the ZIP fails.
-        $this->exportHelper->writeToZipFile('{}', [sys_get_temp_dir()], '');
+        $this->exportHelper->writeToZipFile('{}', [], sys_get_temp_dir().'/missing_'.bin2hex(random_bytes(8)));
+    }
+
+    #[DataProvider('unusableAssetProvider')]
+    public function testWriteToZipFileFailsWithoutLeavingFilesBehind(string $assetPath, string $expectedMessage, bool $warningsAsExceptions): void
+    {
+        $customDir  = sys_get_temp_dir().'/export_test_'.bin2hex(random_bytes(8));
+        $jsonOutput = json_encode(['id' => bin2hex(random_bytes(16))]);
+        mkdir($customDir);
+
+        if ($warningsAsExceptions) {
+            // Mautic does this in dev mode, also for warnings suppressed with @.
+            set_error_handler(static fn (int $level, string $message, string $file, int $line): bool => throw new \ErrorException($message, 0, $level, $file, $line));
+        }
+
+        $message = null;
+        try {
+            $this->exportHelper->writeToZipFile($jsonOutput, [$assetPath], $customDir);
+        } catch (\RuntimeException $exception) {
+            $message = $exception->getMessage();
+        } finally {
+            if ($warningsAsExceptions) {
+                restore_error_handler();
+            }
+        }
+
+        $remainingFiles     = glob($customDir.'/*');
+        $remainingJsonFiles = array_filter(
+            glob(sys_get_temp_dir().'/entity_data_*'),
+            static fn (string $file): bool => @file_get_contents($file) === $jsonOutput
+        );
+        new Filesystem()->remove($customDir);
+
+        $this->assertStringContainsString($expectedMessage, (string) $message);
+        $this->assertSame([], $remainingFiles);
+        $this->assertSame([], $remainingJsonFiles);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function unusableAssetProvider(): iterable
+    {
+        // A directory can be added, but then saving the ZIP fails.
+        yield 'ZIP cannot be saved' => [__DIR__, 'Could not save', false];
+        yield 'ZIP cannot be saved in dev mode' => [__DIR__, 'Could not save', true];
+
+        // file_exists() supports the file:// prefix, but ZipArchive::addFile() does not.
+        yield 'asset cannot be added' => ['file://'.__FILE__, 'Could not add the asset', false];
+        yield 'asset cannot be added in dev mode' => ['file://'.__FILE__, 'Could not save', true];
     }
 
     public function testWriteToZipFileIncludesAssetsWithCustomPath(): void
@@ -196,7 +237,6 @@ final class ExportHelperTest extends TestCase
 
         $this->assertFileExists($zipFilePath);
         $this->assertStringStartsWith($customDir, $zipFilePath);
-        $this->assertSame([], glob($customDir.'/*.json'), 'The temporary JSON file must be deleted.');
 
         // Open the ZIP file and verify contents
         $zip = new \ZipArchive();

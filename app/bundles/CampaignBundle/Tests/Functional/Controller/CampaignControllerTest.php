@@ -393,7 +393,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
 
         // Mock the ExportHelper to simulate file creation failure
         $exportHelperMock = $this->createMock(ExportHelper::class);
-        $exportHelperMock->method('writeToZipFile')->willReturn('');
+        $exportHelperMock->method('writeToZipFile')->willThrowException(new \RuntimeException('Could not save "/server/path/export.zip".'));
 
         // Inject the mock into the container
         self::getContainer()->set(ExportHelper::class, $exportHelperMock);
@@ -412,7 +412,8 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $responseData = json_decode($responseContent, true);
 
         $this->assertArrayHasKey('error', $responseData);
-        $this->assertStringContainsString('Export file could not be created', (string) $responseData['error']);
+        $this->assertSame('Export file could not be created. See the Mautic logs for details.', $responseData['error']);
+        $this->assertStringNotContainsString('export.zip', (string) $responseContent);
 
         $this->assertArrayHasKey('flashes', $responseData);
     }
@@ -451,7 +452,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
 
         // Mock the ExportHelper to simulate file creation failure
         $exportHelperMock = $this->createMock(ExportHelper::class);
-        $exportHelperMock->method('writeToZipFile')->willThrowException(new \RuntimeException('Could not save the ZIP file.'));
+        $exportHelperMock->method('writeToZipFile')->willThrowException(new \RuntimeException('Could not save "/server/path/export.zip".'));
 
         // Use the test container to replace the service with the mock
         self::getContainer()->set(ExportHelper::class, $exportHelperMock);
@@ -471,6 +472,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $responseData = json_decode($responseContent, true);
 
         $this->assertArrayHasKey('error', $responseData);
-        $this->assertStringContainsString('Export file could not be created', (string) $responseData['error']);
+        $this->assertSame('Export file could not be created. See the Mautic logs for details.', $responseData['error']);
+        $this->assertStringNotContainsString('export.zip', (string) $responseContent);
     }
 }
