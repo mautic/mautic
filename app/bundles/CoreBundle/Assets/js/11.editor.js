@@ -390,6 +390,8 @@ Mautic.GetCkEditorConfigOptions  = function(ckEditorToolbarOptions, tokenCallbac
  * Makes an editor write back the HTML it was loaded with, unchanged, until its content is edited.
  * CKEditor rewrites HTML that it cannot hold, such as the head and styles of a full page.
  * The loaded content is read from the model, because getData() first applies an edit still open in source mode.
+ * Loaded HTML arrives as a string. Source mode sets an object, and only when its text was changed, so that always counts
+ * as an edit, also when it gives the same HTML as before.
  *
  * @param {ClassicEditor} editor
  */
@@ -409,6 +411,8 @@ Mautic.keepUneditedHtml = function (editor) {
     editor.data.on('set', (event, [data]) => {
         if (typeof data === 'string') {
             setLoadedHtml(data);
+        } else {
+            editorHtmlWhenLoaded = null;
         }
     }, { priority: 'lowest' });
 
