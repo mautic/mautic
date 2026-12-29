@@ -34,6 +34,7 @@ use Mautic\PageBundle\Entity\Trackable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Mailer\Transport\Transports;
 
 final class EmailModelFunctionalTest extends MauticMysqlTestCase
 {
@@ -91,7 +92,7 @@ final class EmailModelFunctionalTest extends MauticMysqlTestCase
         $this->addContactsToSegment($contacts, $segment);
         $email     = $this->createEmail($segment);
         $transport = new FailingTransport(array_map(static fn (int $position): string => "test{$position}@some.email", $failingContacts));
-        ReflectionHelper::setValue(self::getContainer()->get(MailHelper::class), 'mailer', new Mailer($transport));
+        ReflectionHelper::setValue(self::getContainer()->get(MailHelper::class), 'mailer', new Mailer(new Transports(['main' => $transport])));
 
         [$sentCount, $failedCount, $failedRecipientsByList] = $this->emailModel->sendEmailToLists($email, [$segment], $limit, 2);
 

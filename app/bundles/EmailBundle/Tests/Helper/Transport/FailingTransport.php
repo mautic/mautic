@@ -14,11 +14,6 @@ use Symfony\Component\Mailer\Transport\AbstractTransport;
 final class FailingTransport extends AbstractTransport
 {
     /**
-     * @var array<string, AbstractTransport>
-     */
-    private array $transports = []; // @phpstan-ignore-line
-
-    /**
      * @var string[]
      */
     public array $recipients = [];
@@ -30,8 +25,6 @@ final class FailingTransport extends AbstractTransport
         private readonly array $failingAddresses,
     ) {
         parent::__construct();
-
-        $this->transports['main'] = $this;
     }
 
     public function __toString(): string
