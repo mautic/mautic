@@ -65,6 +65,7 @@ final class EntityExportCommandTest extends MauticMysqlTestCase
 
         $this->assertStringContainsString('.zip', $response->getDisplay());
         $this->assertSame(0, $response->getStatusCode());
+        $this->assertSame(0600, fileperms(sys_get_temp_dir().'/entity_data.zip') & 0777, 'Only the owner must be able to read the export.');
     }
 
     private function getTestCampaignId(): int
