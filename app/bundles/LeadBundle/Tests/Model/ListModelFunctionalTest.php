@@ -314,6 +314,38 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideFailingChanges(): iterable
+    {
+        yield 'contact is added' => [false];
+        yield 'contact is removed' => [true];
+    }
+
+    #[DataProvider('provideFailingChanges')]
+    public function testStoredCountMatchesTheMembersAfterAChangeFails(bool $isRemoval): void
+    {
+        $segmentModel            = self::getContainer()->get(ListModel::class);
+        $segment                 = $this->createSegment();
+        $segmentId               = (int) $segment->getId();
+        [$member, $otherContact] = $this->createContacts(2);
+        $segmentModel->addLead($member, $segment, true);
+        $this->assertSame([$segmentId => 1], $segmentModel->getSegmentContactCount([$segmentId]));
+
+        $failingRequest = $this->createMemberListener(static fn () => throw new \RuntimeException('Made up'));
+        $this->em->getEventManager()->addEventListener([Events::prePersist, Events::preRemove], $failingRequest);
+
+        try {
+            $isRemoval ? $segmentModel->removeLead($member, $segment, true) : $segmentModel->addLead($otherContact, $segment, true);
+            $this->fail('The error must not be hidden.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Made up', $error->getMessage());
+        }
+
+        $this->assertSame([$segmentId => 1], $segmentModel->getSegmentContactCount([$segmentId]));
+    }
+
+    /**
      * @return iterable<string, array{bool, bool[], int}>
      */
     public static function provideRemovals(): iterable
