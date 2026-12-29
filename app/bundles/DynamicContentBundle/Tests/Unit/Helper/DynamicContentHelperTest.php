@@ -319,4 +319,29 @@ final class DynamicContentHelperTest extends TestCase
         yield 'city and segment, not in segment, same city' => [false, 'and', false, true, false];
         yield 'segment or city, in segment, other city' => [true, 'or', true, false, true];
     }
+
+    public function testGetDynamicContentSlotForLeadDoesNotMatchIfAndConditionCannotBeEvaluated(): void
+    {
+        $slotName = 'test';
+        $contact  = new Lead();
+        $contact->setFields(['id' => 123]);
+
+        // The contact data has no device type, so the second condition cannot match
+        $slot = new DynamicContent();
+        $slot->setName($slotName);
+        $slot->setIsCampaignBased(false);
+        $slot->setFilters([
+            ['glue' => 'and', 'field' => 'leadlist', 'type' => 'leadlist', 'operator' => 'in', 'filter' => [7]],
+            ['glue' => 'and', 'field' => 'device_type', 'type' => 'device_type', 'operator' => 'in', 'filter' => ['mobile']],
+        ]);
+        $slot->setContent('<p>test</p>');
+
+        $this->mockModel->method('getEntities')->willReturn([$slot]);
+        $this->mockModel->method('getTranslatedEntity')->willReturn([$slot, $slot]);
+        $this->mockDispatcher->method('hasListeners')->willReturn(false);
+        $this->mockDispatcher->method('dispatch')->willReturnArgument(0);
+        $this->segmentRepository->method('isContactInSegments')->willReturn(true);
+
+        $this->assertSame('', $this->helper->getDynamicContentSlotForLead($slotName, $contact));
+    }
 }
