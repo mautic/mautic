@@ -16,6 +16,7 @@ final class UrlHelperTest extends \PHPUnit\Framework\TestCase
         $urls = [
             'https://mautic.org'               => 'https://mautic.org?'.$appendQueryString,
             'https://mautic.org?'              => 'https://mautic.org?'.$appendQueryString,
+            'https://mautic.org?0'             => 'https://mautic.org?0&'.$appendQueryString,
             'https://mautic.org?test=1'        => 'https://mautic.org?test=1&'.$appendQueryString,
             'https://mautic.org?test=1&'       => 'https://mautic.org?test=1&'.$appendQueryString,
             'https://mautic.org?test=1#anchor' => 'https://mautic.org?test=1&'.$appendQueryString.'#anchor',
