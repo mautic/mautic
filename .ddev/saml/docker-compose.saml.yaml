@@ -1,6 +1,6 @@
 # Optional SAML identity provider for testing SAML login, see .ddev/commands/host/saml.
-# "ddev saml on" copies this file to .ddev, because DDEV downloads the images of all services it finds there,
-# also of services that are not started. The paths below are relative to .ddev.
+# start-provider.sh copies this file to .ddev while it starts the provider, because DDEV downloads the images
+# of all services it finds there, also of services that are not started. The paths below are relative to .ddev.
 services:
   saml:
     container_name: ddev-${DDEV_SITENAME}-saml
