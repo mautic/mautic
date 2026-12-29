@@ -37,6 +37,7 @@ final class ReportDataAdapterTest extends TestCase
             'page'            => 1,
             'dateTo'          => null,
             'dateFrom'        => null,
+            'isExport'        => true,
         ];
 
         $reportModelMock->expects($this->once())
