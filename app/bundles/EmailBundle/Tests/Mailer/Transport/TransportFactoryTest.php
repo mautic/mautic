@@ -12,11 +12,27 @@ use Symfony\Component\Mailer\Exception\IncompleteDsnException;
 use Symfony\Component\Mailer\Transport as SymfonyTransportFactory;
 use Symfony\Component\Mailer\Transport\Dsn;
 use Symfony\Component\Mailer\Transport\NullTransport;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\TransportFactoryInterface;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 
 final class TransportFactoryTest extends TestCase
 {
+    public function testSmtpAliasIsNotNormalizedAsAnApiKey(): void
+    {
+        $factory = new TransportFactory(new SymfonyTransportFactory([new SmtpAliasTransportFactory()]));
+
+        $this->assertNotInstanceOf(\Mautic\CoreBundle\Helper\Dsn\Dsn::class, $factory->normalizeSingleCredentialDsn(\Mautic\CoreBundle\Helper\Dsn\Dsn::fromString('mailalias://KEY@default')));
+    }
+
+    public function testSmtpAliasDoesNotUseThePasswordOnlyApiRetry(): void
+    {
+        $factory = new TransportFactory(new SymfonyTransportFactory([new SmtpAliasTransportFactory()]));
+
+        $this->expectException(IncompleteDsnException::class);
+        $factory->fromStringForValidation('mailalias://:KEY@default');
+    }
+
     public function testPasswordOnlyApiDsnUsesThePasswordAsTheApiKey(): void
     {
         $factory   = new CapturingTransportFactory('future+api', requiresUser: true);
@@ -152,6 +168,23 @@ final class TransportFactoryTest extends TestCase
 
         $this->assertSame('SG.test', $factory->capturedDsn->getUser());
         $this->assertNull($factory->capturedDsn->getPassword());
+    }
+}
+
+final class SmtpAliasTransportFactory implements TransportFactoryInterface
+{
+    public function supports(Dsn $dsn): bool
+    {
+        return 'mailalias' === $dsn->getScheme();
+    }
+
+    public function create(Dsn $dsn): TransportInterface
+    {
+        if (null === $dsn->getUser()) {
+            throw new IncompleteDsnException('User is not set');
+        }
+
+        return new EsmtpTransport('smtp.example.invalid', 25, false);
     }
 }
 

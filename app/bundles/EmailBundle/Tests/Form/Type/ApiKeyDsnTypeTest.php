@@ -127,8 +127,43 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
         $values['scheme'] = $scheme;
         $form->submit($values);
 
+        $this->assertFalse($form->isSynchronized());
+        $this->assertSame($previous, $this->savedDsn);
+    }
+
+    public function testChangingApiTransportToSmtpRequiresFreshCredentials(): void
+    {
+        $form = $this->createDsnForm('future+api://OLD_KEY@default?region=eu');
+        $values = $this->inputValues($form);
+        $values['scheme'] = 'smtp';
+        $values['user'] = 'alice';
+        $form->submit($values);
+
+        $this->assertFalse($form->isSynchronized());
+        $this->assertSame('future+api://OLD_KEY@default?region=eu', $this->savedDsn);
+    }
+
+    public function testChangingServerRequiresFreshCredentials(): void
+    {
+        $form = $this->createDsnForm('future+api://OLD_KEY@default?region=eu');
+        $values = $this->inputValues($form);
+        $values['host'] = 'other.example.invalid';
+        $form->submit($values);
+
+        $this->assertFalse($form->isSynchronized());
+    }
+
+    public function testFreshSmtpCredentialsCanReplaceAnApiTransport(): void
+    {
+        $form = $this->createDsnForm('future+api://OLD_KEY@default?region=eu');
+        $values = $this->inputValues($form);
+        $values['scheme'] = 'smtp';
+        $values['user'] = 'alice';
+        $values['password'] = 'FRESH_PASSWORD';
+        $form->submit($values);
+
         $this->assertTrue($form->isSynchronized());
-        $this->assertSame($this->nativeDsn($scheme, 'future+api' === $scheme ? 'alice' : 'OLD_PASSWORD'), $form->getData());
+        $this->assertSame('smtp://alice:FRESH_PASSWORD@default?region=eu', $form->getData());
     }
 
     public static function transportChanges(): iterable

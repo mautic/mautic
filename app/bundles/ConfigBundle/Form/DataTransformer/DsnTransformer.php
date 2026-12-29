@@ -8,6 +8,7 @@ use Mautic\ConfigBundle\Form\Type\EscapeTransformer;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\Dsn\Dsn;
 use Symfony\Component\Form\DataTransformerInterface;
+use Symfony\Component\Form\Exception\TransformationFailedException;
 
 /**
  * @implements DataTransformerInterface<string, array>
@@ -92,12 +93,28 @@ final readonly class DsnTransformer implements DataTransformerInterface
             $previousDsn = $this->credentialTransformer?->transform($previousDsn) ?? $previousDsn;
             $userOnly    = $dsn->setPassword(null);
             $userInput   = $this->credentialTransformer?->transform($userOnly);
+            $hasNewApiKey = null !== $dsn->getUser() && $dsn->getUser() !== $previousDsn->getUser() && null !== $userInput && null === $userInput->getUser() && null !== $userInput->getPassword();
 
-            // An explicitly entered API key replaces the masked saved key. Ordinary
-            // user/password transports still restore the saved password as before.
-            $dsn = (null === $previousDsn->getUser() || $previousDsn->getScheme() !== $dsn->getScheme()) && null !== $dsn->getUser() && $dsn->getUser() !== $previousDsn->getUser() && null !== $userInput && null === $userInput->getUser() && null !== $userInput->getPassword()
-                ? $userOnly
-                : $dsn->setPassword($previousDsn->getPassword());
+            // A mask is a reference to a credential for the saved transport, not a
+            // reusable secret for a different protocol or server. A newly supplied
+            // API key in User is still accepted through the same normalization policy.
+            if (null !== $this->credentialTransformer
+                && ($previousDsn->getScheme() !== $dsn->getScheme()
+                    || $previousDsn->getHost() !== $dsn->getHost()
+                    || $previousDsn->getPort() !== $dsn->getPort())
+            ) {
+                if (!$hasNewApiKey) {
+                    throw new TransformationFailedException('Saved credentials cannot be reused for a different transport or server.', invalidMessage: 'mautic.email.dsn.credentials_changed');
+                }
+
+                $dsn = $userOnly;
+            } else {
+                // An explicitly entered API key replaces the masked saved key. Ordinary
+                // user/password transports still restore the saved password as before.
+                $dsn = null === $previousDsn->getUser() && $hasNewApiKey
+                    ? $userOnly
+                    : $dsn->setPassword($previousDsn->getPassword());
+            }
         }
 
         $dsn = $this->credentialTransformer?->reverseTransform($dsn) ?? $dsn;

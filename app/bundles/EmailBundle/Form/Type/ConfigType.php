@@ -31,7 +31,7 @@ final class ConfigType extends AbstractType
 
     public function __construct(
         private readonly TranslatorInterface $translator,
-        private readonly ?ApiKeyDsnTransformer $apiKeyDsnTransformer = null,
+        private readonly ApiKeyDsnTransformer $apiKeyDsnTransformer,
     ) {
     }
 

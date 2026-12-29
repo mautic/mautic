@@ -71,7 +71,7 @@ final class ConfigTypeTest extends TypeTestCase
             $this->createStub(CoreParametersHelper::class),
         );
 
-        $configType                     = new ConfigType($translator);
+        $configType                     = new ConfigType($translator, new \Mautic\EmailBundle\Form\DataTransformer\ApiKeyDsnTransformer($this->createStub(TransportFactory::class)));
         $preferenceCenterList           = new PreferenceCenterListType($pageModelMock, $permsMock);
         $configMonitoredEmail           = new ConfigMonitoredEmailType(new EventDispatcher());
         $this->mailbox                  = $this->createMock(Mailbox::class);

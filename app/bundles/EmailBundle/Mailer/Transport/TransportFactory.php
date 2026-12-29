@@ -9,6 +9,7 @@ use Symfony\Component\Mailer\Exception\IncompleteDsnException;
 use Symfony\Component\Mailer\Exception\UnsupportedSchemeException;
 use Symfony\Component\Mailer\Transport as SymfonyTransportFactory;
 use Symfony\Component\Mailer\Transport\Dsn;
+use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mailer\Transport\Transports;
 
@@ -78,7 +79,10 @@ class TransportFactory
             $withoutCredentials->setPassword($dsn->getPassword() ?? $dsn->getUser()),
         ] as $candidate) {
             try {
-                $this->transportFactory->fromString((string) $candidate);
+                $transport = $this->transportFactory->fromString((string) $candidate);
+                if ($transport instanceof SmtpTransport) {
+                    return null;
+                }
 
                 $accepted[] = $candidate;
             } catch (IncompleteDsnException) {
@@ -122,7 +126,12 @@ class TransportFactory
             }
 
             try {
-                return $this->transportFactory->fromString((string) $parsed->setUser($parsed->getPassword())->setPassword(null));
+                $transport = $this->transportFactory->fromString((string) $parsed->setUser($parsed->getPassword())->setPassword(null));
+                if ($transport instanceof SmtpTransport) {
+                    throw $exception;
+                }
+
+                return $transport;
             } catch (IncompleteDsnException) {
                 throw $exception;
             }
