@@ -6,17 +6,29 @@
 
 set -e
 
+provider_is_running() {
+    [ -n "$(docker ps -q --filter "name=^ddev-${DDEV_SITENAME}-saml$")" ]
+}
+
 stop_provider() {
-    if [ -n "$(docker ps -q --filter "name=^ddev-${DDEV_SITENAME}-saml$")" ]; then
+    if provider_is_running; then
         docker stop "ddev-${DDEV_SITENAME}-saml" > /dev/null
     fi
 }
 
 case "$1" in
     on)
+        was_running=false
+        if provider_is_running; then
+            was_running=true
+        fi
+
         ddev start -y --profiles=saml
         if ! ddev exec php .ddev/saml/configure.php on; then
-            stop_provider
+            # Mautic may still use a provider that was already running.
+            if [ "$was_running" = false ]; then
+                stop_provider
+            fi
             exit 1
         fi
         echo "SAML login is on. Open Mautic in a private window and log in as:"

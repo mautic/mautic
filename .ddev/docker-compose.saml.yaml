@@ -9,6 +9,10 @@ services:
     restart: "no"
     expose:
       - 8080
+    # Codespaces has no DDEV router, so it needs port 8087 here. Everywhere else this is a random, unused port.
+    ports:
+      - "127.0.0.1:${CODESPACE_NAME:+8087}:8080"
+    command: sh /start.sh
     labels:
       com.ddev.site-name: ${DDEV_SITENAME}
       com.ddev.approot: $DDEV_APPROOT
@@ -19,5 +23,9 @@ services:
       - SIMPLESAMLPHP_SP_ENTITY_ID=${DDEV_PRIMARY_URL}
       - SIMPLESAMLPHP_SP_ASSERTION_CONSUMER_SERVICE=${DDEV_PRIMARY_URL}/s/saml/login_check
       - SIMPLESAMLPHP_IDP_BASE_URL=${DDEV_PRIMARY_URL_WITHOUT_PORT}:8087/simplesaml/
+      # Used by start.sh.
+      - CODESPACE_NAME=${CODESPACE_NAME:-}
+      - GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN=${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}
     volumes:
+      - "./saml/start.sh:/start.sh:ro"
       - "./saml/authsources.php:/var/www/simplesamlphp/config/authsources.php:ro"

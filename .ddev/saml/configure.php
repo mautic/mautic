@@ -6,6 +6,9 @@ declare(strict_types=1);
 
 const METADATA_PATH = '/simplesaml/saml2/idp/metadata.php';
 
+// Stores which metadata this command installed, so that it still recognizes it after the project URL changes.
+const METADATA_HASH = 'ddev_saml_metadata_hash';
+
 function fail(string $message): never
 {
     fwrite(STDERR, $message."\n");
@@ -39,6 +42,7 @@ $settings = [
     'saml_idp_lastname_attribute'  => 'lastname',
     // The Administrator role, so that users created by SAML can open every page.
     'saml_idp_default_role'        => 1,
+    METADATA_HASH                  => '',
 ];
 
 if ('on' === $action) {
@@ -51,18 +55,19 @@ if ('on' === $action) {
     }
 
     if (false === $metadata || !str_contains($metadata, 'entityID="'.$providerUrl.METADATA_PATH.'"')) {
-        fail('Could not read the metadata of '.$providerUrl.'. Is the "saml" service running?');
+        fail('Could not read the metadata of '.$providerUrl.'. Run "ddev restart" and try again.');
     }
 
     $settings['saml_idp_metadata'] = base64_encode($metadata);
+    $settings[METADATA_HASH]       = hash('sha256', $settings['saml_idp_metadata']);
 }
 
 $parameters = [];
 include $configFile;
 
 // Do not touch the settings of another identity provider.
-$current = base64_decode((string) ($parameters['saml_idp_metadata'] ?? ''));
-if ('' !== $current && !str_contains($current, 'entityID="'.$providerUrl.METADATA_PATH.'"')) {
+$current = (string) ($parameters['saml_idp_metadata'] ?? '');
+if ('' !== $current && hash('sha256', $current) !== ($parameters[METADATA_HASH] ?? '')) {
     fail('Mautic is already set up with another SAML identity provider. Remove it in Configuration > User/Authentication Settings first.');
 }
 
