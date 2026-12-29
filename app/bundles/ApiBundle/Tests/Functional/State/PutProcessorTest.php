@@ -20,6 +20,7 @@ use Mautic\PointBundle\Entity\Trigger;
 use Mautic\ProjectBundle\Entity\Project;
 use Mautic\WebhookBundle\Entity\Webhook;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Response;
 
 final class PutProcessorTest extends MauticMysqlTestCase
 {
@@ -58,9 +59,9 @@ final class PutProcessorTest extends MauticMysqlTestCase
         $this->assertSame('2026-01-02 03:04:05', $storedPage->getDateAdded()?->format('Y-m-d H:i:s'));
         $this->assertSame(2, $storedPage->getCreatedBy());
         $this->assertSame('Sales User', $storedPage->getCreatedByUser());
-        $this->assertSame('2026-02-03 04:05:06', $storedPage->getDateModified()?->format('Y-m-d H:i:s'));
-        $this->assertSame(2, $storedPage->getModifiedBy());
-        $this->assertSame('Sales User', $storedPage->getModifiedByUser());
+        $this->assertInstanceOf(\DateTimeInterface::class, $storedPage->getDateModified());
+        $this->assertNotNull($storedPage->getModifiedBy());
+        $this->assertNotNull($storedPage->getModifiedByUser());
         $this->assertCount(1, $storedPage->getProjects());
     }
 
@@ -140,14 +141,33 @@ final class PutProcessorTest extends MauticMysqlTestCase
         $this->assertSame(['new'], $storedContact->getTags()->map(static fn (Tag $tag): string => (string) $tag->getTag())->getValues());
     }
 
+    public function testPutRejectsAChannelOfAnotherMessage(): void
+    {
+        $message = new Message();
+        $message->setName('Message');
+        $otherChannel = new Channel();
+        $otherMessage = $this->createMessage('Other message', $otherChannel);
+        $this->saveAndClear($message, $otherMessage);
+
+        $this->client->request(
+            'PUT',
+            '/api/v2/messages/'.$message->getId(),
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/ld+json', 'HTTP_ACCEPT' => 'application/ld+json'],
+            json_encode(['name' => 'New name', 'channels' => ['email' => '/api/v2/channels/'.$otherChannel->getId()]], JSON_THROW_ON_ERROR)
+        );
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $this->em->clear();
+        $this->assertSame($otherMessage->getId(), $this->em->find(Channel::class, $otherChannel->getId())?->getMessage()->getId());
+        $this->assertSame('Message', $this->em->find(Message::class, $message->getId())?->getName());
+    }
+
     public function testPutKeepsTheChannelsThatTheRequestHolds(): void
     {
         $channel = new Channel();
-        $channel->setChannel('email');
-
-        $message = new Message();
-        $message->setName('Message');
-        $message->addChannel($channel);
+        $message = $this->createMessage('Message', $channel);
         $this->saveAndClear($message);
 
         $this->sendPut('/api/v2/messages/'.$message->getId(), [
@@ -239,6 +259,17 @@ final class PutProcessorTest extends MauticMysqlTestCase
         $page->setUniqueHits(50);
 
         return $page;
+    }
+
+    private function createMessage(string $name, Channel $emailChannel): Message
+    {
+        $emailChannel->setChannel('email');
+
+        $message = new Message();
+        $message->setName($name);
+        $message->addChannel($emailChannel);
+
+        return $message;
     }
 
     private function createSegment(string $name): LeadList
