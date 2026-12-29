@@ -35,10 +35,25 @@ class ImportHelper
     // Builder image types (see FileUploader), allowed even if missing from allowed_extensions.
     private const EXPORTED_IMAGE_EXTENSIONS = ['gif', 'jpg', 'jpeg', 'png', 'webp', 'svg'];
 
+    /**
+     * @var array<string, string> the full paths of the files from the last archive, by their path in its "assets" folder
+     */
+    private array $importedFilePaths = [];
+
     public function __construct(
         private readonly PathsHelper $pathsHelper,
         private readonly CoreParametersHelper $coreParametersHelper,
     ) {
+    }
+
+    /**
+     * Returns the full path of a file in the upload directory, or null when the last archive did not bring it. The other files there can be private.
+     *
+     * @param string $path the path in the archive's "assets" folder
+     */
+    public function getImportedFilePath(string $path): ?string
+    {
+        return $this->importedFilePaths[$path] ?? null;
     }
 
     /**
@@ -48,6 +63,8 @@ class ImportHelper
      */
     public function readZipFile(string $filePath): array
     {
+        $this->importedFilePaths = [];
+
         // Use Mautic setting, instead of sys_get_temp_dir. The latter is considered unsafe, because other processes are able to read from the dir.
         $tempDir      = $this->pathsHelper->getTemporaryPath();
         $zip          = new \ZipArchive();
@@ -209,28 +226,13 @@ class ImportHelper
 
         $zip->close();
 
-        $uploadDir = rtrim((string) $this->coreParametersHelper->get('upload_dir'), '/').'/';
-
         // Process extracted files using stored file list
+        $assetPaths = [];
         foreach ($fileList as $filename) {
             $normalizedFilename = $this->normalizePath($filename);
-            $sourcePath         = $tempDir.'/'.$normalizedFilename;
-            $destinationPath    = $uploadDir.substr($normalizedFilename, strlen('assets/'));
 
             if (str_starts_with($normalizedFilename, 'assets/')) {
-                if (is_dir($sourcePath)) {
-                    if (!is_dir($destinationPath) && !mkdir($destinationPath, 0755, true) && !is_dir($destinationPath)) {
-                        throw new \RuntimeException(sprintf('Failed to create directory: %s', $destinationPath));
-                    }
-                } else {
-                    $dirPath = dirname($destinationPath);
-                    if (!is_dir($dirPath) && !mkdir($dirPath, 0755, true) && !is_dir($dirPath)) {
-                        throw new \RuntimeException(sprintf('Failed to create directory: %s', $dirPath));
-                    }
-                    if (!copy($sourcePath, $destinationPath)) {
-                        throw new \RuntimeException(sprintf('Failed to copy file to destination: %s', $destinationPath));
-                    }
-                }
+                $assetPaths[] = substr($normalizedFilename, strlen('assets/'));
             } elseif ('json' === pathinfo($normalizedFilename, PATHINFO_EXTENSION) && 'composer.json' !== basename($normalizedFilename)) {
                 // composer.json carries package metadata in marketplace resource ZIPs,
                 // never entity data — picking it here would corrupt the import.
@@ -253,7 +255,85 @@ class ImportHelper
             throw new \RuntimeException('Invalid JSON: '.json_last_error_msg());
         }
 
+        $this->copyAssetsToUploadDir($tempDir.'/assets/', $assetPaths);
+
         return $jsonData;
+    }
+
+    /**
+     * Copies the extracted assets to the configured upload directory. An SVG is copied without its scripts, because the web server can serve that directory.
+     *
+     * @param string[] $assetPaths the paths in the archive's "assets" folder
+     */
+    private function copyAssetsToUploadDir(string $extractedDir, array $assetPaths): void
+    {
+        $uploadDir = rtrim((string) $this->coreParametersHelper->get('upload_dir'), '/').'/';
+
+        foreach ($assetPaths as $assetPath) {
+            $sourcePath      = $extractedDir.$assetPath;
+            $destinationPath = $uploadDir.$assetPath;
+            $isDirectory     = is_dir($sourcePath);
+            $dirPath         = $isDirectory ? $destinationPath : dirname($destinationPath);
+
+            if (!is_dir($dirPath) && !mkdir($dirPath, 0755, true) && !is_dir($dirPath)) {
+                throw new \RuntimeException(sprintf('Failed to create directory: %s', $dirPath));
+            }
+
+            if ($isDirectory || ('svg' === strtolower(pathinfo($assetPath, PATHINFO_EXTENSION)) && !$this->removeScriptsFromSvg($sourcePath))) {
+                continue;
+            }
+
+            if (!copy($sourcePath, $destinationPath)) {
+                throw new \RuntimeException(sprintf('Failed to copy file to destination: %s', $destinationPath));
+            }
+
+            $this->importedFilePaths[$assetPath] = $destinationPath;
+        }
+    }
+
+    /**
+     * Removes the elements and attributes of an SVG file that can run code when a browser opens the file, "foreignObject" included, because it can hold HTML. Data URLs with images stay. Entities are not read from the network.
+     *
+     * @return bool false when the file is not valid XML, so no browser shows it as an image
+     */
+    private function removeScriptsFromSvg(string $filePath): bool
+    {
+        $contents = (string) file_get_contents($filePath);
+        if ('' === trim($contents)) {
+            return false;
+        }
+
+        $document              = new \DOMDocument();
+        $previousErrorHandling = libxml_use_internal_errors(true);
+        $isValidXml            = $document->loadXML($contents, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previousErrorHandling);
+
+        if (!$isValidXml) {
+            return false;
+        }
+
+        $xpath    = new \DOMXPath($document);
+        $elements = $xpath->query('//*[local-name()="script" or local-name()="handler" or local-name()="foreignObject"]');
+        foreach (iterator_to_array($elements ?: []) as $element) {
+            $element->parentNode?->removeChild($element);
+        }
+
+        foreach (iterator_to_array($xpath->query('//@*') ?: []) as $attribute) {
+            if ($attribute instanceof \DOMAttr && $this->isExecutableSvgAttribute($attribute)) {
+                $attribute->ownerElement?->removeAttributeNode($attribute);
+            }
+        }
+
+        return false !== $document->save($filePath);
+    }
+
+    private function isExecutableSvgAttribute(\DOMAttr $attribute): bool
+    {
+        $name = strtolower($attribute->nodeName);
+
+        return str_starts_with($name, 'on')
+            || (in_array($name, ['href', 'xlink:href', 'src'], true) && 1 === preg_match('#^\s*(?:javascript:|data:text/html)#i', (string) $attribute->nodeValue));
     }
 
     /**
