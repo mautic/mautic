@@ -40,8 +40,6 @@ return RectorConfig::configure()
         Mautic\PluginBundle\Integration\AbstractIntegration::class,
     ])
     ->withRules([
-        Rector\TypeDeclaration\Rector\StmtsAwareInterface\SafeDeclareStrictTypesRector::class,
-
         Rector\PHPUnit\CodeQuality\Rector\ClassMethod\AssertClassToThisAssertRector::class,
         Rector\TypeDeclarationDocblocks\Rector\Property\MergePhpstanDocTagIntoNativeRector::class,
 
@@ -70,6 +68,11 @@ return RectorConfig::configure()
         // intentional parent property assign override
         Rector\CodeQuality\Rector\Class_\InlineConstructorDefaultToPropertyRector::class => [
             __DIR__.'/app/bundles/ApiBundle/Entity/oAuth2/Client.php',
+        ],
+
+        // a return type on the public getIpAddressFromRequest() would break plugins that override it
+        Rector\TypeDeclaration\Rector\ClassMethod\StringReturnTypeFromStrictStringReturnsRector::class => [
+            __DIR__.'/app/bundles/CoreBundle/Helper/IpLookupHelper.php',
         ],
 
         // handle next
