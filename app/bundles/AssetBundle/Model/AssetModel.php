@@ -108,7 +108,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
      */
     private function isClickthroughBroken(mixed $clickthrough): bool
     {
-        return !empty($clickthrough) && (!is_string($clickthrough) || [] === $this->decodeArrayFromUrl($clickthrough));
+        return !in_array($clickthrough, [false, null, ''], true) && (!is_string($clickthrough) || [] === $this->decodeArrayFromUrl($clickthrough));
     }
 
     /**
