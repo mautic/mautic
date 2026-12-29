@@ -415,7 +415,7 @@ class DateTimeHelper
         if (!is_string($value) || !preg_match('/^(?:(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})[ T])?(?<hour>[01]?\d|2[0-3]):(?<minute>[0-5]\d)(?::(?<second>[0-5]\d))?$/D', $value, $timeParts)) {
             return null;
         }
-        if ('' !== ($timeParts['year'] ?? '') && !checkdate((int) $timeParts['month'], (int) $timeParts['day'], (int) $timeParts['year'])) {
+        if ('' !== $timeParts['year'] && !checkdate((int) $timeParts['month'], (int) $timeParts['day'], (int) $timeParts['year'])) {
             return null;
         }
 
