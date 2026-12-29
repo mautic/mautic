@@ -10,6 +10,7 @@ use Mautic\EmailBundle\Mailer\Transport\TokenTransportTrait;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Symfony\Component\Mime\Address;
 
 final class BatchTransport extends AbstractTransport implements TokenTransportInterface
 {
@@ -83,7 +84,7 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
         $this->fromAddresses[]    = !empty($message->getFrom()) ? $message->getFrom()[0]->getAddress() : null;
         $this->fromNames[]        = !empty($message->getFrom()) ? $message->getFrom()[0]->getName() : null;
         $this->replyToAddresses[] = !empty($message->getReplyTo()) ? $message->getReplyTo()[0]->getAddress() : null;
-        $this->bccAddresses[]     = array_map(fn ($address) => $address->getAddress(), $message->getBcc());
+        $this->bccAddresses[]     = array_map(fn (Address $address): string => $address->getAddress(), $message->getBcc());
         $this->message            = $message;
     }
 
