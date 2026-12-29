@@ -19,7 +19,7 @@
     'stages'    : 'stage-template',
     'locales'   : 'locale-template',
 } %}
-{% set isCodeMode = (email.getTemplate() is same as 'mautic_code_mode') %}
+{% set isCodeMode = (form.template.vars.value is same as 'mautic_code_mode') %}
 {% set previewUrl = previewUrl|default('') %}
 {% set draftPreviewUrl = draftPreviewUrl|default('') %}
 {% set advancedTabHasErrors =
@@ -117,7 +117,7 @@
                                 </div>
                             </div>
                             <br/>
-                            <div class="row hidden" id="custom-html-row">
+                            <div class="row{% if not isCodeMode %} hidden{% endif %}" id="custom-html-row">
                                 <div class="col-md-12">
                                     {{ form_label(form.customHtml) }}
                                     {{ form_widget(form.customHtml) }}

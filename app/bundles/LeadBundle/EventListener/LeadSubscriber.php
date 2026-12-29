@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\EventListener;
 
 use Doctrine\DBAL\Exception;
+use Doctrine\ORM\PersistentCollection;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\EventListener\ChannelTrait;
 use Mautic\CoreBundle\Factory\ModelFactory;
@@ -310,6 +311,19 @@ final class LeadSubscriber implements EventSubscriberInterface
             $event->getVictor()->getId()
         );
 
+        $this->doNotContactRepository->updateLead(
+            $event->getLoser()->getId(),
+            $event->getVictor()->getId()
+        );
+
+        // Reload these collections so deleting the loser cannot cascade to its moved entries.
+        foreach ([$event->getLoser(), $event->getVictor()] as $lead) {
+            $entries = $lead->getDoNotContact();
+            if ($entries instanceof PersistentCollection) {
+                $entries->setInitialized(false);
+            }
+        }
+
         $log = [
             'bundle'    => 'lead',
             'object'    => 'lead',
@@ -319,6 +333,11 @@ final class LeadSubscriber implements EventSubscriberInterface
             'ipAddress' => $this->ipLookupHelper->getIpAddressFromRequest(),
         ];
         $this->auditLogModel->writeToLog($log);
+
+        $this->auditLogRepository->updateLead(
+            $event->getLoser()->getId(),
+            $event->getVictor()->getId()
+        );
     }
 
     /**
