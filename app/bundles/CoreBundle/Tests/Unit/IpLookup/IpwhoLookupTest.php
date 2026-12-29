@@ -32,8 +32,8 @@ final class IpwhoLookupTest extends TestCase
         $this->assertSame('Massachusetts', $details['region']);
         $this->assertSame('02139', $details['zipcode']);
         $this->assertSame('United States', $details['country']);
-        $this->assertSame(42.3649, $details['latitude']);
-        $this->assertSame(-71.0987, $details['longitude']);
+        $this->assertEqualsWithDelta(42.3649, $details['latitude'], PHP_FLOAT_EPSILON);
+        $this->assertEqualsWithDelta(-71.0987, $details['longitude'], PHP_FLOAT_EPSILON);
         $this->assertSame('America/New_York', $details['timezone']);
         $this->assertSame('Massachusetts Institute of Technology', $details['isp']);
         $this->assertSame('Massachusetts Institute of Technology', $details['organization']);
