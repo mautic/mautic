@@ -2,6 +2,7 @@
 
 namespace Mautic\FormBundle\Model;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\Pagination\Paginator;
@@ -36,11 +37,13 @@ use Mautic\LeadBundle\Helper\PrimaryCompanyHelper;
 use Mautic\LeadBundle\Model\FieldModel as LeadFieldModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\EventDispatcher\Event;
 use Twig\Environment;
@@ -50,6 +53,11 @@ use Twig\Environment;
  */
 class FormModel extends CommonFormModel implements GlobalSearchInterface
 {
+    /**
+     * @var array<int, string> the results tables of deleted forms by form ID, while a transaction is open
+     */
+    private array $waitingResultsTables = [];
+
     public function __construct(
         protected RequestStack $requestStack,
         protected Environment $twig,
@@ -573,13 +581,7 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
         parent::deleteEntity($entity);
 
         if (!$entity->getId()) {
-            // delete the associated results table
-            try {
-                $this->tableSchemaHelper->deleteTable('form_results_'.$entity->deletedId.'_'.$entity->getAlias());
-                $this->tableSchemaHelper->executeChanges();
-            } catch (DBALException $exception) {
-                $this->logger->error(sprintf('Could not drop the results table of the deleted form %d: %s', $entity->deletedId, $exception->getMessage()));
-            }
+            $this->dropResultsTables([$entity->deletedId => 'form_results_'.$entity->deletedId.'_'.$entity->getAlias()]);
         }
     }
 
@@ -590,16 +592,68 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
      */
     public function deleteEntities($ids): array
     {
-        $entities     = parent::deleteEntities($ids);
+        $entities   = parent::deleteEntities($ids);
+        $tableNames = [];
         foreach ($entities as $id => $entity) {
             /** @var Form $entity */
-            // delete the associated results table
-            $this->tableSchemaHelper->deleteTable('form_results_'.$id.'_'.$entity->getAlias());
+            $tableNames[$id] = 'form_results_'.$id.'_'.$entity->getAlias();
             $this->deleteFormFiles($entity);
         }
-        $this->tableSchemaHelper->executeChanges();
+        $this->dropResultsTables($tableNames);
 
         return $entities;
+    }
+
+    /**
+     * Drops the results tables of deleted forms. The database commits an open transaction when a table is dropped, so while one is open the tables wait for the end of the request or command.
+     *
+     * @param array<int, string> $tableNames the names without the prefix by form ID
+     */
+    private function dropResultsTables(array $tableNames): void
+    {
+        if ($this->em->getConnection()->isTransactionActive()) {
+            $this->waitingResultsTables += $tableNames;
+            $this->dispatcher->addListener(KernelEvents::TERMINATE, $this->dropWaitingResultsTables(...));
+            $this->dispatcher->addListener(ConsoleEvents::TERMINATE, $this->dropWaitingResultsTables(...));
+
+            return;
+        }
+
+        foreach ($tableNames as $formId => $tableName) {
+            try {
+                $this->tableSchemaHelper->deleteTable($tableName);
+                $this->tableSchemaHelper->executeChanges();
+            } catch (DBALException $exception) {
+                $this->logger->error(sprintf('Could not drop the results table of the deleted form %d: %s', $formId, $exception->getMessage()));
+            }
+        }
+    }
+
+    /**
+     * Drops the results tables that waited for a transaction to end. A form that a rollback brought back keeps its table.
+     */
+    private function dropWaitingResultsTables(): void
+    {
+        if ([] === $this->waitingResultsTables || $this->em->getConnection()->isTransactionActive()) {
+            return;
+        }
+
+        $tableNames                 = $this->waitingResultsTables;
+        $this->waitingResultsTables = [];
+
+        try {
+            $existingFormIds = $this->em->getConnection()->fetchFirstColumn(
+                'SELECT id FROM '.$this->getRepository()->getTableName().' WHERE id IN (?)',
+                [array_keys($tableNames)],
+                [ArrayParameterType::INTEGER]
+            );
+        } catch (DBALException $exception) {
+            $this->logger->error(sprintf('Could not drop the results tables of the deleted forms %s: %s', implode(', ', array_keys($tableNames)), $exception->getMessage()));
+
+            return;
+        }
+
+        $this->dropResultsTables(array_diff_key($tableNames, array_flip($existingFormIds)));
     }
 
     private function deleteFormFiles(Form $form): void
