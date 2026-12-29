@@ -39,7 +39,7 @@ class EventLogger
     private array $contactsWithoutLog = [];
 
     /**
-     * @var array<string, true> the logs that are not saved because their contact is locked, by the IDs of the contact and the event
+     * @var array<string, true> the logs that are not saved because their contact is locked, by the IDs of the contact and the event and the rotation
      */
     private array $unsavedLogKeys = [];
 
@@ -267,11 +267,19 @@ class EventLogger
     }
 
     /**
-     * Returns how many logs this process could not save, because another process kept the row of their contact locked. The events of these logs did not run. A log that a later try saved is not counted.
+     * Returns how many logs could not be saved since the last reset of the count, because another process kept the row of their contact locked. The events of these logs did not run. A log that a later try saved is not counted.
      */
     public function getUnsavedLogCount(): int
     {
         return count($this->unsavedLogKeys);
+    }
+
+    /**
+     * Starts the count of the logs that could not be saved from zero.
+     */
+    public function resetUnsavedLogCount(): void
+    {
+        $this->unsavedLogKeys = [];
     }
 
     public function hydrateContactRotationsForNewLogs(array $contactIds, int $campaignId): void
@@ -356,7 +364,7 @@ class EventLogger
 
     private function getLogKey(LeadEventLog $log): string
     {
-        return $log->getLead()->getId().'-'.$log->getEvent()->getId();
+        return $log->getLead()->getId().'-'.$log->getEvent()->getId().'-'.$log->getRotation();
     }
 
     public function getSummaryModel(): SummaryModel

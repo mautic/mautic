@@ -231,10 +231,10 @@ final class ResumeStuckCampaignCommand extends Command
     private function processEvents(int $campaignId, int $batchLimit, ContactLimiter $contactLimiter,
         bool $isDryRun, OutputInterface $output): int
     {
-        $recordsProcessed   = 0;
-        $recordsAfter       = $this->coreParametersHelper->get('campaigns_resume_stuck_records_after');
-        $oldUnsavedLogCount = $this->eventLogger->getUnsavedLogCount();
-        $isLastBatch        = false;
+        $recordsProcessed = 0;
+        $recordsAfter     = $this->coreParametersHelper->get('campaigns_resume_stuck_records_after');
+        $isLastBatch      = false;
+        $this->eventLogger->resetUnsavedLogCount();
         while ($nextEvents = $this->campaignRepository->findStuckEventsToExecute($campaignId, $batchLimit,
             $contactLimiter->getMinContactId(), $contactLimiter->getMaxContactId(), $recordsAfter)) {
             if ($isDryRun) {
@@ -277,7 +277,7 @@ final class ResumeStuckCampaignCommand extends Command
             }
         }
 
-        $skippedEventCount = $this->eventLogger->getUnsavedLogCount() - $oldUnsavedLogCount;
+        $skippedEventCount = $this->eventLogger->getUnsavedLogCount();
         if ($skippedEventCount > 0) {
             $output->writeln('<error>'.$this->translator->trans('mautic.campaign.resume_stuck.events_skipped', ['%count%' => $skippedEventCount]).'</error>');
 
