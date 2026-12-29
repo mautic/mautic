@@ -155,6 +155,47 @@ final class ConfigControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function sameLanguageProvider(): iterable
+    {
+        yield 'body, written with a hyphen and with an underscore' => ['forward_mail_body', 'pt-BR', 'pt_BR'];
+        yield 'body, written in another case' => ['forward_mail_body', 'pt_BR', 'pt_br'];
+        yield 'subject, written the same way' => ['forward_mail_subject', 'fr', 'fr'];
+    }
+
+    #[DataProvider('sameLanguageProvider')]
+    public function testTwoForwardMessageTextsForOneLanguageAreNotSaved(string $field, string $first, string $second): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/config/edit/emailconfig');
+        self::assertResponseIsSuccessful();
+
+        $form   = $crawler->selectButton('config[buttons][save]')->form();
+        $values = $form->getPhpValues();
+
+        $values['config']['emailconfig'][$field]['list'] = [
+            ['label' => $first, 'value' => 'First: |URL|'],
+            ['label' => 'de', 'value' => 'Schau mal: |URL|'],
+            ['label' => $second, 'value' => 'Second: |URL|'],
+        ];
+        $savedBefore = $this->getConfigParameters()[$field] ?? [];
+
+        $crawler = $this->client->request($form->getMethod(), $form->getUri(), $values);
+        self::assertResponseIsSuccessful();
+
+        $this->assertSame($savedBefore, $this->getConfigParameters()[$field] ?? [], 'Nothing is saved.');
+
+        // The later row is the one to change, so the message is there and not on the rows that are fine
+        $message   = self::getContainer()->get(TranslatorInterface::class)->trans('mautic.email.config.forward_mail.language.duplicate', [], 'validators');
+        $duplicate = $crawler->filter('#config_emailconfig_'.$field.'_list_2_label');
+        $this->assertSame('true', $duplicate->attr('aria-invalid'));
+        $this->assertStringContainsString($message, $crawler->filter('#'.$duplicate->attr('aria-describedby'))->text());
+        $this->assertNull($crawler->filter('#config_emailconfig_'.$field.'_list_0_label')->attr('aria-invalid'));
+        $this->assertNull($crawler->filter('#config_emailconfig_'.$field.'_list_1_label')->attr('aria-invalid'));
+        $this->assertSame(1, substr_count($crawler->filter('#config_emailconfig_'.$field.'_list')->text(), $message));
+    }
+
+    /**
      * @param array<string, string> $data
      */
     #[DataProvider('dataInvalidDsn')]

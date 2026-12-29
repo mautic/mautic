@@ -308,11 +308,11 @@ final class BuilderSubscriber
         foreach ((array) $this->coreParametersHelper->get($parameter, []) as $language => $text) {
             $text = trim(html_entity_decode(strip_tags((string) $text), ENT_QUOTES | ENT_HTML5));
             if ('' !== $text) {
-                $texts[$this->normalizeLocale((string) $language)] = $text;
+                $texts[ForwardTokenHelper::normalizeLanguage((string) $language)] = $text;
             }
         }
 
-        $locale = $this->normalizeLocale($locale);
+        $locale = ForwardTokenHelper::normalizeLanguage($locale);
         $text   = $texts[$locale] ?? $texts[explode('_', $locale)[0]] ?? null;
         if (null === $text) {
             return null;
@@ -323,11 +323,6 @@ final class BuilderSubscriber
         }
 
         return str_replace($placeholder, $value, $text);
-    }
-
-    private function normalizeLocale(string $locale): string
-    {
-        return str_replace('-', '_', strtolower(trim($locale)));
     }
 
     /**

@@ -31,6 +31,17 @@ final class ForwardTokenHelperTest extends TestCase
         ];
         yield 'no separator, text before and after stays' => ['Before '.self::UNSUBSCRIBE.' after', 'Before  after'];
         yield 'single quotes and spaces in the attribute' => ["<a href = ' {dnc_url} '>No contact</a>", ''];
+        yield 'no quotes around the address' => [self::VIEW.' | <a href={unsubscribe_url}>Unsubscribe</a> | '.self::CONTACT, self::VIEW.' | '.self::CONTACT];
+        yield 'no quotes, more attributes and spaces' => ['<a class=link href = {dnc_url} target=_blank>No contact</a>'.self::VIEW, self::VIEW];
+        yield 'no quotes, upper case and a line break after the address' => ["<A HREF={UNSUBSCRIBE_URL}\n\tclass=link>Unsubscribe</A>".self::VIEW, self::VIEW];
+        yield 'no quotes and a slash that HTML reads as part of the address stays' => [
+            '<a href={unsubscribe_url}/>Elsewhere</a>',
+            '<a href={unsubscribe_url}/>Elsewhere</a>',
+        ];
+        yield 'no quotes around an address that only starts with the token stays' => [
+            '<a href={unsubscribe_url}/more>Elsewhere</a>',
+            '<a href={unsubscribe_url}/more>Elsewhere</a>',
+        ];
         yield 'resubscribe link' => ['<a href="{resubscribe_url}">Back <b>in</b></a>'.self::VIEW, self::VIEW];
         yield 'two recipient links in a row' => [
             self::VIEW.' | '.self::UNSUBSCRIBE.' | <a href="{dnc_url}">No contact</a> | '.self::CONTACT,

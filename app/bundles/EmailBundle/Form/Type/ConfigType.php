@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
 use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\CoreBundle\Form\Type\SortableListType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
+use Mautic\EmailBundle\Helper\ForwardTokenHelper;
 use Mautic\EmailBundle\Validator\Dsn;
 use Mautic\EmailBundle\Validator\EmailOrEmailTokenList;
 use Mautic\PageBundle\Form\Type\PreferenceCenterListType;
@@ -17,9 +18,11 @@ use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\Email;
 use Symfony\Component\Validator\Constraints\Locale;
 use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -128,6 +131,7 @@ final class ConfigType extends AbstractType
                     'option_required'     => false,
                     'with_labels'         => true,
                     'key_value_pairs'     => true, // the language is the key
+                    'constraint_callback' => new Callback($this->validateLanguagesAreUnique(...)),
                     'entry_extra_options' => [
                         'label_placeholder' => 'mautic.email.config.forward_mail.language',
                         'value_placeholder' => 'mautic.email.config.'.$field.'.value',
@@ -664,6 +668,29 @@ final class ConfigType extends AbstractType
                 'required'   => false,
             ]
         );
+    }
+
+    /**
+     * The languages are compared the way they are read when the message is built, where `pt-BR` and `pt_BR` are one
+     * language. Two rows for one language would leave only the last text, so the later row is the one to change.
+     */
+    private function validateLanguagesAreUnique(mixed $rows, ExecutionContextInterface $context): void
+    {
+        $languages = [];
+        foreach (is_array($rows) ? $rows : [] as $index => $row) {
+            $language = is_array($row) && is_string($row['label'] ?? null) ? ForwardTokenHelper::normalizeLanguage($row['label']) : '';
+            if ('' === $language) {
+                continue;
+            }
+
+            if (isset($languages[$language])) {
+                $context->buildViolation('mautic.email.config.forward_mail.language.duplicate')
+                    ->atPath('['.$index.'][label]')
+                    ->addViolation();
+            }
+
+            $languages[$language] = true;
+        }
     }
 
     public function getBlockPrefix(): string

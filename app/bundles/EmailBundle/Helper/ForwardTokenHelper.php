@@ -17,10 +17,13 @@ final class ForwardTokenHelper
      */
     private const string SPACE = '(?:\s|&nbsp;)*+';
 
+    private const string RECIPIENT_TOKEN = '\{(?:unsubscribe_url|dnc_url|resubscribe_url)\}';
+
     /**
      * Links that only make sense for the person the email was sent to. The text of a link stops at the next link.
+     * The address may be written without quotes, which HTML allows for a value without spaces.
      */
-    private const string RECIPIENT_LINK = '<a\b(?>[^<>]*?(?<![\w-])href\s*+=\s*+)["\']\s*+\{(?:unsubscribe_url|dnc_url|resubscribe_url)\}\s*+["\'][^<>]*+>(?>[^<]+|<(?!\/?a\b))*+<\/a>';
+    private const string RECIPIENT_LINK = '<a\b(?>[^<>]*?(?<![\w-])href\s*+=\s*+)(?:["\']\s*+'.self::RECIPIENT_TOKEN.'\s*+["\']|'.self::RECIPIENT_TOKEN.'(?=[\s>]))[^<>]*+>(?>[^<]+|<(?!\/?a\b))*+<\/a>';
 
     /**
      * The bar that footers put between their links, on its own or wrapped in a span.
@@ -63,6 +66,14 @@ final class ForwardTokenHelper
 
             return false !== stripos($used, '{dynamiccontent="'.$slot['tokenName'].'"}') && self::isOfferedIn(...array_values($contents));
         });
+    }
+
+    /**
+     * The form a language code is compared in, where `pt-BR`, `pt_BR` and `pt_br` are one language.
+     */
+    public static function normalizeLanguage(string $language): string
+    {
+        return str_replace('-', '_', strtolower(trim($language)));
     }
 
     /**
