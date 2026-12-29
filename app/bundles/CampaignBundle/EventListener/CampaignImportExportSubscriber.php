@@ -290,7 +290,8 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
         }
 
         // Once the segments, emails and assets the filters refer to are all imported
-        $this->updateSegmentFilters($entityData, $idMaps);
+        $newSegmentIds = $event->getStatus()[EntityImportEvent::NEW][LeadList::ENTITY_NAME]['ids'] ?? [];
+        $this->updateSegmentFilters($entityData[LeadList::ENTITY_NAME] ?? [], $idMaps, $newSegmentIds);
 
         foreach ([Field::ENTITY_NAME, Action::ENTITY_NAME] as $entity) {
             if (!isset($entityData[$entity])) {
@@ -586,24 +587,26 @@ final class CampaignImportExportSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * Points the filters of the imported segments to the entities on this instance. A segment with a filter that lost
+     * Points the filters of new segments to the entities on this instance. A segment with a filter that lost
      * its value is unpublished, so it is not built with different rules than on the source instance.
      *
-     * @param array<string, mixed>                  $data
+     * @param array<int, array<string, mixed>>      $segments
      * @param array<string, array<int|string, int>> $idMaps
+     * @param int[]                                 $newSegmentIds
      */
-    private function updateSegmentFilters(array $data, array $idMaps): void
+    private function updateSegmentFilters(array $segments, array $idMaps, array $newSegmentIds): void
     {
-        if (empty($data[LeadList::ENTITY_NAME]) || empty($idMaps[LeadList::ENTITY_NAME])) {
+        $newIds   = array_intersect($idMaps[LeadList::ENTITY_NAME] ?? [], $newSegmentIds);
+        $segments = array_filter($segments, static fn (array $segment): bool => isset($segment['id'], $newIds[$segment['id']]));
+        if (!$segments) {
             return;
         }
 
-        $idMaps = $this->findLinkedEntities($data[LeadList::ENTITY_NAME], $idMaps);
-        $idMaps = $this->findTags($data[LeadList::ENTITY_NAME], $idMaps);
+        $idMaps = $this->findLinkedEntities($segments, $idMaps);
+        $idMaps = $this->findTags($segments, $idMaps);
 
-        foreach ($data[LeadList::ENTITY_NAME] as $segmentData) {
-            $newId   = $idMaps[LeadList::ENTITY_NAME][(int) ($segmentData['id'] ?? 0)] ?? null;
-            $segment = $newId ? $this->entityManager->find(LeadList::class, $newId) : null;
+        foreach ($segments as $segmentData) {
+            $segment = $this->entityManager->find(LeadList::class, $newIds[$segmentData['id']]);
 
             if (!$segment instanceof LeadList || empty($segmentData['filters']) || !is_array($segmentData['filters'])) {
                 continue;
