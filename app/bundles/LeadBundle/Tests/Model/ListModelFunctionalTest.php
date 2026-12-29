@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Model;
 
+use Doctrine\ORM\Event\PrePersistEventArgs;
+use Doctrine\ORM\Events;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
@@ -210,6 +212,44 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
         }
 
         $this->assertSame(7, $segmentModel->getSegmentContactCount([$segmentId])[$segmentId]);
+    }
+
+    /**
+     * A count stored by another request just before the first contact is saved does not stay.
+     */
+    public function testCountReadWhileTheFirstContactIsAddedDoesNotStay(): void
+    {
+        $segmentModel = self::getContainer()->get(ListModel::class);
+        $segment      = new LeadList();
+        $segment->setName('Count read during an add');
+        $segmentModel->saveEntity($segment);
+        $segmentId = (int) $segment->getId();
+        $contact   = $this->createContacts(1)[0];
+
+        $countReader = new class(fn (): array => $segmentModel->getSegmentContactCount([$segmentId])) {
+            /**
+             * @var array<int, int>
+             */
+            public array $segmentContactCounts = [];
+
+            public function __construct(
+                private readonly \Closure $readCounts,
+            ) {
+            }
+
+            public function prePersist(PrePersistEventArgs $eventArgs): void
+            {
+                if ($eventArgs->getObject() instanceof ListLead) {
+                    $this->segmentContactCounts = ($this->readCounts)();
+                }
+            }
+        };
+        $this->em->getEventManager()->addEventListener(Events::prePersist, $countReader);
+        $segmentModel->addLead($contact, $segment, true);
+        $this->em->getEventManager()->removeEventListener(Events::prePersist, $countReader);
+
+        $this->assertSame([$segmentId => 0], $countReader->segmentContactCounts);
+        $this->assertSame([$segmentId => 1], $segmentModel->getSegmentContactCount([$segmentId]));
     }
 
     /**
