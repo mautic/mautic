@@ -186,6 +186,7 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
         yield 'not a clickthrough' => ['not-a-clickthrough'];
         yield 'decodes to nothing' => ['='];
         yield 'zero' => ['0'];
+        yield 'ampersand' => ['&'];
         yield 'decodes to an empty array' => [ClickthroughHelper::encodeArrayForUrl([])];
         yield 'list instead of a string' => [['email' => (string) self::EMAIL_ID]];
     }
@@ -248,6 +249,22 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
             $this->connection->fetchNumeric('SELECT download_count, unique_download_count FROM '.MAUTIC_TABLE_PREFIX.'assets WHERE id = ?', [$asset->getId()]),
             'the download is still counted'
         );
+    }
+
+    public function testDownloadAfterAClickIsLinkedToTheContact(): void
+    {
+        [$redirect, $contact] = $this->createLink();
+        $redirect->setUrl('https://localhost/asset/'.$this->createTrackedAsset()->getSlug());
+        $this->em->persist($redirect);
+        $this->em->flush();
+        $clickthrough = ClickthroughHelper::encodeArrayForUrl(['channel' => ['email' => self::EMAIL_ID], 'lead' => $contact->getId()]);
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $clickthrough));
+        $this->client->followRedirect();
+
+        $this->assertResponseRedirects('https://example.com/guide.pdf');
+        $this->assertSame(1, $this->em->getRepository(Download::class)->count(['lead' => $contact->getId(), 'source' => 'email', 'sourceId' => self::EMAIL_ID]));
     }
 
     /**
