@@ -1955,11 +1955,8 @@ class LeadModel extends FormModel
 
     /**
      * Get a list of top (by leads owned) users.
-     *
-     * @param string $dateFrom
-     * @param string $dateTo
      */
-    public function getTopOwners(int $limit = 10, $dateFrom = null, $dateTo = null, array $filters = []): array
+    public function getTopOwners(int $limit, \DateTime $dateFrom, \DateTime $dateTo, array $filters = []): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(t.id) AS leads, t.owner_id, u.first_name, u.last_name')
@@ -1979,11 +1976,8 @@ class LeadModel extends FormModel
 
     /**
      * Get a list of top (by leads owned) users.
-     *
-     * @param string $dateFrom
-     * @param string $dateTo
      */
-    public function getTopCreators(int $limit = 10, $dateFrom = null, $dateTo = null, array $filters = []): array
+    public function getTopCreators(int $limit, \DateTime $dateFrom, \DateTime $dateTo, array $filters = []): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(t.id) AS leads, t.created_by, t.created_by_user')

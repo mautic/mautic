@@ -194,7 +194,7 @@ final class FormApiController extends CommonApiController
             foreach ($parameters['fields'] as &$fieldParams) {
                 if (empty($fieldParams['id'])) {
                     // Create an unique ID if not set - the following code requires one
-                    $fieldParams['id'] = 'new'.hash('sha1', uniqid(mt_rand()));
+                    $fieldParams['id'] = 'new'.hash('sha1', uniqid((string) mt_rand()));
                     $fieldEntity       = $this->fieldModel->getEntity();
                 } else {
                     $fieldEntity       = $this->fieldModel->getEntity($fieldParams['id']);
@@ -294,7 +294,7 @@ final class FormApiController extends CommonApiController
             $actions = [];
             foreach ($parameters['actions'] as &$actionParams) {
                 if (empty($actionParams['id'])) {
-                    $actionParams['id'] = 'new'.hash('sha1', uniqid(mt_rand()));
+                    $actionParams['id'] = 'new'.hash('sha1', uniqid((string) mt_rand()));
                     $actionEntity       = $this->actionModel->getEntity();
                 } else {
                     $actionEntity       = $this->actionModel->getEntity($actionParams['id']);

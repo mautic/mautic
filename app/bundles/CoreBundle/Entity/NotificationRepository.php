@@ -50,7 +50,7 @@ final class NotificationRepository extends CommonRepository
             // Only mark the first 30 read
             $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
             $qb->update(MAUTIC_TABLE_PREFIX.'notifications')
-                ->set('is_read', 1)
+                ->set('is_read', '1')
                 ->where('user_id = '.(int) $userId.' AND is_read = 0')
                 ->orderBy('id');
 

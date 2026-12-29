@@ -513,9 +513,9 @@ class ImportModel extends FormModel
         /** @var \DateTime $dateFrom */
         /** @var \DateTime $dateTo */
         $dateFrom->modify('-1 minute');
-        $dateFrom->setTime($dateFrom->format('H'), $dateFrom->format('i'), 0);
+        $dateFrom->setTime((int) $dateFrom->format('H'), (int) $dateFrom->format('i'), 0);
         $dateTo->modify('+1 minute');
-        $dateTo->setTime($dateTo->format('H'), $dateTo->format('i'), 0);
+        $dateTo->setTime((int) $dateTo->format('H'), (int) $dateTo->format('i'), 0);
 
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo, $unit);
         $chart = new LineChart($unit, $dateFrom, $dateTo, $dateFormat);

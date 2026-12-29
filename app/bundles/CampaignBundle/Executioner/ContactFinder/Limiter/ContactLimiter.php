@@ -30,7 +30,7 @@ final class ContactLimiter
     private ?int $campaignLimitUsed = null;
 
     /**
-     * @param int      $batchLimit
+     * @param int|null $batchLimit
      * @param int|null $contactId
      * @param int|null $minContactId
      * @param int|null $maxContactId

@@ -51,7 +51,7 @@ final class RealTimeExecutioner
      * @throws Exception\CannotProcessEventException
      * @throws NotSchedulableException
      */
-    public function execute(string $type, mixed $passthrough = null, ?string $channel = null, ?int $channelId = null): ?Responses
+    public function execute(string $type, mixed $passthrough = null, ?string $channel = null, ?int $channelId = null): Responses
     {
         $this->responses = new Responses();
         $now             = new \DateTime();

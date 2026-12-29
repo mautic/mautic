@@ -109,6 +109,16 @@ final class LeadDeviceRepository extends CommonRepository
         return $device[0] ?? [];
     }
 
+    /**
+     * @param string[] $trackingIds
+     *
+     * @return LeadDevice[]
+     */
+    public function findByTrackingIds(array $trackingIds): array
+    {
+        return [] === $trackingIds ? [] : $this->findBy(['trackingId' => $trackingIds]);
+    }
+
     public function getByTrackingId(string $trackingId): ?LeadDevice
     {
         return $this->findOneBy([
@@ -156,7 +166,7 @@ final class LeadDeviceRepository extends CommonRepository
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'lead_devices')
-            ->set('lead_id', $toLeadId)
+            ->set('lead_id', (string) $toLeadId)
             ->where('lead_id = '.$fromLeadId)
             ->executeStatement();
     }

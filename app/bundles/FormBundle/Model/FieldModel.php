@@ -112,7 +112,7 @@ final class FieldModel extends CommonFormModel
 
         // Prevent internally used identifiers in the form HTML from colliding with the generated field's ID
         $internalUse = ['message', 'error', 'id', 'return', 'name', 'messenger'];
-        if (in_array($testAlias, $internalUse)) {
+        if (in_array($testAlias, $internalUse, true)) {
             $testAlias = 'f_'.$testAlias;
         }
 

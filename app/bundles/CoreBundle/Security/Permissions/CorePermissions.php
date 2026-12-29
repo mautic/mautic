@@ -219,7 +219,7 @@ class CorePermissions implements ResetInterface
             }
 
             $parts = explode(':', $permission);
-            if (false === in_array(count($parts), [3, 4])) {
+            if (false === in_array(count($parts), [3, 4], true)) {
                 throw new PermissionBadFormatException($this->translator->trans('mautic.core.permissions.badformat', ['%permission%' => $permission]));
             }
 

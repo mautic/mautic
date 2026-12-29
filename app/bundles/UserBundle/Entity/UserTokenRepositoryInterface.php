@@ -9,7 +9,7 @@ interface UserTokenRepositoryInterface
     /**
      * @param string $secret
      *
-     * @return UserToken
+     * @return bool
      */
     public function isSecretUnique($secret);
 
