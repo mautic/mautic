@@ -4,73 +4,97 @@ declare(strict_types=1);
 
 namespace Mautic\PluginBundle\Tests\Functional\Bundle;
 
+use Mautic\CoreBundle\Helper\BundleHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\PluginBundle\Entity\Plugin;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class PluginDatabaseFunctionalTest extends MauticMysqlTestCase
 {
-    private const BUNDLE = 'MauticClearbitBundle';
+    private const BUNDLE = 'PrefixFixtureBundle';
 
     private const TABLE = 'plugin_prefix_test';
 
     protected $useCleanupRollback = false;
 
-    private string $prefix;
-
-    private string $migrationsPath;
-
     private string $envPrefix;
+
+    private string $migrationFile;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->prefix         = (string) self::getContainer()->getParameter('mautic.db_table_prefix');
-        $this->migrationsPath = self::getContainer()->getParameter('mautic.application_dir').'/plugins/'.self::BUNDLE.'/Migrations';
-        $this->envPrefix      = $_SERVER['MAUTIC_TABLE_PREFIX'];
-
-        // bootstrap.php sets an empty string when the variable is not set
-        $_SERVER['MAUTIC_TABLE_PREFIX'] = $_ENV['MAUTIC_TABLE_PREFIX'] = '';
+        // the bundle helper must be replaced before other services use it
+        $this->setUpSymfony($this->configParams);
+        self::getContainer()->set('mautic.helper.bundle', new BundleHelper(
+            self::getContainer()->getParameter('mautic.bundles'),
+            self::getContainer()->getParameter('mautic.plugin.bundles') + [
+                self::BUNDLE => [
+                    'base'      => 'PrefixFixture',
+                    'bundle'    => self::BUNDLE,
+                    'namespace' => 'MauticPlugin\\'.self::BUNDLE,
+                    'directory' => $this->getPluginDirectory(),
+                    'config'    => ['name' => 'Prefix fixture', 'version' => '1.0.0'],
+                ],
+            ]
+        ));
     }
 
     protected function beforeTearDown(): void
     {
+        if (!isset($this->migrationFile)) {
+            return;
+        }
+
         $_SERVER['MAUTIC_TABLE_PREFIX'] = $_ENV['MAUTIC_TABLE_PREFIX'] = $this->envPrefix;
 
-        (new Filesystem())->remove($this->migrationsPath);
+        // rmdir() only removes empty directories
+        unlink($this->migrationFile);
+        rmdir(dirname($this->migrationFile));
+        rmdir(dirname($this->migrationFile, 2));
 
-        foreach (array_unique([$this->prefix.self::TABLE, self::TABLE]) as $table) {
-            $this->connection->executeStatement("DROP TABLE IF EXISTS `{$table}`");
+        foreach ([MAUTIC_TABLE_PREFIX, '', 'env_'] as $prefix) {
+            $this->connection->executeStatement('DROP TABLE IF EXISTS '.$prefix.self::TABLE);
         }
     }
 
-    public function testPluginUpdateMigratesTableWithConfiguredPrefix(): void
+    #[DataProvider('envPrefixProvider')]
+    public function testPluginUpdateMigratesTableWithConfiguredPrefix(string $envPrefix): void
     {
-        $this->assertNotSame('', $this->prefix);
+        $prefix = (string) self::getContainer()->getParameter('mautic.db_table_prefix');
+        $this->assertNotSame($envPrefix, $prefix);
 
-        $this->createMigration();
-
-        $plugin = new Plugin();
-        $plugin->setName('Clearbit');
-        $plugin->setBundle(self::BUNDLE);
-        $plugin->setVersion('0.0.1');
-        $this->em->persist($plugin);
-        $this->em->flush();
+        $this->createFixturePlugin();
+        $_SERVER['MAUTIC_TABLE_PREFIX'] = $_ENV['MAUTIC_TABLE_PREFIX'] = $envPrefix;
 
         $this->testSymfonyCommand('mautic:plugins:reload');
 
         $schemaManager = $this->connection->createSchemaManager();
-        $this->assertTrue($schemaManager->tablesExist([$this->prefix.self::TABLE]));
-        $this->assertFalse($schemaManager->tablesExist([self::TABLE]));
+        $this->assertTrue($schemaManager->tablesExist([$prefix.self::TABLE]));
+        $this->assertFalse($schemaManager->tablesExist([$envPrefix.self::TABLE]));
     }
 
-    private function createMigration(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function envPrefixProvider(): iterable
     {
-        $namespace = 'MauticPlugin\\'.self::BUNDLE.'\\Migrations';
-        $table     = self::TABLE;
+        // bootstrap.php sets an empty string when the variable is not set
+        yield 'env variable not set' => [''];
+        yield 'env variable with another prefix' => ['env_'];
+    }
 
-        (new Filesystem())->dumpFile($this->migrationsPath.'/Version_1_0_0.php', <<<PHP
+    private function createFixturePlugin(): void
+    {
+        $directory       = $this->getPluginDirectory();
+        $namespace       = 'MauticPlugin\\'.self::BUNDLE.'\\Migrations';
+        $table           = self::TABLE;
+        $this->envPrefix = $_SERVER['MAUTIC_TABLE_PREFIX'];
+
+        $this->assertDirectoryDoesNotExist($directory);
+        (new Filesystem())->dumpFile($directory.'/Migrations/Version_1_0_0.php', <<<PHP
             <?php
 
             namespace {$namespace};
@@ -91,5 +115,18 @@ final class PluginDatabaseFunctionalTest extends MauticMysqlTestCase
                 }
             }
             PHP);
+        $this->migrationFile = $directory.'/Migrations/Version_1_0_0.php';
+
+        $plugin = new Plugin();
+        $plugin->setName('Prefix fixture');
+        $plugin->setBundle(self::BUNDLE);
+        $plugin->setVersion('0.0.1');
+        $this->em->persist($plugin);
+        $this->em->flush();
+    }
+
+    private function getPluginDirectory(): string
+    {
+        return self::getContainer()->getParameter('mautic.application_dir').'/plugins/'.self::BUNDLE;
     }
 }
