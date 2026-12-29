@@ -18,6 +18,7 @@ final class MiddlewareCacheWarmer implements CacheWarmerInterface
 
     public function __construct(
         private readonly string $env,
+        private readonly Filesystem $filesystem = new Filesystem(),
     ) {
         $this->specs     = new \SplPriorityQueue();
     }
@@ -60,7 +61,7 @@ final class MiddlewareCacheWarmer implements CacheWarmerInterface
 
         $content = sprintf('<?php return %s;', var_export($data, true));
 
-        (new Filesystem())->dumpFile($this->cacheFile, $content);
+        $this->filesystem->dumpFile($this->cacheFile, $content);
     }
 
     private function loadFromDirectory(string $directory, ?string $env = null): void
