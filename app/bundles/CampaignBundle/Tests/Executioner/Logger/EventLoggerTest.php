@@ -186,6 +186,32 @@ final class EventLoggerTest extends TestCase
         $this->assertSame(0, $eventLogger->getUnsavedLogCount());
     }
 
+    public function testUnsavedLogsAreCountedForEachRotation(): void
+    {
+        $lockedRotations = new ArrayCollection([1, 2]);
+        $this->leadEventLogRepository->method('upsert')->willReturnCallback(function (LeadEventLog $log) use ($lockedRotations): void {
+            if ($lockedRotations->contains($log->getRotation())) {
+                throw $this->createStub(LockWaitTimeoutException::class);
+            }
+        });
+        $eventLogger = $this->getLogger();
+        $firstLog    = $this->createLog(2, 1);
+        $secondLog   = $this->createLog(2, 2);
+
+        $eventLogger->queueToPersist($firstLog);
+        $eventLogger->queueToPersist($secondLog);
+        $eventLogger->persistQueuedLogs();
+        $this->assertSame(2, $eventLogger->getUnsavedLogCount());
+
+        $lockedRotations->removeElement(2);
+        $eventLogger->queueToPersist($secondLog);
+        $eventLogger->persistQueuedLogs();
+        $this->assertSame(1, $eventLogger->getUnsavedLogCount());
+
+        $eventLogger->resetUnsavedLogCount();
+        $this->assertSame(0, $eventLogger->getUnsavedLogCount());
+    }
+
     public function testBuildLogEntry(): void
     {
         $this->ipLookupHelper->method('getIpAddress')->willReturn(new IpAddress());
@@ -276,21 +302,31 @@ final class EventLoggerTest extends TestCase
      */
     private function getContactIdsOfPersistedLogs(array $contactIds): array
     {
-        $event = $this->createStub(Event::class);
-        $event->method('getId')->willReturn(7);
-
         $eventLogger = $this->getLogger();
         foreach ($contactIds as $contactId) {
-            $contact = new Lead();
-            $contact->setId($contactId);
-            $log = $this->createStub(LeadEventLog::class);
-            $log->method('getId')->willReturn($contactId);
-            $log->method('getLead')->willReturn($contact);
-            $log->method('getEvent')->willReturn($event);
-            $eventLogger->queueToPersist($log);
+            $eventLogger->queueToPersist($this->createLog($contactId, 1));
         }
 
         return array_values($eventLogger->persistQueuedLogs()->map(fn (LeadEventLog $log): int => $log->getLead()->getId())->toArray());
+    }
+
+    /**
+     * Creates the log of a contact for event 7.
+     */
+    private function createLog(int $contactId, int $rotation): LeadEventLog
+    {
+        $event = $this->createStub(Event::class);
+        $event->method('getId')->willReturn(7);
+        $contact = new Lead();
+        $contact->setId($contactId);
+
+        $log = $this->createStub(LeadEventLog::class);
+        $log->method('getId')->willReturn($contactId);
+        $log->method('getLead')->willReturn($contact);
+        $log->method('getEvent')->willReturn($event);
+        $log->method('getRotation')->willReturn($rotation);
+
+        return $log;
     }
 
     private function getLogger(): EventLogger

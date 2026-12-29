@@ -171,6 +171,19 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         $commandTester->assertCommandIsSuccessful();
     }
 
+    public function testResumeCommandReportsTheLockedContactInEachRunOfAProcess(): void
+    {
+        $this->createStuckEvents();
+
+        $this->lockContact($this->contacts[1]);
+        $this->resumeCampaign();
+        $commandTester = $this->resumeCampaign();
+
+        $this->assertSame([10, 0, 10], $this->getPoints());
+        $this->assertStringContainsString('1 event did not run, because another process keeps its contact locked.', $commandTester->getDisplay());
+        $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
+    }
+
     /**
      * The last contact of a batch is also the first one of the next batch, so its event gets another try in the same run.
      */
