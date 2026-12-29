@@ -229,6 +229,11 @@
     "component-dir": "media/assets",
     "process-timeout": 5000,
     "sort-packages": true,
+    "audit": {
+      "ignore": {
+        "PKSA-8t27-w1tz-x58n": "LightSAML only verifies signatures with the identity provider certificate from the SAML settings. The fix (xmlseclibs 5.0.3) requires PHP 8.3 and rejects AES-CBC and SHA-1 SAML responses."
+      }
+    },
     "allow-plugins": {
       "composer/installers": true,
       "composer/package-versions-deprecated": true,
