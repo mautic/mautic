@@ -239,6 +239,14 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
                 'function'  => 'COUNT',
             ],
         ]);
+        $report->setFilters([
+            [
+                'column'    => 'al.object',
+                'glue'      => 'and',
+                'value'     => 'lead',
+                'condition' => 'eq',
+            ],
+        ]);
         self::getContainer()->get(ReportModel::class)->saveEntity($report);
 
         $this->client->request('GET', '/s/reports/view/'.$report->getId());
