@@ -75,6 +75,7 @@ final class ConfigTypeTest extends TypeTestCase
         $preferenceCenterList           = new PreferenceCenterListType($pageModelMock, $permsMock);
         $configMonitoredEmail           = new ConfigMonitoredEmailType(new EventDispatcher());
         $this->mailbox                  = $this->createMock(Mailbox::class);
+        $this->mailbox->method('isConfigured')->willReturn(true);
         $this->mailbox->expects($this->never())->method('getListingFolders');
         $configMonitoredMailboxes       = new ConfigMonitoredMailboxesType($this->mailbox);
         $dsnValidator                   = new DsnValidator($this->createStub(TransportFactory::class));
@@ -216,6 +217,24 @@ final class ConfigTypeTest extends TypeTestCase
 
         $this->assertTrue($form->isSynchronized());
         $this->assertSame('Archive', $form->getData()['folder']);
+    }
+
+    public function testWhitespaceOnlyFolderDiscoveredByConnectionTestCanBeSaved(): void
+    {
+        $form = $this->factory->create(
+            ConfigMonitoredMailboxesType::class,
+            [],
+            [
+                'mailbox'          => 'EmailBundle_bounces',
+                'default_folder'   => 'INBOX',
+                'general_settings' => [],
+            ]
+        );
+
+        $form->submit(['folder' => '   ']);
+
+        $this->assertTrue($form->get('folder')->isSynchronized());
+        $this->assertSame('   ', $form->getData()['folder']);
     }
 
     public function testConfiguredDefaultFolderIsAvailableWithoutConnectingToImap(): void

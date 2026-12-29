@@ -200,7 +200,7 @@ final class ConfigMonitoredMailboxesType extends AbstractType
                 $submitted = $event->getData();
                 $folder    = is_array($submitted) ? ($submitted['folder'] ?? null) : null;
 
-                if (!is_string($folder) || '' === trim($folder) || str_contains($folder, "\0") || array_key_exists($folder, $choices)) {
+                if (!is_string($folder) || '' === $folder || str_contains($folder, "\0") || array_key_exists($folder, $choices)) {
                     return;
                 }
 
