@@ -12,6 +12,7 @@ use Predis\Cluster\ClusterStrategy;
 use Predis\Command\Processor\KeyPrefixProcessor;
 use Predis\Connection\Cluster\PredisCluster;
 use Predis\Connection\Cluster\RedisCluster;
+use Predis\Connection\NodeConnectionInterface;
 use Predis\Connection\Replication\SentinelReplication;
 
 final class PRedisConnectionHelperTest extends TestCase
@@ -103,5 +104,14 @@ final class PRedisConnectionHelperTest extends TestCase
         $sentinelReplication = ($options->aggregate)(['tcp://1.1.1.1'], $options);
         $this->assertInstanceOf(SentinelReplication::class, $sentinelReplication);
         $this->assertInstanceOf(MasterOnlyStrategy::class, $sentinelReplication->getReplicationStrategy());
+    }
+
+    public function testClientTakesAResolvedAddress(): void
+    {
+        $client = PRedisConnectionHelper::createClient(PRedisConnectionHelper::getRedisEndpoints('redis://127.0.0.1:6380'), []);
+
+        $connection = $client->getConnection();
+        $this->assertInstanceOf(NodeConnectionInterface::class, $connection);
+        $this->assertSame('127.0.0.1:6380', (string) $connection);
     }
 }
