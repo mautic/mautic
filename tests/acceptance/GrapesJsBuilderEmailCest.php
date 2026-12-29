@@ -110,7 +110,7 @@ JS,
 
         $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
         $document = new DOMDocument();
-        $document->loadHTML($savedHtml);
+        $document->loadHTML($savedHtml, LIBXML_NOERROR | LIBXML_NOWARNING);
         $paragraphs = [];
         foreach ($document->getElementsByTagName('p') as $paragraph) {
             $paragraphs[trim($paragraph->textContent)] = $paragraph->getAttribute('style');
@@ -188,7 +188,7 @@ const editor = window.grapesjsCkeditorData.editor;
 editor.setData('<p>Intro</p>');
 editor.model.change(writer => writer.setSelection(editor.model.document.getRoot().getChild(0), arguments[0]));
 JS, [$example['offset']]);
-        $I->assertTrue($this->pasteCanvasHtml($I, '<p>First</p><h2 style="font-family:Arial">Second</h2><p style="font-family:Arial">Third</p>'));
+        $I->assertTrue($this->pasteCanvasHtml($I, '<p>First</p><h2 style="font-family:Arial">Second</h2><p style="font-family:Arial">Third</p>', false));
         $I->waitForJS("return document.querySelector('[contenteditable=\"true\"] > h2')?.textContent === 'Second';", AcceptanceTester::TIMEOUT);
         $html = (string) $I->executeJS('return window.grapesjsCkeditorData.editor.getData();');
         $I->switchToIFrame();
@@ -197,7 +197,7 @@ JS, [$example['offset']]);
         $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
         foreach ([$html, $savedHtml] as $content) {
             $document = new DOMDocument();
-            $document->loadHTML($content);
+            $document->loadHTML($content, LIBXML_NOERROR | LIBXML_NOWARNING);
             $xpath = new DOMXPath($document);
             $I->assertSame(0, $xpath->query('//*[contains(@style, "font-family")][contains(., "Intro") or contains(., "In") or contains(., "tro")]')->length);
             $I->assertSame(1, $xpath->query('//span[contains(@style, "font-family") and contains(., "First")]')->length);
@@ -415,7 +415,7 @@ JS
         );
     }
 
-    private function pasteCanvasHtml(AcceptanceTester $I, string $html): bool
+    private function pasteCanvasHtml(AcceptanceTester $I, string $html, bool $replaceSelection = true): bool
     {
         return (bool) $I->executeJS(
             <<<'JS'
@@ -425,6 +425,7 @@ if (!target) {
     return false;
 }
 
+if (arguments[1]) {
 target.focus();
 const range = document.createRange();
 range.selectNodeContents(target);
@@ -433,6 +434,7 @@ selection.removeAllRanges();
 selection.addRange(range);
 const editor = window.grapesjsCkeditorData.editor;
 editor.model.change((writer) => writer.setSelection(editor.model.document.getRoot(), 'in'));
+}
 
 const data = new DataTransfer();
 data.setData('text/html', html);
@@ -443,7 +445,7 @@ target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles:
 
 return true;
 JS,
-            [$html]
+            [$html, $replaceSelection]
         );
     }
 
