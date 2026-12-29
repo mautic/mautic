@@ -117,4 +117,31 @@ class LogRepository extends CommonRepository
 
         return null;
     }
+
+    /**
+     * Counts the logs that are newer than the webhook's last log with a 2** status code.
+     */
+    public function countFailuresSinceLastSuccess(int $webhookId): int
+    {
+        $connection    = $this->getEntityManager()->getConnection();
+        $lastSuccessId = $connection->createQueryBuilder()
+            ->select('MAX(id)')
+            ->from($this->getTableName())
+            ->where('webhook_id = :webhookId')
+            ->andWhere('status_code >= 200')
+            ->andWhere('status_code < 300')
+            ->setParameter('webhookId', $webhookId, ParameterType::INTEGER)
+            ->executeQuery()
+            ->fetchOne();
+
+        return (int) $connection->createQueryBuilder()
+            ->select('COUNT(id)')
+            ->from($this->getTableName())
+            ->where('webhook_id = :webhookId')
+            ->andWhere('id > :lastSuccessId')
+            ->setParameter('webhookId', $webhookId, ParameterType::INTEGER)
+            ->setParameter('lastSuccessId', (int) $lastSuccessId, ParameterType::INTEGER)
+            ->executeQuery()
+            ->fetchOne();
+    }
 }
