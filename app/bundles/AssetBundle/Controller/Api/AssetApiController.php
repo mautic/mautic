@@ -14,6 +14,7 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
@@ -89,11 +90,6 @@ final class AssetApiController extends CommonApiController
                 }
             } elseif ('remote' === $parameters['storageLocation']) {
                 $parameters['remotePath'] = $parameters['file'];
-                $entity->setTitle($parameters['title']);
-                $entity->setStorageLocation('remote');
-                $entity->setRemotePath($parameters['remotePath']);
-                $entity->preUpload();
-                $entity->upload();
             }
 
             unset($parameters['file']);
@@ -107,5 +103,21 @@ final class AssetApiController extends CommonApiController
         }
 
         return $parameters;
+    }
+
+    /**
+     * Reads the data of a new remote file, once the form has accepted its URL.
+     *
+     * @param Asset                $entity     the asset to save
+     * @param FormInterface<Asset> $form       the submitted form
+     * @param array<string, mixed> $parameters the values sent to the form
+     * @param string               $action     "new" or "edit"
+     */
+    protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit'): void
+    {
+        if ($entity->isRemote() && isset($parameters['remotePath'])) {
+            $entity->preUpload();
+            $entity->upload();
+        }
     }
 }
