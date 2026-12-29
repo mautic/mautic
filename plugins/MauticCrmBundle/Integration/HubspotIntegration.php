@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Helper\ArrayHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\EmailBundle\Helper\EmailValidator;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
+use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\StagesChangeLog;
 use Mautic\StageBundle\Entity\Stage;
@@ -219,7 +220,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
      *
      * @param array $leadData All the lead fields mapped
      */
-    public function formatLeadDataForCreateOrUpdate(array $leadData, $lead, bool $updateLink = false): array
+    public function formatLeadDataForCreateOrUpdate(array $leadData, Lead $lead, bool $updateLink = false): array
     {
         $formattedLeadData = [];
 
@@ -310,7 +311,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
         }
     }
 
-    public function amendLeadDataBeforeMauticPopulate($data, $object): array
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object): array
     {
         if (!isset($data['properties'])) {
             return [];
@@ -330,7 +331,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
         return $fieldsValues;
     }
 
-    public function getLeads(array $params = [], $query = null, &$executed = null, array $result = [], string $object = 'Lead'): array
+    public function getLeads(array $params = [], array|string|null $query = null, array|int|null &$executed = null, array $result = [], string $object = 'Lead'): array
     {
         if (!is_array($executed)) {
             $executed = [
@@ -382,7 +383,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
     /**
      * @param array<string, mixed> $params
      */
-    public function getCompanies(array $params = [], int|string|false $id = false, &$executed = null)
+    public function getCompanies(array $params = [], int|string|false $id = false, ?int &$executed = null): Company|int|null
     {
         $results = [];
         try {
@@ -539,7 +540,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
         );
         $this->amendLeadDataBeforePush($mappedData);
 
-        if (empty($mappedData)) {
+        if ($mappedData === []) {
             return false;
         }
 
@@ -572,7 +573,7 @@ final class HubspotIntegration extends CrmAbstractIntegration
     /**
      * Amend mapped lead data before pushing to CRM.
      */
-    public function amendLeadDataBeforePush(&$mappedData): void
+    public function amendLeadDataBeforePush(array &$mappedData): void
     {
         foreach ($mappedData as &$data) {
             $data = str_replace('|', ';', $data);

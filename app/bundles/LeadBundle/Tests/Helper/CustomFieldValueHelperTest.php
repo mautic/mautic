@@ -69,6 +69,13 @@ final class CustomFieldValueHelperTest extends TestCase
         $this->assertNull(CustomFieldValueHelper::normalize(null, CustomFieldValueHelper::TYPE_SELECT, $properties));
     }
 
+    public function testNormalizeNullSelectValueMatchesABlankOption(): void
+    {
+        $properties = serialize(['list' => [['label' => 'Unset', 'value' => ''], ['label' => 'First option', 'value' => 'first']]]);
+
+        $this->assertSame('Unset', CustomFieldValueHelper::normalize(null, CustomFieldValueHelper::TYPE_SELECT, $properties));
+    }
+
     public function testNormalizeValueSelectWithoutProperties(): void
     {
         $fields['core']['test'] = [

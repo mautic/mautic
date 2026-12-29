@@ -132,7 +132,7 @@ final class LeadEventLogRepository extends CommonRepository
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'lead_event_log')
-            ->set('lead_id', $toLeadId)
+            ->set('lead_id', (string) $toLeadId)
             ->where('lead_id = '.$fromLeadId)
             ->executeStatement();
     }

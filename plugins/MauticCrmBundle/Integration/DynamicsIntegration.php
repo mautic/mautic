@@ -179,7 +179,7 @@ final class DynamicsIntegration extends CrmAbstractIntegration
      *
      * @return mixed[]
      */
-    public function populateLeadData($lead, array $config = [], $object = 'Contacts'): array
+    public function populateLeadData($lead, array $config = [], string $object = 'Contacts'): array
     {
         if ('company' === $object) {
             $object = 'accounts';
@@ -283,7 +283,7 @@ final class DynamicsIntegration extends CrmAbstractIntegration
     /**
      * @param Lead  $lead
      *
-     * @return array|bool
+     * @return array|bool|string
      */
     public function pushLead($lead, array $config = [])
     {
@@ -297,7 +297,7 @@ final class DynamicsIntegration extends CrmAbstractIntegration
 
         $this->amendLeadDataBeforePush($mappedData);
 
-        if (empty($mappedData)) {
+        if ($mappedData === []) {
             return false;
         }
 
@@ -314,7 +314,7 @@ final class DynamicsIntegration extends CrmAbstractIntegration
                 /** @var ResponseInterface $response */
                 $response = $this->getApiHelper()->createLead($mappedData, $lead);
                 // OData-EntityId: https://clientname.crm.dynamics.com/api/data/v8.2/contacts(9844333b-c955-e711-80f1-c4346bad526c)
-                $header = $response->getHeader('OData-EntityId');
+                $header = $response->getHeaderLine('OData-EntityId');
                 if (preg_match('/contacts\((.+)\)/', $header, $out)) {
                     $id                = $out[1];
                     $integrationEntity = new IntegrationEntity();
@@ -341,11 +341,9 @@ final class DynamicsIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * @param array|null $query
-     *
      * @param-out int $executed
      */
-    public function getLeads(array $params = [], $query = null, &$executed = null, ?array $result = [], string $object = 'contacts'): int
+    public function getLeads(array $params = [], array|string|null $query = null, array|int|null &$executed = null, ?array $result = [], string $object = 'contacts'): int
     {
         if ('Contacts' === $object) {
             $object = 'contacts';
@@ -504,11 +502,8 @@ final class DynamicsIntegration extends CrmAbstractIntegration
 
     /**
      * Amend mapped lead data before creating to Mautic.
-     *
-     * @param array  $data
-     * @param string $object
      */
-    public function amendLeadDataBeforeMauticPopulate($data, $object = null): array
+    public function amendLeadDataBeforeMauticPopulate(mixed $data, ?string $object = null): array
     {
         if ('company' === $object) {
             $object = 'accounts';

@@ -226,7 +226,7 @@ final class HitRepository extends CommonRepository
     /**
      * Get the number of bounces.
      *
-     * @param array|string $pageIds
+     * @param array|int|string $pageIds
      *
      * @return mixed[]
      */
@@ -477,11 +477,11 @@ final class HitRepository extends CommonRepository
         return $query->executeQuery()->fetchAllAssociative();
     }
 
-    public function updateLeadByTrackingId($leadId, $newTrackingId, $oldTrackingId): void
+    public function updateLeadByTrackingId(int|string $leadId, ?string $newTrackingId, string $oldTrackingId): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'page_hits')
-            ->set('lead_id', (int) $leadId)
+            ->set('lead_id', (string) (int) $leadId)
             ->set('tracking_id', ':newTrackingId')
             ->where(
                 $q->expr()->eq('tracking_id', ':oldTrackingId')
@@ -496,12 +496,12 @@ final class HitRepository extends CommonRepository
     /**
      * Updates lead ID (e.g. after a lead merge).
      */
-    public function updateLead($fromLeadId, $toLeadId): void
+    public function updateLead(int $fromLeadId, int $toLeadId): void
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'page_hits')
-            ->set('lead_id', (int) $toLeadId)
-            ->where('lead_id = '.(int) $fromLeadId)
+            ->set('lead_id', (string) $toLeadId)
+            ->where('lead_id = '.$fromLeadId)
             ->executeStatement();
     }
 

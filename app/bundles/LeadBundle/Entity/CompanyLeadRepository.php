@@ -39,7 +39,7 @@ final class CompanyLeadRepository extends CommonRepository
                 // Only one company should be set as primary so reset all in order to let the entity update the one
                 $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
                     ->update(MAUTIC_TABLE_PREFIX.'companies_leads')
-                    ->set('is_primary', 0);
+                    ->set('is_primary', '0');
 
                 $qb->where(
                     $qb->expr()->in('lead_id', ':leadIds')
@@ -51,8 +51,12 @@ final class CompanyLeadRepository extends CommonRepository
         parent::saveEntities($entities);
     }
 
-    public function getCompaniesByLeadId($leadId, $companyId = null, ?bool $onlyPrimary = null): array
+    public function getCompaniesByLeadId(int|string|null $leadId, int|string|null $companyId = null, ?bool $onlyPrimary = null): array
     {
+        if (null === $leadId) {
+            return [];
+        }
+
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
         $q->select('cl.company_id, cl.date_added as date_associated, cl.is_primary, comp.*')
@@ -151,7 +155,7 @@ final class CompanyLeadRepository extends CommonRepository
         return $q->executeQuery()->fetchAllAssociative();
     }
 
-    public function getLatestCompanyForLead($leadId): array
+    public function getLatestCompanyForLead(int|string $leadId): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
 
@@ -173,7 +177,7 @@ final class CompanyLeadRepository extends CommonRepository
     /**
      * @return mixed[]
      */
-    public function getCompanyLeadEntity($leadId, $companyId): array
+    public function getCompanyLeadEntity(int $leadId, int $companyId): array
     {
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->select('cl.is_primary, cl.lead_id, cl.company_id')

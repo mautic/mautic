@@ -866,7 +866,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this->companyChangeLog;
     }
 
-    public function addPushIDEntry($identifier, bool $enabled = true, bool $mobile = false): static
+    public function addPushIDEntry(string $identifier, bool $enabled = true, bool $mobile = false): static
     {
         $entity = new PushID();
 
@@ -1148,7 +1148,10 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
         return $this->tags;
     }
 
-    public function setTags($tags): static
+    /**
+     * @param Collection<string, Tag> $tags
+     */
+    public function setTags(Collection $tags): static
     {
         $this->tags = $tags;
 

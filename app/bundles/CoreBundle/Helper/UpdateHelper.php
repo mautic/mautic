@@ -3,7 +3,9 @@
 namespace Mautic\CoreBundle\Helper;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\RequestOptions;
 use Mautic\CoreBundle\Helper\Update\Exception\CouldNotFetchLatestVersionException;
 use Mautic\CoreBundle\Helper\Update\Exception\LatestVersionSupportedException;
@@ -14,7 +16,6 @@ use Mautic\CoreBundle\Helper\Update\PreUpdateChecks\PreUpdateCheckError;
 use Mautic\CoreBundle\Helper\Update\PreUpdateChecks\PreUpdateCheckResult;
 use Mautic\CoreBundle\Release\Metadata;
 use Monolog\Logger;
-use Psr\Http\Message\ResponseInterface;
 
 /**
  * Helper class for fetching update data.
@@ -111,7 +112,7 @@ final class UpdateHelper
                 'message' => 'mautic.core.updater.error.fetching.updates',
             ];
         } catch (RequestException $updateCacheDataNeedsToBeRefreshedException) {
-            if ($updateCacheDataNeedsToBeRefreshedException->getResponse() instanceof ResponseInterface) {
+            if ($updateCacheDataNeedsToBeRefreshedException instanceof ResponseException) {
                 $this->logger->error(
                     sprintf(
                         'UPDATE CHECK: Could not fetch a release list: %s (%s)',
@@ -236,7 +237,7 @@ final class UpdateHelper
 
             $this->client->request('POST', $statUrl, $options);
         } catch (RequestException $exception) {
-            if ($exception->getResponse() instanceof ResponseInterface) {
+            if ($exception instanceof ResponseException) {
                 $this->logger->error(
                     sprintf(
                         'STAT UPDATE: Error communicating with the stat server: %s (%s)',
@@ -282,6 +283,7 @@ final class UpdateHelper
     /**
      * @throws CouldNotFetchLatestVersionException
      * @throws LatestVersionSupportedException
+     * @throws GuzzleException
      */
     private function fetchLatestCompatibleVersion(string $updateStability): Release
     {

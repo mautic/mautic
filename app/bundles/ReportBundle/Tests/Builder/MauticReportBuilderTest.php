@@ -16,7 +16,6 @@ use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Event\ReportFilterConditionEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Helper\RelativeDateHelper;
-use Mautic\ReportBundle\ReportEvents;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -411,7 +410,7 @@ final class MauticReportBuilderTest extends TestCase
         // a second copy of the same column.
         $dispatcher = new EventDispatcher();
         $dispatcher->addListener(
-            ReportEvents::REPORT_ON_GENERATE,
+            ReportGeneratorEvent::class,
             function (ReportGeneratorEvent $event): void {
                 $event->getQueryBuilder()->addGroupBy('ph.url');
             }

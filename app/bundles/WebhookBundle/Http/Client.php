@@ -3,10 +3,10 @@
 namespace Mautic\WebhookBundle\Http;
 
 use GuzzleHttp\Psr7\Request;
-use Http\Client\Exception;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PrivateAddressChecker;
 use Mautic\WebhookBundle\Exception\PrivateAddressException;
+use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\ResponseInterface;
 
 final readonly class Client
@@ -19,15 +19,15 @@ final readonly class Client
     }
 
     /**
-     * @throws Exception
+     * @throws ClientExceptionInterface
      */
     public function post(string $url, array $payload, ?string $secret = null): ResponseInterface
     {
         $jsonPayload = json_encode($payload);
-        $signature   = null === $secret ? null : base64_encode(hash_hmac('sha256', $jsonPayload, $secret, true));
+        $signature   = null === $secret ? '' : base64_encode(hash_hmac('sha256', $jsonPayload, $secret, true));
         $headers     = [
             'Content-Type'      => 'application/json',
-            'X-Origin-Base-URL' => $this->coreParametersHelper->get('site_url'),
+            'X-Origin-Base-URL' => (string) $this->coreParametersHelper->get('site_url'),
             'Webhook-Signature' => $signature,
             'User-Agent'        => 'Webhook',
         ];

@@ -1996,6 +1996,33 @@
       "contributions": [
         "userTesting"
       ]
+    },
+    {
+      "login": "davidcelekli",
+      "name": "David M. Celekli",
+      "avatar_url": "https://avatars.githubusercontent.com/u/318849139?v=4",
+      "profile": "http://davidcelekli.com",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "przemekperon",
+      "name": "Przemek Peron",
+      "avatar_url": "https://avatars.githubusercontent.com/u/169778?v=4",
+      "profile": "https://redkorn.pl",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "Engsam1990",
+      "name": "Samuel Muthui",
+      "avatar_url": "https://avatars.githubusercontent.com/u/160041254?v=4",
+      "profile": "https://samuelmuthui.top",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,

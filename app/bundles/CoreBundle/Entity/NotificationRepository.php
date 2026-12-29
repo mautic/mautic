@@ -25,7 +25,7 @@ final class NotificationRepository extends CommonRepository
     /**
      * Mark user notifications as read.
      */
-    public function markAllReadForUser($userId): void
+    public function markAllReadForUser(?int $userId): void
     {
         $this->getEntityManager()->getConnection()->update(MAUTIC_TABLE_PREFIX.'notifications', ['is_read' => 1], ['user_id' => (int) $userId]);
     }
@@ -33,7 +33,7 @@ final class NotificationRepository extends CommonRepository
     /**
      * @throws InvalidArgumentException
      */
-    public function clearNotificationsForUser($userId, $id = null, $limit = null): void
+    public function clearNotificationsForUser(?int $userId, ?int $id = null, ?int $limit = null): void
     {
         if (!empty($id)) {
             $this->getEntityManager()->getConnection()->update(
@@ -50,7 +50,7 @@ final class NotificationRepository extends CommonRepository
             // Only mark the first 30 read
             $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
             $qb->update(MAUTIC_TABLE_PREFIX.'notifications')
-                ->set('is_read', 1)
+                ->set('is_read', '1')
                 ->where('user_id = '.(int) $userId.' AND is_read = 0')
                 ->orderBy('id');
 
@@ -82,7 +82,7 @@ final class NotificationRepository extends CommonRepository
     /**
      * Fetch notifications for this user.
      */
-    public function getNotifications($userId, $afterId = null, bool $includeRead = false, $type = null, $limit = null): array
+    public function getNotifications(?int $userId, int|string|null $afterId = null, bool $includeRead = false, ?string $type = null, ?int $limit = null): array
     {
         $qb = $this->createQueryBuilder('n');
 

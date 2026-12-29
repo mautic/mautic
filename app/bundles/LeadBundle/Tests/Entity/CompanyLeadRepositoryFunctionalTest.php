@@ -12,6 +12,13 @@ use Mautic\LeadBundle\Entity\Lead;
 
 final class CompanyLeadRepositoryFunctionalTest extends MauticMysqlTestCase
 {
+    public function testMissingContactIdReturnsNoCompanies(): void
+    {
+        $repository = $this->getService(CompanyLeadRepository::class);
+
+        $this->assertSame([], $repository->getCompaniesByLeadId(null));
+    }
+
     public function testGetCompaniesByLeadIds(): void
     {
         $companyA = $this->createCompany('Company A');
