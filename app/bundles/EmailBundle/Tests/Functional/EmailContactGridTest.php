@@ -7,17 +7,23 @@ namespace Mautic\EmailBundle\Tests\Functional;
 use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\OptimisticLockException;
 use Doctrine\Persistence\Mapping\MappingException;
+use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\CoreBundle\Tests\Functional\UserEntityTrait;
+use Mautic\EmailBundle\Controller\EmailController;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Bridge\Doctrine\DataCollector\DoctrineDataCollector;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ControllerEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 final class EmailContactGridTest extends MauticMysqlTestCase
 {
@@ -137,13 +143,34 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
 
         $this->assertResponseIsSuccessful();
-        $content = $crawler->html();
-        $this->assertLessThan(
-            strpos($content, "/s/contacts/view/{$contactOne->getId()}"),
-            strpos($content, "/s/contacts/view/{$contactTwo->getId()}"),
-            'The newest contact comes first.'
-        );
+        $this->assertSame([$contactTwo->getId(), $contactOne->getId()], $this->getContactIds($crawler), 'The newest contact comes first.');
         $this->assertStringContainsString('ORDER BY entity.lead_id DESC', implode(' ', $this->getContactStatements()));
+    }
+
+    /**
+     * A plugin can show contacts without a join table.
+     */
+    public function testContactsWithoutJoinTableAreCountedAndSorted(): void
+    {
+        [$email, $contactOne, $contactTwo] = $this->setupData();
+        $this->em->flush();
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(KernelEvents::CONTROLLER, static function (ControllerEvent $event): void {
+            $controller = is_array($event->getController()) ? $event->getController()[0] : null;
+            if ($controller instanceof EmailController) {
+                $pageHelperFactory = self::getContainer()->get(PageHelperFactoryInterface::class);
+                $event->setController(\Closure::bind(
+                    fn (Request $request, int $objectId): Response => $this->generateContactsGrid($request, $pageHelperFactory, $objectId, 1, [], 'email', ''),
+                    $controller,
+                    $controller
+                ));
+            }
+        });
+
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('2 items', $crawler->filter('.pagination-wrapper')->text());
+        $this->assertSame([$contactTwo->getId(), $contactOne->getId()], $this->getContactIds($crawler), 'The newest contact comes first.');
     }
 
     public function testSearchCountsOnlyTheContactsItFinds(): void
@@ -157,6 +184,16 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $this->assertStringContainsString('1 item', $crawler->filter('.pagination-wrapper')->text());
         $this->assertStringContainsString($contactOne->getName(), $crawler->text());
         $this->assertStringNotContainsString($contactTwo->getName(), $crawler->text());
+    }
+
+    /**
+     * @return int[] the IDs of the contacts that the page links to, in the order of the page
+     */
+    private function getContactIds(Crawler $crawler): array
+    {
+        preg_match_all('#/s/contacts/view/(\d+)#', $crawler->html(), $matches);
+
+        return array_values(array_unique(array_map(intval(...), $matches[1])));
     }
 
     /**
