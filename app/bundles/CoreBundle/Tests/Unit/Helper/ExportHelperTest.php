@@ -166,8 +166,7 @@ final class ExportHelperTest extends TestCase
     #[DataProvider('unusableAssetProvider')]
     public function testWriteToZipFileFailsWithoutLeavingFilesBehind(string $assetPath, string $expectedMessage, bool $warningsAsExceptions): void
     {
-        $customDir  = sys_get_temp_dir().'/export_test_'.bin2hex(random_bytes(8));
-        $jsonOutput = json_encode(['id' => bin2hex(random_bytes(16))]);
+        $customDir = sys_get_temp_dir().'/export_test_'.bin2hex(random_bytes(8));
         mkdir($customDir);
 
         if ($warningsAsExceptions) {
@@ -177,7 +176,7 @@ final class ExportHelperTest extends TestCase
 
         $message = null;
         try {
-            $this->exportHelper->writeToZipFile($jsonOutput, [$assetPath], $customDir);
+            $this->exportHelper->writeToZipFile('{}', [$assetPath], $customDir);
         } catch (\RuntimeException $exception) {
             $message = $exception->getMessage();
         } finally {
@@ -186,16 +185,11 @@ final class ExportHelperTest extends TestCase
             }
         }
 
-        $remainingFiles     = glob($customDir.'/*');
-        $remainingJsonFiles = array_filter(
-            glob(sys_get_temp_dir().'/entity_data_*'),
-            static fn (string $file): bool => @file_get_contents($file) === $jsonOutput
-        );
+        $remainingFiles = glob($customDir.'/*');
         (new Filesystem())->remove($customDir);
 
         $this->assertStringContainsString($expectedMessage, (string) $message);
         $this->assertSame([], $remainingFiles);
-        $this->assertSame([], $remainingJsonFiles);
     }
 
     /**

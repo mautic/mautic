@@ -276,13 +276,15 @@ class ExportHelper
         try {
             // Other users of the server must not be able to read exports in the system temporary directory.
             // The ZIP file is created first, because ZipArchive keeps the permissions of an existing file.
-            if ('' === $path && (!@touch($zipFilePath) || !@chmod($zipFilePath, 0600))) {
+            $isInTemporaryDirectory = '' === $path || rtrim($path, '/') === rtrim(sys_get_temp_dir(), '/');
+            if ($isInTemporaryDirectory && (!@touch($zipFilePath) || !@chmod($zipFilePath, 0600))) {
                 throw new \RuntimeException(sprintf('Could not create "%s".', $zipFilePath));
             }
 
             // Add the JSON from a file, because addFromString() would keep a second copy of it in memory.
-            // Only the owner can read files created by tempnam().
-            $jsonFilePath = @tempnam(sys_get_temp_dir(), 'entity_data_');
+            // Only the owner can read files created by tempnam(). It is next to the ZIP file, because PHP may not
+            // be allowed to write to the system temporary directory.
+            $jsonFilePath = @tempnam(dirname($zipFilePath), 'entity_data_');
             if (false === $jsonFilePath || strlen($jsonOutput) !== @file_put_contents($jsonFilePath, $jsonOutput)) {
                 throw new \RuntimeException(sprintf('Could not write the export data for "%s" to a temporary file.', $zipFilePath));
             }
