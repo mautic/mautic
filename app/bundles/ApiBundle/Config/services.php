@@ -52,4 +52,8 @@ return function (ContainerConfigurator $configurator): void {
             service('.inner'),
             service('doctrine.orm.entity_manager'),
         ]);
+
+    $services->set(Mautic\ApiBundle\State\ParentAccessProcessor::class)
+        ->decorate('api_platform.doctrine.orm.state.persist_processor', null, -10)
+        ->arg('$persistProcessor', service('.inner'));
 };
