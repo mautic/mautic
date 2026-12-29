@@ -65,7 +65,7 @@ class ChartQuery extends AbstractChart
     ) {
         $this->dateTimeHelper = new DateTimeHelper();
         $this->unit           = $unit ?? $this->getTimeUnitFromDateRange($dateFrom, $dateTo);
-        $this->isTimeUnit     = in_array($this->unit, ['H', 'i', 's']);
+        $this->isTimeUnit     = in_array($this->unit, ['H', 'i', 's'], true);
         $this->setDateRange($dateFrom, $dateTo);
     }
 

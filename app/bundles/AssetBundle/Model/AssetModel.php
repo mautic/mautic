@@ -29,11 +29,13 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadDevice;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
 use Mautic\LeadBundle\Tracker\Service\DeviceCreatorService\DeviceCreatorServiceInterface;
 use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServiceInterface;
+use Mautic\LeadBundle\Tracker\UntrackedTrackingId;
 use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -174,7 +176,7 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
                         $deviceDetector->parse();
                         $currentDevice                             = $this->deviceCreatorService->getCurrentFromDetector($deviceDetector, $lead);
                         $trackedDevice                             = $this->deviceTrackingService->trackCurrentDevice($currentDevice, false);
-                        $trackingId                                = $trackedDevice->getTrackingId();
+                        $trackingId                                = $this->getDownloadTrackingId($trackedDevice);
                         $trackingNewlyGenerated                    = !$wasTrackedAlready;
                         $leadClickthrough                          = true;
 
@@ -255,13 +257,16 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
                 $deviceDetector->parse();
                 $currentDevice          = $this->deviceCreatorService->getCurrentFromDetector($deviceDetector, $lead);
                 $trackedDevice          = $this->deviceTrackingService->trackCurrentDevice($currentDevice, false);
-                $trackingId             = $trackedDevice->getTrackingId();
+                $trackingId             = $this->getDownloadTrackingId($trackedDevice);
                 $trackingNewlyGenerated = !$deviceWasTracked;
             }
         }
 
         $isUnique = true;
-        if (!empty($trackingNewlyGenerated)) {
+        if (isset($trackedDevice) && null === $trackedDevice->getTrackingId()) {
+            // The device of a contact who turned tracking off. Without an identifier the download can't count as unique.
+            $isUnique = false;
+        } elseif (!empty($trackingNewlyGenerated)) {
             // Cookie was just generated so this is definitely a unique download
             $isUnique = $trackingNewlyGenerated;
         } elseif (!empty($trackingId)) {
@@ -637,5 +642,14 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
         }
 
         return null;
+    }
+
+    /**
+     * The device of a contact who turned tracking off has no tracking ID, so the download gets a value that leads to no device
+     * but stays the same for the contact, which keeps counts of unique downloads right.
+     */
+    private function getDownloadTrackingId(LeadDevice $device): string
+    {
+        return $device->getTrackingId() ?? UntrackedTrackingId::forContact($device->getLead(), (string) $this->coreParametersHelper->get('secret_key'));
     }
 }

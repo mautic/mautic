@@ -567,7 +567,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             ];
 
             if ($item['click'] && $item['email_id'] && $item['contact_id']) {
-                $item['links_clicked'] = $this->statRepository->getUniqueClickedLinksPerContactAndEmail($item['contact_id'], $item['email_id']);
+                $item['links_clicked'] = $this->statRepository->getUniqueClickedLinksPerContactAndEmail($item['contact_id'], (int) $item['email_id']);
             }
 
             $data[$statId] = $item;
@@ -1927,11 +1927,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
 
     /**
      * Get pie chart data of ignored vs opened emails.
-     *
-     * @param string $dateFrom
-     * @param string $dateTo
      */
-    public function getIgnoredVsReadPieChartData($dateFrom, $dateTo, array $filters = [], bool $canViewOthers = true): array
+    public function getIgnoredVsReadPieChartData(\DateTime $dateFrom, \DateTime $dateTo, array $filters = [], bool $canViewOthers = true): array
     {
         $chart = new PieChart();
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);

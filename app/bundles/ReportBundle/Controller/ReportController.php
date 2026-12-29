@@ -846,7 +846,7 @@ final class ReportController extends AbstractFormController
                         }
 
                         // Build the data rows
-                        $isLastBatch      = (isset($totalPages) && $totalPages === $options['page']);
+                        $isLastBatch      = $totalPages === $options['page'];
                         $reportDataResult = new ReportDataResult($reportData, $batchTotals, $batchDataSize, $isLastBatch);
 
                         // Store batch totals and size

@@ -21,7 +21,7 @@ trait ExpressionHelperTrait
             $parameter = ":{$parameter}";
         }
 
-        $includeIsNull ??= in_array($operator, ['neq', 'notLike', 'notIn']);
+        $includeIsNull ??= in_array($operator, ['neq', 'notLike', 'notIn'], true);
 
         if ($includeIsNull) {
             $expr = $q->expr()->or(

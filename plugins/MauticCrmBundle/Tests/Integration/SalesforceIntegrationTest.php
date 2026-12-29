@@ -18,6 +18,7 @@ use Mautic\PluginBundle\Exception\ApiErrorException;
 use Mautic\PluginBundle\Model\IntegrationEntityModel;
 use Mautic\PluginBundle\Tests\Integration\AbstractIntegrationTestCase;
 use Mautic\UserBundle\Entity\RoleRepository;
+use MauticPlugin\MauticCrmBundle\Api\SalesforceApi;
 use MauticPlugin\MauticCrmBundle\Integration\SalesforceIntegration;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -456,6 +457,36 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
             );
 
         $sf->pushLeadToCampaign($lead, 1, 'Active', ['Lead' => [1]]);
+    }
+
+    public function testPushToCampaignDoesNotUseSalesforceCampaignIdAsLocalMappingId(): void
+    {
+        $this->sfObjects     = ['Contact'];
+        $this->sfMockMethods = ['makeRequest', 'getApiHelper'];
+        $this->setMaxInvocations('getIntegrationsEntityId', 0);
+        $sf = $this->getSalesforceIntegration();
+
+        $lead = new Lead();
+        $lead->setEmail('Lead1@sftest.com');
+        $lead->setId(1);
+
+        $this->integrationEntityModel->expects($this->never())
+            ->method('getEntityByIdAndSetSyncDate');
+
+        $apiHelper = $this->createMock(SalesforceApi::class);
+        $apiHelper->method('checkCampaignMembership')
+            ->willReturn(['00Q1' => '00v1']);
+        $apiHelper->expects($this->once())
+            ->method('syncMauticToSalesforce')
+            ->willReturnCallback(function (array $request): array {
+                $this->assertSame('1-CampaignMember00v1-701A00000000000', $request['compositeRequest'][0]['referenceId']);
+
+                return $this->getSalesforceCompositeResponse($request);
+            });
+
+        $sf->method('getApiHelper')->willReturn($apiHelper);
+
+        $this->assertTrue($sf->pushLeadToCampaign($lead, '701A00000000000', 'Active', ['Lead' => ['00Q1']]));
     }
 
     public function testPushCompany(): void
@@ -937,7 +968,8 @@ final class SalesforceIntegrationTest extends AbstractIntegrationTestCase
                 ]
             );
 
-        $integrationEntityModelMock = $this->createMock(IntegrationEntityModel::class);
+        $integrationEntityModelMock   = $this->createMock(IntegrationEntityModel::class);
+        $this->integrationEntityModel = $integrationEntityModelMock;
 
         $integrationEntityModelMock->method('getEntityByIdAndSetSyncDate')
             ->willReturn(new IntegrationEntity());
