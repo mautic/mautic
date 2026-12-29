@@ -134,4 +134,25 @@ final class PRedisConnectionHelperTest extends TestCase
         $this->assertInstanceOf(NodeConnectionInterface::class, $connection);
         $this->assertSame('127.0.0.1:6380', (string) $connection);
     }
+
+    /**
+     * @param array<string, int|string> $parameters
+     */
+    #[DataProvider('provideSingleParameter')]
+    public function testClientTakesASingleParameter(array $parameters, string $expectedAddress): void
+    {
+        $connection = PRedisConnectionHelper::createClient($parameters, [])->getConnection();
+
+        $this->assertInstanceOf(NodeConnectionInterface::class, $connection);
+        $this->assertSame($expectedAddress, (string) $connection);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, int|string>, string}>
+     */
+    public static function provideSingleParameter(): iterable
+    {
+        yield 'only a port' => [['port' => 6380], '127.0.0.1:6380'];
+        yield 'only a host' => [['host' => 'my-redis'], 'my-redis:6379'];
+    }
 }
