@@ -19,15 +19,18 @@ final readonly class SAMLSubscriber implements EventSubscriberInterface
     ) {
     }
 
+    /**
+     * Runs after the router (32), which sets the route, and before the firewall (8), which starts the SAML login.
+     */
     public static function getSubscribedEvents(): array
     {
         return [
-            KernelEvents::REQUEST => ['onKernelRequest', 256],
+            KernelEvents::REQUEST => ['onKernelRequest', 31],
         ];
     }
 
     /**
-     * Block access to SAML URLs if SAML is disabled.
+     * Block access to the SAML routes if SAML is disabled.
      */
     public function onKernelRequest(RequestEvent $event): void
     {
@@ -35,10 +38,8 @@ final readonly class SAMLSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $request = $event->getRequest();
-        $route   = (string) $request->attributes->get('_route');
-        $path    = $request->getPathInfo();
-        if (!str_contains($route, 'lightsaml') && !str_contains($path, '/saml/')) {
+        $route = (string) $event->getRequest()->attributes->get('_route');
+        if (!str_starts_with($route, 'lightsaml_sp.') && 'mautic_saml_login_retry' !== $route) {
             return;
         }
 
