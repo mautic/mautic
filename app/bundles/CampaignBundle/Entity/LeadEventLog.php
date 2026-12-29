@@ -90,6 +90,8 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
 
     private ?\DateTimeInterface $previousDateTriggered = null;
 
+    private ?Event $previousEvent = null;
+
     /**
      * @var int
      */
@@ -301,6 +303,10 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
 
     public function setEvent(Event $event): static
     {
+        if ($this->event && $this->event !== $event) {
+            $this->previousEvent ??= $this->event;
+        }
+
         $this->event = $event;
 
         if (!$this->campaign) {
@@ -308,6 +314,14 @@ class LeadEventLog implements ChannelInterface, OptimisticLockInterface
         }
 
         return $this;
+    }
+
+    /**
+     * If event was changed by a redirection, this will have the event it had at first.
+     */
+    public function getPreviousEvent(): ?Event
+    {
+        return $this->previousEvent;
     }
 
     /**

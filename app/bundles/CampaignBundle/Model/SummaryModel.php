@@ -40,8 +40,6 @@ class SummaryModel extends AbstractCommonModel
      */
     public function updateSummary(iterable $logs): void
     {
-        $now = new \DateTime();
-
         /** @var LeadEventLog $log */
         foreach ($logs as $log) {
             if (!$log->getDateTriggered()) {
@@ -52,26 +50,16 @@ class SummaryModel extends AbstractCommonModel
 
             $campaign = $log->getCampaign();
             $event    = $log->getEvent();
+            $hour     = $this->getHour($log->getDateTriggered());
+            $this->queueHour($campaign->getId(), $event->getId(), $hour);
 
-            $hours = [$this->getHour($log->getDateTriggered()) => false];
-
-            // A scheduled log leaves the hour it was created in when it is executed, which may have been the last log of that hour
-            if ($log->getPreviousDateTriggered()) {
-                $hours += [$this->getHour($log->getPreviousDateTriggered()) => true];
-            }
-
-            foreach ($hours as $timestamp => $isLeft) {
-                $dateFrom = $now->setTimestamp($timestamp);
-                $dateTo   = (clone $dateFrom)->modify('+1 hour -1 second');
-                $key      = $campaign->getId().'.'.$event->getId().'.'.$timestamp;
-
-                $this->logData[$key] = [
-                    'campaignId' => $campaign->getId(),
-                    'eventId'    => $event->getId(),
-                    'dateFrom'   => clone $dateFrom,
-                    'dateTo'     => clone $dateTo,
-                    'mayBeEmpty' => $isLeft || ($this->logData[$key]['mayBeEmpty'] ?? false),
-                ];
+            // A scheduled log leaves the hour it was created in when it is executed, and its event when that is redirected.
+            // It may have been the last log there.
+            $previousEvent = $log->getPreviousEvent() ?? $event;
+            $previousHour  = $this->getHour($log->getPreviousDateTriggered() ?? $log->getDateTriggered());
+            if ($previousEvent !== $event || $previousHour !== $hour) {
+                $previousCampaign = $previousEvent === $event ? $campaign : $previousEvent->getCampaign();
+                $this->queueHour($previousCampaign->getId(), $previousEvent->getId(), $previousHour, true);
             }
         }
 
@@ -178,6 +166,20 @@ class SummaryModel extends AbstractCommonModel
                 // Not being able to write to the log must not stop the events either
             }
         }
+    }
+
+    private function queueHour(int $campaignId, int $eventId, int $timestamp, bool $mayBeEmpty = false): void
+    {
+        $dateFrom = (new \DateTime())->setTimestamp($timestamp);
+        $key      = $campaignId.'.'.$eventId.'.'.$timestamp;
+
+        $this->logData[$key] = [
+            'campaignId' => $campaignId,
+            'eventId'    => $eventId,
+            'dateFrom'   => $dateFrom,
+            'dateTo'     => (clone $dateFrom)->modify('+1 hour -1 second'),
+            'mayBeEmpty' => $mayBeEmpty || ($this->logData[$key]['mayBeEmpty'] ?? false),
+        ];
     }
 
     private function getHour(\DateTimeInterface $dateTime): int
