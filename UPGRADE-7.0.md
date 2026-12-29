@@ -61,6 +61,9 @@
 - Removed `Mautic\ApiBundle\Security\OAuth2\Firewall::OAuthListener` class as it was empty. Use `FOS\OAuthServerBundle\Security\Firewall\OAuthListener` instead.
 - Removed `Mautic\LeadBundle\Segment\Query\Filter\SegmentReferenceFilterQueryBuilder` as unused.
 
+### Translations
+- Translation key `mautic.campaign.error.export.file_not_found` was replaced by `mautic.campaign.error.export.file_not_created` in the `flashes` domain. The new message has no `%path%` placeholder, because the details are only logged. Update custom translations and plugins that use the old key.
+
 ### Javascript
 - Removed `Mautic.insertTextInEditor` function. Use `Mautic.insertHtmlInEditor` instead.
 - `Mautic.updateLiveSearchButton()` is deprecated and will be removed in Mautic 8.0. It is a no-op because the search field's clear button now updates itself. Remove calls to it from custom JavaScript.
