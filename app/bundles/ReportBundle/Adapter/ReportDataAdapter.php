@@ -25,6 +25,7 @@ final readonly class ReportDataAdapter
         $options['page']            = $reportExportOptions->getPage();
         $options['dateTo']          = $reportExportOptions->getDateTo();
         $options['dateFrom']        = $reportExportOptions->getDateFrom();
+        $options['isExport']        = true;
 
         $data = $this->reportModel->getReportData($report, null, $options);
 
