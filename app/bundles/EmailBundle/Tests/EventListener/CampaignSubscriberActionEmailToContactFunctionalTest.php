@@ -32,6 +32,15 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
 {
     use CreateTestEntitiesTrait;
 
+    protected function setUp(): void
+    {
+        if ('testErrorAfterTheDeliveryDoesNotRepeatTheEmail' === $this->name()) {
+            $this->configParams['campaign_time_wait_on_event_false'] = 'null';
+        }
+
+        parent::setUp();
+    }
+
     public function testOnCampaignTriggerActionSendEmailToContact(): void
     {
         $leadA = $this->createLead('Lead A', 'A', 'lead-a@test.com');
@@ -227,21 +236,23 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
     }
 
     /**
-     * @return iterable<string, array{string, bool}>
+     * @return iterable<string, array{string, bool, int}>
      */
     public static function provideErrorsAfterDelivery(): iterable
     {
-        yield 'marketing email, entity manager stays open' => ['marketing', false];
-        yield 'marketing email, entity manager is closed' => ['marketing', true];
-        yield 'transactional email, entity manager stays open' => ['transactional', false];
-        yield 'transactional email, entity manager is closed' => ['transactional', true];
+        yield 'marketing email, entity manager stays open' => ['marketing', false, 3];
+        yield 'marketing email, entity manager is closed' => ['marketing', true, 3];
+        yield 'marketing email, entity manager is closed before the last contact' => ['marketing', true, 6];
+        yield 'transactional email, entity manager stays open' => ['transactional', false, 3];
+        yield 'transactional email, entity manager is closed' => ['transactional', true, 3];
+        yield 'transactional email, entity manager is closed before the last contact' => ['transactional', true, 6];
     }
 
     /**
-     * The download of the attached asset is counted after the email is sent.
+     * The download of the attached asset is counted after the email is sent. The contacts after the error get the email in the next run, also when failed actions are never retried.
      */
     #[DataProvider('provideErrorsAfterDelivery')]
-    public function testErrorAfterTheDeliveryDoesNotRepeatTheEmail(string $emailType, bool $isEntityManagerClosed): void
+    public function testErrorAfterTheDeliveryDoesNotRepeatTheEmail(string $emailType, bool $isEntityManagerClosed, int $failingDownload): void
     {
         [$campaign, $contactNames] = $this->createCampaignWithEmailAction($emailType);
         $asset                     = new Asset();
@@ -256,8 +267,8 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
         $this->em->clear();
         $numberOfDownloads = 0;
         $assetModel        = $this->createStub(AssetModel::class);
-        $assetModel->method('upDownloadCount')->willReturnCallback(function () use (&$numberOfDownloads, $isEntityManagerClosed): void {
-            if (3 === ++$numberOfDownloads) {
+        $assetModel->method('upDownloadCount')->willReturnCallback(function () use (&$numberOfDownloads, $isEntityManagerClosed, $failingDownload): void {
+            if ($failingDownload === ++$numberOfDownloads) {
                 if ($isEntityManagerClosed) {
                     $this->em->close();
                 }
@@ -269,7 +280,8 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
 
         if ($isEntityManagerClosed) {
             $this->triggerCampaignUntilItStops($campaign);
-            $this->assertSame(3, $numberOfDownloads);
+            $this->assertSame($failingDownload, $numberOfDownloads);
+            $this->assertCount(count($contactNames) - $failingDownload, self::getContainer()->get(LeadEventLogRepository::class)->findBy(['isScheduled' => true]));
             $this->connection->executeStatement('UPDATE '.$this->em->getClassMetadata(LeadEventLog::class)->getTableName().' SET trigger_date = ? WHERE is_scheduled = 1', ['2020-01-01 00:00:00']);
             $this->em->clear();
         }
