@@ -254,7 +254,7 @@ class ExportHelper
      * @param string                    $path      Directory for entity_data.zip. If empty, a uniquely named file is created in the
      *                                             system temporary directory, and the caller has to delete it.
      *
-     * @throws \RuntimeException when the JSON cannot be added to the ZIP file
+     * @throws \RuntimeException when the ZIP file cannot be created
      */
     public function writeToZipFile(string $jsonOutput, array $assetList, string $path): string
     {
@@ -281,25 +281,29 @@ class ExportHelper
             }
 
             $zip = new \ZipArchive();
-            if (true === $zip->open($zipFilePath, \ZipArchive::CREATE)) {
-                if (!$zip->addFile($jsonFilePath, 'entity_data.json')) {
-                    throw new \RuntimeException(sprintf('Could not add the export data to "%s".', $zipFilePath));
-                }
+            if (true !== $zip->open($zipFilePath, \ZipArchive::CREATE)) {
+                throw new \RuntimeException(sprintf('Could not create "%s".', $zipFilePath));
+            }
 
-                foreach ($assetList as $assetPath) {
-                    if (file_exists($assetPath)) {
-                        $zip->addFile($assetPath, 'assets/'.basename($assetPath));
-                    } else {
-                        // Surface the gap instead of silently shipping an archive without the
-                        // file — a missing asset here means the export/share ZIP is incomplete.
-                        $this->logger?->warning('Export asset file not found; skipping it in the ZIP archive.', [
-                            'assetPath' => $assetPath,
-                            'zipFilePath' => $zipFilePath,
-                        ]);
-                    }
-                }
+            if (!$zip->addFile($jsonFilePath, 'entity_data.json')) {
+                throw new \RuntimeException(sprintf('Could not add the export data to "%s".', $zipFilePath));
+            }
 
-                $zip->close();
+            foreach ($assetList as $assetPath) {
+                if (file_exists($assetPath)) {
+                    $zip->addFile($assetPath, 'assets/'.basename($assetPath));
+                } else {
+                    // Surface the gap instead of silently shipping an archive without the
+                    // file — a missing asset here means the export/share ZIP is incomplete.
+                    $this->logger?->warning('Export asset file not found; skipping it in the ZIP archive.', [
+                        'assetPath' => $assetPath,
+                        'zipFilePath' => $zipFilePath,
+                    ]);
+                }
+            }
+
+            if (!@$zip->close()) {
+                throw new \RuntimeException(sprintf('Could not save "%s".', $zipFilePath));
             }
         } finally {
             umask($previousUmask);

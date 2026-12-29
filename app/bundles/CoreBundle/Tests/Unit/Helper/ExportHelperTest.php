@@ -141,12 +141,17 @@ final class ExportHelperTest extends TestCase
 
     public function testWriteToZipFileIsOnlyReadableByOwnerInTemporaryDirectory(): void
     {
-        $umask             = umask();
-        $zipFilePath       = $this->exportHelper->writeToZipFile('{}', [], '');
-        $this->filePaths[] = $zipFilePath;
+        $previousUmask = umask(0022);
 
-        $this->assertSame(0600, fileperms($zipFilePath) & 0777);
-        $this->assertSame($umask, umask());
+        try {
+            $zipFilePath       = $this->exportHelper->writeToZipFile('{}', [], '');
+            $this->filePaths[] = $zipFilePath;
+
+            $this->assertSame(0600, fileperms($zipFilePath) & 0777);
+            $this->assertSame(0022, umask());
+        } finally {
+            umask($previousUmask);
+        }
     }
 
     public function testWriteToZipFileFailsIfJsonCannotBeWritten(): void
@@ -155,6 +160,15 @@ final class ExportHelperTest extends TestCase
         $this->expectExceptionMessage('Could not write the export data');
 
         $this->exportHelper->writeToZipFile('{}', [], sys_get_temp_dir().'/missing_'.bin2hex(random_bytes(8)));
+    }
+
+    public function testWriteToZipFileFailsIfZipCannotBeSaved(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Could not save');
+
+        // A directory cannot be added as a file, so saving the ZIP fails.
+        $this->exportHelper->writeToZipFile('{}', [sys_get_temp_dir()], '');
     }
 
     public function testWriteToZipFileIncludesAssetsWithCustomPath(): void
