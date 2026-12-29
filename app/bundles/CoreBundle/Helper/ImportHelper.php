@@ -296,7 +296,7 @@ class ImportHelper
     }
 
     /**
-     * Removes the elements and attributes of an SVG file that can run code when a browser opens the file, "foreignObject" included, because it can hold HTML. Data URLs with images stay. Entities are not read from the network.
+     * Removes what can run code when a browser opens an SVG file: scripts, HTML, event attributes, links that are not safe and animations of links. Only the root element is saved, without the document type and its entities. Entities are not read from the network.
      *
      * @return bool false when the file is not valid XML, so no browser shows it as an image
      */
@@ -318,7 +318,7 @@ class ImportHelper
         }
 
         $xpath    = new \DOMXPath($document);
-        $elements = $xpath->query('//*[local-name()="script" or local-name()="handler" or local-name()="foreignObject"]');
+        $elements = $xpath->query('//*[local-name()="script" or local-name()="handler" or local-name()="foreignObject" or namespace-uri()="http://www.w3.org/1999/xhtml" or contains(@attributeName, "href")]');
         foreach (iterator_to_array($elements ?: []) as $element) {
             $element->parentNode?->removeChild($element);
         }
@@ -329,15 +329,25 @@ class ImportHelper
             }
         }
 
-        return false !== $document->save($filePath);
+        $document->encoding = 'UTF-8';
+
+        return null !== $document->documentElement && false !== file_put_contents($filePath, $document->saveXML($document->documentElement));
     }
 
+    /**
+     * Tells whether an attribute of an SVG handles an event, or is a link with a scheme other than http, https, mailto or an image as a data URL. Browsers skip white space and control characters in a scheme.
+     */
     private function isExecutableSvgAttribute(\DOMAttr $attribute): bool
     {
-        $name = strtolower($attribute->nodeName);
+        $name = strtolower((string) $attribute->localName);
+        if (str_starts_with($name, 'on')) {
+            return true;
+        }
 
-        return str_starts_with($name, 'on')
-            || (in_array($name, ['href', 'xlink:href', 'src'], true) && 1 === preg_match('#^\s*(?:javascript:|data:text/html)#i', (string) $attribute->nodeValue));
+        $url = (string) preg_replace('/[\x00-\x20]+/', '', (string) $attribute->nodeValue);
+
+        return in_array($name, ['href', 'src'], true)
+            && 1 === preg_match('#^(?!https?:|mailto:|data:image/(?:gif|jpeg|png|webp)[;,])[a-z][a-z0-9+.-]*:#i', $url);
     }
 
     /**
