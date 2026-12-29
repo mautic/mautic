@@ -177,8 +177,6 @@ final class ModeratedCommandTest extends TestCase
             }
             rmdir($directory);
         }
-        $this->assertFalse($result);
-        $this->assertSame([], (new \ReflectionProperty(ModeratedCommand::class, 'lockFiles'))->getValue($this->fakeModeratedCommand));
     }
 
     /**

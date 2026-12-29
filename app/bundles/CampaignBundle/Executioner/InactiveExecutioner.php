@@ -20,6 +20,7 @@ use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -52,7 +53,7 @@ class InactiveExecutioner implements ExecutionerInterface
         private readonly ProcessSignalService $processSignalService,
         private readonly EventRedirectionHelper $redirectionHelper,
         private readonly LeadRepository $leadRepository,
-        private readonly ?EventDispatcherInterface $eventDispatcher = null,
+        private readonly EventDispatcherInterface $eventDispatcher = new EventDispatcher(),
     ) {
     }
 
@@ -210,7 +211,7 @@ class InactiveExecutioner implements ExecutionerInterface
 
                 // Loop over all contacts till we've processed all those applicable for this decision
                 while ($contacts->count()) {
-                    $this->eventDispatcher?->dispatch(new JobExtendTimeEvent());
+                    $this->eventDispatcher->dispatch(new JobExtendTimeEvent());
                     // Get the max contact ID before any are removed
                     $batchMinContactId = max($contacts->getKeys()) + 1;
 
