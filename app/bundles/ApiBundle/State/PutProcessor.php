@@ -13,6 +13,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Symfony\Component\HttpFoundation\Exception\JsonException;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\PropertyAccess\Exception\InvalidTypeException;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 
@@ -175,11 +176,19 @@ final readonly class PutProcessor implements ProcessorInterface
     /**
      * Link the items of a collection to the existing entity, because they belong to the incoming one.
      *
+     * An item that is stored with another entity is rejected.
+     *
      * @param Collection<array-key, object> $items
      */
     private function linkToEntity(Collection $items, string $ownerField, object $targetEntity): void
     {
         foreach ($items as $item) {
+            $storedOwner = $this->entityManager->getUnitOfWork()->getOriginalEntityData($item)[$ownerField] ?? null;
+
+            if (null !== $storedOwner && $storedOwner !== $targetEntity) {
+                throw new BadRequestHttpException('The request holds an item that belongs to another record.');
+            }
+
             $this->entityManager->getClassMetadata($item::class)->setFieldValue($item, $ownerField, $targetEntity);
         }
     }
