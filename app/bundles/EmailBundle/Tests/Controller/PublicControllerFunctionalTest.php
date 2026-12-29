@@ -20,6 +20,7 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\PageRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,6 +39,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         'testHeadRequestWithNoShowContactPreferences',
         'testUnsubscribeWithExistingStatRejectsDifferentValidEmailHashPair',
         'testUnsubscribeWithDeletedStatAllowsValidEmailHashPair',
+        'testLegacyUnsubscribeLinkUnsubscribesOnlyWithTheCorrectAddress',
     ];
 
     protected function setUp(): void
@@ -829,15 +831,33 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Confirm your email address', $crawler->html());
     }
 
-    public function testLegacyUnsubscribeLinkRedirectsToValidateEmailForm(): void
+    public function testLegacyUnsubscribeLinkUnsubscribesOnlyWithTheCorrectAddress(): void
     {
-        $stat = $this->getStat(null, $this->createLead());
+        $contact = $this->createLead();
+        $stat    = $this->getStat(null, $contact);
         $this->em->flush();
+        $doNotContactRepository = $this->em->getRepository(DoNotContact::class);
 
         $crawler = $this->client->request(Request::METHOD_GET, '/email/unsubscribe/'.$stat->getTrackingHash());
+        $crawler = $this->submitEmailAddress($crawler, 'mismatch@email.tld');
+        $this->assertSame(0, $doNotContactRepository->count(['lead' => $contact->getId()]));
 
-        $this->assertStringContainsString('Confirm your email address', $crawler->html());
-        $this->assertCount(0, $stat->getLead()->getDoNotContact());
+        $this->submitEmailAddress($crawler, (string) $stat->getEmailAddress());
+        self::assertResponseIsSuccessful();
+        $doNotContacts = $doNotContactRepository->findBy(['lead' => $contact->getId()]);
+        $this->assertCount(1, $doNotContacts);
+        $this->assertSame(DoNotContact::UNSUBSCRIBED, $doNotContacts[0]->getReason());
+        $this->assertSame('email', $doNotContacts[0]->getChannel());
+    }
+
+    /**
+     * Sends an address with the form that asks for it.
+     */
+    private function submitEmailAddress(Crawler $crawler, string $emailAddress): Crawler
+    {
+        $fieldName = (string) $crawler->filter('form input[type="email"]')->attr('name');
+
+        return $this->client->submit($crawler->filter('form')->form([$fieldName => $emailAddress]));
     }
 
     public function testValidateEmailFormRedirectsToResubscribeWithValidEmail(): void
