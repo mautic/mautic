@@ -29,7 +29,7 @@ final class IpAddressRepository extends CommonRepository
     /**
      * Get IP addresses that are not being used in any other table.
      *
-     * @return array<int, array<int>>
+     * @return array<int, int|string>
      *
      * @throws DBALException
      */
@@ -91,7 +91,7 @@ SQL;
     }
 
     /**
-     * @param array<int, array<int>> $ids
+     * @param array<int, int|string> $ids
      *
      * @throws DBALException
      */

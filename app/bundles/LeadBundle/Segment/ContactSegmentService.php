@@ -5,6 +5,7 @@ namespace Mautic\LeadBundle\Segment;
 use DateTime;
 use Exception;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Segment\Exception\FieldNotFoundException;
 use Mautic\LeadBundle\Segment\Exception\SegmentQueryException;
 use Mautic\LeadBundle\Segment\Query\ContactSegmentQueryBuilder;
 use Mautic\LeadBundle\Segment\Query\LeadBatchLimiterTrait;
@@ -29,6 +30,7 @@ final readonly class ContactSegmentService
      *
      * @throws SegmentQueryException
      * @throws \Doctrine\DBAL\Exception
+     * @throws FieldNotFoundException
      */
     public function getNewLeadListLeadsCount(LeadList $segment, array $batchLimiters): array
     {
