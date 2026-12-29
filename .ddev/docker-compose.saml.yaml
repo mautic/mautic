@@ -1,5 +1,5 @@
 # Optional SAML identity provider for testing SAML login, see .ddev/commands/host/saml.
-# It only starts with "ddev saml on" (or "ddev start --profiles=saml").
+# It starts with "ddev saml on", and with the project while SAML login is on (see saml/start-if-enabled.sh).
 services:
   saml:
     container_name: ddev-${DDEV_SITENAME}-saml

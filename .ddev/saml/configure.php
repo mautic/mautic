@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 // Turns SAML login on or off in config/local.php. Run it with "ddev saml on" or "ddev saml off".
+// With "is-on" it exits with 0 if Mautic uses the local identity provider, see start-if-enabled.sh.
 
 const METADATA_PATH = '/simplesaml/saml2/idp/metadata.php';
 
@@ -16,11 +17,21 @@ function fail(string $message): never
 }
 
 $action = $argv[1] ?? '';
-if (!in_array($action, ['on', 'off'], true)) {
-    fail('Usage: php .ddev/saml/configure.php on|off');
+if (!in_array($action, ['on', 'off', 'is-on'], true)) {
+    fail('Usage: php .ddev/saml/configure.php on|off|is-on');
 }
 
 $configFile = dirname(__DIR__, 2).'/config/local.php';
+if ('is-on' === $action) {
+    $parameters = [];
+    if (is_file($configFile)) {
+        include $configFile;
+    }
+
+    $current = (string) ($parameters['saml_idp_metadata'] ?? '');
+    exit('' !== $current && hash('sha256', $current) === ($parameters[METADATA_HASH] ?? '') ? 0 : 1);
+}
+
 if (!is_file($configFile)) {
     fail('config/local.php does not exist. Install Mautic first.');
 }

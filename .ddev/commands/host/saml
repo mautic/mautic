@@ -11,9 +11,8 @@ provider_is_running() {
 }
 
 stop_provider() {
-    if provider_is_running; then
-        docker stop "ddev-${DDEV_SITENAME}-saml" > /dev/null
-    fi
+    # Remove the container, because "ddev start" fails if it finds a stopped one.
+    docker rm -f "ddev-${DDEV_SITENAME}-saml" > /dev/null 2>&1 || true
 }
 
 case "$1" in
@@ -23,6 +22,8 @@ case "$1" in
             was_running=true
         fi
 
+        # The start hook must not start the provider again if it fails here.
+        export DDEV_SAML_STARTING=true
         ddev start -y --profiles=saml
         if ! ddev exec php .ddev/saml/configure.php on; then
             # Mautic may still use a provider that was already running.
