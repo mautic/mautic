@@ -16,6 +16,7 @@ use Mautic\AssetBundle\ApiPlatform\AssetProcessor;
 use Mautic\AssetBundle\Validator\Constraints\Upload;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\DTO\AllowedRemoteDomains;
 use Mautic\CoreBundle\Entity\FormEntity;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
@@ -59,6 +60,8 @@ class Asset extends FormEntity implements UuidInterface
     public const ENTITY_NAME = 'asset';
 
     public const TABLE_NAME = 'assets';
+
+    private const MAX_REMOTE_REDIRECTS = 20;
 
     /**
      * @var int|null
@@ -225,6 +228,16 @@ class Asset extends FormEntity implements UuidInterface
      */
     #[Groups(['asset:read', 'asset:write'])]
     private bool $trackDownloads = true;
+
+    /**
+     * Domains the remote file may be requested from, null when every domain is allowed.
+     */
+    private ?AllowedRemoteDomains $allowedRemoteDomains = null;
+
+    /**
+     * Domain that is not allowed and would have got the last remote request, null when there was none.
+     */
+    private ?string $rejectedRemoteDomain = null;
 
     public function __construct()
     {
@@ -864,6 +877,26 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
+     * Limits the remote requests of this asset to the allowed domains.
+     *
+     * @param AllowedRemoteDomains|null $allowedRemoteDomains the allowed domains, null when every domain is allowed
+     */
+    public function setAllowedRemoteDomains(?AllowedRemoteDomains $allowedRemoteDomains): static
+    {
+        $this->allowedRemoteDomains = $allowedRemoteDomains;
+
+        return $this;
+    }
+
+    /**
+     * Returns the domain that is not allowed and would have got the last remote request, or null when there was none.
+     */
+    public function getRejectedRemoteDomain(): ?string
+    {
+        return $this->rejectedRemoteDomain;
+    }
+
+    /**
      * Returns file extension.
      *
      * @return string
@@ -898,7 +931,7 @@ class Asset extends FormEntity implements UuidInterface
             $ch = $this->buildRemoteCurl();
             curl_setopt($ch, CURLOPT_HEADER, true);
             curl_setopt($ch, CURLOPT_NOBODY, true);
-            curl_exec($ch);
+            $this->executeRemoteCurl($ch);
 
             // build an array of handy info
             $fileInfo['mime']      = curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
@@ -1180,7 +1213,7 @@ class Asset extends FormEntity implements UuidInterface
                 curl_setopt($ch, CURLOPT_HEADER, true);
                 curl_setopt($ch, CURLOPT_NOBODY, true);
 
-                curl_exec($ch);
+                $this->executeRemoteCurl($ch);
 
                 $this->setSize(round(curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD)));
             }
@@ -1346,7 +1379,7 @@ class Asset extends FormEntity implements UuidInterface
         $ch = $this->buildRemoteCurl();
         curl_setopt($ch, CURLOPT_HEADER, true);
         curl_setopt($ch, CURLOPT_NOBODY, true);
-        curl_exec($ch);
+        $this->executeRemoteCurl($ch);
 
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
@@ -1369,7 +1402,7 @@ class Asset extends FormEntity implements UuidInterface
         $ch = $this->buildRemoteCurl();
         curl_setopt($ch, CURLOPT_RANGE, '0-1023');
 
-        $chunk = curl_exec($ch);
+        $chunk = $this->executeRemoteCurl($ch);
 
         if (false === $chunk) {
             return '';
@@ -1389,10 +1422,48 @@ class Asset extends FormEntity implements UuidInterface
     {
         $ch = curl_init($this->remotePath);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, null === $this->allowedRemoteDomains);
+        curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+        curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
         curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
 
         return $ch;
+    }
+
+    /**
+     * Sends a remote request and follows its redirects, to allowed domains only.
+     *
+     * @param \CurlHandle $ch the request to send
+     *
+     * @return string|bool the answer, or false when the request failed or a domain is not allowed
+     */
+    private function executeRemoteCurl(\CurlHandle $ch): string|bool
+    {
+        $this->rejectedRemoteDomain = null;
+
+        if (null === $this->allowedRemoteDomains) {
+            return curl_exec($ch);
+        }
+
+        $url = (string) $this->remotePath;
+
+        for ($redirects = 0; $redirects <= self::MAX_REMOTE_REDIRECTS; ++$redirects) {
+            if (!$this->allowedRemoteDomains->isAllowed($url)) {
+                $this->rejectedRemoteDomain = AllowedRemoteDomains::getDomain($url) ?: null;
+
+                return false;
+            }
+
+            curl_setopt($ch, CURLOPT_URL, $url);
+            $response = curl_exec($ch);
+            $url      = curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+
+            if (!$url) {
+                return $response;
+            }
+        }
+
+        return false;
     }
 }
