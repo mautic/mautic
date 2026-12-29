@@ -267,23 +267,34 @@ class ExportHelper
             unlink($zipFilePath);
         }
 
-        $zip = new \ZipArchive();
-        if (true === $zip->open($zipFilePath, \ZipArchive::CREATE)) {
-            $zip->addFromString('entity_data.json', $jsonOutput);
-            foreach ($assetList as $assetPath) {
-                if (file_exists($assetPath)) {
-                    $zip->addFile($assetPath, 'assets/'.basename($assetPath));
-                } else {
-                    // Surface the gap instead of silently shipping an archive without the
-                    // file — a missing asset here means the export/share ZIP is incomplete.
-                    $this->logger?->warning('Export asset file not found; skipping it in the ZIP archive.', [
-                        'assetPath' => $assetPath,
-                        'zipFilePath' => $zipFilePath,
-                    ]);
-                }
-            }
+        // Add the JSON from a file, because addFromString() would keep a second copy of it in memory.
+        $jsonFilePath = sprintf('%s/entity_data_%s.json', dirname($zipFilePath), bin2hex(random_bytes(16)));
 
-            $zip->close();
+        try {
+            file_put_contents($jsonFilePath, $jsonOutput);
+
+            $zip = new \ZipArchive();
+            if (true === $zip->open($zipFilePath, \ZipArchive::CREATE)) {
+                $zip->addFile($jsonFilePath, 'entity_data.json');
+                foreach ($assetList as $assetPath) {
+                    if (file_exists($assetPath)) {
+                        $zip->addFile($assetPath, 'assets/'.basename($assetPath));
+                    } else {
+                        // Surface the gap instead of silently shipping an archive without the
+                        // file — a missing asset here means the export/share ZIP is incomplete.
+                        $this->logger?->warning('Export asset file not found; skipping it in the ZIP archive.', [
+                            'assetPath' => $assetPath,
+                            'zipFilePath' => $zipFilePath,
+                        ]);
+                    }
+                }
+
+                $zip->close();
+            }
+        } finally {
+            if (file_exists($jsonFilePath)) {
+                unlink($jsonFilePath);
+            }
         }
 
         return $zipFilePath;

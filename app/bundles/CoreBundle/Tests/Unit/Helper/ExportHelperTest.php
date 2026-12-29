@@ -161,6 +161,7 @@ final class ExportHelperTest extends TestCase
 
         $this->assertFileExists($zipFilePath);
         $this->assertStringStartsWith($customDir, $zipFilePath);
+        $this->assertSame([], glob($customDir.'/*.json'), 'The temporary JSON file must be deleted.');
 
         // Open the ZIP file and verify contents
         $zip = new \ZipArchive();
