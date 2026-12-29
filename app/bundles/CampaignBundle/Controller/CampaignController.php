@@ -175,17 +175,13 @@ class CampaignController extends AbstractStandardFormController
     ): JsonResponse|BinaryFileResponse {
         try {
             $filePath = $exportHelper->writeToZipFile($jsonOutput, $assetList, '');
-            $error    = file_exists($filePath) ? null : $filePath;
         } catch (\RuntimeException $exception) {
-            $error = $exception->getMessage();
-        }
-
-        if (null !== $error) {
-            $this->logger->error('Export file could not be created', ['error' => $error]);
-            $this->addFlashMessage('mautic.campaign.error.export.file_not_found', ['%path%' => $error], FlashBag::LEVEL_ERROR);
+            // The exception contains server paths, so it is only logged.
+            $this->logger->error('Export file could not be created', ['exception' => $exception]);
+            $this->addFlashMessage('mautic.campaign.error.export.file_not_created', [], FlashBag::LEVEL_ERROR);
 
             return new JsonResponse([
-                'error'   => $this->translator->trans('mautic.campaign.error.export.file_not_found', ['%path%' => $error], 'flashes'),
+                'error'   => $this->translator->trans('mautic.campaign.error.export.file_not_created', [], 'flashes'),
                 'flashes' => $this->getFlashContent(),
             ], 400);
         }
