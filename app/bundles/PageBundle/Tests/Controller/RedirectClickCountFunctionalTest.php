@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\PageBundle\Tests\Controller;
 
+use Mautic\AssetBundle\Entity\Asset;
+use Mautic\AssetBundle\Entity\Download;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
@@ -217,18 +219,41 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('1', $this->getBlockedTrackingCookieValue());
     }
 
-    public function testClickthroughSentAsAListIsNotAddedToAnAssetLink(): void
+    /**
+     * @param string|string[] $clickthrough
+     */
+    #[DataProvider('brokenClickthroughProvider')]
+    public function testDownloadAfterAClickWithABrokenClickthroughDoesNotCreateAContact(string|array $clickthrough): void
     {
         [$redirect] = $this->createLink();
-        $redirect->setUrl('https://example.com/asset/1:guide');
+        $asset      = new Asset();
+        $asset->setTitle('Guide');
+        $asset->setAlias('guide');
+        $asset->setStorageLocation('remote');
+        $asset->setRemotePath('https://example.com/guide.pdf');
+        $asset->setTrackDownloads(true);
+        $this->em->persist($asset);
+        $this->em->flush();
+        $redirect->setUrl('https://localhost/asset/'.$asset->getSlug());
         $this->em->persist($redirect);
         $this->em->flush();
 
         $this->client->followRedirects(false);
-        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => ['email' => (string) self::EMAIL_ID]]);
-
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => $clickthrough]);
         $this->assertResponseStatusCodeSame(Response::HTTP_FOUND);
-        $this->assertSame('https://example.com/asset/1:guide', $this->client->getResponse()->headers->get('Location'));
+        $this->assertStringStartsWith('https://localhost/asset/', (string) $this->client->getResponse()->headers->get('Location'));
+
+        $this->client->followRedirect();
+
+        $this->assertResponseRedirects('https://example.com/guide.pdf');
+        $this->assertSame(1, $this->em->getRepository(Lead::class)->count([]), 'only the contact of the link exists');
+        $this->assertSame(0, $this->em->getRepository(Download::class)->count([]));
+        $this->assertNotInstanceOf(BrowserKitCookie::class, $this->client->getCookieJar()->get('mautic_device_id'));
+        $this->assertEquals(
+            [1, 0],
+            $this->connection->fetchNumeric('SELECT download_count, unique_download_count FROM '.MAUTIC_TABLE_PREFIX.'assets WHERE id = ?', [$asset->getId()]),
+            'the download is still counted'
+        );
     }
 
     /**

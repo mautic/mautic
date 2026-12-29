@@ -279,6 +279,12 @@ final class PublicControllerTest extends TestCase
 
         $this->request->query->set('ct', $clickTrough);
 
+        // The value can hold the IDs of a contact and a message, so only the reason is logged
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())
+            ->method('warning')
+            ->with('Invalid clickthrough value: it is not a serialized array', ['redirectId' => $redirectId]);
+
         $controller = new PublicController(
             $this->createStub(ManagerRegistry::class),
             $this->modelFactory,
@@ -296,7 +302,7 @@ final class PublicControllerTest extends TestCase
             $this->request,
             $this->contactRequestHelper,
             $this->ipLookupHelper,
-            $this->logger,
+            $logger,
             $this->redirectModel,
             $this->pageModel,
             $redirectId
