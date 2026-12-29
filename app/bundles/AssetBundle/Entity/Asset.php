@@ -63,6 +63,8 @@ class Asset extends FormEntity implements UuidInterface
 
     private const MAX_REMOTE_REDIRECTS = 20;
 
+    private const UNKNOWN_REMOTE_SIZE = -1.0;
+
     /**
      * @var int|null
      */
@@ -931,12 +933,12 @@ class Asset extends FormEntity implements UuidInterface
             $ch = $this->buildRemoteCurl();
             curl_setopt($ch, CURLOPT_HEADER, true);
             curl_setopt($ch, CURLOPT_NOBODY, true);
-            $this->executeRemoteCurl($ch);
+            $isAnswered = false !== $this->executeRemoteCurl($ch);
 
             // build an array of handy info
-            $fileInfo['mime']      = curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+            $fileInfo['mime']      = $isAnswered ? curl_getinfo($ch, CURLINFO_CONTENT_TYPE) : false;
             $fileInfo['extension'] = $this->getFileType();
-            $fileInfo['size']      = curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD);
+            $fileInfo['size']      = $isAnswered ? curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD) : self::UNKNOWN_REMOTE_SIZE;
 
             return $fileInfo;
         }
@@ -1213,9 +1215,9 @@ class Asset extends FormEntity implements UuidInterface
                 curl_setopt($ch, CURLOPT_HEADER, true);
                 curl_setopt($ch, CURLOPT_NOBODY, true);
 
-                $this->executeRemoteCurl($ch);
+                $isAnswered = false !== $this->executeRemoteCurl($ch);
 
-                $this->setSize(round(curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD)));
+                $this->setSize($isAnswered ? round(curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD)) : self::UNKNOWN_REMOTE_SIZE);
             }
 
             if (null === $this->loadFile()) {
