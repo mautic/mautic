@@ -1509,10 +1509,14 @@ final class LeadController extends AbstractFormController
                     }
 
                     if ($emailEntity) {
+                        if ($emailEntity->getCustomHtml() !== $email['body']) {
+                            $emailEntity->setPlainText(null);
+                        }
+
                         $emailEntity->setSubject($subject);
                         $emailEntity->setCustomHtml($email['body']);
                         $emailEntity->setSendToDnc(true);
-                        $mailer->setEmail($emailEntity);
+                        $mailer->setEmail($emailEntity, !$emailEntity->isSegmentEmail());
                     }
 
                     if ($mailer->send(true, false)) {
