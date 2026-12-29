@@ -39,6 +39,8 @@ class SendEmailToContact
 
     private array $contact = [];
 
+    private bool $isEmailQueueUnavailable = false;
+
     public function __construct(
         private readonly MailHelper $mailer,
         private readonly StatHelper $statHelper,
@@ -63,11 +65,21 @@ class SendEmailToContact
             }
         }
 
+        $this->isEmailQueueUnavailable = $this->isEmailQueueUnavailable();
+
         if ($resetMailer) {
             $this->mailer->reset(true);
         }
 
         return $this;
+    }
+
+    /**
+     * Tells whether the message queue did not take an email since the last reset. No other contact is tried after that.
+     */
+    public function isEmailQueueUnavailable(): bool
+    {
+        return $this->isEmailQueueUnavailable || $this->mailer->isEmailQueueUnavailable();
     }
 
     /**
@@ -137,6 +149,8 @@ class SendEmailToContact
             $this->failContact(false, $this->emailEntityErrors);
         }
 
+        $this->failContactIfEmailQueueIsUnavailable();
+
         $this->mailer->setTokens($tokens);
         $this->mailer->setLead($contact);
         $this->mailer->setIdHash(); // auto generates
@@ -148,6 +162,7 @@ class SendEmailToContact
         } catch (BatchQueueMaxException) {
             // Queue full so flush then try again
             $this->flush(false);
+            $this->failContactIfEmailQueueIsUnavailable();
 
             if (!$this->mailer->addTo($contact['email'], $contact['firstname'].' '.$contact['lastname'])) {
                 $this->failContact();
@@ -171,7 +186,7 @@ class SendEmailToContact
         // queue or send the message
         if (!$success) {
             unset($errors['failures']);
-            $this->failContact(false, implode('; ', (array) $errors));
+            $this->failContact(false, $this->getErrorMessage((array) $errors));
         }
     }
 
@@ -189,6 +204,8 @@ class SendEmailToContact
         $this->listId            = null;
         $this->statBatchCounter  = 0;
         $this->contact           = [];
+
+        $this->isEmailQueueUnavailable = false;
 
         $this->mailer->reset();
     }
@@ -240,11 +257,44 @@ class SendEmailToContact
         throw new FailedToSendToContactException($errorMessages);
     }
 
+    /**
+     * Fails the contact without a try. A stat of the same address belongs to another contact, so it stays.
+     *
+     * @throws FailedToSendToContactException
+     */
+    private function failContactIfEmailQueueIsUnavailable(): void
+    {
+        if (!$this->isEmailQueueUnavailable()) {
+            return;
+        }
+
+        $errorMessage = $this->getErrorMessage([]);
+
+        $this->errorMessages[$this->contact['id']]  = $errorMessage;
+        $this->failedContacts[$this->contact['id']] = $this->contact['email'];
+
+        throw new FailedToSendToContactException($errorMessage);
+    }
+
+    /**
+     * Gets one message from the errors of the mailer. The details of an unavailable queue are only in the log.
+     *
+     * @param string[] $mailerErrors
+     */
+    private function getErrorMessage(array $mailerErrors): string
+    {
+        if ($this->isEmailQueueUnavailable()) {
+            return $this->translator->trans('mautic.email.queue.unavailable');
+        }
+
+        return implode('; ', $mailerErrors);
+    }
+
     protected function processSendFailures(array $sendFailures): void
     {
         $failedEmailAddresses = $sendFailures['failures'];
         unset($sendFailures['failures']);
-        $error = implode('; ', $sendFailures);
+        $error = $this->getErrorMessage($sendFailures);
 
         // Delete the stat
         foreach ($failedEmailAddresses as $failedEmail) {

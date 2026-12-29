@@ -155,6 +155,8 @@ class MailHelper
 
     private bool $shouldFailRecipientsOnQueueError = false;
 
+    private bool $isEmailQueueUnavailable = false;
+
     /**
      * @var array
      */
@@ -418,8 +420,12 @@ class MailHelper
                 }
                 $this->skip = false;
             } catch (TransportExceptionInterface|MessengerTransportException $exception) {
-                if ($exception instanceof MessengerTransportException && !$this->shouldFailRecipientsOnQueueError) {
-                    throw $exception;
+                if ($exception instanceof MessengerTransportException) {
+                    if (!$this->shouldFailRecipientsOnQueueError) {
+                        throw $exception;
+                    }
+
+                    $this->isEmailQueueUnavailable = true;
                 }
 
                 /*
@@ -638,6 +644,7 @@ class MailHelper
 
         if ($cleanSlate) {
             $this->shouldFailRecipientsOnQueueError = false;
+            $this->isEmailQueueUnavailable          = false;
 
             $this->appendTrackingPixel = false;
             $this->queueEnabled        = false;
@@ -1514,6 +1521,14 @@ class MailHelper
     public function failRecipientsOnQueueError(): void
     {
         $this->shouldFailRecipientsOnQueueError = true;
+    }
+
+    /**
+     * Tells whether the message queue did not take an email since the last clean reset.
+     */
+    public function isEmailQueueUnavailable(): bool
+    {
+        return $this->isEmailQueueUnavailable;
     }
 
     /**

@@ -104,6 +104,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      */
     protected $emailSettings = [];
 
+    private bool $isEmailQueueUnavailable = false;
+
     public function __construct(
         protected IpLookupHelper $ipLookupHelper,
         protected ThemeHelperInterface $themeHelper,
@@ -1096,6 +1098,15 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
+     * Tells whether the message queue did not take an email of the last send. The send stopped then, and the contacts
+     * who did not get the email are still pending.
+     */
+    public function isEmailQueueUnavailable(): bool
+    {
+        return $this->isEmailQueueUnavailable;
+    }
+
+    /**
      * Send an email to lead lists.
      *
      * @param array    $lists
@@ -1117,6 +1128,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         ?int $maxThreads = null,
         ?int $threadId = null,
     ): array {
+        $this->isEmailQueueUnavailable = false;
+
         // get the leads
         if (empty($lists)) {
             $lists = $email->getLists();
@@ -1195,6 +1208,10 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     $failedRecipientsByList[$options['listId']] = $listErrors;
                 }
 
+                if ($this->isEmailQueueUnavailable()) {
+                    break 2;
+                }
+
                 if (null !== $limit && 0 == $limit) {
                     break;
                 }
@@ -1214,7 +1231,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             }
         }
 
-        if ($progress) {
+        if ($progress && !$this->isEmailQueueUnavailable()) {
             $progress->finish();
         }
 
@@ -1396,6 +1413,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         $dncAsError          = ArrayHelper::getValue('dnc_as_error', $options, false);
         $errors              = [];
 
+        $this->isEmailQueueUnavailable = false;
+
         if (empty($channel)) {
             $channel = $options['source'] ?? [];
         }
@@ -1567,6 +1586,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
 
         // Get sent counts to update email stats
         $sentCounts = $this->sendModel->getSentCounts();
+
+        $this->isEmailQueueUnavailable = $this->sendModel->isEmailQueueUnavailable();
 
         // Reset the model for the next send
         $this->sendModel->reset();
