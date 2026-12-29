@@ -132,8 +132,9 @@ final class AssetModelTest extends TestCase
             $this->assetRepository,
             $this->createStub(DownloadRepository::class),
             $this->createStub(CategoryRepository::class),
+            $this->createTrackingPreferenceHelper(),
         );
-        $this->assetModel->autowireAssetModel(new AggregateAnalyticsHelper($this->coreParametersHelper), $this->createTrackingPreferenceHelper());
+        $this->assetModel->autowireAssetModel(new AggregateAnalyticsHelper($this->coreParametersHelper));
     }
 
     public function testPostSaveEventKeepsChangesReadInPreSaveEvent(): void
@@ -369,6 +370,7 @@ final class AssetModelTest extends TestCase
                 $this->createStub(AssetRepository::class),
                 $this->createStub(DownloadRepository::class),
                 $this->createStub(CategoryRepository::class),
+                $this->createTrackingPreferenceHelper(),
             ])
             ->onlyMethods(['getEntity'])
             ->getMock();

@@ -65,8 +65,6 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
 
     private AggregateAnalyticsHelper $aggregateAnalyticsHelper;
 
-    private ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper;
-
     public function __construct(
         private readonly LeadModel $leadModel,
         private readonly RequestStack $requestStack,
@@ -87,6 +85,7 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
         private readonly AssetRepository $assetRepository,
         private readonly DownloadRepository $downloadRepository,
         private readonly CategoryRepository $categoryRepository,
+        private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ) {
         $this->maxAssetSize           = $coreParametersHelper->get('max_size');
 
@@ -96,11 +95,9 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
     #[Required]
     public function autowireAssetModel(
         AggregateAnalyticsHelper $aggregateAnalyticsHelper,
-        ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ): void
     {
-        $this->aggregateAnalyticsHelper        = $aggregateAnalyticsHelper;
-        $this->contactTrackingPreferenceHelper = $contactTrackingPreferenceHelper;
+        $this->aggregateAnalyticsHelper = $aggregateAnalyticsHelper;
     }
 
     /**

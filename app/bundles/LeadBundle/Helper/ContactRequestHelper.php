@@ -2,6 +2,7 @@
 
 namespace Mautic\LeadBundle\Helper;
 
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\EmailBundle\Entity\Stat;
@@ -66,7 +67,10 @@ final class ContactRequestHelper
         if (isset($queryFields['ct']['stat'])) {
             /** @var Stat $stat */
             $stat = $this->statRepository->findOneBy(['trackingHash' => $queryFields['ct']['stat']]);
-            if (null !== $stat && $this->botRatioHelper->isHitByBot($stat, $dateTime, $ipAddress, (string) $userAgent)) {
+            // Checked with the address of the request, on an entity that is never saved: the one that is saved
+            // matches no scanner when addresses are anonymised
+            $requestAddress = new IpAddress((string) $this->ipLookupHelper->getIpAddressFromRequest());
+            if (null !== $stat && $this->botRatioHelper->isHitByBot($stat, $dateTime, $requestAddress, (string) $userAgent)) {
                 return null;
             }
         }

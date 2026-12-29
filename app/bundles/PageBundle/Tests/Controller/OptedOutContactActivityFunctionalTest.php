@@ -42,6 +42,8 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
             $this->configParams['bot_helper_blocked_ip_addresses'] = ['203.0.113.99'];
             // The blocked address alone is enough, so the test doesn't depend on how fast the clicks follow the email
             $this->configParams['bot_helper_bot_ratio_threshold']  = 0.3;
+            // An address that is stored anonymised is still the one a scanner is recognised by
+            $this->configParams['anonymize_ip']                    = str_contains((string) $this->dataName(), 'anonymised');
         }
 
         parent::setUp();
@@ -286,6 +288,8 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
     {
         yield 'reaches Mautic directly' => [['REMOTE_ADDR' => '203.0.113.99']];
         yield 'reaches Mautic through a proxy' => [['REMOTE_ADDR' => '198.51.100.7', 'HTTP_X_FORWARDED_FOR' => '203.0.113.99']];
+        yield 'reaches Mautic directly, addresses anonymised' => [['REMOTE_ADDR' => '203.0.113.99']];
+        yield 'reaches Mautic through a proxy, addresses anonymised' => [['REMOTE_ADDR' => '198.51.100.7', 'HTTP_X_FORWARDED_FOR' => '203.0.113.99']];
     }
 
     /**
@@ -297,7 +301,7 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
     public function testClickThatFollowsOneOfAMailScannerIsNotCounted(array $server): void
     {
         $contact  = $this->createContact(true);
-        $redirect = $this->createRedirect('https://example.com/');
+        $redirect = $this->createRedirect('https://example.com/?email={contactfield=email}');
         // Sent long enough ago that only the address tells the scanner apart
         $uri      = sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $this->createClickthrough($contact, 1, new \DateTime('-1 hour')));
 
@@ -305,6 +309,9 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         foreach ([1, 2] as $click) {
             $this->client->request(Request::METHOD_GET, $uri, [], [], $server);
             $this->assertResponseStatusCodeSame(302);
+            // A scanner isn't taken for the contact, so nothing of the contact goes into the address it is sent to
+            $this->assertStringNotContainsString(rawurlencode(self::EMAIL), (string) $this->client->getResponse()->headers->get('Location'));
+            $this->assertStringNotContainsString(self::EMAIL, (string) $this->client->getResponse()->headers->get('Location'));
         }
 
         $this->em->clear();

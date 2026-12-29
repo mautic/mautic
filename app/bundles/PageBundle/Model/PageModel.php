@@ -408,7 +408,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         if (array_key_exists('ct', $query) && is_array($query['ct']) && array_key_exists('email', $query['ct']) && array_key_exists('stat', $query['ct'])) {
             /** @var Stat $stat */
             $stat = $this->statRepository->findOneBy(['trackingHash' => $query['ct']['stat']]);
-            if (null !== $stat && $this->botRatioHelper->isHitByBot($stat, $dateTime, $ipAddress, (string) $userAgent)) {
+            if (null !== $stat && $this->isHitByEmailBot($stat, $dateTime, (string) $userAgent)) {
                 return false;
             }
         }
@@ -751,8 +751,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * Whether the email bot check takes the click for one a mail scanner made. The address is checked on an unsaved
-     * entity, so nothing about the visitor is stored.
+     * Whether the email bot check takes the click for one a mail scanner made.
      *
      * @param array<string, mixed> $clickthrough
      */
@@ -768,12 +767,21 @@ final class PageModel extends FormModel implements GlobalSearchInterface
             return false;
         }
 
+        return $this->isHitByEmailBot($stat, new \DateTime(), (string) $request->server->get('HTTP_USER_AGENT'));
+    }
+
+    /**
+     * Every click is checked with the address the request came from, which is the visitor's own behind a proxy too.
+     * The address that is saved with a hit can't be used: when addresses are anonymised it matches no scanner. This
+     * one is on an entity that is never saved, so nothing about the visitor is stored by the check.
+     */
+    private function isHitByEmailBot(Stat $stat, \DateTimeInterface $dateTime, string $userAgent): bool
+    {
         return $this->botRatioHelper->isHitByBot(
             $stat,
-            new \DateTime(),
-            // The same address the first click was checked with, which is the visitor's own behind a proxy too
+            $dateTime,
             new IpAddress((string) $this->ipLookupHelper->getIpAddressFromRequest()),
-            (string) $request->server->get('HTTP_USER_AGENT')
+            $userAgent
         );
     }
 
