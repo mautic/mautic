@@ -57,9 +57,12 @@ class SummaryModel extends AbstractCommonModel
             // It may have been the last log there.
             $previousEvent = $log->getPreviousEvent() ?? $event;
             $previousHour  = $this->getHour($log->getPreviousDateTriggered() ?? $log->getDateTriggered());
-            if ($previousEvent !== $event || $previousHour !== $hour) {
-                $previousCampaign = $previousEvent === $event ? $campaign : $previousEvent->getCampaign();
-                $this->queueHour($previousCampaign->getId(), $previousEvent->getId(), $previousHour, true);
+            if ($previousEvent !== $event) {
+                $this->queueHour($previousEvent->getCampaign()->getId(), $previousEvent->getId(), $previousHour, true);
+            }
+            if ($previousHour !== $hour) {
+                // This includes a redirected log, which may have been saved with its new event before it was executed.
+                $this->queueHour($campaign->getId(), $event->getId(), $previousHour, true);
             }
         }
 

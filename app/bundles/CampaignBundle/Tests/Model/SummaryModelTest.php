@@ -45,6 +45,11 @@ final class SummaryModelTest extends TestCase
      */
     private array $hoursCheckedForLogs = [];
 
+    /**
+     * @var int[]
+     */
+    private array $eventsCheckedForLogs = [];
+
     #[DataProvider('provideFailures')]
     public function testFailedAutomaticUpdateKeepsTheHoursForTheNextOne(\Exception $databaseFailure, ?\Throwable $loggerFailure): void
     {
@@ -124,6 +129,28 @@ final class SummaryModelTest extends TestCase
         $this->assertSame([date('Y-m-d H:i:s', 3600)], $this->hoursCheckedForLogs);
     }
 
+    public function testTheHourOfARedirectedLogIsCheckedForBothEventsWhenItIsExecutedLater(): void
+    {
+        $model = $this->createModel($this->createStub(LoggerInterface::class));
+
+        [$log]    = $this->createLogs([3600]);
+        $newEvent = $this->createStub(Event::class);
+        $newEvent->method('getId')->willReturn(3);
+
+        // The summary is saved between the redirection and the execution
+        $log->setEvent($newEvent);
+        $model->updateSummary([$log]);
+        $model->persistSummaries();
+        $this->assertSame([2], $this->eventsCheckedForLogs);
+
+        $this->eventsCheckedForLogs = [];
+        $log->setDateTriggered(new \DateTime('@'.(2 * 3600)));
+        $model->updateSummary([$log]);
+        $model->persistSummaries();
+        $this->assertSame([2, 3], $this->eventsCheckedForLogs);
+        $this->assertSame([date('Y-m-d H:i:s', 3600)], array_unique($this->hoursCheckedForLogs));
+    }
+
     private function createModel(LoggerInterface $logger): SummaryModel
     {
         $repository = $this->configureRepository(Summary::class);
@@ -133,7 +160,8 @@ final class SummaryModelTest extends TestCase
                     throw $this->databaseFailure;
                 }
                 if (str_starts_with($sql, 'DELETE')) {
-                    $this->hoursCheckedForLogs[] = $params['dateFrom'];
+                    $this->hoursCheckedForLogs[]  = $params['dateFrom'];
+                    $this->eventsCheckedForLogs[] = $params['eventId'];
                 } elseif (str_starts_with($sql, 'INSERT') && preg_match('/BETWEEN "([^"]+)"/', $sql, $match)) {
                     $this->summarizedHours[] = strtotime($match[1]);
                 }
@@ -181,6 +209,7 @@ final class SummaryModelTest extends TestCase
         $campaign->method('getId')->willReturn(1);
         $event = $this->createStub(Event::class);
         $event->method('getId')->willReturn(2);
+        $event->method('getCampaign')->willReturn($campaign);
 
         return array_map(
             static fn (int $timestamp): LeadEventLog => (new LeadEventLog())
