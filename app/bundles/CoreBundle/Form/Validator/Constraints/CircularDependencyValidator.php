@@ -71,22 +71,14 @@ final class CircularDependencyValidator extends ConstraintValidator
         $segmentIdsToRead  = $this->reduceToSegmentIds($filters);
 
         while ([] !== $segmentIdsToRead) {
-            $usedSegmentId = (int) array_pop($segmentIdsToRead);
-
-            if ($usedSegmentId === $segmentId) {
+            if (in_array($segmentId, $segmentIdsToRead)) {
                 return true;
             }
 
-            if (isset($visitedSegmentIds[$usedSegmentId])) {
-                continue;
-            }
-
-            $visitedSegmentIds[$usedSegmentId] = true;
-            $usedSegment                       = $this->leadListRepository->findOneBy(['id' => $usedSegmentId, 'deleted' => null]);
-
-            if ($usedSegment instanceof LeadList) {
-                $segmentIdsToRead = array_merge($segmentIdsToRead, $this->reduceToSegmentIds($usedSegment->getFilters()));
-            }
+            $visitedSegmentIds += array_fill_keys($segmentIdsToRead, true);
+            $usedSegments     = $this->leadListRepository->findBy(['id' => $segmentIdsToRead, 'deleted' => null]);
+            $usedFilters      = array_merge(...array_map(fn (LeadList $usedSegment): array => $usedSegment->getFilters(), $usedSegments));
+            $segmentIdsToRead = array_filter($this->reduceToSegmentIds($usedFilters), fn (int|string $usedSegmentId): bool => !isset($visitedSegmentIds[$usedSegmentId]));
         }
 
         return false;
