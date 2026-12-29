@@ -7,9 +7,13 @@ namespace Mautic\EmailBundle\Tests\MonitoredEmail\Processor;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Mailer\Transport\BounceProcessorInterface;
 use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\MonitoredEmail\Message;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce;
+use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\BouncedEmail;
+use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Definition\Category;
+use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Definition\Type;
 use Mautic\EmailBundle\MonitoredEmail\Search\ContactFinder;
 use Mautic\EmailBundle\MonitoredEmail\Search\Result;
 use Mautic\EmailBundle\Tests\MonitoredEmail\Transport\TestTransport;
@@ -18,7 +22,11 @@ use Mautic\LeadBundle\Model\DoNotContact;
 use Mautic\LeadBundle\Model\LeadModel;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Component\Mailer\Envelope;
+use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\NullTransport;
+use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mime\RawMessage;
 
 final class BounceTest extends \PHPUnit\Framework\TestCase
 {
@@ -169,15 +177,27 @@ DSN, 0);
     {
         $stat = new Stat();
 
-        $this->processDsn($stat, <<<'DSN'
-Original-Recipient: rfc822;contact@test.com
-Final-Recipient: rfc822;contact@test.com
-Action: failed
-Status: 5.1.1
-Diagnostic-Code: smtp; 550 5.1.1 User unknown
-DSN, 1);
+        $this->processDsn($stat, $this->getUnknownUserDsn(), 1);
 
         $this->assertTrue($stat->isFailed());
+    }
+
+    #[TestDox('Test that a contact is marked as Do Not Contact on a hard bounce when the sent email is not known')]
+    public function testDncRecordIsAddedForHardBounceWithoutStat(): void
+    {
+        $this->processDsn(null, $this->getUnknownUserDsn(), 1);
+    }
+
+    #[TestDox('Test that a contact is marked as Do Not Contact when a transport returns a hard bounce that is not flagged as final')]
+    public function testDncRecordIsAddedForHardBounceFromTransportWithoutFinalFlag(): void
+    {
+        $this->processTransportBounce(Type::HARD, Category::UNKNOWN, 1);
+    }
+
+    #[TestDox('Test that a contact is not marked as Do Not Contact when a transport returns a soft bounce')]
+    public function testDncRecordIsNotAddedForSoftBounceFromTransport(): void
+    {
+        $this->processTransportBounce(Type::SOFT, Category::FULL, 0);
     }
 
     #[TestDox('Test that a soft bounce is ignored when the sent email is not known')]
@@ -186,7 +206,47 @@ DSN, 1);
         $this->processDsn(null, $this->getFullMailboxDsn(), 0);
     }
 
+    private function processTransportBounce(string $type, string $category, int $expectedDncRecords): void
+    {
+        $bounce = (new BouncedEmail())
+            ->setContactEmail('contact@test.com')
+            ->setType($type)
+            ->setRuleCategory($category);
+
+        $transport = new class($bounce) implements TransportInterface, BounceProcessorInterface {
+            public function __construct(private BouncedEmail $bounce)
+            {
+            }
+
+            public function send(RawMessage $message, ?Envelope $envelope = null): ?SentMessage
+            {
+                return null;
+            }
+
+            public function __toString(): string
+            {
+                return 'test://';
+            }
+
+            public function processBounce(Message $message): BouncedEmail
+            {
+                return $this->bounce;
+            }
+        };
+
+        $this->processMessage($transport, new Message(), null, $expectedDncRecords);
+    }
+
     private function processDsn(?Stat $stat, string $dsnReport, int $expectedDncRecords): void
+    {
+        $message            = new Message();
+        $message->to        = ['contact+bounce_123abc@test.com' => null];
+        $message->dsnReport = $dsnReport;
+
+        $this->processMessage(new NullTransport(), $message, $stat, $expectedDncRecords);
+    }
+
+    private function processMessage(TransportInterface $transport, Message $message, ?Stat $stat, int $expectedDncRecords): void
     {
         $result = new Result();
         $result->setContacts([new Lead()]);
@@ -201,7 +261,7 @@ DSN, 1);
         $doNotContact->expects($this->exactly($expectedDncRecords))->method('addDncForContact');
 
         $bouncer = new Bounce(
-            new NullTransport(),
+            $transport,
             $contactFinder,
             $this->createStub(EmailStatModel::class),
             $this->createStub(LeadModel::class),
@@ -210,11 +270,18 @@ DSN, 1);
             $doNotContact
         );
 
-        $message            = new Message();
-        $message->to        = ['contact+bounce_123abc@test.com' => null];
-        $message->dsnReport = $dsnReport;
-
         $this->assertTrue($bouncer->process($message));
+    }
+
+    private function getUnknownUserDsn(): string
+    {
+        return <<<'DSN'
+Original-Recipient: rfc822;contact@test.com
+Final-Recipient: rfc822;contact@test.com
+Action: failed
+Status: 5.1.1
+Diagnostic-Code: smtp; 550 5.1.1 User unknown
+DSN;
     }
 
     private function getFullMailboxDsn(): string
