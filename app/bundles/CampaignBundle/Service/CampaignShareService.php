@@ -49,10 +49,6 @@ final readonly class CampaignShareService
 
         $token = $this->storeTransientZip($zipFilePath);
 
-        // The ZIP itself was moved into the share dir by storeTransientZip(); only the
-        // now-empty per-request temp directory is left to clean up.
-        $this->filesystem->remove(\dirname($zipFilePath));
-
         return $this->urlGenerator->generate(
             'mautic_campaign_share_download',
             ['token' => $token],
@@ -63,7 +59,7 @@ final readonly class CampaignShareService
     /**
      * Builds the shareable ZIP (entity data, assets, composer.json, banner and gallery
      * images) and returns its path. Used by both the publish flow and the share form's
-     * Download button so they produce identical archives.
+     * Download button so they produce identical archives. The caller has to move or delete the file.
      *
      * @param array<int|string, mixed> $exportData
      * @param array<int, string>       $assetList
@@ -77,12 +73,7 @@ final readonly class CampaignShareService
 
         $jsonOutput = json_encode([$exportData], JSON_PRETTY_PRINT);
 
-        // Each share/export gets its own directory, so concurrent requests can't unlink or
-        // overwrite one another's archive.
-        $tempDir = sys_get_temp_dir().'/mautic_campaign_share_'.bin2hex(random_bytes(16));
-        $this->filesystem->mkdir($tempDir, 0700);
-
-        $zipFilePath = $this->exportHelper->writeToZipFile($jsonOutput, $assetList, $tempDir);
+        $zipFilePath = $this->exportHelper->writeToZipFile($jsonOutput, $assetList, '');
         $this->addComposerJsonToZip($zipFilePath, $composerJson);
 
         // Banner and gallery live under assets/ so the shared archive keeps the same

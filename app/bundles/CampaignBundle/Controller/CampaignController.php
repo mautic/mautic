@@ -389,7 +389,7 @@ final class CampaignController extends AbstractStandardFormController
         // banner and gallery images attached in the form.
         $filePath       = $shareService->buildShareZip($campaign, $data, $assetList, $metadata);
 
-        return $exportHelper->downloadAsZip($filePath, $exportFileName);
+        return $exportHelper->downloadAsZip($filePath, $exportFileName)->deleteFileAfterSend();
     }
 
     public function batchExportAction(Request $request, ExportHelper $exportHelper): JsonResponse|BinaryFileResponse|Response
