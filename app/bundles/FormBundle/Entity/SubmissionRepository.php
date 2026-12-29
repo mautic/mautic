@@ -666,15 +666,23 @@ class SubmissionRepository extends CommonRepository
     }
 
     /**
+     * MySQL and MariaDB compare table names without case when lower_case_table_names is not 0, and with 1 they also store them in lowercase. The names are returned with the prefix in the case of Mautic's configuration, as getResultsTableName() does.
+     *
      * @return string[]
      */
     public function getExistingResultsTableNames(): array
     {
+        $connection      = $this->getEntityManager()->getConnection();
         $tableNamePrefix = MAUTIC_TABLE_PREFIX.'form_results_';
+        $isCaseSensitive = 0 === (int) $connection->fetchOne('SELECT @@lower_case_table_names');
+        $tableNames      = array_filter(
+            $connection->createSchemaManager()->listTableNames(),
+            static fn (string $tableName): bool => $isCaseSensitive ? str_starts_with($tableName, $tableNamePrefix) : 0 === stripos($tableName, $tableNamePrefix)
+        );
 
-        return array_values(array_filter(
-            $this->getEntityManager()->getConnection()->createSchemaManager()->listTableNames(),
-            static fn (string $tableName): bool => str_starts_with($tableName, $tableNamePrefix)
+        return array_values(array_map(
+            static fn (string $tableName): string => $tableNamePrefix.substr($tableName, strlen($tableNamePrefix)),
+            $tableNames
         ));
     }
 
