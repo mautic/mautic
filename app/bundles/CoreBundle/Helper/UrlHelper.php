@@ -11,9 +11,9 @@ final class UrlHelper
      */
     public static function appendQueryToUrl(string $url, string $appendQueryString): string
     {
-        $query     = parse_url($url, PHP_URL_QUERY);
+        $query = (string) parse_url($url, PHP_URL_QUERY);
 
-        if ($query) {
+        if ('' !== $query) {
             $appendQueryString = '&'.$appendQueryString;
         } else {
             $appendQueryString = '?'.$appendQueryString;
