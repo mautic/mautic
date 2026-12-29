@@ -1,5 +1,5 @@
 {% if chartType is defined and chartData is defined and chartData.datasets is defined %}
-    {% set dataValues = chartData.datasets[0].data %}
+    {% set dataValues = chartData.datasets[0].data|default([]) %}
     {% if dataValues|reduce((carry, v) => carry + v) > 0 %}
         <div class="chart-wrapper">
             <div class="pt-sd pe-16 pb-16 ps-16">

@@ -7,6 +7,7 @@ namespace Mautic\PageBundle\Tests\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\PageDraft;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 
 final class PageDraftFunctionalTest extends MauticMysqlTestCase
@@ -70,6 +71,39 @@ final class PageDraftFunctionalTest extends MauticMysqlTestCase
         $page = $this->createNewPage();
         $this->saveDraft($page);
         $this->discardDraft($page);
+    }
+
+    /**
+     * The HTML box and the Advanced tab follow the template of the draft being edited, not the template of the live page.
+     */
+    #[DataProvider('draftTemplateProvider')]
+    public function testEditFormShowsCustomHtmlForCodeModeDraft(string $liveTemplate, string $draftTemplate, bool $isCustomHtmlShown): void
+    {
+        $page = $this->createNewPage();
+        $page->setTemplate($liveTemplate);
+        $draft = new PageDraft($page, 'Test html Draft', $draftTemplate);
+        $page->setDraft($draft);
+        $this->em->persist($draft);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/pages/edit/{$page->getId()}");
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('#custom-html-row'));
+        $this->assertCount(1, $crawler->filter('#advanced-tab'));
+        $this->assertCount($isCustomHtmlShown ? 0 : 1, $crawler->filter('#custom-html-row.hidden'));
+        $this->assertCount($isCustomHtmlShown ? 0 : 1, $crawler->filter('#advanced-tab.hidden'));
+    }
+
+    /**
+     * Live and draft templates, each pair with whether the HTML box and the Advanced tab are shown for it.
+     *
+     * @return iterable<string, array{string, string, bool}> the live template, the draft template, and whether the HTML box and the Advanced tab are shown
+     */
+    public static function draftTemplateProvider(): iterable
+    {
+        yield 'code mode draft of a theme page' => ['blank', 'mautic_code_mode', true];
+        yield 'theme draft of a code mode page' => ['mautic_code_mode', 'blank', false];
     }
 
     private function applyDraft(Page $page): void

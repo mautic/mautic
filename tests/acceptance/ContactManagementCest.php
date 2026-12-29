@@ -89,7 +89,7 @@ mQuery.ajaxPrefilter(function (options) {
     };
 });
 JS);
-                $clearButton = "button[data-livesearch-parent='list-search']";
+                $clearButton = ContactPage::$clearSearch;
                 $I->waitForElementClickable($clearButton, AcceptanceTester::TIMEOUT);
                 $I->click($clearButton);
                 $I->waitForJS('return typeof window.releaseTableSearch === "function";', AcceptanceTester::TIMEOUT);
@@ -148,6 +148,45 @@ JS);
         $I->assertSame(0, $result['whilePending']);
         $I->assertCount(1, $result['requests']);
         $I->assertStringContainsString('orderby=l.lastname', $result['requests'][0]);
+    }
+
+    public function anonymousContactsButtonTurnsItsFilterOnAndOff(AcceptanceTester $I): void
+    {
+        $I->haveInDatabase('test_leads', [
+            'lastname'     => 'Anonymous visitor',
+            'is_published' => 1,
+            'points'       => 0,
+        ]);
+        $I->haveInDatabase('test_leads', [
+            'lastname'        => 'Known person',
+            'email'           => 'known@example.com',
+            'is_published'    => 1,
+            'points'          => 0,
+            'owner_id'        => 1,
+            'date_identified' => '2026-01-01 00:00:00',
+        ]);
+
+        try {
+            foreach (['' => '', 'is:mine' => 'is:mine', 'is:mine !is:anonymous' => 'is:mine', 'email:known@example.com' => 'email'] as $search => $dropdownValue) {
+                $I->amOnPage(ContactPage::$URL.'?search='.urlencode($search));
+                $I->waitForElement('.twitter-typeahead '.ContactPage::$searchBar, AcceptanceTester::TIMEOUT);
+                $I->waitForText('Known person', AcceptanceTester::TIMEOUT, '#leadTable');
+                $I->dontSee('Anonymous visitor', '#leadTable');
+                $I->seeElement(ContactPage::$anonymousContactsButton.'.btn-ghost:not(.btn-primary)');
+
+                $I->click(ContactPage::$anonymousContactsButton);
+                $I->waitForJS("return !document.body.textContent.includes('Known person');", AcceptanceTester::TIMEOUT);
+                $I->waitForElement(ContactPage::$anonymousContactsButton.'.btn-primary:not(.btn-ghost)', AcceptanceTester::TIMEOUT);
+
+                $I->click(ContactPage::$anonymousContactsButton);
+                $I->waitForText('Known person', AcceptanceTester::TIMEOUT, '#leadTable');
+                $I->dontSee('Anonymous visitor', '#leadTable');
+                $I->waitForElement(ContactPage::$anonymousContactsButton.'.btn-ghost:not(.btn-primary)', AcceptanceTester::TIMEOUT);
+                $I->assertSame($dropdownValue, $I->executeJS('return document.querySelector("'.ContactPage::$searchFilterDropdown.'").value;'));
+            }
+        } finally {
+            $I->amOnPage('/s/logout');
+        }
     }
 
     public function createContactFromQuickAdd(
@@ -409,8 +448,12 @@ JS);
         $I->amOnPage(ContactPage::$URL);
 
         // Capture the specific contacts to avoid row-order related flakiness.
-        $leadHref1    = $I->grabAttributeFrom("//*[@id='leadTable']/tbody/tr[1]/td[2]/a", 'href');
-        $leadHref2    = $I->grabAttributeFrom("//*[@id='leadTable']/tbody/tr[2]/td[2]/a", 'href');
+        $firstContactLink = "//*[@id='leadTable']/tbody/tr[1]/td[2]/a";
+        $secondContactLink = "//*[@id='leadTable']/tbody/tr[2]/td[2]/a";
+        $I->waitForElementVisible($firstContactLink, AcceptanceTester::TIMEOUT);
+        $I->waitForElementVisible($secondContactLink, AcceptanceTester::TIMEOUT);
+        $leadHref1 = $I->grabAttributeFrom($firstContactLink, 'href');
+        $leadHref2 = $I->grabAttributeFrom($secondContactLink, 'href');
         preg_match('#/contacts/view/(\d+)#', (string) $leadHref1, $leadIdMatch1);
         preg_match('#/contacts/view/(\d+)#', (string) $leadHref2, $leadIdMatch2);
         $leadId1 = (int) ($leadIdMatch1[1] ?? 0);

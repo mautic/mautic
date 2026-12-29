@@ -55,7 +55,7 @@ reviews:
     - label: "deprecation"
       instructions: "Apply when the PR deprecates code, templates or configuration."
     - label: "bc-break"
-      instructions: "Apply when the PR breaks backward compatibility or edits an UPGRADE-*.md file with removals."
+      instructions: "Apply when the PR breaks backward compatibility or edits an UPGRADE-*.md file with removals. A changed service constructor is not a BC break, unless plugins create the class with `new` or are meant to extend it."
     - label: "API"
       instructions: "Apply when the PR changes the REST API."
     - label: "CI"
@@ -137,12 +137,19 @@ reviews:
     - path: "**/*.php"
       instructions: |
         Check for:
-        - Backward compatibility: public/protected methods, constructor
-          signatures, events, services and config keys can be used by
+        - Backward compatibility: public/protected methods, events, services
+          and config keys can be used by
           third-party plugins. Breaking changes are only accepted on the next
           major branch and need an entry in that branch's UPGRADE-*.md file;
           otherwise ask for a deprecation instead (`@deprecated` stating the
           version it will be removed in and the replacement).
+          Changing the constructor of a service is not a BC break, because
+          services are autowired (see
+          https://contribute.mautic.org/en/latest/contributing/developer.html#backward-compatibility-breaks).
+          Do not ask for optional constructor arguments or default values to
+          keep the old signature. This does not apply to classes that plugins
+          create with `new` or are meant to extend, such as events, entities,
+          DTOs and abstract base classes like `AbstractIntegration`.
         - Constructor dependency injection instead of pulling services from
           the container; no new static or global state.
         - Database: avoid N+1 queries and unbounded queries on large tables
@@ -161,6 +168,17 @@ reviews:
         the database and unit tests for isolated logic. Flag tests that only
         assert mocks were called without checking an outcome, and tests that
         depend on execution order or wall-clock time.
+        Review the value of each test added by the PR, not only whether it fails
+        before the implementation change. Flag and suggest removing tests that
+        duplicate existing coverage or only lock in static data or low-impact
+        presentation details, when they do not protect meaningful domain
+        behavior, data integrity or an important user workflow and their CI and
+        maintenance cost outweighs the regression risk. A test being described
+        as a regression test, or failing without the implementation change, is
+        not by itself a reason to keep it. Explain the specific low-value
+        coverage and suggest removing the test. Do not apply this rule broadly
+        to UI tests: retain tests that protect important workflows,
+        accessibility, business rules, security, persistence or API behavior.
     - path: "tests/{acceptance,_support}/**"
       instructions: |
         Codeception E2E tests must not use fixed delays: `$I->wait()`, PHP
@@ -185,6 +203,16 @@ reviews:
           the visibility checks a real user is subject to.
         - Prefer selectors defined in the page objects in
           `tests/_support/Page/Acceptance/` over inline selector strings.
+        Review the value of each acceptance test added by the PR, not only
+        whether it fails before the implementation change. Flag and suggest
+        removing tests that duplicate existing coverage or only lock in
+        low-impact presentation details, when they do not protect an important
+        user workflow and their CI and maintenance cost outweighs the regression
+        risk. A test being described as a regression test, or failing without
+        the implementation change, is not by itself a reason to keep it.
+        Explain the specific low-value coverage. Do not apply this rule broadly
+        to UI tests: retain tests that protect important workflows,
+        accessibility, business rules, security, persistence or API behavior.
     - path: "app/migrations/*.php"
       instructions: |
         New migrations should follow app/migrations/Migration.template: extend

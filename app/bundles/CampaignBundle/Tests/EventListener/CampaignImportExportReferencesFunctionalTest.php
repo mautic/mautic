@@ -30,6 +30,7 @@ use Mautic\PointBundle\Entity\Group;
 use Mautic\StageBundle\Entity\Stage;
 use MauticPlugin\GrapesJsBuilderBundle\Entity\GrapesJsBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
@@ -220,6 +221,38 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         // The form page shows the actions with their emails
         $this->client->request('GET', '/s/forms/view/'.$newForm->getId());
         $this->assertResponseIsSuccessful();
+    }
+
+    #[TestWith(['is_published'])]
+    #[TestWith(['isPublished'])]
+    public function testCampaignImportPreservesExistingSegmentFiltersAndPublication(string $publicationKey): void
+    {
+        $segment = $this->createSegment('Owned');
+        $segment->setFilters([$this->segmentFilter('owner_id', 5)]);
+        $segment->setIsPublished(false);
+        $this->save($segment);
+        $export = $this->exportCampaign($this->createCampaign([
+            'lead.segments' => ['condition', ['segments' => [$segment->getId()]]],
+        ]));
+
+        unset($export[LeadList::ENTITY_NAME][0]['is_published']);
+        $export[LeadList::ENTITY_NAME][0][$publicationKey] = false;
+
+        $segment->setFilters([$this->segmentFilter('owner_id', 7)]);
+        $segment->setIsPublished(true);
+        $this->save($segment);
+        $filters = $segment->getFilters();
+        $this->em->clear();
+
+        $event = new EntityImportEvent(Campaign::ENTITY_NAME, $export, null);
+        self::getContainer()->get(EventDispatcherInterface::class)->dispatch($event);
+        $this->assertSame([$segment->getId()], $event->getStatus()[EntityImportEvent::UPDATE][LeadList::ENTITY_NAME]['ids']);
+        $this->em->clear();
+
+        $updated = $this->em->find(LeadList::class, $segment->getId());
+        $this->assertInstanceOf(LeadList::class, $updated);
+        $this->assertTrue($updated->getIsPublished());
+        $this->assertSame($filters, $updated->getFilters());
     }
 
     public function testImportedSegmentFiltersReferToTheImportedEntities(): void
