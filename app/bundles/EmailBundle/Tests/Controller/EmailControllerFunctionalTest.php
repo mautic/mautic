@@ -663,6 +663,36 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('50', $weight->attr('value'));
     }
 
+    public function testAddVariantLinkOnAbTestDetailsOpensTheVariantForm(): void
+    {
+        $segment = $this->createSegment('Add variant segment', 'add-variant-segment');
+        $parent  = $this->createEmail('Add variant parent', 'Add variant parent subject', 'list', 'blank', 'Parent html', $segment, [
+            'enableAbTest'    => true,
+            'totalWeight'     => 20,
+            'winnerCriteria'  => 'email.openrate',
+            'sendWinnerDelay' => 24,
+        ]);
+        $variant = $this->createEmail('Add variant child', 'Add variant child subject', 'list', 'blank', 'Child html', $segment);
+        $variant->setVariantParent($parent);
+        $variant->setVariantSettings(['winnerCriteria' => 'email.openrate']);
+        $parent->addVariantChild($variant);
+        $this->em->persist($parent);
+        $this->em->persist($variant);
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/view/'.$parent->getId());
+        $this->assertResponseIsSuccessful();
+
+        $addVariantLink = $crawler->filter('.abtest-sidebar-actions a')->reduce(
+            fn (Crawler $link): bool => str_contains($link->text(), 'Add variant')
+        );
+        $this->assertCount(1, $addVariantLink);
+
+        $this->client->request(Request::METHOD_GET, $addVariantLink->attr('href'));
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $this->client->getCrawler()->filter('input[type="range"][name="emailform[variantSettings][weight]"]'));
+    }
+
     public function testEmailVariantWeightIsVisibleAndEditable(): void
     {
         $segment = $this->createSegment('Variant weight segment', 'variant-weight-segment');
@@ -1021,6 +1051,33 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $savedEmail = $this->em->find(Email::class, $email->getId());
         $this->assertInstanceOf(Email::class, $savedEmail);
         $this->assertSame($project->getId(), $savedEmail->getProjects()->first()->getId());
+    }
+
+    /**
+     * The HTML box on the Advanced tab is rendered visible for a code mode email, so no builder plugin is needed to show it, and hidden for a theme.
+     */
+    #[DataProvider('customHtmlVisibilityProvider')]
+    public function testEditFormShowsCustomHtmlOnlyInCodeMode(string $template, bool $isCustomHtmlShown): void
+    {
+        $email = $this->createEmail('Email', 'Subject', 'template', $template, '<p>Hello</p>');
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/edit/{$email->getId()}");
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('#custom-html-row'));
+        $this->assertCount($isCustomHtmlShown ? 0 : 1, $crawler->filter('#custom-html-row.hidden'));
+    }
+
+    /**
+     * Templates, each with whether the HTML box is shown for it.
+     *
+     * @return iterable<string, array{string, bool}> the template, and whether the HTML box is shown for it
+     */
+    public static function customHtmlVisibilityProvider(): iterable
+    {
+        yield 'code mode' => ['mautic_code_mode', true];
+        yield 'theme' => ['blank', false];
     }
 
     public function testOptimisticLock(): void

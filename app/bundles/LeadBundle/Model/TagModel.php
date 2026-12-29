@@ -229,10 +229,14 @@ class TagModel extends FormModel
     {
         foreach ($entities as $entity) {
             $properties = $entity->getProperties();
-            $updated    = $this->replaceTagValuesInConfiguredProperties($properties, $secondaryTag->getTag(), $primaryTag->getTag());
+            if ($entity instanceof CampaignEvent && 'lead.tags' === $entity->getType()) {
+                $updated = $this->replaceCampaignConditionTags($properties, $primaryTag, $secondaryTag);
+            } else {
+                $updated = $this->replaceTagValuesInConfiguredProperties($properties, $secondaryTag->getTag(), $primaryTag->getTag());
 
-            if ($entity instanceof CampaignEvent) {
-                $updated = $this->replaceTagIdsInNestedProperties($updated, (int) $secondaryTag->getId(), (int) $primaryTag->getId());
+                if ($entity instanceof CampaignEvent) {
+                    $updated = $this->replaceTagIdsInNestedProperties($updated, (int) $secondaryTag->getId(), (int) $primaryTag->getId());
+                }
             }
 
             if ($updated === $properties) {
@@ -242,6 +246,38 @@ class TagModel extends FormModel
             $entity->setProperties($updated);
             $this->em->persist($entity);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $properties
+     *
+     * @return array<string, mixed>
+     */
+    private function replaceCampaignConditionTags(array $properties, Tag $primaryTag, Tag $secondaryTag): array
+    {
+        if (isset($properties['tags']) && is_array($properties['tags'])) {
+            $isIds = TagRepository::CAMPAIGN_TAG_IDS === ($properties['tags_format'] ?? null);
+            $updated = $this->replaceTagValues(
+                $properties['tags'],
+                $isIds ? (int) $secondaryTag->getId() : $secondaryTag->getTag(),
+                $isIds ? (int) $primaryTag->getId() : $primaryTag->getTag()
+            );
+            if ($updated !== $properties['tags']) {
+                $properties['tags'] = $updated;
+                $properties['tags_format'] = $isIds ? TagRepository::CAMPAIGN_TAG_IDS : TagRepository::CAMPAIGN_TAG_NAMES;
+            }
+        }
+
+        if (isset($properties['properties']) && is_array($properties['properties'])) {
+            $nested = $properties['properties'];
+            $nested['tags_format'] ??= TagRepository::CAMPAIGN_TAG_IDS;
+            $updated = $this->replaceCampaignConditionTags($nested, $primaryTag, $secondaryTag);
+            if ($updated !== $nested) {
+                $properties['properties'] = $updated;
+            }
+        }
+
+        return $properties;
     }
 
     private function replaceTagFiltersInSegments(int $primaryTagId, int $secondaryTagId): void
@@ -382,12 +418,20 @@ class TagModel extends FormModel
         $updated = [];
         $seen    = [];
 
+        $isId   = is_int($oldValue);
+        $oldKey = (string) $oldValue;
+
         foreach ($values as $value) {
-            if ((string) $value === (string) $oldValue) {
-                $value = $newValue;
+            $dedupeKey = (string) $value;
+            if ($isId && ctype_digit($dedupeKey)) {
+                $dedupeKey = ltrim($dedupeKey, '0') ?: '0';
             }
 
-            $dedupeKey = (string) $value;
+            if ($dedupeKey === $oldKey) {
+                $value     = $newValue;
+                $dedupeKey = (string) $newValue;
+            }
+
             if (isset($seen[$dedupeKey])) {
                 continue;
             }

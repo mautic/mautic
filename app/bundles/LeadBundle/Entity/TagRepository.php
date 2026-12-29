@@ -10,6 +10,62 @@ use Mautic\CoreBundle\Entity\CommonRepository;
  */
 class TagRepository extends CommonRepository
 {
+    public const CAMPAIGN_TAG_NAMES = 'names';
+    public const CAMPAIGN_TAG_IDS   = 'ids';
+
+    /**
+     * Top-level selections historically contain runtime names, even when numeric.
+     * Only an explicit ID format or the legacy nested form payload denotes IDs.
+     * Only a marked empty selection takes precedence over a stale nested copy.
+     * Deleted or invalid IDs are ignored without falling back to tag names.
+     *
+     * @param array<string, mixed> $properties
+     *
+     * @return list<string>
+     */
+    public function getCampaignEventTagNames(array $properties): array
+    {
+        if (!array_key_exists('tags', $properties) || ([] === ($properties['tags'] ?? []) && null === ($properties['tags_format'] ?? null))) {
+            if (!isset($properties['properties']) || !is_array($properties['properties'])) {
+                return [];
+            }
+
+            $nested = $properties['properties'];
+            $nested['tags_format'] ??= self::CAMPAIGN_TAG_IDS;
+
+            return $this->getCampaignEventTagNames($nested);
+        }
+
+        $format = $properties['tags_format'] ?? null;
+        if (!in_array($format, [null, self::CAMPAIGN_TAG_NAMES, self::CAMPAIGN_TAG_IDS], true)) {
+            throw new \UnexpectedValueException('Unknown campaign tag format; the selection must be reviewed.');
+        }
+
+        $values = $properties['tags'] ?? [];
+        if (self::CAMPAIGN_TAG_IDS !== $format) {
+            return array_values(array_map(strval(...), $values));
+        }
+
+        $ids = array_filter($values, static fn (int|string $value): bool => ctype_digit((string) $value));
+        if ([] === $ids) {
+            return [];
+        }
+
+        $namesById = [];
+        foreach ($this->findBy(['id' => $ids]) as $tag) {
+            $namesById[$tag->getId()] = $tag->getTag();
+        }
+
+        $names = [];
+        foreach ($ids as $value) {
+            if (isset($namesById[(int) $value])) {
+                $names[] = $namesById[(int) $value];
+            }
+        }
+
+        return $names;
+    }
+
     /**
      * Delete an entity through the repository.
      *
@@ -98,7 +154,7 @@ class TagRepository extends CommonRepository
     }
 
     /**
-     * Check Lead tags by Ids.
+     * Check Lead tags by name.
      */
     public function checkLeadByTags(Lead $lead, $tags): bool
     {
