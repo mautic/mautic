@@ -88,7 +88,7 @@ JS
             $I,
             '<p>Hello from ChatGPT</p><p style="font-family: Arial;">This is the first body paragraph.</p><p style="font-family: Arial;">This is the second body paragraph.</p>'
         );
-        $I->assertTrue((bool) $pasteDispatched);
+        $I->assertTrue($pasteDispatched);
         $I->waitForJS(
             <<<'JS'
 const families = Array.from(document.querySelectorAll('[contenteditable="true"] > p'))
@@ -166,7 +166,7 @@ JS,
         $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
 
         $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
-        $I->assertSame(2, preg_match_all('/<h[23]\\b[^>]*font-family:\\s*Arial/i', $savedHtml));
+        $I->assertSame(2, preg_match_all('/<h[23]\\b[^>]*font-family:\\s*Arial\\s*!\\s*important/i', $savedHtml));
     }
 
     public function pastedHeadingCssWideFontKeywordIsNotPropagated(AcceptanceTester $I): void
@@ -191,6 +191,58 @@ JS,
         $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
         $I->assertSame(1, preg_match('/<h2\b([^>]*)>First<\/h2>/', $savedHtml, $firstHeading));
         $I->assertDoesNotMatchRegularExpression('/font-family:\s*initial\s*(?:;|["\'])/i', $firstHeading[1]);
+    }
+
+    public function emptyPasteDoesNotNormalizeLaterContent(AcceptanceTester $I): void
+    {
+        $this->openFontPasteEditor($I);
+        $I->executeJS(<<<'JS'
+const target = document.querySelector('[contenteditable="true"]');
+target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }));
+JS
+        );
+        $unchanged = $I->executeJS(<<<'JS'
+const editor = window.grapesjsCkeditorData.editor;
+editor.setData('<p>Unchanged</p><p><span style="font-family:Arial">Existing</span></p>');
+const parsed = new DOMParser().parseFromString(editor.getData(), 'text/html');
+return parsed.querySelector('p')?.style.fontFamily === '';
+JS
+        );
+        $I->assertTrue($unchanged);
+    }
+
+    public function pastedTableKeepsIndependentCellFonts(AcceptanceTester $I): void
+    {
+        $this->openFontPasteEditor($I);
+        $I->assertTrue($this->pasteCanvasHtml($I, '<table><tbody><tr><td><p><span style="font-family:Arial">First</span></p></td><td><p>Second</p></td></tr></tbody></table>'));
+        $I->waitForJS(
+            <<<'JS'
+return document.querySelectorAll('[contenteditable="true"] td').length === 2;
+JS,
+            AcceptanceTester::TIMEOUT
+        );
+        $I->assertTrue($I->executeJS(<<<'JS'
+const cell = document.querySelectorAll('[contenteditable="true"] td')[1];
+return !cell.style.fontFamily && [...cell.querySelectorAll('[style]')].every(node => !node.style.fontFamily);
+JS
+        ));
+    }
+
+    public function pastedListKeepsIndependentItemFonts(AcceptanceTester $I): void
+    {
+        $this->openFontPasteEditor($I);
+        $I->assertTrue($this->pasteCanvasHtml($I, '<ul><li><p><span style="font-family:Arial">First</span></p></li><li><p>Second</p></li></ul>'));
+        $I->waitForJS(
+            <<<'JS'
+return document.querySelectorAll('[contenteditable="true"] li').length === 2;
+JS,
+            AcceptanceTester::TIMEOUT
+        );
+        $I->assertTrue($I->executeJS(<<<'JS'
+const item = document.querySelectorAll('[contenteditable="true"] li')[1];
+return !item.style.fontFamily && [...item.querySelectorAll('[style]')].every(node => !node.style.fontFamily);
+JS
+        ));
     }
 
     private function openFontPasteEditor(AcceptanceTester $I): void

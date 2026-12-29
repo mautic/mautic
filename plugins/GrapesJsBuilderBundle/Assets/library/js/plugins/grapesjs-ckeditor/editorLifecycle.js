@@ -413,6 +413,7 @@ export const editorLifecycleMixin = {
     const clipboardPipeline = ckeditor.plugins?.get?.('ClipboardPipeline');
     const state = {
       pastePending: false,
+      pasteSequence: 0,
       applying: false,
     };
     const normalizeClipboardInput = (event, data) => {
@@ -439,22 +440,33 @@ export const editorLifecycleMixin = {
       }
     };
 
-    const markPaste = () => {
+    const markPaste = (event, data) => {
+      if (data?.method && data.method !== 'paste') {
+        state.pastePending = false;
+        return;
+      }
+
       state.pastePending = true;
+      const sequence = ++state.pasteSequence;
+      queueMicrotask(() => {
+        if (sequence === state.pasteSequence) {
+          state.pastePending = false;
+        }
+      });
     };
     const collectBlockElements = (node, blocks) => {
-      if (!node?.is) {
-        return;
+      if (
+        !node?.is?.('element') ||
+        !/^(paragraph|heading[1-6])$/.test(node.name) ||
+        !node.parent?.is?.('rootElement') ||
+        node.hasAttribute('listType') ||
+        node.hasAttribute('listItemId')
+      ) {
+        return false;
       }
 
-      if (node.is('element') && /^(paragraph|heading[1-6])$/.test(node.name)) {
-        blocks.push(node);
-        return;
-      }
-
-      for (const child of node.getChildren?.() || []) {
-        collectBlockElements(child, blocks);
-      }
+      blocks.push(node);
+      return true;
     };
     const collectFontFamilies = (node, families) => {
       if (node?.hasAttribute?.('fontFamily')) {
@@ -526,12 +538,16 @@ export const editorLifecycleMixin = {
         }
 
         if (parent.is?.('element') && /^(paragraph|heading[1-6])$/.test(parent.name)) {
-          blocks.push(parent);
+          if (!collectBlockElements(parent, blocks)) {
+            return;
+          }
           continue;
         }
 
         for (let index = 0; index < change.length; index += 1) {
-          collectBlockElements(parent.getChild(change.position.offset + index), blocks);
+          if (!collectBlockElements(parent.getChild(change.position.offset + index), blocks)) {
+            return;
+          }
         }
       }
 
