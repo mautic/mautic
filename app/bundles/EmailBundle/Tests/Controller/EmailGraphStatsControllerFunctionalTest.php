@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller;
 
+use Doctrine\ORM\Event\PostLoadEventArgs;
+use Doctrine\ORM\Events;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
@@ -59,6 +61,38 @@ final class EmailGraphStatsControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_GET, '/s/emails');
         $this->assertSame('/s/emails', $this->client->getRequest()->getPathInfo());
         $this->assertSame('Aug 21, 2022', $this->client->getRequest()->getSession()->get('mautic.daterange.form.from'));
+    }
+
+    /**
+     * The pending contacts of a segment email are counted right after the email is loaded.
+     */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testSessionIsNotLockedWhileThePendingContactsAreCounted(): void
+    {
+        $this->loginWithNativeSession();
+        $email = $this->createAndPersistEmail('Email B', $this->createSegment('segment-B', []));
+        $this->em->clear();
+        $sessionReader = new class() {
+            /**
+             * @var int[]
+             */
+            public array $sessionStatuses = [];
+
+            public function postLoad(PostLoadEventArgs $eventArgs): void
+            {
+                if ($eventArgs->getObject() instanceof Email) {
+                    $this->sessionStatuses[] = session_status();
+                }
+            }
+        };
+        $this->em->getEventManager()->addEventListener(Events::postLoad, $sessionReader);
+
+        $this->client->request(Request::METHOD_GET, "/s/emails-graph-stats/{$email->getId()}/0/2022-08-21/2022-09-21");
+
+        self::assertResponseIsSuccessful();
+        $this->assertNotEmpty($sessionReader->sessionStatuses, 'The email should be loaded');
+        $this->assertNotContains(PHP_SESSION_ACTIVE, $sessionReader->sessionStatuses);
     }
 
     /**
