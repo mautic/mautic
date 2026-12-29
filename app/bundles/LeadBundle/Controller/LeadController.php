@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Controller\FormErrorMessagesTrait;
 use Mautic\CoreBundle\Form\Type\FindReplaceType;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\ExportHelper;
+use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\IteratorExportDataModel;
@@ -1509,7 +1510,7 @@ final class LeadController extends AbstractFormController
                     }
 
                     if ($emailEntity) {
-                        if ($emailEntity->getCustomHtml() !== $email['body']) {
+                        if ($this->isEmailBodyEdited($emailEntity, (string) $email['body'])) {
                             $emailEntity->setPlainText(null);
                         }
 
@@ -1598,6 +1599,16 @@ final class LeadController extends AbstractFormController
                 ],
             ]
         );
+    }
+
+    /**
+     * Tells whether the body differs from the stored one in more than what the "Minify HTML" setting removes.
+     */
+    private function isEmailBodyEdited(Email $storedEmail, string $body): bool
+    {
+        $minifiedStoredBody = InputHelper::minifyHTML((string) $storedEmail->getCustomHtml());
+
+        return !in_array($minifiedStoredBody, [$body, InputHelper::minifyHTML($body)], true);
     }
 
     /**
