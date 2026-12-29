@@ -7,6 +7,7 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper;
 use Mautic\CoreBundle\Helper\PRedisConnectionHelper;
 use Mautic\CoreBundle\Predis\Command\Unlink;
 use Mautic\CoreBundle\Predis\Replication\MasterOnlyStrategy;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Predis\Cluster\ClusterStrategy;
 use Predis\Command\Processor\KeyPrefixProcessor;
@@ -104,6 +105,25 @@ final class PRedisConnectionHelperTest extends TestCase
         $sentinelReplication = ($options->aggregate)(['tcp://1.1.1.1'], $options);
         $this->assertInstanceOf(SentinelReplication::class, $sentinelReplication);
         $this->assertInstanceOf(MasterOnlyStrategy::class, $sentinelReplication->getReplicationStrategy());
+    }
+
+    #[DataProvider('providePrimaryOnly')]
+    public function testSentinelClientReadsFromReplicasOnlyWhenAllowed(bool $isPrimaryOnly): void
+    {
+        $client = PRedisConnectionHelper::createClient(['tcp://1.1.1.1'], ['replication' => 'sentinel', 'primaryOnly' => $isPrimaryOnly]);
+
+        $connection = $client->getConnection();
+        $this->assertInstanceOf(SentinelReplication::class, $connection);
+        $this->assertSame(!$isPrimaryOnly, $connection->getReplicationStrategy()->isReadOperation($client->createCommand('GET', ['key'])));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function providePrimaryOnly(): iterable
+    {
+        yield 'primary only' => [true];
+        yield 'primary and replicas' => [false];
     }
 
     public function testClientTakesAResolvedAddress(): void
