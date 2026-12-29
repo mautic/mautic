@@ -427,6 +427,44 @@ final class ImportHelperTest extends TestCase
     }
 
     /**
+     * Some drawing programs, such as Adobe Illustrator, declare entities in the document type and use them in the drawing.
+     */
+    public function testImportedSvgHoldsTheTextOfItsEntities(): void
+    {
+        $importedSvg = $this->importSvg(
+            '<g xmlns:x="&namespace;" fill="&color;"><text>&label;</text></g>',
+            '<!DOCTYPE svg [<!ENTITY namespace "http://ns.adobe.com/Extensibility/1.0/"><!ENTITY color "#ff0000"><!ENTITY label "Hello">]>',
+        );
+
+        $this->assertStringContainsString('<g xmlns:x="http://ns.adobe.com/Extensibility/1.0/" fill="#ff0000"><text>Hello</text></g>', $importedSvg);
+    }
+
+    public function testImportedSvgDoesNotGetTheContentsOfAnotherFile(): void
+    {
+        $privateFile = $this->uploadDir.'/private.txt';
+        file_put_contents($privateFile, 'private');
+
+        $importedSvg = $this->importSvg('<text>&file;</text>', '<!DOCTYPE svg [<!ENTITY file SYSTEM "file://'.$privateFile.'">]>');
+
+        $this->assertStringContainsString('<text/>', $importedSvg);
+    }
+
+    public function testCompressedSvgLosesItsScriptsAndStaysCompressed(): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><text>Hello</text></svg>';
+
+        $this->importHelper->readZipFile($this->createZip([
+            'entity_data.json'       => '{"key": "value"}',
+            'assets/compressed.svgz' => (string) gzencode($svg),
+            'assets/plain.svgz'      => $svg,
+        ]));
+
+        $expectedSvg = '<svg xmlns="http://www.w3.org/2000/svg"><text>Hello</text></svg>';
+        $this->assertSame($expectedSvg, gzdecode((string) file_get_contents($this->uploadDir.'/compressed.svgz')));
+        $this->assertStringEqualsFile($this->uploadDir.'/plain.svgz', $expectedSvg);
+    }
+
+    /**
      * Imports an archive with one SVG and returns what the upload directory gets.
      */
     private function importSvg(string $contents, string $prolog = ''): string
@@ -446,6 +484,7 @@ final class ImportHelperTest extends TestCase
     {
         yield 'not XML' => ['<html><script>alert(1)</script>'];
         yield 'empty' => ['  '];
+        yield 'cut compressed file' => [substr((string) gzencode('<svg xmlns="http://www.w3.org/2000/svg"><text>Hello</text></svg>'), 0, 40)];
     }
 
     #[DataProvider('provideInvalidSvgs')]
