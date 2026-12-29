@@ -270,7 +270,7 @@ return document.querySelectorAll('[contenteditable="true"] td').length === 2;
 JS,
             AcceptanceTester::TIMEOUT
         );
-        $I->assertSame('Arial', $I->executeJS("return document.querySelector('[contenteditable=\"true\"] td span').style.fontFamily;"));
+        $I->assertSame('Arial', $I->executeJS("return document.querySelector('[contenteditable=\"true\"] td span[style*=\"font-family\"]')?.style.fontFamily || '';"));
         $I->assertTrue($I->executeJS(<<<'JS'
 const cell = document.querySelectorAll('[contenteditable="true"] td')[1];
 return !cell.style.fontFamily && [...cell.querySelectorAll('[style]')].every(node => !node.style.fontFamily);
@@ -288,7 +288,7 @@ return document.querySelectorAll('[contenteditable="true"] li').length === 2;
 JS,
             AcceptanceTester::TIMEOUT
         );
-        $I->assertSame('Arial', $I->executeJS("return document.querySelector('[contenteditable=\"true\"] li span').style.fontFamily;"));
+        $I->assertSame('Arial', $I->executeJS("return document.querySelector('[contenteditable=\"true\"] li span[style*=\"font-family\"]')?.style.fontFamily || '';"));
         $I->assertTrue($I->executeJS(<<<'JS'
 const item = document.querySelectorAll('[contenteditable="true"] li')[1];
 return !item.style.fontFamily && [...item.querySelectorAll('[style]')].every(node => !node.style.fontFamily);
