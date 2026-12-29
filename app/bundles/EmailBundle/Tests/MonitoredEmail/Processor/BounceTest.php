@@ -214,7 +214,7 @@ DSN, 0);
             ->setRuleCategory($category);
 
         $transport = new class($bounce) implements TransportInterface, BounceProcessorInterface {
-            public function __construct(private BouncedEmail $bounce)
+            public function __construct(private readonly BouncedEmail $bounce)
             {
             }
 
