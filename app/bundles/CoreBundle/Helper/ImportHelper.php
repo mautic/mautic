@@ -37,7 +37,7 @@ class ImportHelper
 
     private const SVG_EXTENSIONS = ['svg', 'svgz'];
 
-    private const MAX_UNCOMPRESSED_SIZE = 100 * 1024 * 1024;
+    private const MAX_SVG_SIZE = 10 * 1024 * 1024;
 
     /**
      * @var array<string, string> the full paths of the files from the last archive, by their path in its "assets" folder
@@ -82,7 +82,7 @@ class ImportHelper
 
         // Zip Bomb protection constants
         $maxFiles     = 1000;  // Maximum number of files
-        $maxSize      = self::MAX_UNCOMPRESSED_SIZE;  // 100MB total uncompressed size
+        $maxSize      = 100 * 1024 * 1024;  // 100MB total uncompressed size
         $maxRatio     = 10;    // Maximum compression ratio (1:10)
         $maxJsonRatio = 100;   // Maximum compression ratio for entity_data.json (1:100)
         $readLength   = 1024;  // Read buffer size
@@ -302,14 +302,14 @@ class ImportHelper
     /**
      * Removes what can run code when a browser opens an SVG file: scripts, HTML, event attributes, links that are not safe and animations of links. Only the root element is saved, without the document type. Entities are replaced by their text first, except those that would be read from another file. A compressed file stays compressed.
      *
-     * @return bool false when the file is not valid XML, so no browser shows it as an image
+     * @return bool false when the file is not valid XML, so no browser shows it as an image, or when its uncompressed contents are too large to check
      */
     private function removeScriptsFromSvg(string $filePath): bool
     {
         $isCompressed = "\x1f\x8b" === file_get_contents($filePath, length: 2);
         $svgPath      = $isCompressed ? 'compress.zlib://'.$filePath : $filePath;
-        $contents     = (string) file_get_contents($svgPath, length: self::MAX_UNCOMPRESSED_SIZE);
-        if ('' === trim($contents)) {
+        $contents     = (string) file_get_contents($svgPath, length: self::MAX_SVG_SIZE + 1);
+        if ('' === trim($contents) || strlen($contents) > self::MAX_SVG_SIZE) {
             return false;
         }
 
