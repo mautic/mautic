@@ -228,7 +228,7 @@ final class PageRepository extends CommonRepository implements ResettableVariant
 
         $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $qb->update(MAUTIC_TABLE_PREFIX.'pages')
-            ->set('variant_hits', 0)
+            ->set('variant_hits', '0')
             ->set('variant_start_date', ':date')
             ->setParameter('date', $date)
             ->where(

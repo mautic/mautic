@@ -88,6 +88,13 @@ final class ContactRequestHelper
             return null;
         }
 
+        if ($this->ipLookupHelper->isVisitorUntracked() && !$this->trackedContact->getId()) {
+            // The browser of a contact who turned tracking off. The contact made up for this request is never saved,
+            // so no IP address, field value or tag of the request is written to it: saving the tags would turn it
+            // into a new contact after all.
+            return $this->trackedContact;
+        }
+
         $this->prepareContactFromRequest();
 
         return $this->trackedContact;

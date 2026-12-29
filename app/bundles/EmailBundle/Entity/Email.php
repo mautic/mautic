@@ -390,7 +390,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         $this->variantReadCount  = 0;
         $this->variantStartDate  = null;
         $this->emailType         = null;
-        $this->sessionId         = 'new_'.hash('sha1', uniqid(mt_rand()));
+        $this->sessionId         = 'new_'.hash('sha1', uniqid((string) mt_rand()));
         $this->plainText         = null;
         $this->publishUp         = null;
         $this->publishDown       = null;

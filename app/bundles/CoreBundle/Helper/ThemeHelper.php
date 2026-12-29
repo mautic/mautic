@@ -419,9 +419,9 @@ final class ThemeHelper implements ThemeHelperInterface
 
             try {
                 $destination = $this->getSafeThemeDestination($themePath, $targetFile);
-            } catch (\Exception) {
+            } catch (\Exception $e) {
                 $zipper->close();
-                throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'));
+                throw new \Exception($this->translator->trans('mautic.core.update.error_extracting_package'), previous: $e);
             }
 
             if (str_ends_with($file, '/')) {

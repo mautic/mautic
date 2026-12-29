@@ -103,7 +103,7 @@ class LeadRepository extends CommonRepository
 
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'campaign_leads')
-            ->set('lead_id', (int) $toLeadId)
+            ->set('lead_id', (string) (int) $toLeadId)
             ->where('lead_id = '.(int) $fromLeadId);
 
         if ([] !== $campaigns) {

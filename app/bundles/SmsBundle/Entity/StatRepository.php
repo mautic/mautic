@@ -167,7 +167,7 @@ final class StatRepository extends CommonRepository
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'sms_message_stats')
-            ->set('sms_id', $toLeadId)
+            ->set('sms_id', (string) $toLeadId)
             ->where('sms_id = '.$fromLeadId)
             ->executeStatement();
     }

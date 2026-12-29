@@ -174,27 +174,7 @@
 
             {{ customContent('details.stats.graph.below', _context) }}
 
-            <!-- tabs controls -->
-            <ul class="nav nav-tabs nav-tabs-contained">
-                {% if hasSegmentMembershipFilter %}
-                  <li class="active">
-                      <a id="segment-dependencies" href="#segment-dependencies-container" role="tab" data-bs-toggle="tab" class="nav-link active" aria-selected="true">{{ 'mautic.lead.segment.dependencies'|trans }}</a>
-                  </li>
-                {% endif %}
-                <li{% if not hasSegmentMembershipFilter %} class="active"{% endif %}>
-                    <a id="campaign-share-tab" href="#campaign-container" role="tab" data-bs-toggle="tab" class="nav-link{% if not hasSegmentMembershipFilter %} active{% endif %}"{% if not hasSegmentMembershipFilter %} aria-selected="true"{% endif %}>{{ 'mautic.lead.campaign.share'|trans }}</a>
-                </li>
-            </ul>
-            <!--/ tabs controls -->
-        </div>
-
-        <!-- start: tab-content -->
-        <div class="tab-content p-16">
-            {% if hasSegmentMembershipFilter %}
-              <div class="tab-pane active border-0 page-list" id="segment-dependencies-container"></div>
-            {% endif %}
-
-            <div class="tab-pane{% if not hasSegmentMembershipFilter %} active{% endif %} border-0 page-list" id="campaign-container">
+            {% set campaignShareContent %}
                 <div id="campaign-share-container" style="position: relative">
                     <table id="campaign-share-table" class="table table-hover mb-0">
                         <thead>
@@ -225,9 +205,26 @@
                         </tbody>
                     </table>
                 </div>
-            </div>
+            {% endset %}
+            {% set segmentTabs = [] %}
+            {% if hasSegmentMembershipFilter %}
+                {% set segmentTabs = segmentTabs|merge([{
+                    'id': 'segment-dependencies-container',
+                    'label': 'mautic.lead.segment.dependencies',
+                    'content': '',
+                    'className': 'p-16 page-list',
+                    'attributes': {'id': 'segment-dependencies'},
+                }]) %}
+            {% endif %}
+            {% set segmentTabs = segmentTabs|merge([{
+                'id': 'campaign-container',
+                'label': 'mautic.lead.campaign.share',
+                'content': campaignShareContent,
+                'className': 'p-16 page-list',
+                'attributes': {'id': 'campaign-share-tab'},
+            }]) %}
+            {{ include('@MauticCore/Components/tabs.html.twig', {'tabs': segmentTabs, 'variant': 'contained'}) }}
         </div>
-        <!-- end: tab-content -->
     </div>
     <!--/ left section -->
 
