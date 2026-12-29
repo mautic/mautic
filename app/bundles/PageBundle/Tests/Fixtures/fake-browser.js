@@ -55,6 +55,14 @@ module.exports = function createBrowser(scriptPath) {
             this.responseText = responseText;
             this.onreadystatechange();
         }
+
+        /**
+         * Takes the request back. The browser reports it as done without a status, and drops an answer that comes later.
+         */
+        abort() {
+            this.aborted = true;
+            this.respond(0, '');
+        }
     }
     FakeRequest.DONE   = 4;
     FakeRequest.UNSENT = 0;
@@ -63,12 +71,28 @@ module.exports = function createBrowser(scriptPath) {
     class FakeImage {
         set src(url) {
             this.url = url;
+
+            if ('' === url) {
+                // An empty address stops the image from loading
+                this.cancelled = true;
+
+                return;
+            }
+
             images.push(url);
             pixels.push(this);
         }
     }
 
     const listeners = {};
+
+    // The clock of the page, which a test can move ahead without waiting
+    let timePassed = 0;
+    class FakeDate extends Date {
+        static now() {
+            return Date.now() + timePassed;
+        }
+    }
 
     class FakeEvent {
         constructor(type, options) {
@@ -145,6 +169,7 @@ module.exports = function createBrowser(scriptPath) {
         },
         XMLHttpRequest: FakeRequest,
         Image: FakeImage,
+        Date: FakeDate,
         CustomEvent: FakeEvent,
         addEventListener(type, listener) {
             (windowListeners[type] = windowListeners[type] || []).push(listener);
@@ -176,5 +201,9 @@ module.exports = function createBrowser(scriptPath) {
      */
     const leavePage = () => (windowListeners.pagehide || []).slice().forEach((listener) => listener({type: 'pagehide'}));
 
-    return {window, document, mautic: window.MauticJS, requests, images, pixels, storage, cookies, beacons, leavePage};
+    const passTime = (milliseconds) => {
+        timePassed += milliseconds;
+    };
+
+    return {window, document, mautic: window.MauticJS, requests, images, pixels, storage, cookies, beacons, leavePage, passTime};
 };

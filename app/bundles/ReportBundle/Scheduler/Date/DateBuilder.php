@@ -46,8 +46,8 @@ final readonly class DateBuilder
     {
         try {
             $recurrences = $this->schedulerBuilder->getNextEvent($scheduler);
-        } catch (InvalidSchedulerException|NotSupportedScheduleTypeException) {
-            throw new NoScheduleException();
+        } catch (InvalidSchedulerException|NotSupportedScheduleTypeException $e) {
+            throw new NoScheduleException(message: $e->getMessage(), code: $e->getCode(), previous: $e);
         }
 
         if (empty($recurrences[0])) {

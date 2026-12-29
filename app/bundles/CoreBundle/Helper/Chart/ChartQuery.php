@@ -65,7 +65,7 @@ class ChartQuery extends AbstractChart
     ) {
         $this->dateTimeHelper = new DateTimeHelper();
         $this->unit           = $unit ?? $this->getTimeUnitFromDateRange($dateFrom, $dateTo);
-        $this->isTimeUnit     = in_array($this->unit, ['H', 'i', 's']);
+        $this->isTimeUnit     = in_array($this->unit, ['H', 'i', 's'], true);
         $this->setDateRange($dateFrom, $dateTo);
     }
 
@@ -344,7 +344,7 @@ class ChartQuery extends AbstractChart
                         if ('W' === $this->unit && isset($item['date'])) {
                             [$year, $week]     = explode(' ', $item['date']);
                             $newDate           = new \DateTime();
-                            $newDate->setISODate($year, $week);
+                            $newDate->setISODate((int) $year, (int) $week);
                             $item['date'] = $newDate->format('d-M-Y');
                             unset($newDate);
                         }
