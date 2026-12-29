@@ -496,6 +496,19 @@ final class ImportHelperTest extends TestCase
         $this->assertNull($this->importHelper->getImportedFilePath('broken.svg'));
     }
 
+    /**
+     * The limits of the archive count only the compressed size of the image.
+     */
+    public function testCompressedSvgThatIsTooLargeIsNotImported(): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg">'.str_repeat('<text>'.str_repeat('a', 1024 * 1024).'</text>', 10).'</svg>';
+
+        $this->importHelper->readZipFile($this->createZip(['entity_data.json' => '{"key": "value"}', 'assets/large.svgz' => (string) gzencode($svg)]));
+
+        $this->assertFileDoesNotExist($this->uploadDir.'/large.svgz');
+        $this->assertNull($this->importHelper->getImportedFilePath('large.svgz'));
+    }
+
     public function testImportedFilesAreThoseOfTheLastArchive(): void
     {
         file_put_contents($this->uploadDir.'/private.png', 'used by an asset');
