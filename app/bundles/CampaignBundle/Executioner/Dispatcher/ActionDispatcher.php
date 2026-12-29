@@ -78,7 +78,7 @@ final readonly class ActionDispatcher
     /**
      * When a listener throws, the contacts without a result are tried again one by one, so that only the contact with the error fails.
      *
-     * A database error closes the entity manager and nobody else can be executed. Then the next run executes them one by one.
+     * A database error closes the entity manager and nobody else can be executed. Then the next run executes them one by one, also when only one contact is left, because the error can belong to a contact who already has a result.
      */
     private function dispatchBatchEvent(ActionAccessor $config, PendingEvent $pendingEvent, string $eventName): void
     {
@@ -92,7 +92,7 @@ final readonly class ActionDispatcher
             }
 
             $unprocessedLogs = $this->getUnprocessedLogs($pendingEvent);
-            if (1 === $unprocessedLogs->count()) {
+            if (1 === $unprocessedLogs->count() && $this->entityManager->isOpen()) {
                 $this->failWithError($pendingEvent, $unprocessedLogs->first(), $error);
 
                 return;
