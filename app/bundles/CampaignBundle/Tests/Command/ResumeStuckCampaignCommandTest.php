@@ -1239,11 +1239,37 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
         $this->assertCount(0, $this->findLeadEventLogs($campaign, $contact->getId(), $nextStep->getId()));
 
         $output = $this->executeCommand(['campaign-id' => $campaign->getId(), '--unlock-scheduled' => true]);
-        $this->assertStringContainsString('1 step(s) of a killed run unlocked. The next mautic:campaigns:trigger executes them.', $output);
+        $this->assertStringContainsString('1 locked event of a killed run was unlocked. The next mautic:campaigns:trigger executes it.', $output);
 
         $this->executeCampaign($campaign);
         $this->assertSame(10, $this->em->getRepository(Lead::class)->find($contact->getId())->getPoints());
         $this->assertCount(1, $this->findLeadEventLogs($campaign, $contact->getId(), $nextStep->getId()));
+    }
+
+    /**
+     * The setting campaigns_resume_stuck_records_after leaves out contacts who joined before it, but not here.
+     */
+    public function testStepsOfAllMembersAreUnlockedInBatches(): void
+    {
+        [$campaign, $step] = $this->createCampaignWithTwoSteps();
+
+        $logs = [];
+        foreach (['2020-01-01', '2025-01-01', 'now'] as $dateAdded) {
+            $contact = $this->createLead('Contact who joined '.$dateAdded);
+            $this->createCampaignLead($campaign, $contact)->setDateAdded(new \DateTime($dateAdded));
+            $logs[] = $this->createLockedStep($contact, $step, $campaign, '-2 hours');
+        }
+
+        $dryRunOutput = $this->executeCommand(['campaign-id' => $campaign->getId(), '--unlock-scheduled' => true, '--dry-run' => true]);
+        $this->assertStringContainsString('3 locked events of a killed run were found. Dry run only, they stay locked.', $dryRunOutput);
+
+        $output = $this->executeCommand(['campaign-id' => $campaign->getId(), '--unlock-scheduled' => true, '--batch-limit' => 2]);
+        $this->assertStringContainsString('3 locked events of a killed run were unlocked. The next mautic:campaigns:trigger executes them.', $output);
+
+        $this->em->clear();
+        foreach ($logs as $log) {
+            $this->assertSame(OptimisticLockInterface::INITIAL_VERSION, $this->em->getRepository(LeadEventLog::class)->find($log->getId())?->getVersion());
+        }
     }
 
     /**
@@ -1271,7 +1297,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         $output = $this->executeCommand(['campaign-id' => $campaign->getId(), '--unlock-scheduled' => true, '--dry-run' => true]);
 
-        $this->assertStringContainsString('1 step(s) of a killed run are locked. Dry run only, they stay locked.', $output);
+        $this->assertStringContainsString('1 locked event of a killed run was found. Dry run only, it stays locked.', $output);
         $this->assertStepIsLocked($log);
     }
 
@@ -1298,7 +1324,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         $output = $this->executeCommand(['campaign-id' => $campaign->getId(), '--unlock-scheduled' => true]);
 
-        $this->assertStringNotContainsString('killed run', $output);
+        $this->assertStringContainsString('No locked events of a killed run were found.', $output);
         $this->assertStepIsLocked($logOfARunInProgress);
         $this->assertStepIsLocked($logOfContactAtNextStep);
         $this->assertStepIsLocked($logOfRemovedContact);
