@@ -19,7 +19,7 @@ final class EmailMediaImageHelperTest extends TestCase
 
     private string $imageDir;
 
-    private string $filesDir;
+    private string $uploadDir;
 
     private EmailMediaImageHelper $helper;
 
@@ -28,12 +28,11 @@ final class EmailMediaImageHelperTest extends TestCase
         $this->filesystem = new Filesystem();
         $this->mediaDir   = sys_get_temp_dir().'/email_media_helper_test/media';
         $this->imageDir   = $this->mediaDir.'/images';
-        $this->filesDir   = $this->mediaDir.'/files';
-        $this->filesystem->mkdir([$this->imageDir.'/sub', $this->filesDir]);
+        $this->uploadDir  = \dirname($this->mediaDir).'/uploads';
+        $this->filesystem->mkdir([$this->imageDir.'/sub', $this->uploadDir]);
 
         $pathsHelper = $this->createMock(PathsHelper::class);
         $pathsHelper->method('getImagePath')->willReturn($this->imageDir);
-        $pathsHelper->method('getMediaPath')->willReturn($this->mediaDir);
 
         $this->helper = new EmailMediaImageHelper($pathsHelper, $this->coreParametersHelper());
     }
@@ -67,8 +66,8 @@ final class EmailMediaImageHelperTest extends TestCase
 
     public function testRestoreInHtmlRelocatesFileAndRewritesUrl(): void
     {
-        // Simulates the import plumbing having restored the packed image into the deny-all media files dir.
-        file_put_contents($this->filesDir.'/banner.png', 'png-bytes');
+        // Simulates the import plumbing having restored the packed image into the configured upload dir.
+        file_put_contents($this->uploadDir.'/banner.png', 'png-bytes');
 
         $html = '<img src="https://origin.example.com/media/images/promo/banner.png">';
 
@@ -81,7 +80,7 @@ final class EmailMediaImageHelperTest extends TestCase
 
     public function testRestoreInContentRewritesNestedReferences(): void
     {
-        file_put_contents($this->filesDir.'/hero.png', 'hero-bytes');
+        file_put_contents($this->uploadDir.'/hero.png', 'hero-bytes');
 
         $content = [
             'slots' => [
@@ -99,7 +98,7 @@ final class EmailMediaImageHelperTest extends TestCase
 
     public function testRestoredSvgLosesItsScripts(): void
     {
-        file_put_contents($this->filesDir.'/logo.svg', <<<'SVG'
+        file_put_contents($this->uploadDir.'/logo.svg', <<<'SVG'
             <svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)">
                 <script>alert(2)</script>
                 <a href="javascript:alert(3)"><rect width="10" height="10" fill="#000"/></a>
@@ -119,7 +118,7 @@ final class EmailMediaImageHelperTest extends TestCase
 
     public function testRestoredSvgThatIsNotXmlIsDiscarded(): void
     {
-        file_put_contents($this->filesDir.'/broken.svg', '<html><script>alert(1)</script>');
+        file_put_contents($this->uploadDir.'/broken.svg', '<html><script>alert(1)</script>');
 
         $this->helper->restoreInHtml('<img src="https://origin.example.com/media/images/broken.svg">');
 
@@ -128,7 +127,7 @@ final class EmailMediaImageHelperTest extends TestCase
 
     public function testRestoredRasterImageIsUntouched(): void
     {
-        file_put_contents($this->filesDir.'/photo.png', 'raw-png-bytes');
+        file_put_contents($this->uploadDir.'/photo.png', 'raw-png-bytes');
 
         $this->helper->restoreInHtml('<img src="https://origin.example.com/media/images/photo.png">');
 
@@ -139,7 +138,11 @@ final class EmailMediaImageHelperTest extends TestCase
     {
         $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
         $coreParametersHelper->method('get')->willReturnCallback(
-            fn (string $key, mixed $default = null): mixed => 'image_path' === $key ? 'media/images' : $default,
+            fn (string $key, mixed $default = null): mixed => match ($key) {
+                'image_path' => 'media/images',
+                'upload_dir' => $this->uploadDir,
+                default      => $default,
+            },
         );
 
         return $coreParametersHelper;

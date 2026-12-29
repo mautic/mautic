@@ -52,10 +52,12 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
         $pathsHelper->method('getImportCampaignsPath')->willReturn($importDir);
         $pathsHelper->method('getSystemPath')->with('root')->willReturn($this->tmpRoot);
         $pathsHelper->method('getTemporaryPath')->willReturn($this->tmpRoot.'/tmp');
-        $pathsHelper->method('getMediaPath')->willReturn($this->tmpRoot.'/media');
 
         $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
-        $coreParametersHelper->method('get')->willReturn(['png']);
+        $coreParametersHelper->method('get')->willReturnMap([
+            ['allowed_extensions', [], ['png']],
+            ['upload_dir', null, $this->tmpRoot.'/uploads'],
+        ]);
 
         $this->installer = new ResourceInstaller(
             $this->marketplaceConnection,
@@ -310,7 +312,7 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
         $this->assertSame([], $result['summary']);
     }
 
-    public function testInstallRestoresPackagedAssetsToMediaDir(): void
+    public function testInstallRestoresPackagedAssetsToUploadDir(): void
     {
         $this->mockPackageWithDistUrl('https://example.test/pkg.zip');
 
@@ -342,7 +344,7 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
         $result = $this->installer->install(self::PACKAGE, 1);
 
         $this->assertTrue($result['success']);
-        $this->assertFileExists($this->tmpRoot.'/media/files/images/logo.png');
+        $this->assertFileExists($this->tmpRoot.'/uploads/images/logo.png');
     }
 
     public function testUninstallIsNoOpWhenPackageWasNeverInstalled(): void

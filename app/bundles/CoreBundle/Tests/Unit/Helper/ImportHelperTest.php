@@ -23,7 +23,7 @@ final class ImportHelperTest extends TestCase
 
     private ImportHelper $importHelper;
 
-    private string $mediaDir;
+    private string $uploadDir;
 
     private PathsHelper&MockObject $pathsHelper;
 
@@ -52,12 +52,11 @@ final class ImportHelperTest extends TestCase
         $pathsHelper->method('getTemporaryPath')->willReturn($testTempDir);
         $filesystem->mkdir($testTempDir);
 
-        $this->mediaDir = $systemTempDirBase.'/media';
-        $pathsHelper->method('getMediaPath')->willReturn($this->mediaDir);
-        $filesystem->mkdir($this->mediaDir);
+        $this->uploadDir = $systemTempDirBase.'/uploads';
+        $filesystem->mkdir($this->uploadDir);
 
-        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
-        $coreParametersHelper->method('get')->willReturn([
+        $this->pathsHelper  = $pathsHelper;
+        $this->importHelper = new ImportHelper($pathsHelper, $this->createCoreParametersHelper([
             'txt',
             'ics',
             'svg',
@@ -70,10 +69,7 @@ final class ImportHelperTest extends TestCase
             'dll',
             'sh',
             'bash',
-        ]);
-
-        $this->pathsHelper  = $pathsHelper;
-        $this->importHelper = new ImportHelper($pathsHelper, $coreParametersHelper);
+        ]));
     }
 
     protected function tearDown(): void
@@ -212,7 +208,7 @@ final class ImportHelperTest extends TestCase
         $zip->close();
 
         $this->assertSame($jsonData, $this->importHelper->readZipFile($zipPath));
-        $this->assertFileExists($this->mediaDir.'/files/'.$assetFilename);
+        $this->assertFileExists($this->uploadDir.'/'.$assetFilename);
     }
 
     /**
@@ -228,9 +224,7 @@ final class ImportHelperTest extends TestCase
     #[DataProvider('exportedImageProvider')]
     public function testReadFromZipAllowsExportedImagesMissingFromConfiguredExtensions(string $assetFilename): void
     {
-        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
-        $coreParametersHelper->method('get')->willReturn(['csv', 'pdf', 'txt']);
-        $importHelper = new ImportHelper($this->pathsHelper, $coreParametersHelper);
+        $importHelper = new ImportHelper($this->pathsHelper, $this->createCoreParametersHelper(['csv', 'pdf', 'txt']));
 
         $jsonData      = ['key' => 'value'];
         $zipPath       = sys_get_temp_dir().'/exported_image_'.uniqid().'.zip';
@@ -243,7 +237,7 @@ final class ImportHelperTest extends TestCase
         $zip->close();
 
         $this->assertSame($jsonData, $importHelper->readZipFile($zipPath));
-        $this->assertFileExists($this->mediaDir.'/files/'.$assetFilename);
+        $this->assertFileExists($this->uploadDir.'/'.$assetFilename);
     }
 
     /**
@@ -272,7 +266,7 @@ final class ImportHelperTest extends TestCase
         $zip->close();
 
         $this->assertSame($jsonData, $this->importHelper->readZipFile($zipPath));
-        $this->assertStringEqualsFile($this->mediaDir.'/files/documents/readme.txt', 'Safe asset');
+        $this->assertStringEqualsFile($this->uploadDir.'/documents/readme.txt', 'Safe asset');
     }
 
     /**
@@ -355,5 +349,21 @@ final class ImportHelperTest extends TestCase
         $this->expectExceptionMessage('Suspicious compression ratio');
 
         $this->importHelper->readZipFile($zipFilePath);
+    }
+
+    /**
+     * Returns settings with the given allowed extensions and an upload directory outside the media directory.
+     *
+     * @param list<string> $allowedExtensions
+     */
+    private function createCoreParametersHelper(array $allowedExtensions): CoreParametersHelper
+    {
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')->willReturnMap([
+            ['allowed_extensions', [], $allowedExtensions],
+            ['upload_dir', null, $this->uploadDir],
+        ]);
+
+        return $coreParametersHelper;
     }
 }
