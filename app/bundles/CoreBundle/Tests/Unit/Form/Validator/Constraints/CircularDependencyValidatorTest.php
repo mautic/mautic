@@ -47,7 +47,7 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
             ->willReturn(new LeadList());
 
         $this->leadListRepository->expects($this->never())
-            ->method('findOneBy');
+            ->method('findBy');
 
         $this->context->expects($this->never())
             ->method('addViolation');
@@ -266,6 +266,22 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
+     * Checks that all the segments that one segment uses are read with one query.
+     */
+    public function testUsedSegmentsAreReadTogether(): void
+    {
+        $segment = $this->createSegment(1, [['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => [2, 3, 4]]]]);
+        $this->form->method('getData')
+            ->willReturn($segment);
+        $this->leadListRepository->expects($this->once())
+            ->method('findBy')
+            ->with(['id' => [2, 3, 4], 'deleted' => null])
+            ->willReturn([$this->createSegment(2, []), $this->createSegment(3, []), $this->createSegment(4, [])]);
+
+        $this->validator->validate($segment->getFilters(), new CircularDependency());
+    }
+
+    /**
      * Checks that a segment is not accepted when the segments it uses cannot be read.
      */
     public function testReadErrorIsNotHidden(): void
@@ -273,7 +289,7 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
         $segment = $this->createSegment(1, [['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => [2]]]]);
         $this->form->method('getData')
             ->willReturn($segment);
-        $this->leadListRepository->method('findOneBy')
+        $this->leadListRepository->method('findBy')
             ->willThrowException(new \RuntimeException('The database is gone.'));
 
         $this->expectExceptionMessage('The database is gone.');
@@ -300,7 +316,7 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
      */
     private function setStoredSegments(array $segments): void
     {
-        $this->leadListRepository->method('findOneBy')
-            ->willReturnCallback(fn (array $criteria): ?LeadList => $segments[$criteria['id']] ?? null);
+        $this->leadListRepository->method('findBy')
+            ->willReturnCallback(fn (array $criteria): array => array_values(array_intersect_key($segments, array_flip($criteria['id']))));
     }
 }
