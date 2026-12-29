@@ -25,7 +25,6 @@ use Mautic\FormBundle\Model\FormModel;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Helper\IntegrationsHelper;
 use Mautic\LeadBundle\Controller\FrequencyRuleTrait;
-use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\LeadModel;
@@ -311,7 +310,7 @@ final class PublicController extends CommonFormController
                 $contacts = $this->leadRepository->getContactsByEmail($urlEmail);
                 $lead     = null;
                 if (is_array($contacts) && count($contacts) > 0) {
-                    $lead  = array_pop($contacts);
+                    $lead  = end($contacts);
                 } else {
                     $message = $this->translator->trans('mautic.email.stat_record.not_found');
                 }
@@ -321,7 +320,7 @@ final class PublicController extends CommonFormController
                 if ($hasStat) {
                     $message = $this->getUnsubscribeMessage($idHash, $model, $stat);
                 } elseif ($lead && $lead instanceof Lead) {
-                    $message = $this->getUnsubscribeMessageLead($idHash, $model, $lead, $urlEmail);
+                    $message = $this->getUnsubscribeMessageLead($idHash, $model, $contacts, $urlEmail);
                 }
             } elseif ($lead) {
                 $params = ['idHash' => $idHash, 'urlEmail' => $urlEmail];
@@ -973,40 +972,21 @@ final class PublicController extends CommonFormController
 
     public function getUnsubscribeMessage(string $idHash, EmailModel $model, Stat $stat): string
     {
-        $this->unsubscribeRecipient($model, $stat);
+        $model->unsubscribeStatRecipient($stat);
 
         return $this->getUnsubscribeText($stat->getEmailAddress(), $idHash);
     }
 
-    public function getUnsubscribeMessageLead(string $idHash, EmailModel $model, Lead $lead, string $urlEmail): string
-    {
-        $this->unsubscribeContacts($model, $this->leadRepository->getContactsByEmail($lead->getEmail()));
-
-        return $this->getUnsubscribeText($urlEmail, $idHash);
-    }
-
     /**
-     * Unsubscribes the contact of the email stat. When that contact was deleted, it unsubscribes every contact with the address of the stat.
-     */
-    private function unsubscribeRecipient(EmailModel $model, Stat $stat): void
-    {
-        if ($stat->getLead()) {
-            $model->setDoNotContact($stat, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED);
-
-            return;
-        }
-
-        $this->unsubscribeContacts($model, $this->leadRepository->getContactsByEmail($stat->getEmailAddress()));
-    }
-
-    /**
+     * Unsubscribes every contact with the address of the link and returns the text for the page.
+     *
      * @param Lead[] $contacts
      */
-    private function unsubscribeContacts(EmailModel $model, array $contacts): void
+    public function getUnsubscribeMessageLead(string $idHash, EmailModel $model, array $contacts, string $urlEmail): string
     {
-        foreach ($contacts as $contact) {
-            $model->setDoNotContactLead($contact, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED);
-        }
+        $model->unsubscribeContacts($contacts);
+
+        return $this->getUnsubscribeText($urlEmail, $idHash);
     }
 
     private function getUnsubscribeText(string $email, string $idHash): string
@@ -1128,7 +1108,7 @@ final class PublicController extends CommonFormController
                 return new Response($this->translator->trans('mautic.email.stat_record.not_found'), Response::HTTP_NOT_FOUND);
             }
 
-            $this->unsubscribeContacts($model, $contacts);
+            $model->unsubscribeContacts($contacts);
 
             return new Response($this->translator->trans('mautic.lead.do.not.contact_unsubscribed'));
         }
@@ -1147,7 +1127,7 @@ final class PublicController extends CommonFormController
             return new Response($this->translator->trans('mautic.email.stat_record.not_found'), Response::HTTP_FORBIDDEN);
         }
 
-        $this->unsubscribeRecipient($model, $stat);
+        $model->unsubscribeStatRecipient($stat);
 
         return new Response($this->translator->trans('mautic.lead.do.not.contact_unsubscribed'));
     }

@@ -1807,6 +1807,32 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
+     * Unsubscribes the contact of the email stat. When that contact was deleted, it unsubscribes every contact with the address of the stat.
+     */
+    public function unsubscribeStatRecipient(Stat $stat): void
+    {
+        if ($stat->getLead()) {
+            $this->setDoNotContact($stat, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED);
+
+            return;
+        }
+
+        $this->unsubscribeContacts($this->leadRepository->getContactsByEmail($stat->getEmailAddress()));
+    }
+
+    /**
+     * Unsubscribes the contacts from the email channel.
+     *
+     * @param Lead[] $contacts
+     */
+    public function unsubscribeContacts(array $contacts): void
+    {
+        foreach ($contacts as $contact) {
+            $this->setDoNotContactLead($contact, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED);
+        }
+    }
+
+    /**
      * Remove a Lead's EMAIL DNC entry.
      *
      * @param string $email
