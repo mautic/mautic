@@ -17,12 +17,16 @@ use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ListModelFunctionalTest extends MauticMysqlTestCase
 {
     protected function setUp(): void
     {
-        $this->configParams['update_segment_contact_count_in_background'] = 'testBackgroundCountWhileTheMembersChangeIsRepeated' === $this->name();
+        $this->configParams['update_segment_contact_count_in_background'] = in_array($this->name(), [
+            'testBackgroundCountWhileTheMembersChangeIsRepeated',
+            'testMembersSavedBeforeAnErrorAreCountedInTheBackground',
+        ], true);
         parent::setUp();
     }
 
@@ -264,6 +268,89 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
         $segmentModel->removeLead($contact, $segment, true);
         $this->assertCount(2, $counter->results);
         $this->assertTrue($segmentCountCacheHelper->hasSegmentIdForReCount($segmentId));
+    }
+
+    /**
+     * @return iterable<string, array{bool, int}>
+     */
+    public static function provideMemberChanges(): iterable
+    {
+        yield 'contact is added to 21 segments' => [false, 20];
+        yield 'contact is removed from 21 segments' => [true, 1];
+    }
+
+    /**
+     * Members are saved and removed in groups of 20, so the first 20 changes stay when the last one fails.
+     */
+    #[DataProvider('provideMemberChanges')]
+    public function testMembersSavedBeforeAnErrorAreCountedInTheBackground(bool $isRemoval, int $expectedNumberOfSegments): void
+    {
+        $segmentModel            = self::getContainer()->get(ListModel::class);
+        $segmentCountCacheHelper = self::getContainer()->get(SegmentCountCacheHelper::class);
+        $contact                 = $this->createContacts(1)[0];
+        $segmentIds              = array_map(fn (): int => (int) $this->createSegment()->getId(), range(1, 21));
+        if ($isRemoval) {
+            $segmentModel->addLead($contact, $segmentIds, true);
+            array_map(static fn (int $segmentId) => $segmentCountCacheHelper->setSegmentContactCount($segmentId, 1), $segmentIds);
+        }
+
+        $numberOfChanges = 0;
+        $failingRequest  = $this->createMemberListener(static function () use (&$numberOfChanges): void {
+            if (21 === ++$numberOfChanges) {
+                throw new \RuntimeException('Made up');
+            }
+        });
+        $this->em->getEventManager()->addEventListener([Events::prePersist, Events::preRemove], $failingRequest);
+
+        try {
+            $isRemoval ? $segmentModel->removeLead($contact, $segmentIds, true) : $segmentModel->addLead($contact, $segmentIds, true);
+            $this->fail('The error must not be hidden.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Made up', $error->getMessage());
+        }
+
+        $this->assertSame($expectedNumberOfSegments, $this->em->getRepository(ListLead::class)->count(['lead' => $contact]));
+        $this->assertSame($segmentIds, array_values(array_filter($segmentIds, $segmentCountCacheHelper->hasSegmentIdForReCount(...))));
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool[], int}>
+     */
+    public static function provideRemovals(): iterable
+    {
+        yield 'added manually, removed manually' => [true, [true], 1];
+        yield 'added manually, removed by the filters' => [true, [false], 2];
+        yield 'added by the filters, removed manually' => [false, [true], 1];
+        yield 'added by the filters, removed by the filters' => [false, [false], 1];
+        yield 'added by the filters, removed manually twice' => [false, [true, true], 1];
+        yield 'added by the filters, removed manually and then by the filters' => [false, [true, false], 1];
+    }
+
+    /**
+     * The stored count only goes down when a contact in the count leaves the segment. The segment has a second contact who stays.
+     *
+     * @param bool[] $areManualRemovals one for each removal, whether it is manual
+     */
+    #[DataProvider('provideRemovals')]
+    public function testStoredCountMatchesTheMembersAfterRemovals(bool $isManuallyAdded, array $areManualRemovals, int $expectedCount): void
+    {
+        $segmentModel            = self::getContainer()->get(ListModel::class);
+        $segmentCountCacheHelper = self::getContainer()->get(SegmentCountCacheHelper::class);
+        $segment                 = $this->createSegment();
+        $segmentId               = (int) $segment->getId();
+        $contacts                = $this->createContacts(2);
+        foreach ($contacts as $contact) {
+            $segmentModel->addLead($contact, $segment, $isManuallyAdded);
+        }
+        $this->assertSame([$segmentId => 2], $segmentModel->getSegmentContactCount([$segmentId]));
+
+        foreach ($areManualRemovals as $isManualRemoval) {
+            $segmentModel->removeLead($contacts[0], $segment, $isManualRemoval);
+        }
+
+        $this->assertSame($expectedCount, $segmentCountCacheHelper->getSegmentContactCount($segmentId));
+        $segmentCountCacheHelper->deleteSegmentContactCount($segmentId);
+        $this->assertSame([$segmentId => $expectedCount], $segmentModel->getSegmentContactCount([$segmentId]));
     }
 
     private function createSegment(): LeadList
