@@ -120,27 +120,24 @@ class LogRepository extends CommonRepository
 
     /**
      * Counts the logs that are newer than the webhook's last log with a 2** status code.
+     * One statement reads both, so a success that another process logs at the same time never counts as a failure.
      */
     public function countFailuresSinceLastSuccess(int $webhookId): int
     {
-        $connection    = $this->getEntityManager()->getConnection();
-        $lastSuccessId = $connection->createQueryBuilder()
-            ->select('MAX(id)')
-            ->from($this->getTableName())
-            ->where('webhook_id = :webhookId')
-            ->andWhere('status_code >= 200')
-            ->andWhere('status_code < 300')
-            ->setParameter('webhookId', $webhookId, ParameterType::INTEGER)
-            ->executeQuery()
-            ->fetchOne();
+        $connection       = $this->getEntityManager()->getConnection();
+        $lastSuccessQuery = $connection->createQueryBuilder()
+            ->select('MAX(success.id)')
+            ->from($this->getTableName(), 'success')
+            ->where('success.webhook_id = :webhookId')
+            ->andWhere('success.status_code >= 200')
+            ->andWhere('success.status_code < 300');
 
         return (int) $connection->createQueryBuilder()
-            ->select('COUNT(id)')
-            ->from($this->getTableName())
-            ->where('webhook_id = :webhookId')
-            ->andWhere('id > :lastSuccessId')
+            ->select('COUNT(log.id)')
+            ->from($this->getTableName(), 'log')
+            ->where('log.webhook_id = :webhookId')
+            ->andWhere(sprintf('log.id > COALESCE((%s), 0)', $lastSuccessQuery->getSQL()))
             ->setParameter('webhookId', $webhookId, ParameterType::INTEGER)
-            ->setParameter('lastSuccessId', (int) $lastSuccessId, ParameterType::INTEGER)
             ->executeQuery()
             ->fetchOne();
     }
