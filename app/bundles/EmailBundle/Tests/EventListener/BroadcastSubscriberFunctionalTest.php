@@ -134,6 +134,27 @@ final class BroadcastSubscriberFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * Checks that a run of thread 1 with nobody left to send to keeps the email published while a contact of thread 2 is pending.
+     */
+    public function testThreadOneWithNobodyToSendToKeepsTheEmailPublishedWhileContactsArePending(): void
+    {
+        $email    = $this->createStopAtEndEmail('Other thread pending', 2);
+        $firstRun = $this->createEvent($email, 1, 2);
+        $nextRun  = $this->createEvent($email, 1, 2);
+
+        $this->getSubscriber()->onBroadcast($firstRun);
+        $this->getSubscriber()->onBroadcast($nextRun);
+
+        $firstResult = $this->getResultForEmailName($firstRun->getResults(), 'Other thread pending');
+        $nextResult  = $this->getResultForEmailName($nextRun->getResults(), 'Other thread pending');
+        $this->assertNotNull($firstResult);
+        $this->assertNotNull($nextResult);
+        $this->assertSame([1, 0], [$firstResult['success'], $firstResult['failed']]);
+        $this->assertSame([0, 0], [$nextResult['success'], $nextResult['failed']]);
+        $this->assertTrue($this->reloadEmail($email)->isPublished());
+    }
+
+    /**
      * Checks that a run of thread 1 in which every send failed still counts the pending contacts and unpublishes the email when none are left.
      */
     public function testRunWhereEverySendFailedUnpublishes(): void
