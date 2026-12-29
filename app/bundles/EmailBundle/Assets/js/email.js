@@ -193,6 +193,16 @@ Mautic.sendEmailBatch = function () {
     const progressContainer = mQuery('.email-send-progress');
     const data = 'id=' + progressContainer.data('email') + '&pending=' + progressContainer.data('pending') + '&batchlimit=' + progressContainer.data('batchlimit');
     Mautic.sendEmailBatchXhr = Mautic.ajaxActionRequest('email:sendBatch', data, function (response) {
+        if (response.error) {
+            Mautic.clearModeratedInterval('emailSendProgress');
+            Mautic.updateProgressBar(progressContainer, response.progress[0], response.percent, response.progress[1]);
+            progressContainer.find('.progress-component').addClass('progress-component--error');
+            progressContainer.find('[role="progressbar"]').attr('aria-busy', 'false');
+            progressContainer.find('.panel-title').text(response.error);
+
+            return;
+        }
+
         if (response.progress) {
             if (response.progress[0] > 0) {
                 Mautic.updateProgressBar(progressContainer, response.progress[0], response.percent, response.progress[1]);
