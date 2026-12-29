@@ -75,6 +75,8 @@ final class ConfigTypeTest extends TypeTestCase
         $preferenceCenterList           = new PreferenceCenterListType($pageModelMock, $permsMock);
         $configMonitoredEmail           = new ConfigMonitoredEmailType(new EventDispatcher());
         $this->mailbox                  = $this->createMock(Mailbox::class);
+        $this->mailbox->method('isConfigured')->willReturn(true);
+        $this->mailbox->expects($this->never())->method('getListingFolders');
         $configMonitoredMailboxes       = new ConfigMonitoredMailboxesType($this->mailbox);
         $dsnValidator                   = new DsnValidator($this->createStub(TransportFactory::class));
         $emailOrEmailTokenListValidator = new EmailOrEmailTokenListValidator($this->createStub(EmailValidator::class), $this->createStub(CustomFieldValidator::class));
@@ -172,5 +174,134 @@ final class ConfigTypeTest extends TypeTestCase
         );
 
         $this->assertSame('abc%def%ghi', $mailboxSettings['password']);
+    }
+
+    public function testBuildingMonitoredMailboxFormKeepsTheExistingFolderWithoutConnectingToImap(): void
+    {
+        $form = $this->factory->create(
+            ConfigMonitoredMailboxesType::class,
+            [
+                'host'     => 'imap.example.invalid',
+                'port'     => '993',
+                'user'     => 'monitor@example.invalid',
+                'password' => 'invalid-password',
+                'folder'   => 'Custom',
+            ],
+            [
+                'mailbox'          => 'EmailBundle_bounces',
+                'default_folder'   => 'INBOX',
+                'general_settings' => [],
+            ]
+        );
+
+        $this->assertTrue($form->has('folder'));
+        $this->assertSame(
+            ['INBOX' => 'INBOX', 'Trash' => 'Trash', 'Custom' => 'Custom'],
+            $form->get('folder')->getConfig()->getOption('choices')
+        );
+    }
+
+    public function testSubmittedFolderDiscoveredByConnectionTestCanBeSaved(): void
+    {
+        $form = $this->factory->create(
+            ConfigMonitoredMailboxesType::class,
+            [],
+            [
+                'mailbox'          => 'EmailBundle_bounces',
+                'default_folder'   => 'INBOX',
+                'general_settings' => [],
+            ]
+        );
+
+        $form->submit(['folder' => 'Archive']);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame('Archive', $form->getData()['folder']);
+    }
+
+    public function testWhitespaceOnlyFolderDiscoveredByConnectionTestCanBeSaved(): void
+    {
+        $form = $this->factory->create(
+            ConfigMonitoredMailboxesType::class,
+            [],
+            [
+                'mailbox'          => 'EmailBundle_bounces',
+                'default_folder'   => 'INBOX',
+                'general_settings' => [],
+            ]
+        );
+
+        $form->submit(['folder' => '   ']);
+
+        $this->assertTrue($form->get('folder')->isSynchronized());
+        $this->assertSame('   ', $form->getData()['folder']);
+    }
+
+    public function testConfiguredDefaultFolderIsAvailableWithoutConnectingToImap(): void
+    {
+        $form = $this->factory->create(
+            ConfigMonitoredMailboxesType::class,
+            [],
+            [
+                'mailbox'          => 'EmailBundle_bounces',
+                'default_folder'   => 'Archive',
+                'general_settings' => [],
+            ]
+        );
+
+        $this->assertArrayHasKey('Archive', $form->get('folder')->getConfig()->getOption('choices'));
+    }
+
+    public function testSavedPercentFolderIsSelectedUsingItsUnescapedValue(): void
+    {
+        $builder = $this->factory->createBuilder(ConfigMonitoredMailboxesType::class, ['folder' => 'Archive%%2024%%'], [
+            'mailbox' => 'EmailBundle_bounces', 'default_folder' => 'INBOX', 'general_settings' => [],
+        ]);
+        $builder->get('folder')->addModelTransformer(new EscapeTransformer([]));
+        $form = $builder->getForm();
+        $this->assertTrue($form->get('folder')->isSynchronized());
+        $this->assertSame('Archive%2024%', $form->get('folder')->getViewData());
+        $form->submit(['folder' => 'Archive%2024%']);
+        $this->assertSame('Archive%%2024%%', $form->getData()['folder']);
+    }
+
+    public function testNewPercentFolderRetainsTheConfigurationTransformer(): void
+    {
+        $builder = $this->factory->createBuilder(ConfigMonitoredMailboxesType::class, [], [
+            'mailbox' => 'EmailBundle_bounces', 'default_folder' => 'INBOX', 'general_settings' => [],
+        ]);
+        $transformer = new EscapeTransformer([]);
+        $builder->get('folder')->addModelTransformer($transformer);
+        $form = $builder->getForm();
+        $form->submit(['folder' => 'Archive%unknown%']);
+        $this->assertTrue($form->get('folder')->isSynchronized());
+        $this->assertContains($transformer, $form->get('folder')->getConfig()->getModelTransformers());
+        $this->assertSame('Archive%%unknown%%', $form->getData()['folder']);
+    }
+
+    public function testFolderNamedZeroIsAvailableWithoutConnectingToImap(): void
+    {
+        $savedFolderForm = $this->factory->create(
+            ConfigMonitoredMailboxesType::class,
+            ['folder' => '0'],
+            [
+                'mailbox'          => 'EmailBundle_bounces',
+                'default_folder'   => 'INBOX',
+                'general_settings' => [],
+            ]
+        );
+
+        $defaultFolderForm = $this->factory->create(
+            ConfigMonitoredMailboxesType::class,
+            [],
+            [
+                'mailbox'          => 'EmailBundle_bounces',
+                'default_folder'   => '0',
+                'general_settings' => [],
+            ]
+        );
+
+        $this->assertArrayHasKey('0', $savedFolderForm->get('folder')->getConfig()->getOption('choices'));
+        $this->assertArrayHasKey('0', $defaultFolderForm->get('folder')->getConfig()->getOption('choices'));
     }
 }
