@@ -101,7 +101,7 @@ export const normalizationMixin = {
 
     const families = new Set(usableDescriptors.map((descriptor) => descriptor.normalized));
     const everyBlockHasDirectFamily = blocks.every((element) =>
-      isUsableFontFamily(element.style.getPropertyValue('font-family'))
+      element.style.getPropertyValue('font-family').trim() !== ''
     );
     if (families.size !== 1 || everyBlockHasDirectFamily) {
       return html;
@@ -109,7 +109,7 @@ export const normalizationMixin = {
 
     const source = usableDescriptors[0];
     blocks.forEach((element) => {
-      if (isUsableFontFamily(element.style.getPropertyValue('font-family'))) {
+      if (element.style.getPropertyValue('font-family').trim() !== '') {
         return;
       }
 

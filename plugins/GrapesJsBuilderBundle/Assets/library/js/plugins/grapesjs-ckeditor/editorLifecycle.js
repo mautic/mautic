@@ -498,13 +498,14 @@ export const editorLifecycleMixin = {
       return heading ? `htmlH${heading[1]}Attributes` : 'htmlPAttributes';
     };
     const hasDirectFontFamily = (block) => {
-      if (isUsableFontFamily(block?.getAttribute?.('fontFamily'))) {
+      if (block?.hasAttribute?.('fontFamily')) {
         return true;
       }
 
       const htmlAttributes = block?.getAttribute?.(getBlockHtmlAttributesName(block));
 
-      return isUsableFontFamily(htmlAttributes?.styles?.['font-family']);
+      // An explicit CSS-wide reset is a declaration, not a missing family.
+      return Object.prototype.hasOwnProperty.call(htmlAttributes?.styles || {}, 'font-family');
     };
     const setBlockFontFamily = (writer, block, family) => {
       const attributeName = getBlockHtmlAttributesName(block);

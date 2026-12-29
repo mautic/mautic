@@ -193,6 +193,38 @@ JS,
         $I->assertDoesNotMatchRegularExpression('/font-family:\s*initial\s*(?:;|["\'])/i', $firstHeading[1]);
     }
 
+    public function pastedExplicitCssWideDeclarationsArePreserved(AcceptanceTester $I): void
+    {
+        $this->openFontPasteEditor($I);
+
+        foreach (['h2', 'h3'] as $siblingTag) {
+            foreach (['initial', 'inherit', 'unset', 'revert', 'revert-layer'] as $keyword) {
+                $I->assertTrue($this->pasteCanvasHtml(
+                    $I,
+                    "<h2 style=\"font-family:{$keyword} !important\">Reset</h2><{$siblingTag}>Missing</{$siblingTag}><{$siblingTag} style=\"font-family:Arial !important\">Source</{$siblingTag}>"
+                ));
+                $I->waitForJS(
+                    "return document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3').length === 3;",
+                    AcceptanceTester::TIMEOUT
+                );
+                $families = $I->executeJS(
+                    "return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3')).map(heading => heading.style.fontFamily);"
+                );
+                $I->assertSame([$keyword, 'Arial', 'Arial'], $families);
+                $priorities = $I->executeJS(
+                    "return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3')).map(heading => heading.style.getPropertyPriority('font-family'));"
+                );
+                $I->assertSame(['important', 'important', 'important'], $priorities);
+            }
+        }
+
+        $I->switchToIFrame();
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+        $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
+        $I->assertMatchesRegularExpression('/<h2\b[^>]*font-family:\s*revert-layer\s*!\s*important[^>]*>Reset<\/h2>/i', $savedHtml);
+    }
+
     public function emptyPasteDoesNotNormalizeLaterContent(AcceptanceTester $I): void
     {
         $this->openFontPasteEditor($I);
