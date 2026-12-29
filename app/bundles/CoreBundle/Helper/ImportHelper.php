@@ -255,6 +255,10 @@ class ImportHelper
             throw new \RuntimeException('Invalid JSON: '.json_last_error_msg());
         }
 
+        if (!is_array($jsonData)) {
+            throw new \RuntimeException('Invalid JSON: the file holds no list of entities.');
+        }
+
         $this->copyAssetsToUploadDir($tempDir.'/assets/', $assetPaths);
 
         return $jsonData;
