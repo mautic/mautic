@@ -57,8 +57,8 @@ final readonly class SchedulerBuilder
             $transformer    = new ArrayTransformer();
 
             return $transformer->transform($finalScheduler);
-        } catch (InvalidWeekday) {
-            throw new InvalidSchedulerException();
+        } catch (InvalidWeekday $e) {
+            throw new InvalidSchedulerException(message: $e->getMessage(), code: $e->getCode(), previous: $e);
         }
     }
 }

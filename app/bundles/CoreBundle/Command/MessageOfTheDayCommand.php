@@ -82,8 +82,8 @@ final class MessageOfTheDayCommand extends Command
             ]);
 
             $json = $response->getContent();
-        } catch (ExceptionInterface) {
-            throw new MessageOfTheDayException('Could not fetch motd.json');
+        } catch (ExceptionInterface $e) {
+            throw new MessageOfTheDayException('Could not fetch motd.json', previous: $e);
         }
 
         if ('' === $json) {
@@ -119,8 +119,8 @@ final class MessageOfTheDayCommand extends Command
              * } $data
              */
             $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            throw new MessageOfTheDayException('Could not decode MOTD JSON');
+        } catch (\JsonException $e) {
+            throw new MessageOfTheDayException('Could not decode MOTD JSON', previous: $e);
         }
 
         $messages = ['timed' => [], 'timeless' => []];
