@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\EmailBundle\Tests\Helper;
 
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\ImportHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\EmailBundle\Helper\EmailMediaImageHelper;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -21,6 +22,11 @@ final class EmailMediaImageHelperTest extends TestCase
 
     private string $uploadDir;
 
+    /**
+     * @var array<string, string>
+     */
+    private array $importedFilePaths = [];
+
     private EmailMediaImageHelper $helper;
 
     protected function setUp(): void
@@ -34,7 +40,10 @@ final class EmailMediaImageHelperTest extends TestCase
         $pathsHelper = $this->createMock(PathsHelper::class);
         $pathsHelper->method('getImagePath')->willReturn($this->imageDir);
 
-        $this->helper = new EmailMediaImageHelper($pathsHelper, $this->coreParametersHelper());
+        $importHelper = $this->createStub(ImportHelper::class);
+        $importHelper->method('getImportedFilePath')->willReturnCallback(fn (string $path): ?string => $this->importedFilePaths[$path] ?? null);
+
+        $this->helper = new EmailMediaImageHelper($pathsHelper, $this->coreParametersHelper(), $importHelper);
     }
 
     protected function tearDown(): void
@@ -66,8 +75,7 @@ final class EmailMediaImageHelperTest extends TestCase
 
     public function testRestoreInHtmlRelocatesFileAndRewritesUrl(): void
     {
-        // Simulates the import plumbing having restored the packed image into the configured upload dir.
-        file_put_contents($this->uploadDir.'/banner.png', 'png-bytes');
+        $this->addImportedFile('banner.png', 'png-bytes');
 
         $html = '<img src="https://origin.example.com/media/images/promo/banner.png">';
 
@@ -80,7 +88,7 @@ final class EmailMediaImageHelperTest extends TestCase
 
     public function testRestoreInContentRewritesNestedReferences(): void
     {
-        file_put_contents($this->uploadDir.'/hero.png', 'hero-bytes');
+        $this->addImportedFile('hero.png', 'hero-bytes');
 
         $content = [
             'slots' => [
@@ -96,53 +104,33 @@ final class EmailMediaImageHelperTest extends TestCase
         $this->assertFileExists($this->imageDir.'/hero.png');
     }
 
-    public function testRestoredSvgLosesItsScripts(): void
+    /**
+     * The upload directory holds the files of all assets, also of unpublished ones. An email must not make them public.
+     */
+    public function testUploadedFileThatIsNotFromTheArchiveIsNotCopied(): void
     {
-        file_put_contents($this->uploadDir.'/logo.svg', <<<'SVG'
-            <svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)">
-                <script>alert(2)</script>
-                <a href="javascript:alert(3)"><rect width="10" height="10" fill="#000"/></a>
-            </svg>
-            SVG);
+        file_put_contents($this->uploadDir.'/private.png', 'private');
 
-        $this->helper->restoreInHtml('<img src="https://origin.example.com/media/images/logo.svg">');
+        $result = $this->helper->restoreInHtml('<img src="https://origin.example.com/media/images/private.png">');
 
-        $restored = (string) file_get_contents($this->imageDir.'/logo.svg');
-
-        $this->assertStringNotContainsString('<script', $restored);
-        $this->assertStringNotContainsString('onload', $restored);
-        $this->assertStringNotContainsString('javascript:', $restored);
-        // The drawing itself must survive — this runs on every imported SVG, not just hostile ones.
-        $this->assertStringContainsString('<rect', $restored);
+        $this->assertSame('<img src="/media/images/private.png">', $result);
+        $this->assertFileDoesNotExist($this->imageDir.'/private.png');
     }
 
-    public function testRestoredSvgThatIsNotXmlIsDiscarded(): void
+    /**
+     * Puts a file into the upload directory, as the import does with a file from the archive.
+     */
+    private function addImportedFile(string $fileName, string $contents): void
     {
-        file_put_contents($this->uploadDir.'/broken.svg', '<html><script>alert(1)</script>');
-
-        $this->helper->restoreInHtml('<img src="https://origin.example.com/media/images/broken.svg">');
-
-        $this->assertFileDoesNotExist($this->imageDir.'/broken.svg');
-    }
-
-    public function testRestoredRasterImageIsUntouched(): void
-    {
-        file_put_contents($this->uploadDir.'/photo.png', 'raw-png-bytes');
-
-        $this->helper->restoreInHtml('<img src="https://origin.example.com/media/images/photo.png">');
-
-        $this->assertSame('raw-png-bytes', file_get_contents($this->imageDir.'/photo.png'));
+        file_put_contents($this->uploadDir.'/'.$fileName, $contents);
+        $this->importedFilePaths[$fileName] = $this->uploadDir.'/'.$fileName;
     }
 
     private function coreParametersHelper(): CoreParametersHelper&MockObject
     {
         $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
         $coreParametersHelper->method('get')->willReturnCallback(
-            fn (string $key, mixed $default = null): mixed => match ($key) {
-                'image_path' => 'media/images',
-                'upload_dir' => $this->uploadDir,
-                default      => $default,
-            },
+            fn (string $key, mixed $default = null): mixed => 'image_path' === $key ? 'media/images' : $default,
         );
 
         return $coreParametersHelper;

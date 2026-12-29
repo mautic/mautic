@@ -50,6 +50,7 @@ final class EmailMediaImageRoundTripTest extends MauticMysqlTestCase
         $mediaImageHelper = new EmailMediaImageHelper(
             $container->get(PathsHelper::class),
             $container->get(CoreParametersHelper::class),
+            $importHelper,
         );
 
         $imageDir = rtrim($pathsHelper->getImagePath(), '/');

@@ -6,6 +6,7 @@ namespace Mautic\PageBundle\Tests\EventListener;
 
 use Mautic\AssetBundle\Event\AssetExportListEvent;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\ImportHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\EmailBundle\Helper\EmailMediaImageHelper;
 use Mautic\PageBundle\Entity\Page;
@@ -73,7 +74,7 @@ final class PageExportListEventSubscriberTest extends TestCase
             fn (string $key, mixed $default = null): mixed => 'image_path' === $key ? 'media/images' : $default,
         );
 
-        $subscriber = new PageExportListEventSubscriber(new EmailMediaImageHelper($pathsHelper, $coreParametersHelper));
+        $subscriber = new PageExportListEventSubscriber(new EmailMediaImageHelper($pathsHelper, $coreParametersHelper, $this->createStub(ImportHelper::class)));
 
         // The event's declared section type is loose; real export data (matched here) holds a list of
         // entities per name, exactly as EntityExportEvent::getEntities() produces at runtime.
