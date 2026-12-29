@@ -138,6 +138,7 @@ class MarketingEmailLock
      */
     public function release(array $locks): void
     {
+        $firstError = null;
         foreach (array_reverse($locks) as $lock) {
             $id = spl_object_id($lock);
             if (!isset($this->references[$id]) || --$this->references[$id] > 0) {
@@ -148,11 +149,18 @@ class MarketingEmailLock
             if (false !== $stripe) {
                 unset($this->heldLocks[$stripe]);
             }
-            $lock->release();
+            try {
+                $lock->release();
+            } catch (\Throwable $exception) {
+                $firstError ??= $exception;
+            }
         }
         if ([] === $this->heldLocks) {
             $this->refreshAt = 0;
             $this->activeRecipients = [];
+        }
+        if (null !== $firstError) {
+            throw $firstError;
         }
     }
 

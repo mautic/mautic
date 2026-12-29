@@ -103,6 +103,54 @@ final class MarketingEmailLockTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    public function testReleaseFailureDoesNotRetainOtherLocksOrRecipientState(): void
+    {
+        $service = $this->createLockService();
+        $other = $this->createLockService();
+        $locks = $service->acquire([10, 20], 7);
+        $this->assertIsArray($locks);
+        $this->assertCount(2, $locks);
+        $original = $locks[1];
+        $failure = new \RuntimeException('Controlled release failure.');
+        $failing = $this->createStub(\Symfony\Component\Lock\LockInterface::class);
+        $failing->method('release')->willReturnCallback(static function () use ($original, $failure): never {
+            $original->release();
+            throw $failure;
+        });
+
+        // Substitute only the failing release boundary; other locks remain real flock locks.
+        $reflection = new \ReflectionClass($service);
+        $heldProperty = $reflection->getProperty('heldLocks');
+        $held = $heldProperty->getValue($service);
+        foreach ($held as &$lock) {
+            if ($lock === $original) {
+                $lock = $failing;
+            }
+        }
+        unset($lock);
+        $heldProperty->setValue($service, $held);
+        $referencesProperty = $reflection->getProperty('references');
+        $references = $referencesProperty->getValue($service);
+        $references[spl_object_id($failing)] = $references[spl_object_id($original)];
+        unset($references[spl_object_id($original)]);
+        $referencesProperty->setValue($service, $references);
+        $locks[1] = $failing;
+
+        try {
+            $service->release($locks);
+            $this->fail('The release error must reach the caller.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $reacquired = $other->acquire([10, 20], 7);
+        $this->assertNotNull($reacquired, 'Other locks must be released despite one failure.');
+        $other->release($reacquired);
+        $sameWorker = $service->acquire([10, 20], 7);
+        $this->assertNotNull($sameWorker, 'Recipient state must be cleared in the long-running worker.');
+        $service->release($sameWorker);
+    }
+
     private function createLockService(?ClockInterface $clock = null): MarketingEmailLock
     {
         $paths = $this->createStub(PathsHelper::class);
