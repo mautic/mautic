@@ -431,6 +431,30 @@ async function main() {
     cases.push([name, input, expected]);
   }
 
+  const urlCases = [
+    ['URL_COMMENT_LIKE', 'background:url(https://example.test/a/*b);', 'background:url(https://example.test/a/*b);'],
+    ['URL_ESCAPED_CLOSE', String.raw`background:URL( https://example.test/a\)/*b);`, String.raw`background:URL( https://example.test/a\)/*b);`],
+    ['URL_QUOTED', 'background:url(&quot;https://example.test/a/*b&quot;);', "background:url('https://example.test/a/*b');"],
+    ['URL_WITH_AMP', 'background:url(https://example.test/a/*b?q=R&amp;D);', 'background:url(https://example.test/a/*b?q=R&amp;D);'],
+  ];
+  for (const [name, encoded, baseline] of urlCases) {
+    cases.push([
+      name,
+      `<p style="${encoded} font-family:&quot;X&quot;;">x</p>`,
+      `<p style="${baseline} font-family:'X';">x</p>`,
+    ]);
+  }
+  cases.push(
+    ['UNCLOSED_URL', '<p style="background:url(a/*b; font-family:&quot;X&quot;;">x</p>', '<p style="background:url(a/*b; font-family:&quot;X&quot;;">x</p>'],
+    ['SVG_SELF_CLOSING_TITLE', `<mj-raw><svg><title/></svg>${pseudoTag}</mj-raw>`, `<mj-raw><svg><title/></svg>${normalizedTag}</mj-raw>`],
+    ['SVG_SELF_CLOSING_TITLE_ATTR', `<svg><title style="font-family:&#34;X&#34;;"/></svg>${pseudoTag}`, `<svg><title style="font-family:'X';"/></svg>${normalizedTag}`],
+    ['NESTED_SVG_TITLE', `<svg><svg><title /></svg><title /></svg>${pseudoTag}`, `<svg><svg><title /></svg><title /></svg>${normalizedTag}`],
+    ['HTML_TITLE_AFTER_SVG', `<svg/><title/>${pseudoTag}</title>${pseudoTag}`, `<svg/><title/>${pseudoTag}</title>${normalizedTag}`],
+    ['HTML_TITLE_IN_FOREIGN_OBJECT', `<svg><foreignObject><title/>${pseudoTag}</title></foreignObject></svg>${pseudoTag}`, `<svg><foreignObject><title/>${pseudoTag}</title></foreignObject></svg>${normalizedTag}`],
+    ['SVG_TITLE_UNQUOTED_SLASH', `<svg><title data-note=x/>${pseudoTag}</title></svg>${pseudoTag}`, `<svg><title data-note=x/>${pseudoTag}</title></svg>${normalizedTag}`],
+    ['SVG_LITERAL_TITLE_CONTENT', `<svg><title>${pseudoTag}</title></svg>${pseudoTag}`, `<svg><title>${pseudoTag}</title></svg>${normalizedTag}`],
+  );
+
   const apostropheCases = [];
   for (const apostrophe of ["'", '&apos;', '&#39;', '&#039;', '&#x27;', '&#X0027;']) {
     // A CSS backslash cannot escape an HTML delimiter: use an entity in single-quoted attributes.
@@ -500,6 +524,14 @@ async function main() {
     </mj-text></mj-column></mj-section></mj-body>
   </mjml>`;
 
+  const svgMjml = `<mjml><mj-body><mj-section><mj-column><mj-raw><svg><title/></svg></mj-raw><mj-text>${pseudoTag}</mj-text></mj-column></mj-section></mj-body></mjml>`;
+  const svgConversion = mjml2html(normalize(svgMjml));
+  const svgBaseline = mjml2html(svgMjml.replace(pseudoTag, normalizedTag));
+  assert.equal(svgConversion.errors?.length || 0, 0);
+  assert.equal(svgBaseline.errors?.length || 0, 0);
+  assert.equal(svgConversion.html, svgBaseline.html);
+  console.log('SVG_SELF_CLOSING_TITLE_CONVERSION_GATE=PASS');
+
   const result = mjml2html(normalize(mjml));
   assert.ok(result.html);
   assert.equal(result.errors?.length || 0, 0);
@@ -507,6 +539,7 @@ async function main() {
 
   const differentialCases = [
     ...codeRabbitCases.map(([name, ...declarations]) => [`CODERABBIT_${name}`, ...declarations]),
+    ...urlCases.map(([name, encoded, baseline]) => [name, `${encoded} font-family:&quot;X&quot;;`, `${baseline} font-family:'X';`]),
     ...quoteCases,
     ...cssCases,
     ['FONT_FAMILY', 'font-family:&quot;Segoe UI&quot;, Arial;', "font-family:'Segoe UI', Arial;"],

@@ -19,7 +19,8 @@ export default function normalizeInlineStyleEntities(mjml) {
     // HTML named references are case-sensitive; only numeric x/X is interchangeable.
     if (
       references.some(
-        (reference) => !/^&(?:quot|QUOT|apos|amp|AMP|#0*(?:34|39)|#[xX]0*(?:22|27));$/.test(reference)
+        (reference) =>
+          !/^&(?:quot|QUOT|apos|amp|AMP|#0*(?:34|39)|#[xX]0*(?:22|27));$/.test(reference)
       )
     ) {
       return value;
@@ -27,6 +28,7 @@ export default function normalizeInlineStyleEntities(mjml) {
 
     const tokens =
       value.match(/&(?:quot|QUOT|apos|amp|AMP);|&#(?:0*(?:34|39)|[xX]0*(?:22|27));|[\s\S]/g) || [];
+    const cssQuote = /^(?:["']|&(?:quot|QUOT|apos);|&#(?:0*(?:34|39)|[xX]0*(?:22|27));)$/;
     let quote = null;
     let converting = false;
     let output = '';
@@ -36,6 +38,38 @@ export default function normalizeInlineStyleEntities(mjml) {
       let character = token;
       if (token.length > 1) {
         character = doubleQuote.test(token) ? '"' : /^&(?:amp|AMP);$/.test(token) ? '&' : "'";
+      }
+
+      // An unquoted URL is a CSS token, not a sequence of comment/string tokens.
+      // Preserve it verbatim, including escaped closing parentheses.
+      if (
+        !quote &&
+        !/[\w\u0080-\uFFFF-]/.test(tokens[index - 1] || '') &&
+        tokens
+          .slice(index, index + 4)
+          .join('')
+          .toLowerCase() === 'url('
+      ) {
+        let end = index + 4;
+        while (end < tokens.length && /\s/.test(tokens[end])) {
+          end += 1;
+        }
+        if (end < tokens.length && !cssQuote.test(tokens[end])) {
+          while (end < tokens.length && tokens[end] !== ')') {
+            if (tokens[end] === '\\') {
+              end += 1;
+            } else if (cssQuote.test(tokens[end]) || tokens[end] === '(') {
+              return value;
+            }
+            end += 1;
+          }
+          if (end >= tokens.length) {
+            return value;
+          }
+          output += tokens.slice(index, end + 1).join('');
+          index = end;
+          continue;
+        }
       }
 
       if (!quote && token === '/' && tokens[index + 1] === '*') {
@@ -94,6 +128,7 @@ export default function normalizeInlineStyleEntities(mjml) {
   let output = '';
   let cursor = 0;
   let rawText = null;
+  const foreignScopes = [];
 
   while (cursor < mjml.length) {
     if (rawText) {
@@ -161,13 +196,33 @@ export default function normalizeInlineStyleEntities(mjml) {
     const tag = mjml.slice(start, end + 1);
     output += /^<[a-z][\w:-]*(?=\s|\/?>)/i.test(tag) ? normalizeTag(tag) : tag;
 
+    // Track explicit SVG and HTML integration-point boundaries without changing
+    // the existing conservative handling of non-self-closing raw text.
+    const scopeTag = tag.match(/^<(\/?)(svg|foreignobject|desc)(?=\s|\/?>)/i);
+    // A slash adjoining an unquoted attribute value belongs to that value.
+    const selfClosing = /(?:\s|["'])\/>$/.test(tag) || /^<[a-z][\w:-]*\/>$/i.test(tag);
+    if (scopeTag) {
+      const name = scopeTag[2].toLowerCase();
+      if (scopeTag[1]) {
+        if (foreignScopes[foreignScopes.length - 1] === name) {
+          foreignScopes.pop();
+        }
+      } else if (
+        !selfClosing &&
+        (name === 'svg' || foreignScopes[foreignScopes.length - 1] === 'svg')
+      ) {
+        foreignScopes.push(name);
+      }
+    }
+
     const rawElement = tag.match(
       /^<(mj-style|style|script|xmp|iframe|noembed|noframes|textarea|title|noscript|plaintext)(?=\s|\/?>)/i
     );
     if (rawElement) {
       const name = rawElement[1].toLowerCase();
-      // HTML ignores the self-closing slash on these non-void elements.
-      if (name !== 'mj-style' || !/\/\s*>$/.test(tag)) {
+      // HTML ignores the slash on non-void elements; SVG honors it.
+      const inSvg = foreignScopes[foreignScopes.length - 1] === 'svg';
+      if (!((name === 'mj-style' && /\/\s*>$/.test(tag)) || (inSvg && selfClosing))) {
         rawText = name;
       }
     }
