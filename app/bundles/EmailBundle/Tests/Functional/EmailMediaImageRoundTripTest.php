@@ -53,10 +53,10 @@ final class EmailMediaImageRoundTripTest extends MauticMysqlTestCase
             $importHelper,
         );
 
-        $imageDir = rtrim($pathsHelper->getImagePath(), '/');
-        $filesDir = rtrim($pathsHelper->getMediaPath(), '/').'/files';
-        $fileName = 'roundtrip_'.bin2hex(random_bytes(6)).'.png';
-        $bytes    = 'fake-png-bytes';
+        $imageDir  = rtrim($pathsHelper->getImagePath(), '/');
+        $uploadDir = rtrim((string) $container->get(CoreParametersHelper::class)->get('upload_dir'), '/');
+        $fileName  = 'roundtrip_'.bin2hex(random_bytes(6)).'.png';
+        $bytes     = 'fake-png-bytes';
 
         // The builder image as it lives on the exporting instance.
         $sourceFile           = $imageDir.'/'.$fileName;
@@ -85,13 +85,13 @@ final class EmailMediaImageRoundTripTest extends MauticMysqlTestCase
 
         // Simulate importing onto a fresh instance: neither the served copy nor the restored copy exists yet.
         @unlink($sourceFile);
-        $restoredFile         = $filesDir.'/'.$fileName;
+        $restoredFile         = $uploadDir.'/'.$fileName;
         $this->createdFiles[] = $restoredFile;
         @unlink($restoredFile);
 
         // 2) Import: readZipFile must not flag the highly-compressible JSON as a zip bomb and restores assets.
         $importHelper->readZipFile($zipFilePath);
-        $this->assertFileExists($restoredFile, 'The image is restored into the media files directory.');
+        $this->assertFileExists($restoredFile, 'The image is restored into the configured upload directory.');
 
         // 3) Import rewrite: relocate to the served images directory and produce a host-relative URL.
         $rewritten = $mediaImageHelper->restoreInHtml($customHtml);
