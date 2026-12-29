@@ -1160,7 +1160,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
 
         foreach ($lists as $list) {
-            if (null !== $limit && $limit <= 0) {
+            if (is_numeric($limit) && $limit <= 0) {
                 // Hit the max for this batch
                 break;
             }
