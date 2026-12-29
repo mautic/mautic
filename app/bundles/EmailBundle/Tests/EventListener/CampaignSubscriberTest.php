@@ -40,8 +40,7 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
             $this->sendEmailToUser,
             $this->createStub(TranslatorInterface::class),
             $this->createStub(LeadModel::class),
-            $this->createStub(StatRepository::class),
-            $this->createStub(MarketingEmailLock::class)
+            $this->createStub(StatRepository::class)
         );
     }
 
@@ -189,23 +188,21 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
         $paths->method('getSystemPath')->willReturn($directory.'/cache');
         $parameters = $this->createStub(\Mautic\CoreBundle\Helper\CoreParametersHelper::class);
         $parameters->method('get')->willReturnMap([['cache_adapter', 'mautic.cache.adapter.filesystem']]);
-        $real = new MarketingEmailLock($paths, $parameters);
         $other = new MarketingEmailLock($paths, $parameters);
-        $first = $real->acquire([10], 1);
-        $second = $real->acquire([10], 2);
-        $this->assertNotNull($first);
-        $this->assertNotNull($second);
         $failure = new \RuntimeException('First contact cleanup failed.');
         $releaseErrors = [$failure, new \RuntimeException('Second contact cleanup failed.')];
-        $guard = $this->createStub(MarketingEmailLock::class);
-        $guard->method('acquire')->willReturnMap([[[10], 1, $first], [[10], 2, $second]]);
-        $guard->method('release')->willReturnCallback(static function (array $locks) use ($real, &$releaseErrors): void {
-            $real->release($locks);
-            $error = array_shift($releaseErrors);
-            if (null !== $error) {
+        $realStore = new \Symfony\Component\Lock\Store\FlockStore($directory.'/run');
+        $store = $this->createStub(\Symfony\Component\Lock\PersistingStoreInterface::class);
+        $store->method('save')->willReturnCallback($realStore->save(...));
+        $store->method('exists')->willReturnCallback($realStore->exists(...));
+        $store->method('putOffExpiration')->willReturnCallback($realStore->putOffExpiration(...));
+        $store->method('delete')->willReturnCallback(static function (\Symfony\Component\Lock\Key $key) use ($realStore, &$releaseErrors): void {
+            $realStore->delete($key);
+            if ($error = array_shift($releaseErrors)) {
                 throw $error;
             }
         });
+        $guard = new MarketingEmailLock($paths, $parameters, factory: new \Symfony\Component\Lock\LockFactory($store));
         $email = $this->createStub(\Mautic\EmailBundle\Entity\Email::class);
         $email->method('isPublished')->willReturn(true);
         $email->method('getVariantChildren')->willReturn(new ArrayCollection());
@@ -239,18 +236,16 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
                 $subscriber->onCampaignTriggerActionSendEmailToContact($pending);
                 $this->fail('The first cleanup error must reach the caller.');
             } catch (\RuntimeException $exception) {
-                $this->assertSame($failure, $exception);
+                $this->assertSame($failure, $exception->getPrevious());
             }
             $this->assertCount(2, $pending->getSuccessful());
             $available = $other->acquire([10], 2);
             $this->assertNotNull($available, 'The second contact must be released despite the first cleanup error.');
             $other->release($available);
-            $sameWorker = $real->acquire([10], 1);
+            $sameWorker = $guard->acquire([10], 1);
             $this->assertNotNull($sameWorker, 'Draining the chunk must also clear recipient bookkeeping.');
-            $real->release($sameWorker);
+            $guard->release($sameWorker);
         } finally {
-            $real->release($first);
-            $real->release($second);
             (new \Symfony\Component\Filesystem\Filesystem())->remove($directory);
         }
     }

@@ -135,11 +135,20 @@ abstract class ModeratedCommand extends Command
     protected function completeRun(): void
     {
         $locks = $this->locks;
+        $firstReleaseError = null;
         foreach (array_reverse($locks) as $lock) {
-            $lock->release();
+            try {
+                $lock->release();
+            } catch (\Throwable $exception) {
+                $firstReleaseError ??= $exception;
+            }
         }
         if (null !== $this->lock && !in_array($this->lock, $locks, true)) {
-            $this->lock->release();
+            try {
+                $this->lock->release();
+            } catch (\Throwable $exception) {
+                $firstReleaseError ??= $exception;
+            }
         }
         $this->lock = null;
         $this->locks = [];
@@ -158,6 +167,10 @@ abstract class ModeratedCommand extends Command
             unlink($this->lockFile);
         }
         $this->lockFile = null;
+
+        if (null !== $firstReleaseError) {
+            throw $firstReleaseError;
+        }
     }
 
     /**

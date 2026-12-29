@@ -23,7 +23,7 @@ use Symfony\Component\Lock\Store\RedisStore;
  * process different contacts in parallel. The same guard is used by batch and
  * real-time campaign execution paths.
  */
-class MarketingEmailLock
+final class MarketingEmailLock
 {
     private const STRIPE_COUNT = 64;
     private const LOCK_TTL = 3600;
@@ -49,9 +49,11 @@ class MarketingEmailLock
         // Do not autowire the wall-clock based framework clock into lease timing.
         #[Autowire(expression: 'null')]
         ?ClockInterface $clock = null,
+        #[Autowire(expression: 'null')]
+        ?LockFactory $factory = null,
     ) {
         $this->clock = $clock ?? new MonotonicClock();
-        $this->factory = new LockFactory($this->createStore($pathsHelper, $coreParametersHelper));
+        $this->factory = $factory ?? new LockFactory($this->createStore($pathsHelper, $coreParametersHelper));
     }
 
     /**

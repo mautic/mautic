@@ -22,6 +22,28 @@ use Symfony\Component\Lock\Store\InMemoryStore;
 
 final class ModeratedCommandTest extends TestCase
 {
+    public function testCompleteRunReleasesRemainingAndMainLocksAfterAnError(): void
+    {
+        $failure = new \RuntimeException('Email lock release failed');
+        $emailLock = $this->createMock(LockInterface::class);
+        $emailLock->expects($this->once())->method('release')->willThrowException($failure);
+        $mainLock = $this->createMock(LockInterface::class);
+        $mainLock->expects($this->once())->method('release');
+        (new \ReflectionProperty(ModeratedCommand::class, 'locks'))->setValue($this->fakeModeratedCommand, [$mainLock, $emailLock]);
+        $this->fakeModeratedCommand->setLock($mainLock);
+        file_put_contents($this->lockFilePath, 'owned cleanup test');
+
+        try {
+            $this->fakeModeratedCommand->forceCompleteRun();
+            $this->fail('The first release failure must be reported after cleanup');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame([], (new \ReflectionProperty(ModeratedCommand::class, 'locks'))->getValue($this->fakeModeratedCommand));
+        $this->assertFileDoesNotExist($this->lockFilePath);
+    }
+
     private string $lockFilePath;
 
     /**

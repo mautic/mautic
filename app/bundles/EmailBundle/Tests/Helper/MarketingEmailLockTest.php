@@ -168,10 +168,7 @@ final class MarketingEmailLockTest extends \PHPUnit\Framework\TestCase
         });
 
         // Only the failing store boundary is substituted; ownership uses real flock locks.
-        $reflection = new \ReflectionClass(MarketingEmailLock::class);
-        $service = $reflection->newInstanceWithoutConstructor();
-        $reflection->getProperty('factory')->setValue($service, new \Symfony\Component\Lock\LockFactory($store));
-        $reflection->getProperty('clock')->setValue($service, new MockClock('2026-01-01'));
+        $service = $this->createLockService(new MockClock('2026-01-01'), new \Symfony\Component\Lock\LockFactory($store));
         $other = $this->createLockService();
         $blocking = (new \Symfony\Component\Lock\LockFactory($realStore))->createLock('campaign-email-contact-stripe-50');
         $this->assertTrue($blocking->acquire());
@@ -197,7 +194,7 @@ final class MarketingEmailLockTest extends \PHPUnit\Framework\TestCase
         $other->release($reacquired);
     }
 
-    private function createLockService(?ClockInterface $clock = null): MarketingEmailLock
+    private function createLockService(?ClockInterface $clock = null, ?\Symfony\Component\Lock\LockFactory $factory = null): MarketingEmailLock
     {
         $paths = $this->createStub(PathsHelper::class);
         $paths->method('getSystemPath')->willReturn($this->runDirectory.'/cache');
@@ -207,6 +204,6 @@ final class MarketingEmailLockTest extends \PHPUnit\Framework\TestCase
             ['cache_adapter', 'mautic.cache.adapter.filesystem'],
         ]);
 
-        return new MarketingEmailLock($paths, $parameters, $clock);
+        return new MarketingEmailLock($paths, $parameters, $clock, $factory);
     }
 }
