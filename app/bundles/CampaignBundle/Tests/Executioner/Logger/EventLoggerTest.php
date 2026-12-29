@@ -41,10 +41,7 @@ final class EventLoggerTest extends TestCase
      */
     private MockObject $leadRepository;
 
-    /**
-     * @var MockObject&LoggerInterface
-     */
-    private MockObject $logger;
+    private MockObject&LoggerInterface $logger;
 
     protected function setUp(): void
     {
