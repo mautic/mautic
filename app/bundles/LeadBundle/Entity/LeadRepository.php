@@ -27,6 +27,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 {
     use CustomFieldRepositoryTrait {
         prepareDbalFieldsForSave as defaultPrepareDbalFieldsForSave;
+        saveEntity as private saveEntityWithCustomFields;
     }
     use ExpressionHelperTrait;
     use OperatorListTrait;
@@ -1485,6 +1486,28 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             $q->andHaving($having);
         }
         $q->groupBy('l.id');
+    }
+
+    /**
+     * Saves new points together with their history entries, so that a save that failed can be repeated without a second
+     * entry. The contact is locked first. Without that, two saves that both added an entry would wait for each other.
+     *
+     * @param Lead $entity
+     * @param bool $flush
+     */
+    public function saveEntity($entity, $flush = true): void
+    {
+        if (!$flush || !$entity->getPointChanges()) {
+            $this->saveEntityWithCustomFields($entity, $flush);
+
+            return;
+        }
+
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->transactional(function () use ($connection, $entity): void {
+            $connection->fetchOne('SELECT id FROM '.MAUTIC_TABLE_PREFIX.'leads WHERE id = ? FOR UPDATE', [$entity->getId()]);
+            $this->saveEntityWithCustomFields($entity);
+        });
     }
 
     /**
