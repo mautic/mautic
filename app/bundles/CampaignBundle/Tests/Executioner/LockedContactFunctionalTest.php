@@ -7,6 +7,7 @@ namespace Mautic\CampaignBundle\Tests\Executioner;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Mautic\CampaignBundle\CampaignEvents;
+use Mautic\CampaignBundle\Command\ResumeStuckCampaignCommand;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
@@ -16,6 +17,8 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\LeadBundle\Entity\Lead;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class LockedContactFunctionalTest extends MauticMysqlTestCase
@@ -149,6 +152,31 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         $this->assertSame([10, 10, 10], $this->getPoints());
     }
 
+    public function testResumeCommandReportsTheLockedContact(): void
+    {
+        $firstEvent = $this->createPointsEvent(1, 'immediate');
+        $nextEvent  = $this->createPointsEvent(2, 'immediate');
+        $nextEvent->setParent($firstEvent);
+        $nextEvent->setDateLinked(new \DateTime('-1 day'));
+        foreach ($this->contacts as $contact) {
+            $this->createCampaignLeadEventLog($contact, $firstEvent, $this->campaign)->setDateTriggered(new \DateTime());
+        }
+        $this->saveEvents($firstEvent, $nextEvent);
+
+        $this->lockContact($this->contacts[1]);
+        $commandTester = $this->resumeCampaign();
+        $this->assertSame([10, 0, 10], $this->getPoints());
+        $this->assertStringContainsString('1 event did not run, because another process keeps its contact locked.', $commandTester->getDisplay());
+        $this->assertStringNotContainsString('All next events processed.', $commandTester->getDisplay());
+        $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
+
+        $this->otherConnection->rollBack();
+        $commandTester = $this->resumeCampaign();
+        $this->assertSame([10, 10, 10], $this->getPoints());
+        $this->assertStringContainsString('All next events processed.', $commandTester->getDisplay());
+        $commandTester->assertCommandIsSuccessful();
+    }
+
     private function saveEvents(Event ...$events): void
     {
         foreach ($events as $event) {
@@ -193,6 +221,13 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         $this->em->clear();
 
         return $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $this->campaign->getId()])->getDisplay();
+    }
+
+    private function resumeCampaign(): CommandTester
+    {
+        $this->em->clear();
+
+        return $this->testSymfonyCommand(ResumeStuckCampaignCommand::COMMAND_NAME, ['campaign-id' => $this->campaign->getId()]);
     }
 
     /**
