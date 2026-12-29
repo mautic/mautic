@@ -252,6 +252,33 @@ final class ConfigTypeTest extends TypeTestCase
         $this->assertArrayHasKey('Archive', $form->get('folder')->getConfig()->getOption('choices'));
     }
 
+    public function testSavedPercentFolderIsSelectedUsingItsUnescapedValue(): void
+    {
+        $builder = $this->factory->createBuilder(ConfigMonitoredMailboxesType::class, ['folder' => 'Archive%%2024%%'], [
+            'mailbox' => 'EmailBundle_bounces', 'default_folder' => 'INBOX', 'general_settings' => [],
+        ]);
+        $builder->get('folder')->addModelTransformer(new EscapeTransformer([]));
+        $form = $builder->getForm();
+        $this->assertTrue($form->get('folder')->isSynchronized());
+        $this->assertSame('Archive%2024%', $form->get('folder')->getViewData());
+        $form->submit(['folder' => 'Archive%2024%']);
+        $this->assertSame('Archive%%2024%%', $form->getData()['folder']);
+    }
+
+    public function testNewPercentFolderRetainsTheConfigurationTransformer(): void
+    {
+        $builder = $this->factory->createBuilder(ConfigMonitoredMailboxesType::class, [], [
+            'mailbox' => 'EmailBundle_bounces', 'default_folder' => 'INBOX', 'general_settings' => [],
+        ]);
+        $transformer = new EscapeTransformer([]);
+        $builder->get('folder')->addModelTransformer($transformer);
+        $form = $builder->getForm();
+        $form->submit(['folder' => 'Archive%unknown%']);
+        $this->assertTrue($form->get('folder')->isSynchronized());
+        $this->assertContains($transformer, $form->get('folder')->getConfig()->getModelTransformers());
+        $this->assertSame('Archive%%unknown%%', $form->getData()['folder']);
+    }
+
     public function testFolderNamedZeroIsAvailableWithoutConnectingToImap(): void
     {
         $savedFolderForm = $this->factory->create(

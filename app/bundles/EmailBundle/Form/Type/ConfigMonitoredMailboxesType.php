@@ -176,7 +176,8 @@ final class ConfigMonitoredMailboxesType extends AbstractType
 
             // Preserve a previously selected custom folder until the connection is tested again.
             if (isset($options['data']['folder']) && is_string($options['data']['folder']) && '' !== $options['data']['folder']) {
-                $choices[$options['data']['folder']] = $options['data']['folder'];
+                $savedFolder = str_replace('%%', '%', $options['data']['folder']);
+                $choices[$savedFolder] = $savedFolder;
             }
             if (is_string($options['default_folder']) && '' !== $options['default_folder']) {
                 $choices[$options['default_folder']] = $options['default_folder'];
@@ -208,7 +209,12 @@ final class ConfigMonitoredMailboxesType extends AbstractType
                 $folderForm = $form->get('folder');
                 $folderOpts = $folderForm->getConfig()->getOptions();
                 $folderOpts['choices'][$folder] = $folder;
-                $form->add('folder', ChoiceType::class, $folderOpts);
+                $replacement = $folderForm->getConfig()->getFormFactory()->createNamedBuilder('folder', ChoiceType::class, null, $folderOpts);
+                $replacement->setAutoInitialize(false);
+                foreach ($folderForm->getConfig()->getModelTransformers() as $transformer) {
+                    $replacement->addModelTransformer($transformer);
+                }
+                $form->add($replacement->getForm());
             });
         }
 
