@@ -10,6 +10,9 @@ const METADATA_PATH = '/simplesaml/saml2/idp/metadata.php';
 // Stores which metadata this command installed, so that it still recognizes it after the project URL changes.
 const METADATA_HASH = 'ddev_saml_metadata_hash';
 
+// Stores the SAML settings from before "ddev saml on", so that "ddev saml off" can restore them.
+const PREVIOUS_SETTINGS = 'ddev_saml_previous_settings';
+
 function fail(string $message): never
 {
     fwrite(STDERR, $message."\n");
@@ -82,14 +85,17 @@ if ('' !== $current && hash('sha256', $current) !== ($parameters[METADATA_HASH] 
     fail('Mautic is already set up with another SAML identity provider. Remove it in Configuration > User/Authentication Settings first.');
 }
 
-if ('off' === $action && '' === $current) {
+if ('off' === $action && '' === $current && !isset($parameters[PREVIOUS_SETTINGS])) {
     exit(0);
 }
 
-$parameters = array_diff_key($parameters, $settings);
-if ('on' === $action) {
-    $parameters += $settings;
-}
+// Running "ddev saml on" again must not replace the stored settings.
+$previousSettings = $parameters[PREVIOUS_SETTINGS] ?? ('' === $current ? array_intersect_key($parameters, $settings) : []);
+
+$parameters = array_diff_key($parameters, $settings, [PREVIOUS_SETTINGS => []]);
+$parameters += 'on' === $action
+    ? $settings + [PREVIOUS_SETTINGS => $previousSettings]
+    : $previousSettings;
 
 // Write to a temporary file first, so that a failed write does not damage the configuration.
 // Its name ends in .php, because .htaccess blocks access to these files.

@@ -14,5 +14,5 @@ fi
 
 if ddev exec php .ddev/saml/configure.php is-on > /dev/null 2>&1; then
     echo "SAML login is on, starting the local identity provider..."
-    DDEV_SAML_STARTING=true ddev start -y --profiles=saml
+    bash .ddev/saml/start-provider.sh
 fi

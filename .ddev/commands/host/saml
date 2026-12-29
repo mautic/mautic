@@ -6,29 +6,30 @@
 
 set -e
 
-provider_is_running() {
-    [ -n "$(docker ps -q --filter "name=^ddev-${DDEV_SITENAME}-saml$")" ]
-}
+cd "$DDEV_APPROOT"
 
-stop_provider() {
-    # Remove the container, because "ddev start" fails if it finds a stopped one.
-    docker rm -f "ddev-${DDEV_SITENAME}-saml" > /dev/null 2>&1 || true
+remove_provider() {
+    # Remove the container instead of stopping it, because "ddev start" fails if it finds a stopped one.
+    container=$(docker ps -aq --filter "name=^ddev-${DDEV_SITENAME}-saml$")
+    if [ -n "$container" ] && ! docker rm -f "$container" > /dev/null; then
+        echo "Could not stop the SAML identity provider. Remove the container ddev-${DDEV_SITENAME}-saml yourself." >&2
+        exit 1
+    fi
+
+    rm -f .ddev/docker-compose.saml.yaml
 }
 
 case "$1" in
     on)
         was_running=false
-        if provider_is_running; then
+        if [ -n "$(docker ps -q --filter "name=^ddev-${DDEV_SITENAME}-saml$")" ]; then
             was_running=true
         fi
 
-        # The start hook must not start the provider again if it fails here.
-        export DDEV_SAML_STARTING=true
-        ddev start -y --profiles=saml
-        if ! ddev exec php .ddev/saml/configure.php on; then
+        if ! bash .ddev/saml/start-provider.sh || ! ddev exec php .ddev/saml/configure.php on; then
             # Mautic may still use a provider that was already running.
             if [ "$was_running" = false ]; then
-                stop_provider
+                remove_provider
             fi
             exit 1
         fi
@@ -39,7 +40,7 @@ case "$1" in
         ;;
     off)
         ddev exec php .ddev/saml/configure.php off
-        stop_provider
+        remove_provider
         echo "SAML login is off."
         ;;
     *)
