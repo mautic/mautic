@@ -18,6 +18,7 @@ use Mautic\CoreBundle\Tests\Traits\LoggerTrait;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\LeadEvents;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class EventExecutionerLockTest extends MauticMysqlTestCase
@@ -137,46 +138,20 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
     #[DataProvider('provideConditionErrors')]
     public function testConditionErrorOfOneContactDoesNotStopTheOthers(\Throwable $error, bool $isScheduled): void
     {
-        $campaign  = $this->createCampaign();
-        $condition = $this->createConditionEvent($campaign);
-        $action    = $this->createEvent($campaign);
-        $action->setParent($condition);
-        $action->setDecisionPath('yes');
-        $action->setTriggerMode(Event::TRIGGER_MODE_IMMEDIATE);
-        $condition->addChild($action);
+        $condition      = $this->createConditionWithAction();
         $firstContact   = $this->createContact(5);
         $failingContact = $this->createContact(5);
         $lastContact    = $this->createContact(5);
         $this->em->flush();
-
-        $listener = static function (CampaignExecutionEvent $event) use ($failingContact, $error): void { // @phpstan-ignore parameter.deprecatedClass
-            if ($event->getLead() === $failingContact) {
-                throw $error;
-            }
-        };
-        $this->eventDispatcher->addListener(LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION, $listener, 9999);
+        $listener = $this->makeConditionThrow($failingContact, $error);
 
         $scheduledLogIds = [];
         $this->eventDispatcher->addListener(CampaignEvents::ON_EVENT_SCHEDULED_BATCH, static function (ScheduledBatchEvent $event) use ($failingContact, &$scheduledLogIds): void {
             $scheduledLogIds[] = $event->findLogByContactId($failingContact->getId())->getId();
         });
 
-        $contacts = new ArrayCollection();
-        $logs     = new ArrayCollection();
-        foreach ([$firstContact, $failingContact, $lastContact] as $contact) {
-            $contacts->set($contact->getId(), $contact);
-            if ($isScheduled) {
-                $logs->add($this->createScheduledLog($condition, $contact));
-            }
-        }
-
         $earliestRetry = new \DateTime('@'.strtotime('+1 hour'));
-        if ($isScheduled) {
-            $this->em->flush();
-            $this->eventExecutioner->executeLogs($condition, $logs);
-        } else {
-            $this->eventExecutioner->executeForContacts($condition, $contacts);
-        }
+        $this->executeCondition($condition, [$firstContact, $failingContact, $lastContact], $isScheduled);
         $latestRetry = new \DateTime('+1 hour');
 
         $this->assertSame(5 + self::ADD_POINTS, $firstContact->getPoints(), 'The contact before the failing one should go on.');
@@ -184,9 +159,7 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
         $this->assertSame(5 + self::ADD_POINTS, $lastContact->getPoints(), 'The contact after the failing one should go on.');
         $this->assertTrue($this->testHandler->hasErrorThatContains($error->getMessage()));
 
-        $failedLog = $this->em->getRepository(LeadEventLog::class)->findOneBy(['event' => $condition->getId(), 'lead' => $failingContact->getId()]);
-        $this->assertInstanceOf(LeadEventLog::class, $failedLog);
-        $this->em->refresh($failedLog);
+        $failedLog = $this->findLog($condition, $failingContact);
         $this->assertTrue($failedLog->getIsScheduled());
         $this->assertGreaterThanOrEqual($earliestRetry, $failedLog->getTriggerDate());
         $this->assertLessThanOrEqual($latestRetry, $failedLog->getTriggerDate());
@@ -194,8 +167,129 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
         $this->assertSame([$failedLog->getId()], array_unique($scheduledLogIds), 'Listeners should find the failed log by its contact.');
 
         $this->eventDispatcher->removeListener(LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION, $listener);
-        $this->eventExecutioner->executeLogs($condition, new ArrayCollection([$failedLog]));
-        $this->assertSame(5 + self::ADD_POINTS, $failingContact->getPoints(), 'The failing contact should go on once the error is gone.');
+        $this->executeLogById($failedLog, '+30 minutes');
+        $this->assertSame(5, $this->getStoredPoints($failingContact), 'The failing contact should wait until its retry is due.');
+        $this->assertTrue($this->findLog($condition, $failingContact)->getIsScheduled());
+
+        $this->executeLogById($failedLog, '+2 hours');
+        $this->assertSame(5 + self::ADD_POINTS, $this->getStoredPoints($failingContact), 'The failing contact should go on once the error is gone.');
+        $this->assertFalse($this->findLog($condition, $failingContact)->getIsScheduled());
+    }
+
+    #[TestWith([false], 'immediate condition')]
+    #[TestWith([true], 'scheduled condition')]
+    public function testErrorInAListenerOfTheRetryStopsNobody(bool $isScheduled): void
+    {
+        $condition      = $this->createConditionWithAction();
+        $failingContact = $this->createContact(5);
+        $otherContact   = $this->createContact(5);
+        $this->em->flush();
+        $this->makeConditionThrow($failingContact, new \RuntimeException('Made up exception'));
+        $this->eventDispatcher->addListener(CampaignEvents::ON_EVENT_SCHEDULED_BATCH, static function (): never {
+            throw new \RuntimeException('Made up exception of a listener');
+        });
+
+        $this->executeCondition($condition, [$failingContact, $otherContact], $isScheduled);
+
+        $this->assertSame(5 + self::ADD_POINTS, $otherContact->getPoints(), 'The other contact should go on.');
+        $this->assertTrue($this->testHandler->hasErrorThatContains('Made up exception of a listener'));
+        $failedLog = $this->findLog($condition, $failingContact);
+        $this->assertTrue($failedLog->getIsScheduled());
+        $this->assertSame(OptimisticLockInterface::INITIAL_VERSION, $failedLog->getVersion(), 'The retry should not be locked.');
+    }
+
+    /**
+     * The listener stands for another worker, which finishes the retry before the first one goes on with the other contact.
+     */
+    #[TestWith([false], 'immediate condition')]
+    #[TestWith([true], 'scheduled condition')]
+    public function testRetryFinishedByAnotherWorkerIsNotScheduledAgain(bool $isScheduled): void
+    {
+        $condition      = $this->createConditionWithAction();
+        $failingContact = $this->createContact(5);
+        $otherContact   = $this->createContact(5);
+        $this->em->flush();
+        $this->makeConditionThrow($failingContact, new \RuntimeException('Made up exception'));
+        $this->eventDispatcher->addListener(CampaignEvents::ON_EVENT_SCHEDULED_BATCH, function (ScheduledBatchEvent $event): void {
+            $this->connection->update(
+                $this->em->getClassMetadata(LeadEventLog::class)->getTableName(),
+                ['is_scheduled' => 0, 'version' => OptimisticLockInterface::INITIAL_VERSION + 1],
+                ['id' => $event->getScheduled()->first()->getId()]
+            );
+        });
+
+        $this->executeCondition($condition, [$failingContact, $otherContact], $isScheduled);
+
+        $this->assertSame(5 + self::ADD_POINTS, $otherContact->getPoints(), 'The other contact should go on.');
+        $finishedLog = $this->findLog($condition, $failingContact);
+        $this->assertFalse($finishedLog->getIsScheduled());
+        $this->assertSame(OptimisticLockInterface::INITIAL_VERSION + 1, $finishedLog->getVersion());
+    }
+
+    /**
+     * Returns a condition that contacts with 5 points pass, with an action on its "yes" path that adds points.
+     */
+    private function createConditionWithAction(): Event
+    {
+        $campaign  = $this->createCampaign();
+        $condition = $this->createConditionEvent($campaign);
+        $action    = $this->createEvent($campaign);
+        $action->setParent($condition);
+        $action->setDecisionPath('yes');
+        $action->setTriggerMode(Event::TRIGGER_MODE_IMMEDIATE);
+        $condition->addChild($action);
+
+        return $condition;
+    }
+
+    private function makeConditionThrow(Lead $failingContact, \Throwable $error): callable
+    {
+        $listener = static function (CampaignExecutionEvent $event) use ($failingContact, $error): void { // @phpstan-ignore parameter.deprecatedClass
+            if ($event->getLead() === $failingContact) {
+                throw $error;
+            }
+        };
+        $this->eventDispatcher->addListener(LeadEvents::ON_CAMPAIGN_TRIGGER_CONDITION, $listener, 9999);
+
+        return $listener;
+    }
+
+    /**
+     * @param Lead[] $contacts
+     */
+    private function executeCondition(Event $condition, array $contacts, bool $isScheduled): void
+    {
+        if (!$isScheduled) {
+            $this->eventExecutioner->executeForContacts($condition, new ArrayCollection(array_combine(array_map(static fn (Lead $contact) => $contact->getId(), $contacts), $contacts)));
+
+            return;
+        }
+
+        $logs = new ArrayCollection(array_map(fn (Lead $contact): LeadEventLog => $this->createScheduledLog($condition, $contact), $contacts));
+        $this->em->flush();
+        $this->eventExecutioner->executeLogs($condition, $logs);
+    }
+
+    private function executeLogById(LeadEventLog $log, string $executionTime): void
+    {
+        $this->testSymfonyCommand('mautic:campaigns:execute', [
+            '--scheduled-log-ids' => $log->getId(),
+            '--execution-time'    => (new \DateTime($executionTime))->format(\DATE_ATOM),
+        ]);
+    }
+
+    private function findLog(Event $event, Lead $contact): LeadEventLog
+    {
+        $log = $this->em->getRepository(LeadEventLog::class)->findOneBy(['event' => $event->getId(), 'lead' => $contact->getId()]);
+        $this->assertInstanceOf(LeadEventLog::class, $log);
+        $this->em->refresh($log);
+
+        return $log;
+    }
+
+    private function getStoredPoints(Lead $contact): int
+    {
+        return (int) $this->connection->fetchOne('SELECT points FROM '.$this->em->getClassMetadata(Lead::class)->getTableName().' WHERE id = ?', [$contact->getId()]);
     }
 
     private function createCampaign(): Campaign
