@@ -16,6 +16,13 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
 {
+    protected function setUp(): void
+    {
+        $this->configParams['minify_email_html'] = str_contains($this->name(), 'Minified');
+
+        parent::setUp();
+    }
+
     public function testTheTemplateListOffersTriggeredAndSegmentEmails(): void
     {
         $contact        = $this->createContact();
@@ -94,16 +101,34 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
 
     public function testAStoredPlainTextIsSentWhenTheBodyIsNotEdited(): void
     {
+        $this->assertStoredPlainTextIsSentWithTheStoredBody();
+    }
+
+    public function testAStoredPlainTextIsSentWhenTheBodyIsOnlyMinified(): void
+    {
+        $this->assertStoredPlainTextIsSentWithTheStoredBody();
+    }
+
+    /**
+     * Sends the body as the template endpoint returns it, with the line breaks of a browser's form.
+     */
+    private function assertStoredPlainTextIsSentWithTheStoredBody(): void
+    {
         $contact = $this->createContact();
         $email   = $this->createEmail('Newsletter', 'list');
+        $email->setCustomHtml("<html>\n    <body>\n        <p>Stored body</p>\n    </body>\n</html>");
         $email->setPlainText('Stored plain text');
         $this->em->flush();
+
+        $this->client->xmlHttpRequest(Request::METHOD_GET, "/s/ajax?action=lead:getEmailTemplate&template={$email->getId()}");
+        $templateContent = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->em->clear();
 
         $form = $this->getEmailForm($contact)->filter('form')->form();
         $form->setValues([
             'lead_quickemail[from]'      => 'sender@example.com',
             'lead_quickemail[subject]'   => 'Changed subject',
-            'lead_quickemail[body]'      => $email->getCustomHtml(),
+            'lead_quickemail[body]'      => str_replace("\n", "\r\n", (string) $templateContent['body']),
             'lead_quickemail[list]'      => 0,
             'lead_quickemail[templates]' => $email->getId(),
         ]);
