@@ -15,6 +15,8 @@ final class DoNotContactFunctionalTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
 
+    private const EMAIL_ADDRESS = 'blocked@example.com';
+
     private DoNotContact $doNotContactModel;
 
     private LeadModel $leadModel;
@@ -33,10 +35,9 @@ final class DoNotContactFunctionalTest extends MauticMysqlTestCase
     public function testImportAddsOneEntryToAnExistingContact(): void
     {
         $lead = $this->createStoredLead();
-        $this->leadModel->import(['email' => 'email', 'blocked' => 'doNotEmail'], ['email' => 'blocked@example.com', 'blocked' => '1']);
+        $this->leadModel->import(['email' => 'email', 'blocked' => 'doNotEmail'], ['email' => self::EMAIL_ADDRESS, 'blocked' => '1']);
         $this->assertSame([DNC::MANUAL], $this->fetchReasons($lead));
 
-        $this->em->clear();
         $this->assertTrue($this->doNotContactModel->removeDncForContact($lead->getId(), 'email'));
         $this->assertSame([], $this->fetchReasons($lead));
     }
@@ -67,8 +68,8 @@ final class DoNotContactFunctionalTest extends MauticMysqlTestCase
         $savedLead->adjustPoints(1);
         $this->leadModel->saveEntity($savedLead);
 
-        $this->assertSame([DNC::UNSUBSCRIBED], $this->fetchReasons($lead));
         $this->assertCount(1, $savedLead->getDoNotContact());
+        $this->assertSame([DNC::UNSUBSCRIBED], $this->fetchReasons($lead));
     }
 
     /**
@@ -76,7 +77,7 @@ final class DoNotContactFunctionalTest extends MauticMysqlTestCase
      */
     private function createStoredLead(): Lead
     {
-        $lead = $this->createLead('Blocked', '', 'blocked@example.com');
+        $lead = $this->createLead('Blocked', '', self::EMAIL_ADDRESS);
         $this->em->flush();
         $this->em->clear();
 
@@ -90,8 +91,9 @@ final class DoNotContactFunctionalTest extends MauticMysqlTestCase
      */
     private function fetchReasons(Lead $lead): array
     {
-        $table = $this->em->getClassMetadata(DNC::class)->getTableName();
+        $this->em->clear();
+        $entries = $this->em->getRepository(DNC::class)->findBy(['lead' => $lead->getId()]);
 
-        return array_map(intval(...), $this->connection->fetchFirstColumn("SELECT reason FROM {$table} WHERE lead_id = ?", [$lead->getId()]));
+        return array_map(static fn (DNC $entry): int => $entry->getReason(), $entries);
     }
 }
