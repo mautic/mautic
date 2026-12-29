@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Model;
 
 use Doctrine\ORM\Event\PrePersistEventArgs;
+use Doctrine\ORM\Event\PreRemoveEventArgs;
 use Doctrine\ORM\Events;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\LeadBundle\Command\SegmentCountCacheCommand;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadListRepository;
@@ -18,6 +20,12 @@ use Mautic\UserBundle\Entity\User;
 
 final class ListModelFunctionalTest extends MauticMysqlTestCase
 {
+    protected function setUp(): void
+    {
+        $this->configParams['update_segment_contact_count_in_background'] = 'testBackgroundCountWhileTheMembersChangeIsRepeated' === $this->name();
+        parent::setUp();
+    }
+
     public function testPublicSegmentsInContactPreferences(): void
     {
         $user           = $this->em->getRepository(User::class)->findBy([], [], 1)[0];
@@ -215,41 +223,91 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * A count stored by another request just before the first contact is saved does not stay.
+     * A count stored by another request just before a contact is saved in the segment, or removed from it, does not stay.
      */
-    public function testCountReadWhileTheFirstContactIsAddedDoesNotStay(): void
+    public function testCountReadWhileTheMembersChangeDoesNotStay(): void
     {
         $segmentModel = self::getContainer()->get(ListModel::class);
-        $segment      = new LeadList();
-        $segment->setName('Count read during an add');
-        $segmentModel->saveEntity($segment);
-        $segmentId = (int) $segment->getId();
-        $contact   = $this->createContacts(1)[0];
+        $segment      = $this->createSegment();
+        $segmentId    = (int) $segment->getId();
+        $contact      = $this->createContacts(1)[0];
+        $countReader  = $this->createMemberListener(fn (): array => $segmentModel->getSegmentContactCount([$segmentId]));
 
-        $countReader = new class(fn (): array => $segmentModel->getSegmentContactCount([$segmentId])) {
+        $this->em->getEventManager()->addEventListener([Events::prePersist, Events::preRemove], $countReader);
+        $segmentModel->addLead($contact, $segment, true);
+        $this->assertSame([[$segmentId => 0]], $countReader->results);
+        $this->assertSame([$segmentId => 1], $segmentModel->getSegmentContactCount([$segmentId]));
+
+        self::getContainer()->get(SegmentCountCacheHelper::class)->deleteSegmentContactCount($segmentId);
+        $segmentModel->removeLead($contact, $segment, true);
+        $this->assertSame([[$segmentId => 0], [$segmentId => 1]], $countReader->results);
+        $this->assertSame([$segmentId => 0], $segmentModel->getSegmentContactCount([$segmentId]));
+    }
+
+    /**
+     * A segment that is counted in the background just before a contact is saved in it, or removed from it, is counted once more after that.
+     */
+    public function testBackgroundCountWhileTheMembersChangeIsRepeated(): void
+    {
+        $segmentModel            = self::getContainer()->get(ListModel::class);
+        $segmentCountCacheHelper = self::getContainer()->get(SegmentCountCacheHelper::class);
+        $segment                 = $this->createSegment();
+        $segmentId               = (int) $segment->getId();
+        $contact                 = $this->createContacts(1)[0];
+        $counter                 = $this->createMemberListener(fn (): string => $this->testSymfonyCommand(SegmentCountCacheCommand::COMMAND_NAME)->getDisplay());
+
+        $this->em->getEventManager()->addEventListener([Events::prePersist, Events::preRemove], $counter);
+        $segmentModel->addLead($contact, $segment, true);
+        $this->assertCount(1, $counter->results);
+        $this->assertTrue($segmentCountCacheHelper->hasSegmentIdForReCount($segmentId));
+
+        $segmentModel->removeLead($contact, $segment, true);
+        $this->assertCount(2, $counter->results);
+        $this->assertTrue($segmentCountCacheHelper->hasSegmentIdForReCount($segmentId));
+    }
+
+    private function createSegment(): LeadList
+    {
+        $segment = new LeadList();
+        $segment->setName('Count during a change');
+        self::getContainer()->get(ListModel::class)->saveEntity($segment);
+
+        return $segment;
+    }
+
+    /**
+     * Returns a Doctrine listener that does what another request does right before a member of a segment is saved or removed, and keeps the results.
+     */
+    private function createMemberListener(\Closure $otherRequest): object
+    {
+        return new class($otherRequest) {
             /**
-             * @var array<int, int>
+             * @var mixed[]
              */
-            public array $segmentContactCounts = [];
+            public array $results = [];
 
             public function __construct(
-                private readonly \Closure $readCounts,
+                private readonly \Closure $otherRequest,
             ) {
             }
 
             public function prePersist(PrePersistEventArgs $eventArgs): void
             {
-                if ($eventArgs->getObject() instanceof ListLead) {
-                    $this->segmentContactCounts = ($this->readCounts)();
+                $this->runOtherRequest($eventArgs->getObject());
+            }
+
+            public function preRemove(PreRemoveEventArgs $eventArgs): void
+            {
+                $this->runOtherRequest($eventArgs->getObject());
+            }
+
+            private function runOtherRequest(object $entity): void
+            {
+                if ($entity instanceof ListLead) {
+                    $this->results[] = ($this->otherRequest)();
                 }
             }
         };
-        $this->em->getEventManager()->addEventListener(Events::prePersist, $countReader);
-        $segmentModel->addLead($contact, $segment, true);
-        $this->em->getEventManager()->removeEventListener(Events::prePersist, $countReader);
-
-        $this->assertSame([$segmentId => 0], $countReader->segmentContactCounts);
-        $this->assertSame([$segmentId => 1], $segmentModel->getSegmentContactCount([$segmentId]));
     }
 
     /**
