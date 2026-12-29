@@ -288,6 +288,8 @@ final class EmailModelFunctionalTest extends MauticMysqlTestCase
         yield 'limit reached in the first segment, in batches' => [10, 10, 10];
         yield 'limit reached in the first segment, in one fetch' => [null, 10, 10];
         yield 'limit reached in the second segment, in batches' => [10, 20, 20];
+        yield 'limit of zero, in batches' => [10, 0, 0];
+        yield 'limit of zero, in one fetch' => [null, 0, 0];
     }
 
     public function testNotOverwriteChildrenTranslationEmailAfterSaveParent(): void
