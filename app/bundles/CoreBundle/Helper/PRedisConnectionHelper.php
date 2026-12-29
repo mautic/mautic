@@ -82,10 +82,15 @@ final class PRedisConnectionHelper
     }
 
     /**
-     * @param mixed[] $endpoints
-     * @param mixed[] $inputOptions
+     * Create a client for one server, or for several nodes when the options hold a cluster, a replication or another aggregate.
+     *
+     * Predis ignores these options when it gets one address, and rejects a list of addresses without them.
+     * The address of one server goes to Predis as it is, so its password, its database and the host name that TLS checks are kept.
+     *
+     * @param mixed[]|string $endpoints    one address or a list of them
+     * @param mixed[]        $inputOptions
      */
-    public static function createClient(array $endpoints, array $inputOptions): Client
+    public static function createClient(array|string $endpoints, array $inputOptions): Client
     {
         $replication = $inputOptions['replication'] ?? null;
 
@@ -103,10 +108,11 @@ final class PRedisConnectionHelper
             [Unlink::ID => Unlink::class]
         );
 
-        // Convert single-endpoint array to string to avoid Predis 3 aggregate connection error
-        // This is to maintain compatibility with Predis 3 which expects a string for single endpoint
-        // or an array of endpoints for multiple connections.
-        if (1 === count($endpoints) && is_string(reset($endpoints))) {
+        $hasSeveralNodes = !empty($inputOptions['cluster']) || !empty($inputOptions['replication']) || !empty($inputOptions['aggregate']);
+
+        if (is_string($endpoints) && $hasSeveralNodes) {
+            $endpoints = self::getRedisEndpoints($endpoints);
+        } elseif (is_array($endpoints) && 1 === count($endpoints) && !$hasSeveralNodes) {
             $endpoints = reset($endpoints);
         }
 
