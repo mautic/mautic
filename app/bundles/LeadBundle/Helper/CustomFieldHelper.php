@@ -68,6 +68,10 @@ final class CustomFieldHelper
             return $value;
         }
 
+        if (is_string($value)) {
+            $value = trim($value);
+        }
+
         // Reject empty values and zero-date placeholders before date parsing.
         if ('' === $value || (is_string($value) && preg_match('/^0000-00-00(?:$|[ T])/', $value))) {
             return null;
@@ -81,6 +85,11 @@ final class CustomFieldHelper
             $type = OperatorOptions::IN_NEXT;
         } elseif (OperatorOptions::IN_LAST === $operator) {
             $type = OperatorOptions::IN_LAST;
+        }
+
+        // A calendar date has no instant to shift across a timezone transition.
+        if ('date' === $type && is_string($value) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $dateParts)) {
+            return checkdate((int) $dateParts[2], (int) $dateParts[3], (int) $dateParts[1]) ? $value : null;
         }
 
         if ('time' === $type) {

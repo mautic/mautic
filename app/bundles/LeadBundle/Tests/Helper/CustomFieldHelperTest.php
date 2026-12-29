@@ -313,6 +313,36 @@ final class CustomFieldHelperTest extends TestCase
         }
     }
 
+    public function testPaddedTimeValuesAreNormalizedBeforeParsing(): void
+    {
+        $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousTimezone = $property->getValue();
+        $property->setValue(null, 'Europe/Belgrade');
+
+        try {
+            $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '24:00:00 '));
+            $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], ' 2025-03-30 02:30:00 '));
+            $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'date'], " \t "));
+        } finally {
+            $property->setValue(null, $previousTimezone);
+        }
+    }
+
+    public function testCalendarDateDoesNotMoveAcrossSkippedLocalDay(): void
+    {
+        $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousTimezone = $property->getValue();
+        $property->setValue(null, 'Pacific/Apia');
+
+        try {
+            $this->assertSame('2011-12-30', CustomFieldHelper::fieldValueTransformer(['type' => 'date'], '2011-12-30'));
+            $this->assertSame('2011-12-30', CustomFieldHelper::fieldValueTransformer(['type' => 'date'], ' 2011-12-30 '));
+            $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'date'], '2011-02-30'));
+        } finally {
+            $property->setValue(null, $previousTimezone);
+        }
+    }
+
     public function testZeroDateTimePlaceholderIsRejectedBeforeParsing(): void
     {
         $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '0000-00-00 00:00:00'));
