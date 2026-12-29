@@ -11,6 +11,7 @@ use Mautic\CampaignBundle\Event\MaxAllowedRecordsReachedInSingleProcessEvent;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CampaignBundle\Executioner\EventExecutioner;
 use Mautic\CampaignBundle\Executioner\Exception\NoContactsFoundException;
+use Mautic\CampaignBundle\Executioner\Logger\EventLogger;
 use Mautic\CampaignBundle\Executioner\Result\Counter;
 use Mautic\CampaignBundle\Model\EventModel;
 use Mautic\CoreBundle\Event\JobExtendTimeEvent;
@@ -50,6 +51,7 @@ final class ResumeStuckCampaignCommand extends Command
         private ProcessSignalService $processSignalService,
         private EventDispatcherInterface $eventDispatcher,
         private CoreParametersHelper $coreParametersHelper,
+        private EventLogger $eventLogger,
     ) {
         parent::__construct();
     }
@@ -224,13 +226,15 @@ final class ResumeStuckCampaignCommand extends Command
     }
 
     /**
-     * Process campaign events in batches.
+     * Process campaign events in batches. The status is a failure when events did not run because another process keeps their contact locked.
      */
     private function processEvents(int $campaignId, int $batchLimit, ContactLimiter $contactLimiter,
         bool $isDryRun, OutputInterface $output): int
     {
         $recordsProcessed   = 0;
         $recordsAfter       = $this->coreParametersHelper->get('campaigns_resume_stuck_records_after');
+        $oldUnsavedLogCount = $this->eventLogger->getUnsavedLogCount();
+        $isLastBatch        = false;
         while ($nextEvents = $this->campaignRepository->findStuckEventsToExecute($campaignId, $batchLimit,
             $contactLimiter->getMinContactId(), $contactLimiter->getMaxContactId(), $recordsAfter)) {
             if ($isDryRun) {
@@ -249,16 +253,16 @@ final class ResumeStuckCampaignCommand extends Command
             } catch (NoContactsFoundException) {
                 $output->writeln('<error>No contacts found for the next events.</error>');
 
-                return ExitCode::SUCCESS;
+                break;
             }
 
             $this->writeCounts($output, $this->translator, $counter);
             $this->eventDispatcher->dispatch(new JobExtendTimeEvent());
 
             if (count($nextEvents) < $batchLimit) {
-                $output->writeln('<info>All next events processed.</info>');
+                $isLastBatch = true;
 
-                return Command::SUCCESS;
+                break;
             }
 
             $recordsProcessed += count($nextEvents);
@@ -269,8 +273,19 @@ final class ResumeStuckCampaignCommand extends Command
 
                 $this->eventDispatcher->dispatch(new MaxAllowedRecordsReachedInSingleProcessEvent($campaignId));
 
-                return Command::SUCCESS;
+                break;
             }
+        }
+
+        $skippedEventCount = $this->eventLogger->getUnsavedLogCount() - $oldUnsavedLogCount;
+        if ($skippedEventCount > 0) {
+            $output->writeln('<error>'.$this->translator->trans('mautic.campaign.resume_stuck.events_skipped', ['%count%' => $skippedEventCount]).'</error>');
+
+            return Command::FAILURE;
+        }
+
+        if ($isLastBatch) {
+            $output->writeln('<info>All next events processed.</info>');
         }
 
         return Command::SUCCESS;

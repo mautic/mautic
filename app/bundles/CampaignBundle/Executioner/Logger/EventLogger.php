@@ -36,6 +36,8 @@ class EventLogger
      */
     private array $contactsWithoutLog = [];
 
+    private int $unsavedLogCount = 0;
+
     private array $contactRotations = [];
 
     private int $lastUsedCampaignIdToFetchRotation;
@@ -258,6 +260,14 @@ class EventLogger
         $this->contactsWithoutLog = [];
     }
 
+    /**
+     * Returns how many logs this process could not save, because another process kept the row of their contact locked. The events of these logs did not run.
+     */
+    public function getUnsavedLogCount(): int
+    {
+        return $this->unsavedLogCount;
+    }
+
     public function hydrateContactRotationsForNewLogs(array $contactIds, int $campaignId): void
     {
         $this->contactRotations[$campaignId]     = $this->leadRepository->getContactRotations($contactIds, $campaignId);
@@ -300,6 +310,7 @@ class EventLogger
                 $this->logs->set($log->getId(), $log);
             } else {
                 $this->contactsWithoutLog[] = $log->getLead();
+                ++$this->unsavedLogCount;
                 $this->logger->error(sprintf('CAMPAIGN: The log of contact ID# %d for event ID# %d is not saved, because another process keeps the row of the contact locked', $log->getLead()->getId(), $log->getEvent()->getId()));
             }
         }
