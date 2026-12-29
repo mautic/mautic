@@ -3,7 +3,7 @@
 namespace Mautic\CoreBundle\Form\Validator\Constraints;
 
 use Mautic\LeadBundle\Entity\LeadList;
-use Mautic\LeadBundle\Model\ListModel;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Segment\OperatorOptions;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Validator\Constraint;
@@ -15,7 +15,7 @@ use Symfony\Component\Validator\ConstraintValidator;
 final class CircularDependencyValidator extends ConstraintValidator
 {
     public function __construct(
-        private readonly ListModel $model,
+        private readonly LeadListRepository $leadListRepository,
     ) {
     }
 
@@ -24,10 +24,8 @@ final class CircularDependencyValidator extends ConstraintValidator
      */
     public function validate($filters, Constraint $constraint): void
     {
-        $dependentSegmentIds = $this->getDependentSegmentIds($filters);
-
         $segmentId = $this->getSegmentIdFromForm();
-        if (null !== $segmentId && in_array($segmentId, $dependentSegmentIds)) {
+        if (null !== $segmentId && $this->isSegmentUsed($segmentId, $filters)) {
             $this->context->addViolation($constraint->message);
         }
     }
@@ -63,29 +61,34 @@ final class CircularDependencyValidator extends ConstraintValidator
     }
 
     /**
-     * Returns the IDs of the segments that the filters use, directly or through other segments.
+     * Checks whether the filters use the segment, directly or through other segments. The filters can still name a deleted segment, which uses nothing.
      *
      * @param array<int, array<string, mixed>> $filters
-     *
-     * @return int[]
      */
-    private function getDependentSegmentIds(array $filters): array
+    private function isSegmentUsed(int $segmentId, array $filters): bool
     {
-        $dependentSegmentIds = [];
-        $segmentIdsToRead    = $this->reduceToSegmentIds($filters);
+        $visitedSegmentIds = [];
+        $segmentIdsToRead  = $this->reduceToSegmentIds($filters);
 
         while ([] !== $segmentIdsToRead) {
-            $segmentId = (int) array_pop($segmentIdsToRead);
+            $usedSegmentId = (int) array_pop($segmentIdsToRead);
 
-            if (in_array($segmentId, $dependentSegmentIds, true)) {
+            if ($usedSegmentId === $segmentId) {
+                return true;
+            }
+
+            if (isset($visitedSegmentIds[$usedSegmentId])) {
                 continue;
             }
 
-            $dependentSegmentIds[] = $segmentId;
-            $segmentFilters        = $this->model->getEntity($segmentId)?->getFilters() ?? [];
-            $segmentIdsToRead      = array_merge($segmentIdsToRead, $this->reduceToSegmentIds($segmentFilters));
+            $visitedSegmentIds[$usedSegmentId] = true;
+            $usedSegment                       = $this->leadListRepository->findOneBy(['id' => $usedSegmentId, 'deleted' => null]);
+
+            if ($usedSegment instanceof LeadList) {
+                $segmentIdsToRead = array_merge($segmentIdsToRead, $this->reduceToSegmentIds($usedSegment->getFilters()));
+            }
         }
 
-        return $dependentSegmentIds;
+        return false;
     }
 }
