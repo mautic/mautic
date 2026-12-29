@@ -538,7 +538,7 @@ final class PublicController extends AbstractFormController
             }
 
             if (str_contains($url, $this->generateUrl('mautic_asset_download'))) {
-                $url = UrlHelper::appendQueryToUrl($url, is_string($ct) ? 'ct='.$ct : http_build_query(['ct' => $ct]));
+                $url = UrlHelper::appendQueryToUrl($url, http_build_query(['ct' => $ct]));
             }
         }
 
