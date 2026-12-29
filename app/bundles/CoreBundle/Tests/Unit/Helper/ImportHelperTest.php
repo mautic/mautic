@@ -384,25 +384,59 @@ final class ImportHelperTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, 1?: string}>
+     */
+    public static function provideSvgScripts(): iterable
+    {
+        yield 'event attribute' => ['<g onload="alert(1)"/>'];
+        yield 'script element' => ['<script>alert(1)</script>'];
+        yield 'link' => ['<a href="javascript:alert(1)"/>'];
+        yield 'link with another XLink prefix' => ['<a xmlns:x="http://www.w3.org/1999/xlink" x:href="javascript:alert(1)"/>'];
+        yield 'link with a tab in its scheme' => ['<a href="java&#9;script:alert(1)"/>'];
+        yield 'link to HTML in a data URL' => ['<a href="data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;"/>'];
+        yield 'set of a link' => ['<a><set attributeName="href" to="javascript:alert(1)"/></a>'];
+        yield 'animation of a link' => ['<a><animate attributeName="xlink:href" values="javascript:alert(1);#"/></a>'];
+        yield 'HTML element' => ['<iframe xmlns="http://www.w3.org/1999/xhtml" srcdoc="alert(1)"/>'];
+        yield 'entity' => ['&code;', '<!DOCTYPE svg [<!ENTITY code "&#60;script>alert(1)&#60;/script>">]>'];
+    }
+
+    /**
      * The upload directory can be one that the web server serves, so an SVG must be safe before it gets there.
      */
-    public function testImportedSvgLosesItsScripts(): void
+    #[DataProvider('provideSvgScripts')]
+    public function testImportedSvgLosesItsScripts(string $script, string $documentType = ''): void
+    {
+        $importedSvg = $this->importSvg('<rect width="10" height="10"/>'.$script, $documentType);
+
+        $this->assertStringNotContainsString('alert(1)', $importedSvg);
+        $this->assertStringContainsString('<rect', $importedSvg);
+    }
+
+    public function testImportedSvgKeepsItsLinksAndImages(): void
+    {
+        $contents = '<a href="https://example.com/?a=1&amp;b=2"/><a href="#shape"/><image href="data:image/png;base64,iVBORw0KGgo="/><animate attributeName="opacity" values="0;1"/><text>Año</text>';
+
+        $this->assertStringContainsString($contents, $this->importSvg($contents));
+    }
+
+    public function testImportedSvgIsSavedAsUtf8(): void
+    {
+        $importedSvg = $this->importSvg("<text>A\xF1o</text>", '<?xml version="1.0" encoding="ISO-8859-1"?>');
+
+        $this->assertStringContainsString('<text>Año</text>', $importedSvg);
+    }
+
+    /**
+     * Imports an archive with one SVG and returns what the upload directory gets.
+     */
+    private function importSvg(string $contents, string $prolog = ''): string
     {
         $this->importHelper->readZipFile($this->createZip([
             'entity_data.json' => '{"key": "value"}',
-            'assets/logo.SVG'  => <<<'SVG'
-                <svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)">
-                    <script>alert(2)</script>
-                    <a href="javascript:alert(3)"><rect width="10" height="10" fill="#000"/></a>
-                </svg>
-                SVG,
+            'assets/logo.SVG'  => $prolog.'<svg xmlns="http://www.w3.org/2000/svg">'.$contents.'</svg>',
         ]));
 
-        $importedSvg = (string) file_get_contents($this->uploadDir.'/logo.SVG');
-        $this->assertStringNotContainsString('<script', $importedSvg);
-        $this->assertStringNotContainsString('onload', $importedSvg);
-        $this->assertStringNotContainsString('javascript:', $importedSvg);
-        $this->assertStringContainsString('<rect', $importedSvg);
+        return (string) file_get_contents($this->uploadDir.'/logo.SVG');
     }
 
     /**
