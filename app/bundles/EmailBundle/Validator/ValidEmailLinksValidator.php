@@ -88,7 +88,7 @@ final class ValidEmailLinksValidator extends ConstraintValidator
 
     private function isMauticToken(string $url): bool
     {
-        if (1 !== preg_match('/^(\{+)([^{}]+)(\}+)(?:[?&].*)?$/', $url, $matches)) {
+        if (1 !== preg_match('/^(\{{1,3})([^{}]+)(\}{1,3})(?:[?&].*)?$/', $url, $matches)) {
             return false;
         }
 

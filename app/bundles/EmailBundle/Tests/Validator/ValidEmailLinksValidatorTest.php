@@ -103,6 +103,8 @@ final class ValidEmailLinksValidatorTest extends TestCase
      */
     public static function invalidTokenLinkProvider(): iterable
     {
+        yield 'four brace pairs' => ['{{{{pm:unsubscribe}}}}'];
+        yield 'four brace pairs with query suffix' => ['{{{{pm:unsubscribe}}}}?source=newsletter'];
         yield 'unclosed double-braced token' => ['{{pm:unsubscribe}'];
         yield 'unbalanced triple-braced token' => ['{{{pm:unsubscribe}}'];
         yield 'text before token' => ['prefix{apicontent.loginticket}'];
