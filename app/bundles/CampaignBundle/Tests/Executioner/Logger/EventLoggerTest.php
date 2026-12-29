@@ -6,6 +6,7 @@ namespace Mautic\CampaignBundle\Tests\Executioner\Logger;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Exception\DeadlockException;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
@@ -19,6 +20,7 @@ use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository as ContactRepository;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -105,6 +107,29 @@ final class EventLoggerTest extends TestCase
         $this->logger->expects($this->once())
             ->method('error')
             ->with('CAMPAIGN: The log of contact ID# 2 for event ID# 7 is not saved, because another process keeps the row of the contact locked');
+
+        $this->assertSame([1, 3], $this->getContactIdsOfPersistedLogs([1, 2, 3]));
+    }
+
+    public function testLogOfAContactDeletedDuringTheLockIsLeftOut(): void
+    {
+        $isLocked = true;
+        $this->leadEventLogRepository->expects($this->exactly(4))->method('upsert')->willReturnCallback(function (LeadEventLog $log) use (&$isLocked): void {
+            if (2 !== $log->getLead()->getId()) {
+                return;
+            }
+            if ($isLocked) {
+                $isLocked = false;
+
+                throw $this->createStub(LockWaitTimeoutException::class);
+            }
+
+            throw $this->createStub(ForeignKeyConstraintViolationException::class);
+        });
+        $this->logger->expects($this->never())->method('error');
+        $this->logger->expects($this->once())
+            ->method('notice')
+            ->with('CAMPAIGN: Contact ID# 2 was deleted, so its log for event ID# 7 is not saved');
 
         $this->assertSame([1, 3], $this->getContactIdsOfPersistedLogs([1, 2, 3]));
     }
@@ -257,6 +282,7 @@ final class EventLoggerTest extends TestCase
             $this->leadRepository,
             $this->createStub(SummaryModel::class),
             $this->createStub(CoreParametersHelper::class),
+            $this->createStub(ContactRepository::class),
             $this->logger,
         );
     }

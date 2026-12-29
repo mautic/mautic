@@ -4,6 +4,7 @@ namespace Mautic\CampaignBundle\Executioner\Logger;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\RetryableException;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
@@ -15,6 +16,7 @@ use Mautic\CampaignBundle\Model\SummaryModel;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository as ContactRepository;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -49,6 +51,7 @@ class EventLogger
         private readonly LeadRepository $leadRepository,
         private readonly SummaryModel $summaryModel,
         private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly ContactRepository $contactRepository,
         #[Autowire(service: 'monolog.logger.mautic')]
         private readonly LoggerInterface $logger,
     ) {
@@ -136,7 +139,7 @@ class EventLogger
         }
 
         foreach ($collection as $log) {
-            $this->leadEventLogRepository->upsert($log);
+            $this->saveLogIfContactExists($log);
         }
 
         if ($this->coreParametersHelper->get('campaign_use_summary')) {
@@ -275,17 +278,48 @@ class EventLogger
     }
 
     /**
-     * Saves a log and returns whether it was saved. It is not saved while another process keeps the row of its contact locked.
+     * Saves a log and returns whether it was saved. A log whose contact was deleted in the meantime is left out, any other error is thrown.
      */
-    private function saveLogUnlessLocked(LeadEventLog $log): bool
+    private function saveLogIfContactExists(LeadEventLog $log): bool
     {
         try {
             $this->leadEventLogRepository->upsert($log);
 
             return true;
-        } catch (RetryableException) {
+        } catch (ForeignKeyConstraintViolationException $missingRowError) {
+            $contactId = $log->getLead()->getId();
+
+            if ($this->contactRepository->exists((string) $contactId)) {
+                throw $missingRowError;
+            }
+
+            $this->logger->notice(sprintf('CAMPAIGN: Contact ID# %d was deleted, so its log for event ID# %d is not saved', $contactId, $log->getEvent()->getId()));
+
             return false;
         }
+    }
+
+    /**
+     * Saves logs, adds them to the logs to be used later and returns the ones whose contact is locked by another process.
+     *
+     * @param Collection<int, LeadEventLog> $logs
+     *
+     * @return Collection<int, LeadEventLog>
+     */
+    private function saveLogsUnlessLocked(Collection $logs): Collection
+    {
+        $lockedLogs = new ArrayCollection();
+        foreach ($logs as $log) {
+            try {
+                if ($this->saveLogIfContactExists($log)) {
+                    $this->logs->set($log->getId(), $log);
+                }
+            } catch (RetryableException) {
+                $lockedLogs->add($log);
+            }
+        }
+
+        return $lockedLogs;
     }
 
     /**
@@ -297,25 +331,21 @@ class EventLogger
             return;
         }
 
-        foreach ($this->persistQueue as $log) {
-            if ($this->saveLogUnlessLocked($log)) {
-                // Push it into the logs ArrayCollection to be used later.
-                $this->logs->set($log->getId(), $log);
-                $this->persistQueue->removeElement($log);
-            }
-        }
+        $queuedLogs = clone $this->persistQueue;
+        $this->persistQueue->clear();
 
-        foreach ($this->persistQueue as $log) {
-            if ($this->saveLogUnlessLocked($log)) {
-                $this->logs->set($log->getId(), $log);
-            } else {
+        try {
+            $lockedLogs = $this->saveLogsUnlessLocked($queuedLogs);
+            foreach ($this->saveLogsUnlessLocked($lockedLogs) as $log) {
                 $this->contactsWithoutLog[] = $log->getLead();
                 ++$this->unsavedLogCount;
                 $this->logger->error(sprintf('CAMPAIGN: The log of contact ID# %d for event ID# %d is not saved, because another process keeps the row of the contact locked', $log->getLead()->getId(), $log->getEvent()->getId()));
             }
-        }
+        } catch (\Throwable $error) {
+            $this->logs->clear();
 
-        $this->persistQueue->clear();
+            throw $error;
+        }
     }
 
     public function getSummaryModel(): SummaryModel
