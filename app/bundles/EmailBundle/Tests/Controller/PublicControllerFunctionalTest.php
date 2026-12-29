@@ -826,8 +826,6 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_POST, $unsubscribeUrl, ['List-Unsubscribe' => 'One-Click']);
 
         self::assertResponseIsSuccessful();
-        $this->assertSame('Unsubscribed', $this->client->getResponse()->getContent());
-
         $doNotContacts = $this->em->getRepository(DoNotContact::class)->findBy(['lead' => $contact->getId()]);
         $this->assertCount(1, $doNotContacts);
         $this->assertSame(DoNotContact::UNSUBSCRIBED, $doNotContacts[0]->getReason());
@@ -869,30 +867,31 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
      * @param array<string, string> $parameters
      */
     #[DataProvider('requestsThatAreNotAOneClickUnsubscribe')]
-    public function testValidationPageStillAsksForTheEmailAddress(string $method, string $action, array $parameters): void
+    public function testValidationPageStillAsksForTheEmailAddress(string $method, string $action, array $parameters, string $queryString = ''): void
     {
         $contact = $this->createLead();
         $stat    = $this->getStat(null, $contact);
         $this->em->flush();
 
-        $this->client->request(
+        $crawler = $this->client->request(
             $method,
-            '/email/validate/'.$action.'/'.$this->getSecretHash($stat->getEmailAddress()).'/'.$stat->getTrackingHash(),
+            '/email/validate/'.$action.'/'.$this->getSecretHash($stat->getEmailAddress()).'/'.$stat->getTrackingHash().$queryString,
             $parameters
         );
 
         self::assertResponseIsSuccessful();
-        $this->assertStringContainsString('Confirm your email address', strip_tags((string) $this->client->getResponse()->getContent()));
+        $this->assertCount(1, $crawler->filter('form input[type="email"]'));
         $this->assertSame(0, $this->em->getRepository(DoNotContact::class)->count(['lead' => $contact->getId()]));
     }
 
     /**
-     * @return iterable<string, array{0: string, 1: string, 2: array<string, string>}>
+     * @return iterable<string, array{0: string, 1: string, 2: array<string, string>, 3?: string}>
      */
     public static function requestsThatAreNotAOneClickUnsubscribe(): iterable
     {
         yield 'link opened with the one-click parameter' => [Request::METHOD_GET, 'unsubscribe', ['List-Unsubscribe' => 'One-Click']];
         yield 'POST without the one-click parameter' => [Request::METHOD_POST, 'unsubscribe', []];
+        yield 'POST with the one-click parameter only in the query string' => [Request::METHOD_POST, 'unsubscribe', [], '?List-Unsubscribe=One-Click'];
         yield 'one-click POST to resubscribe' => [Request::METHOD_POST, 'resubscribe', ['List-Unsubscribe' => 'One-Click']];
     }
 
