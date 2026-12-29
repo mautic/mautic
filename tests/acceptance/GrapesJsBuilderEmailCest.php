@@ -145,6 +145,50 @@ JS
         $I->assertDoesNotMatchRegularExpression('/font-family:\s*Arial\s*(?:;|["\'])/i', $firstParagraph[1]);
     }
 
+    public function unformattedPasteDoesNotPropagateTheDestinationFont(AcceptanceTester $I): void
+    {
+        $this->openFontPasteEditor($I);
+        $I->executeJS(<<<'JS'
+const editor = window.grapesjsCkeditorData.editor;
+editor.setData('<p style="font-family:Georgia">Existing</p>');
+editor.model.change(writer => writer.setSelection(editor.model.document.getRoot().getChild(0), 'end'));
+const data = new DataTransfer();
+data.setData('text/html', '<p>First</p><p>Second</p><p>Third</p>');
+editor.ui.getEditableElement().dispatchEvent(new ClipboardEvent('paste', {clipboardData:data, bubbles:true, cancelable:true}));
+JS);
+        $I->waitForJS("return document.querySelectorAll('[contenteditable=\"true\"] > p').length === 3;", AcceptanceTester::TIMEOUT);
+        $families = $I->executeJS("return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > p')).map(node => node.style.fontFamily);");
+        $I->assertSame(['Georgia', '', ''], $families);
+        $I->switchToIFrame();
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+        $savedFamilies = $I->executeJS(<<<'JS'
+const doc = new DOMParser().parseFromString(document.querySelector('textarea.builder-html').value, 'text/html');
+return Array.from(doc.querySelectorAll('p')).filter(node => ['Second', 'Third'].includes(node.textContent)).map(node => node.style.fontFamily);
+JS);
+        $I->assertSame(['', ''], $savedFamilies);
+    }
+
+    public function pastedGeneralHtmlSupportLinkFontPreventsPropagation(AcceptanceTester $I): void
+    {
+        $this->openFontPasteEditor($I);
+        $I->assertTrue($this->pasteCanvasHtml($I, '<p>First</p><h2><span style="font-family:Arial">Second</span><a href="https://example.invalid" style="font-family:Georgia">Link</a></h2>'));
+        $I->waitForJS("return document.querySelector('[contenteditable=\"true\"] > h2 a')?.textContent === 'Link';", AcceptanceTester::TIMEOUT);
+        $families = $I->executeJS(<<<'JS'
+const editable = document.querySelector('[contenteditable="true"]');
+return [editable.querySelector('p').style.fontFamily, editable.querySelector('h2 span[style*="font-family"]').style.fontFamily, editable.querySelector('h2 a').style.fontFamily];
+JS);
+        $I->assertSame(['', 'Arial', 'Georgia'], $families);
+        $I->switchToIFrame();
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+        $firstFamily = $I->executeJS(<<<'JS'
+const doc = new DOMParser().parseFromString(document.querySelector('textarea.builder-html').value, 'text/html');
+return Array.from(doc.querySelectorAll('p')).find(node => node.textContent === 'First')?.style.fontFamily;
+JS);
+        $I->assertSame('', $firstFamily);
+    }
+
     public function pastedHeadingsKeepTheSameFontFamily(AcceptanceTester $I): void
     {
         $this->openFontPasteEditor($I);

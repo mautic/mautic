@@ -415,6 +415,7 @@ export const editorLifecycleMixin = {
       pastePending: false,
       pasteSequence: 0,
       applying: false,
+      sourceFamilies: [],
     };
     const normalizeClipboardInput = (event, data) => {
       if ((data?.method && data.method !== 'paste') || typeof data?.content !== 'string') {
@@ -476,12 +477,10 @@ export const editorLifecycleMixin = {
         }
       }
 
-      const htmlAttributeNames = [
-        'htmlPAttributes',
-        ...Array.from({ length: 6 }, (_, index) => `htmlH${index + 1}Attributes`),
-      ];
-      for (const attributeName of htmlAttributeNames) {
-        const htmlAttributes = node?.getAttribute?.(attributeName);
+      for (const [attributeName, htmlAttributes] of node?.getAttributes?.() || []) {
+        if (!attributeName.startsWith('html')) {
+          continue;
+        }
         const family = `${htmlAttributes?.styles?.['font-family'] || ''}`.trim();
         if (isUsableFontFamily(family)) {
           families.push(family);
@@ -490,6 +489,14 @@ export const editorLifecycleMixin = {
 
       for (const child of node?.getChildren?.() || []) {
         collectFontFamilies(child, families);
+      }
+    };
+    const captureSourceFontFamilies = (event, data) => {
+      state.sourceFamilies = [];
+      if ((!data?.method || data.method === 'paste') && data?.content) {
+        // Inspect the converted clipboard fragment before insertContent can merge
+        // its first block with styled destination content.
+        collectFontFamilies(data.content, state.sourceFamilies);
       }
     };
     const getBlockHtmlAttributesName = (block) => {
@@ -526,6 +533,14 @@ export const editorLifecycleMixin = {
       }
 
       state.pastePending = false;
+      const sourceFamilies = state.sourceFamilies;
+      state.sourceFamilies = [];
+      const explicitSourceFamilies = new Set(
+        sourceFamilies.map((family) => family.toLowerCase().replace(/\s+/g, ' '))
+      );
+      if (explicitSourceFamilies.size !== 1) {
+        return;
+      }
       const blocks = [];
       const changes = modelDocument.differ.getChanges();
       for (const change of changes) {
@@ -577,7 +592,7 @@ export const editorLifecycleMixin = {
         return;
       }
 
-      const family = descriptors.find(({ families }) => families.length)?.families[0];
+      const family = sourceFamilies[0];
       const missingBlocks = descriptors
         .filter(({ block }) => !hasDirectFontFamily(block))
         .map(({ block }) => block);
@@ -604,6 +619,7 @@ export const editorLifecycleMixin = {
     // caret position and undo history and no document-wide replacement is needed.
     editingDocument.on('clipboardInput', normalizeClipboardInput, { priority: 'high' });
     clipboardPipeline?.on('inputTransformation', normalizeInputTransformation, { priority: 'high' });
+    clipboardPipeline?.on('contentInsertion', captureSourceFontFamilies, { priority: 'high' });
     editable?.addEventListener('paste', markPaste, true);
     editingDocument.on('clipboardInput', markPaste, { priority: 'low' });
     modelDocument.on('change:data', normalizeInsertedBlocks, { priority: 'low' });
@@ -614,6 +630,7 @@ export const editorLifecycleMixin = {
       clipboardPipeline,
       normalizeClipboardInput,
       normalizeInputTransformation,
+      captureSourceFontFamilies,
       markPaste,
       normalizeInsertedBlocks,
     };
@@ -630,6 +647,7 @@ export const editorLifecycleMixin = {
       info.editingDocument?.off('clipboardInput', info.normalizeClipboardInput);
       info.editingDocument?.off('clipboardInput', info.markPaste);
       info.clipboardPipeline?.off('inputTransformation', info.normalizeInputTransformation);
+      info.clipboardPipeline?.off('contentInsertion', info.captureSourceFontFamilies);
       info.ckeditor.model.document.off('change:data', info.normalizeInsertedBlocks);
     } catch (error) {
       // The editor may already have been destroyed during builder shutdown.
