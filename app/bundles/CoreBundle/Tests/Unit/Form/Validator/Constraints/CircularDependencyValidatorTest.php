@@ -233,14 +233,16 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
     /**
      * Checks that segment 1 gets the violation only if its filters lead back to it.
      *
-     * @param array<int, int[]> $usedSegmentIds the IDs of the segments that each segment uses
+     * @param array<int, int[]> $usedSegmentIds    the IDs of the segments that each segment uses
+     * @param int[]             $deletedSegmentIds
      */
     #[DataProvider('circularFiltersProvider')]
-    public function testViolationOnlyForCircularFilters(bool $isCircular, array $usedSegmentIds): void
+    public function testViolationOnlyForCircularFilters(bool $isCircular, array $usedSegmentIds, array $deletedSegmentIds = []): void
     {
         $segments = [];
         foreach ($usedSegmentIds as $segmentId => $usedIds) {
             $segments[$segmentId] = $this->createSegment($segmentId, [['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => $usedIds]]]);
+            $segments[$segmentId]->setDeleted(in_array($segmentId, $deletedSegmentIds, true) ? new \DateTime() : null);
         }
 
         $this->form->method('getData')
@@ -255,14 +257,15 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * @return \Generator<string, array{bool, array<int, int[]>}>
+     * @return \Generator<string, array{0: bool, 1: array<int, int[]>, 2?: int[]}>
      */
     public static function circularFiltersProvider(): \Generator
     {
         yield 'segment 1 uses itself' => [true, [1 => [1]]];
         yield 'segment 1 uses 2, which uses 3, which uses 1' => [true, [1 => [2], 2 => [3], 3 => [1]]];
         yield 'segment 1 uses 2, while 2 and 3 use each other' => [false, [1 => [2], 2 => [3], 3 => [2]]];
-        yield 'segment 1 uses 2, which uses a deleted segment' => [false, [1 => [2], 2 => [3]]];
+        yield 'segment 1 uses 2, which uses a segment that is not stored' => [false, [1 => [2], 2 => [3]]];
+        yield 'segment 1 uses 2, which is deleted and uses 1' => [false, [1 => [2], 2 => [1]], [2]];
     }
 
     /**
@@ -310,13 +313,16 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Makes the repository find the given segments.
+     * Makes the repository find the given segments, the deleted ones too unless the criteria leave them out.
      *
      * @param array<int, LeadList> $segments the segments by ID
      */
     private function setStoredSegments(array $segments): void
     {
         $this->leadListRepository->method('findBy')
-            ->willReturnCallback(fn (array $criteria): array => array_values(array_intersect_key($segments, array_flip($criteria['id']))));
+            ->willReturnCallback(static fn (array $criteria): array => array_values(array_filter(
+                array_intersect_key($segments, array_flip($criteria['id'])),
+                static fn (LeadList $segment): bool => !array_key_exists('deleted', $criteria) || $segment->getDeleted() === $criteria['deleted']
+            )));
     }
 }
