@@ -1510,7 +1510,7 @@ final class LeadController extends AbstractFormController
                     }
 
                     if ($emailEntity) {
-                        if ($this->isEmailBodyEdited($emailEntity, (string) $email['body'])) {
+                        if ($emailEntity->getPlainText() && $this->isEmailBodyEdited($emailEntity, (string) $email['body'])) {
                             $emailEntity->setPlainText(null);
                         }
 
