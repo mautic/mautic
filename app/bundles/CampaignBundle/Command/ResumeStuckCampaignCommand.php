@@ -80,7 +80,7 @@ final class ResumeStuckCampaignCommand extends Command
                 '--unlock-scheduled',
                 null,
                 InputOption::VALUE_NONE,
-                'Also unlock the scheduled events that a killed mautic:campaigns:trigger left locked, so that the next one executes them again. Use it only while no run of this campaign is in progress.'
+                $this->translator->trans('mautic.campaign.resume_stuck.unlock_scheduled')
             )
             ->addOption(
                 '--min-contact-id',
@@ -302,31 +302,26 @@ final class ResumeStuckCampaignCommand extends Command
      */
     private function unlockStepsOfKilledRuns(int $campaignId, int $batchLimit, ContactLimiter $contactLimiter, bool $isDryRun, OutputInterface $output): void
     {
-        $stepIds = $this->leadEventLogRepository->getLockedScheduledIds(
-            $campaignId,
-            new \DateTime(self::LOCKED_STEPS_DUE_BEFORE, new \DateTimeZone('UTC')),
-            $contactLimiter->getMinContactId(),
-            $contactLimiter->getMaxContactId(),
-            $this->coreParametersHelper->get('campaigns_resume_stuck_records_after')
-        );
-
-        if ([] === $stepIds) {
-            return;
-        }
+        $dueBefore    = new \DateTime(self::LOCKED_STEPS_DUE_BEFORE, new \DateTimeZone('UTC'));
+        $minContactId = $contactLimiter->getMinContactId();
+        $maxContactId = $contactLimiter->getMaxContactId();
 
         if ($isDryRun) {
-            $output->writeln('<comment>'.count($stepIds).' step(s) of a killed run are locked. Dry run only, they stay locked.</comment>');
+            $lockedCount = $this->leadEventLogRepository->countLockedScheduled($campaignId, $dueBefore, $minContactId, $maxContactId);
+            $output->writeln('<comment>'.$this->translator->trans('mautic.campaign.resume_stuck.locked_events', ['%count%' => $lockedCount]).'</comment>');
 
             return;
         }
 
         $unlockedCount = 0;
-        foreach (array_chunk($stepIds, max(1, $batchLimit)) as $batchOfIds) {
-            $unlockedCount += $this->leadEventLogRepository->unlockScheduled($batchOfIds);
+        $lastId        = 0;
+        while ([] !== $ids = $this->leadEventLogRepository->getLockedScheduledIds($campaignId, $dueBefore, $lastId, max(1, $batchLimit), $minContactId, $maxContactId)) {
+            $unlockedCount += $this->leadEventLogRepository->unlockScheduled($ids);
+            $lastId = max($ids);
             $this->processSignalService->throwExceptionIfSignalIsCaught();
         }
 
-        $output->writeln('<info>'.$unlockedCount.' step(s) of a killed run unlocked. The next mautic:campaigns:trigger executes them.</info>');
+        $output->writeln('<info>'.$this->translator->trans('mautic.campaign.resume_stuck.unlocked_events', ['%count%' => $unlockedCount]).'</info>');
     }
 
     /**

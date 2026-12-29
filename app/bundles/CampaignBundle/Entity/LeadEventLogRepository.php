@@ -5,6 +5,7 @@ namespace Mautic\CampaignBundle\Entity;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Cache\QueryCacheProfile;
+use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
 use Doctrine\DBAL\Types\Types;
 use Mautic\CampaignBundle\DTO\EventLogStatsDto;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
@@ -482,18 +483,45 @@ class LeadEventLogRepository extends CommonRepository
     }
 
     /**
-     * Finds the scheduled steps that a run locked and never finished, for example because the server stopped it.
+     * Returns the next IDs after $lastId of the scheduled steps that a run locked and never finished, for example because
+     * the server stopped it.
      *
      * The steps of a run in progress look the same, so make sure that there is none before unlocking them.
-     * A contact whose next step has a record already is not stuck. A decision does not count, as the contact makes it at any time.
      *
      * @return int[]
      */
-    public function getLockedScheduledIds(int $campaignId, \DateTimeInterface $dueBefore, ?int $minContactId = null, ?int $maxContactId = null, ?string $contactsAddedAfter = null): array
+    public function getLockedScheduledIds(int $campaignId, \DateTimeInterface $dueBefore, int $lastId, int $limit, ?int $minContactId = null, ?int $maxContactId = null): array
+    {
+        $ids = $this->createLockedScheduledQuery($campaignId, $dueBefore, $minContactId, $maxContactId)
+            ->select('log.id')
+            ->andWhere('log.id > :lastId')
+            ->setParameter('lastId', $lastId)
+            ->orderBy('log.id')
+            ->setMaxResults($limit)
+            ->executeQuery()
+            ->fetchFirstColumn();
+
+        return array_map(intval(...), $ids);
+    }
+
+    /**
+     * Counts the steps that getLockedScheduledIds() returns.
+     */
+    public function countLockedScheduled(int $campaignId, \DateTimeInterface $dueBefore, ?int $minContactId = null, ?int $maxContactId = null): int
+    {
+        return (int) $this->createLockedScheduledQuery($campaignId, $dueBefore, $minContactId, $maxContactId)
+            ->select('COUNT(log.id)')
+            ->executeQuery()
+            ->fetchOne();
+    }
+
+    /**
+     * A contact whose next step has a record already is not stuck. A decision does not count, as the contact makes it at any time.
+     */
+    private function createLockedScheduledQuery(int $campaignId, \DateTimeInterface $dueBefore, ?int $minContactId, ?int $maxContactId): DbalQueryBuilder
     {
         $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
-        $query->select('log.id')
-            ->from(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'log')
+        $query->from(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'log')
             ->innerJoin(
                 'log',
                 MAUTIC_TABLE_PREFIX.'campaign_leads',
@@ -514,8 +542,7 @@ class LeadEventLogRepository extends CommonRepository
             ->setParameter('initialVersion', OptimisticLockInterface::INITIAL_VERSION)
             ->setParameter('dueBefore', $dueBefore, Types::DATETIME_MUTABLE)
             ->setParameter('isRemoved', false, Types::BOOLEAN)
-            ->setParameter('decision', Event::TYPE_DECISION)
-            ->orderBy('log.id');
+            ->setParameter('decision', Event::TYPE_DECISION);
 
         if ($minContactId) {
             $query->andWhere('log.lead_id >= :minContactId')->setParameter('minContactId', $minContactId);
@@ -523,11 +550,8 @@ class LeadEventLogRepository extends CommonRepository
         if ($maxContactId) {
             $query->andWhere('log.lead_id <= :maxContactId')->setParameter('maxContactId', $maxContactId);
         }
-        if ($contactsAddedAfter) {
-            $query->andWhere('member.date_added >= :contactsAddedAfter')->setParameter('contactsAddedAfter', $contactsAddedAfter);
-        }
 
-        return array_map(intval(...), $query->executeQuery()->fetchFirstColumn());
+        return $query;
     }
 
     /**
