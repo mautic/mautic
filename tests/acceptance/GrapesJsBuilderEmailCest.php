@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Codeception\Attribute\Examples;
+use Codeception\Example;
 use Facebook\WebDriver\WebDriverKeys;
 use Page\Acceptance\EmailsPage;
 use Step\Acceptance\SegmentStep;
@@ -193,36 +195,51 @@ JS,
         $I->assertDoesNotMatchRegularExpression('/font-family:\s*initial\s*(?:;|["\'])/i', $firstHeading[1]);
     }
 
-    public function pastedExplicitCssWideDeclarationsArePreserved(AcceptanceTester $I): void
+    #[Examples(keyword: 'initial', siblingTag: 'h2')]
+    #[Examples(keyword: 'inherit', siblingTag: 'h2')]
+    #[Examples(keyword: 'unset', siblingTag: 'h2')]
+    #[Examples(keyword: 'revert', siblingTag: 'h2')]
+    #[Examples(keyword: 'revert-layer', siblingTag: 'h2')]
+    #[Examples(keyword: 'initial', siblingTag: 'h3')]
+    #[Examples(keyword: 'inherit', siblingTag: 'h3')]
+    #[Examples(keyword: 'unset', siblingTag: 'h3')]
+    #[Examples(keyword: 'revert', siblingTag: 'h3')]
+    #[Examples(keyword: 'revert-layer', siblingTag: 'h3')]
+    public function pastedExplicitCssWideDeclarationsArePreserved(AcceptanceTester $I, Example $example): void
     {
         $this->openFontPasteEditor($I);
-
-        foreach (['h2', 'h3'] as $siblingTag) {
-            foreach (['initial', 'inherit', 'unset', 'revert', 'revert-layer'] as $keyword) {
-                $I->assertTrue($this->pasteCanvasHtml(
-                    $I,
-                    "<h2 style=\"font-family:{$keyword} !important\">Reset</h2><{$siblingTag}>Missing</{$siblingTag}><{$siblingTag} style=\"font-family:Arial !important\">Source</{$siblingTag}>"
-                ));
-                $I->waitForJS(
-                    "return document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3').length === 3;",
-                    AcceptanceTester::TIMEOUT
-                );
-                $families = $I->executeJS(
-                    "return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3')).map(heading => heading.style.fontFamily);"
-                );
-                $I->assertSame([$keyword, 'Arial', 'Arial'], $families);
-                $priorities = $I->executeJS(
-                    "return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3')).map(heading => heading.style.getPropertyPriority('font-family'));"
-                );
-                $I->assertSame(['important', 'important', 'important'], $priorities);
-            }
-        }
+        $keyword = (string) $example['keyword'];
+        $siblingTag = (string) $example['siblingTag'];
+        $I->assertTrue($this->pasteCanvasHtml(
+            $I,
+            "<h2 style=\"font-family:{$keyword} !important\">Reset</h2><{$siblingTag}>Missing</{$siblingTag}><{$siblingTag} style=\"font-family:Arial !important\">Source</{$siblingTag}>"
+        ));
+        $I->waitForJS(
+            "return document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3').length === 3;",
+            AcceptanceTester::TIMEOUT
+        );
+        $families = $I->executeJS(
+            "return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3')).map(heading => heading.style.fontFamily);"
+        );
+        $I->assertSame([$keyword, 'Arial', 'Arial'], $families);
+        $priorities = $I->executeJS(
+            "return Array.from(document.querySelectorAll('[contenteditable=\"true\"] > h2, [contenteditable=\"true\"] > h3')).map(heading => heading.style.getPropertyPriority('font-family'));"
+        );
+        $I->assertSame(['important', 'important', 'important'], $priorities);
 
         $I->switchToIFrame();
         $I->click('.gjs-pn-btn[title="Close"]');
         $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
-        $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
-        $I->assertMatchesRegularExpression('/<h2\b[^>]*font-family:\s*revert-layer\s*!\s*important[^>]*>Reset<\/h2>/i', $savedHtml);
+        $savedDeclarations = $I->executeJS(<<<'JS'
+const saved = new DOMParser().parseFromString(document.querySelector('textarea.builder-html').value, 'text/html');
+return [...saved.querySelectorAll('h2, h3')].filter(heading => ['Reset', 'Missing', 'Source'].includes(heading.textContent.trim())).map(heading => ({family: heading.style.fontFamily, priority: heading.style.getPropertyPriority('font-family')}));
+JS
+        );
+        $I->assertSame([
+            ['family' => $keyword, 'priority' => 'important'],
+            ['family' => 'Arial', 'priority' => 'important'],
+            ['family' => 'Arial', 'priority' => 'important'],
+        ], $savedDeclarations);
     }
 
     public function emptyPasteDoesNotNormalizeLaterContent(AcceptanceTester $I): void
@@ -253,6 +270,7 @@ return document.querySelectorAll('[contenteditable="true"] td').length === 2;
 JS,
             AcceptanceTester::TIMEOUT
         );
+        $I->assertSame('Arial', $I->executeJS("return document.querySelector('[contenteditable=\"true\"] td span').style.fontFamily;"));
         $I->assertTrue($I->executeJS(<<<'JS'
 const cell = document.querySelectorAll('[contenteditable="true"] td')[1];
 return !cell.style.fontFamily && [...cell.querySelectorAll('[style]')].every(node => !node.style.fontFamily);
@@ -270,6 +288,7 @@ return document.querySelectorAll('[contenteditable="true"] li').length === 2;
 JS,
             AcceptanceTester::TIMEOUT
         );
+        $I->assertSame('Arial', $I->executeJS("return document.querySelector('[contenteditable=\"true\"] li span').style.fontFamily;"));
         $I->assertTrue($I->executeJS(<<<'JS'
 const item = document.querySelectorAll('[contenteditable="true"] li')[1];
 return !item.style.fontFamily && [...item.querySelectorAll('[style]')].every(node => !node.style.fontFamily);
