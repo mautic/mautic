@@ -185,6 +185,7 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
         yield 'cut by a mail client' => [substr($clickthrough, 0, 75)];
         yield 'not a clickthrough' => ['not-a-clickthrough'];
         yield 'decodes to nothing' => ['='];
+        yield 'zero' => ['0'];
         yield 'decodes to an empty array' => [ClickthroughHelper::encodeArrayForUrl([])];
         yield 'list instead of a string' => [['email' => (string) self::EMAIL_ID]];
     }
@@ -226,14 +227,7 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
     public function testDownloadAfterAClickWithABrokenClickthroughDoesNotCreateAContact(string|array $clickthrough): void
     {
         [$redirect] = $this->createLink();
-        $asset      = new Asset();
-        $asset->setTitle('Guide');
-        $asset->setAlias('guide');
-        $asset->setStorageLocation('remote');
-        $asset->setRemotePath('https://example.com/guide.pdf');
-        $asset->setTrackDownloads(true);
-        $this->em->persist($asset);
-        $this->em->flush();
+        $asset      = $this->createTrackedAsset();
         $redirect->setUrl('https://localhost/asset/'.$asset->getSlug());
         $this->em->persist($redirect);
         $this->em->flush();
@@ -254,6 +248,34 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
             $this->connection->fetchNumeric('SELECT download_count, unique_download_count FROM '.MAUTIC_TABLE_PREFIX.'assets WHERE id = ?', [$asset->getId()]),
             'the download is still counted'
         );
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function assetUrlEndProvider(): iterable
+    {
+        yield 'fragment' => ['#chapter', '?ct=not-a-clickthrough#chapter'];
+        yield 'query and fragment' => ['?lang=en#chapter', '?lang=en&ct=not-a-clickthrough#chapter'];
+    }
+
+    #[DataProvider('assetUrlEndProvider')]
+    public function testClickthroughGoesBeforeTheFragmentOfAnAssetUrl(string $urlEnd, string $expectedUrlEnd): void
+    {
+        [$redirect] = $this->createLink();
+        $assetUrl   = 'https://localhost/asset/'.$this->createTrackedAsset()->getSlug();
+        $redirect->setUrl($assetUrl.$urlEnd);
+        $this->em->persist($redirect);
+        $this->em->flush();
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => 'not-a-clickthrough']);
+        $this->assertResponseRedirects($assetUrl.$expectedUrlEnd);
+
+        $this->client->followRedirect();
+
+        $this->assertResponseRedirects('https://example.com/guide.pdf');
+        $this->assertSame(0, $this->em->getRepository(Download::class)->count([]));
     }
 
     /**
@@ -357,6 +379,20 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(Trackable::class, $trackable);
 
         return [(int) $trackable->getHits(), (int) $trackable->getUniqueHits()];
+    }
+
+    private function createTrackedAsset(): Asset
+    {
+        $asset = new Asset();
+        $asset->setTitle('Guide');
+        $asset->setAlias('guide');
+        $asset->setStorageLocation('remote');
+        $asset->setRemotePath('https://example.com/guide.pdf');
+        $asset->setTrackDownloads(true);
+        $this->em->persist($asset);
+        $this->em->flush();
+
+        return $asset;
     }
 
     /**
