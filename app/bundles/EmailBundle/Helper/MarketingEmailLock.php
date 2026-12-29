@@ -82,6 +82,7 @@ class MarketingEmailLock
         sort($stripes, SORT_NUMERIC);
 
         $locks = [];
+        $contended = false;
         try {
             foreach ($stripes as $stripe) {
                 if (isset($this->heldLocks[$stripe])) {
@@ -96,9 +97,8 @@ class MarketingEmailLock
                 // Hash collisions may defer unrelated work, never bypass the guard.
                 $lock = $this->factory->createLock('campaign-email-contact-stripe-'.$stripe, self::LOCK_TTL);
                 if (!$lock->acquire()) {
-                    $this->release($locks);
-
-                    return null;
+                    $contended = true;
+                    break;
                 }
                 $this->heldLocks[$stripe] = $lock;
                 $this->references[spl_object_id($lock)] = 1;
@@ -107,6 +107,14 @@ class MarketingEmailLock
         } catch (\Throwable $exception) {
             $this->release($locks);
             throw $exception;
+        }
+
+        // Keep contention cleanup outside the acquisition catch: a failed
+        // release must not roll back shared stripe references a second time.
+        if ($contended) {
+            $this->release($locks);
+
+            return null;
         }
 
         $this->activeRecipients += $recipientKeys;

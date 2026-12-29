@@ -151,6 +151,52 @@ final class MarketingEmailLockTest extends \PHPUnit\Framework\TestCase
         $service->release($sameWorker);
     }
 
+    public function testFailedContentionRollbackDoesNotReleaseAnotherContactStripe(): void
+    {
+        mkdir($this->runDirectory.'/run', 0775, true);
+        $realStore = new \Symfony\Component\Lock\Store\FlockStore($this->runDirectory.'/run');
+        $failure = new \RuntimeException('Controlled rollback release failure.');
+        $store = $this->createStub(\Symfony\Component\Lock\PersistingStoreInterface::class);
+        $store->method('save')->willReturnCallback($realStore->save(...));
+        $store->method('exists')->willReturnCallback($realStore->exists(...));
+        $store->method('putOffExpiration')->willReturnCallback($realStore->putOffExpiration(...));
+        $store->method('delete')->willReturnCallback(static function (\Symfony\Component\Lock\Key $key) use ($realStore, $failure): void {
+            $realStore->delete($key);
+            if ('campaign-email-contact-stripe-25' === (string) $key) {
+                throw $failure;
+            }
+        });
+
+        // Only the failing store boundary is substituted; ownership uses real flock locks.
+        $reflection = new \ReflectionClass(MarketingEmailLock::class);
+        $service = $reflection->newInstanceWithoutConstructor();
+        $reflection->getProperty('factory')->setValue($service, new \Symfony\Component\Lock\LockFactory($store));
+        $reflection->getProperty('clock')->setValue($service, new MockClock('2026-01-01'));
+        $other = $this->createLockService();
+        $blocking = (new \Symfony\Component\Lock\LockFactory($realStore))->createLock('campaign-email-contact-stripe-50');
+        $this->assertTrue($blocking->acquire());
+        $original = $service->acquire([10, 20, 30], 2);
+        $this->assertNotNull($original);
+
+        try {
+            try {
+                $service->acquire([10, 20, 30], 4);
+                $this->fail('The failed rollback must reach the caller.');
+            } catch (\Symfony\Component\Lock\Exception\LockReleasingException $exception) {
+                $this->assertSame($failure, $exception->getPrevious());
+            }
+
+            $this->assertNull($other->acquire([30], 2), 'Rollback must not release the stripe still held for the original contact.');
+        } finally {
+            $service->release($original);
+            $blocking->release();
+        }
+
+        $reacquired = $other->acquire([30], 2);
+        $this->assertNotNull($reacquired);
+        $other->release($reacquired);
+    }
+
     private function createLockService(?ClockInterface $clock = null): MarketingEmailLock
     {
         $paths = $this->createStub(PathsHelper::class);
