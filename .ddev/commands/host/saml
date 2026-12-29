@@ -15,6 +15,9 @@ remove_provider() {
         echo "Could not stop the SAML identity provider. Remove the container ddev-${DDEV_SITENAME}-saml yourself." >&2
         exit 1
     fi
+
+    # Normally already removed, but not if a start was interrupted.
+    rm -f .ddev/docker-compose.saml.yaml
 }
 
 case "$1" in

@@ -9,6 +9,8 @@ if [ "${DDEV_SAML_STARTING:-}" = true ]; then
 fi
 
 if [ -n "$(docker ps -q --filter "name=^ddev-${DDEV_SITENAME}-saml$")" ]; then
+    # Copied by the pre-start hook in config.yaml.
+    rm -f .ddev/docker-compose.saml.yaml
     exit 0
 fi
 
