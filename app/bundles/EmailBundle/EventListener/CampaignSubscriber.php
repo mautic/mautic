@@ -433,8 +433,16 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
 
                     $sendEmail();
                 } finally {
+                    $firstReleaseError = null;
                     foreach ($locks as $contactLocks) {
-                        $this->marketingEmailLock?->release($contactLocks);
+                        try {
+                            $this->marketingEmailLock?->release($contactLocks);
+                        } catch (\Throwable $exception) {
+                            $firstReleaseError ??= $exception;
+                        }
+                    }
+                    if (null !== $firstReleaseError) {
+                        throw $firstReleaseError;
                     }
                 }
             }
