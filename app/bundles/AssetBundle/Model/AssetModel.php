@@ -104,6 +104,16 @@ class AssetModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * Whether a clickthrough value was sent that gives nothing, such as one cut by mail software. The visitor came from a message, but nobody can tell who they are.
+     */
+    private function isClickthroughBroken(mixed $clickthrough): bool
+    {
+        return !empty($clickthrough) && (!is_string($clickthrough) || [] === $this->decodeArrayFromUrl($clickthrough));
+    }
+
+    /**
+     * A download with a broken clickthrough value is handled as untracked, so it doesn't create a contact.
+     *
      * @param array $systemEntry
      *
      * @throws \Doctrine\ORM\ORMException
@@ -137,9 +147,11 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         // Denied (401) or missing (404) files weren't downloaded, so they don't count as downloads
         $countsAsDownload = $code < Response::HTTP_BAD_REQUEST;
 
+        $clickthrough = empty($systemEntry) ? $request->get('ct', false) : false;
+
         // The asset tracks downloads and the request is trackable (includes IP, bot, privacy signal, and prefetch checks).
         // The asset goes first, since the trackability check looks up and stores the visitor's IP address.
-        if (!$asset->getTrackDownloads() || !$this->ipLookupHelper->isRequestTrackable()) {
+        if (!$asset->getTrackDownloads() || $this->isClickthroughBroken($clickthrough) || !$this->ipLookupHelper->isRequestTrackable()) {
             // Still counted, but with nothing that links it to the visitor. Without an identifier it can't count as unique.
             // Bots, excluded IP addresses and prefetches aren't counted, privacy signals are.
             if ($countsAsDownload && empty($systemEntry) && $this->ipLookupHelper->isRequestCountable()) {
@@ -154,7 +166,6 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         // Download triggered by lead
         if (empty($systemEntry)) {
             // check for any clickthrough info
-            $clickthrough = $request->get('ct', false);
             if (!empty($clickthrough)) {
                 $clickthrough = $this->decodeArrayFromUrl($clickthrough);
 
