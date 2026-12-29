@@ -55,25 +55,26 @@ final class PluginDatabaseFunctionalTest extends MauticMysqlTestCase
         rmdir(dirname($this->migrationFile));
         rmdir(dirname($this->migrationFile, 2));
 
-        foreach ([MAUTIC_TABLE_PREFIX, '', 'env_'] as $prefix) {
+        foreach ([MAUTIC_TABLE_PREFIX, '', 'env_'.MAUTIC_TABLE_PREFIX] as $prefix) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS '.$prefix.self::TABLE);
         }
     }
 
     #[DataProvider('envPrefixProvider')]
-    public function testPluginUpdateMigratesTableWithConfiguredPrefix(string $envPrefix): void
+    public function testPluginUpdateMigratesTableWithConfiguredPrefix(string $envPrefixFormat): void
     {
         $prefix = (string) self::getContainer()->getParameter('mautic.db_table_prefix');
-        $this->assertNotSame($envPrefix, $prefix);
 
         $this->createFixturePlugin();
-        $_SERVER['MAUTIC_TABLE_PREFIX'] = $_ENV['MAUTIC_TABLE_PREFIX'] = $envPrefix;
+        $_SERVER['MAUTIC_TABLE_PREFIX'] = $_ENV['MAUTIC_TABLE_PREFIX'] = sprintf($envPrefixFormat, $prefix);
 
         $this->testSymfonyCommand('mautic:plugins:reload');
 
-        $schemaManager = $this->connection->createSchemaManager();
-        $this->assertTrue($schemaManager->tablesExist([$prefix.self::TABLE]));
-        $this->assertFalse($schemaManager->tablesExist([$envPrefix.self::TABLE]));
+        $tables = array_filter(
+            $this->connection->createSchemaManager()->listTableNames(),
+            fn (string $table): bool => str_ends_with($table, self::TABLE)
+        );
+        $this->assertSame([$prefix.self::TABLE], array_values($tables));
     }
 
     /**
@@ -83,7 +84,7 @@ final class PluginDatabaseFunctionalTest extends MauticMysqlTestCase
     {
         // bootstrap.php sets an empty string when the variable is not set
         yield 'env variable not set' => [''];
-        yield 'env variable with another prefix' => ['env_'];
+        yield 'env variable with another prefix' => ['env_%s'];
     }
 
     private function createFixturePlugin(): void
