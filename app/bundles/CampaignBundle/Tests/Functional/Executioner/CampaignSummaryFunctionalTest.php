@@ -144,6 +144,37 @@ final class CampaignSummaryFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(0, $this->countSummaryRows($deletedEvent));
     }
 
+    public function testEventRedirectedBeforeTheCampaignIsPublishedIsNotPendingAnyMore(): void
+    {
+        $deletedEvent = $this->createChildEvent('Deleted points', 'lead.changepoints', Event::TYPE_ACTION, $this->sendEmail);
+        $replacement  = $this->createChildEvent('Adjust points', 'lead.changepoints', Event::TYPE_ACTION, $this->sendEmail);
+        $deletedEvent->setDeleted(new \DateTime());
+        $deletedEvent->setRedirectEvent($replacement);
+        $this->campaign->setPublishUp(new \DateTime('+1 day'));
+        $this->em->persist($this->campaign);
+        $this->createExecutedLog($this->sendEmail);
+        $log = $this->createScheduledLog($deletedEvent);
+        $this->em->flush();
+
+        $summaryModel = self::getContainer()->get(SummaryModel::class);
+        $summaryModel->updateSummary([$log]);
+        $summaryModel->persistSummaries();
+        $this->em->clear();
+
+        $this->testSymfonyCommand('mautic:campaigns:execute', ['--scheduled-log-ids' => $log->getId()]);
+
+        $this->assertSame([0, 1, 0], $this->getSummary($replacement));
+        $this->assertSame(0, $this->countSummaryRows($deletedEvent));
+
+        $this->connection->update(MAUTIC_TABLE_PREFIX.'campaigns', ['publish_up' => null], ['id' => $this->campaign->getId()]);
+        $this->em->clear();
+
+        $this->testSymfonyCommand('mautic:campaigns:execute', ['--scheduled-log-ids' => $log->getId()]);
+
+        $this->assertSummarizedOnce($replacement);
+        $this->assertSame(0, $this->countSummaryRows($deletedEvent));
+    }
+
     public function testEventExecutedByLogIdIsCounted(): void
     {
         $addPoints = $this->createChildEvent('Adjust points', 'lead.changepoints', Event::TYPE_ACTION, $this->sendEmail);

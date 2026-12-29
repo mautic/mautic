@@ -56,9 +56,7 @@ class EventLogger
     public function persistLog(LeadEventLog $log): void
     {
         $this->leadEventLogRepository->upsert($log);
-        if ($this->coreParametersHelper->get('campaign_use_summary')) {
-            $this->summaryModel->updateSummary([$log]);
-        }
+        $this->updateSummary([$log]);
     }
 
     /**
@@ -127,11 +125,19 @@ class EventLogger
             $this->leadEventLogRepository->upsert($log);
         }
 
-        if ($this->coreParametersHelper->get('campaign_use_summary')) {
-            $this->summaryModel->updateSummary($collection->getValues());
-        }
+        $this->updateSummary($collection->getValues());
 
         return $this;
+    }
+
+    /**
+     * @param LeadEventLog[] $logs
+     */
+    public function updateSummary(array $logs): void
+    {
+        if ($this->coreParametersHelper->get('campaign_use_summary')) {
+            $this->summaryModel->updateSummary($logs);
+        }
     }
 
     public function clearCollection(ArrayCollection $collection): self

@@ -431,6 +431,8 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
         }
 
         $this->entityManager->flush();
+        // The logs may not be executed in this run, for example if the campaign is not published yet
+        $this->executioner->updateSummary($logs->toArray());
 
         $this->leadRepository->incrementCampaignRotationForContacts(
             array_unique($contactIds),

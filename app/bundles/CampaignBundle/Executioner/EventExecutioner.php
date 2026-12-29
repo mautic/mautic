@@ -432,6 +432,14 @@ class EventExecutioner
         $this->executeEventsForContacts($children, $contacts, $counter);
     }
 
+    /**
+     * @param LeadEventLog[] $logs
+     */
+    public function updateSummary(array $logs): void
+    {
+        $this->eventLogger->updateSummary($logs);
+    }
+
     public function persistSummaries(): void
     {
         $this->eventLogger->getSummaryModel()->persistSummaries();
