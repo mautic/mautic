@@ -13,12 +13,12 @@ use PHPUnit\Framework\TestCase;
 
 final class TableSchemaHelperTest extends TestCase
 {
-    public function testFailedChangesAreClearedWithoutAskingTheDatabase(): void
+    public function testTheErrorOfAFailedDropIsNotReplacedByALaterOne(): void
     {
-        $schemaManager = $this->createMock(AbstractSchemaManager::class);
+        $schemaManager = $this->createStub(AbstractSchemaManager::class);
         $schemaManager->method('tablesExist')->willReturn(true);
-        $schemaManager->method('dropTable')->willThrowException(new DBALException('Connection lost'));
-        $schemaManager->expects($this->never())->method('createSchemaConfig');
+        $schemaManager->method('dropTable')->willThrowException(new DBALException('Lock wait timeout exceeded'));
+        $schemaManager->method('createSchemaConfig')->willThrowException(new DBALException('Connection lost'));
 
         $connection = $this->createStub(Connection::class);
         $connection->method('createSchemaManager')->willReturn($schemaManager);
@@ -26,7 +26,7 @@ final class TableSchemaHelperTest extends TestCase
         $tableSchemaHelper = new TableSchemaHelper($connection, 'test_', $this->createStub(ColumnSchemaHelper::class));
         $tableSchemaHelper->deleteTable('form_results_1_contact');
 
-        $this->expectExceptionObject(new DBALException('Connection lost'));
+        $this->expectExceptionObject(new DBALException('Lock wait timeout exceeded'));
         $tableSchemaHelper->executeChanges();
     }
 }
