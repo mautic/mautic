@@ -109,7 +109,16 @@ JS,
         $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
 
         $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
-        $I->assertSame(3, preg_match_all('/font-family:\s*Arial/i', $savedHtml));
+        $document = new DOMDocument();
+        $document->loadHTML($savedHtml);
+        $paragraphs = [];
+        foreach ($document->getElementsByTagName('p') as $paragraph) {
+            $paragraphs[trim($paragraph->textContent)] = $paragraph->getAttribute('style');
+        }
+        foreach (['Hello from ChatGPT', 'This is the first body paragraph.', 'This is the second body paragraph.'] as $text) {
+            $I->assertArrayHasKey($text, $paragraphs);
+            $I->assertMatchesRegularExpression('/font-family:\s*Arial/i', $paragraphs[$text]);
+        }
     }
 
     public function pastedMixedHeadingAndInlineFontFamiliesArePreserved(AcceptanceTester $I): void
@@ -167,6 +176,32 @@ const doc = new DOMParser().parseFromString(document.querySelector('textarea.bui
 return Array.from(doc.querySelectorAll('p')).filter(node => ['Second', 'Third'].includes(node.textContent)).map(node => node.style.fontFamily);
 JS);
         $I->assertSame(['', ''], $savedFamilies);
+    }
+
+    #[Examples(offset: 2)]
+    #[Examples(offset: 5)]
+    public function pastedFontDoesNotRestyleSurvivingText(AcceptanceTester $I, Example $example): void
+    {
+        $this->openFontPasteEditor($I);
+        $I->executeJS(<<<'JS'
+const editor = window.grapesjsCkeditorData.editor;
+editor.setData('<p>Intro</p>');
+editor.model.change(writer => writer.setSelection(editor.model.document.getRoot().getChild(0), arguments[0]));
+JS, [$example['offset']]);
+        $I->assertTrue($this->pasteCanvasHtml($I, '<p>First</p><h2 style="font-family:Arial">Second</h2><p style="font-family:Arial">Third</p>'));
+        $I->waitForJS("return document.querySelector('[contenteditable=\"true\"] > h2')?.textContent === 'Second';", AcceptanceTester::TIMEOUT);
+        $html = (string) $I->executeJS('return window.grapesjsCkeditorData.editor.getData();');
+        $I->switchToIFrame();
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+        $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
+        foreach ([$html, $savedHtml] as $content) {
+            $document = new DOMDocument();
+            $document->loadHTML($content);
+            $xpath = new DOMXPath($document);
+            $I->assertSame(0, $xpath->query('//*[contains(@style, "font-family")][contains(., "Intro") or contains(., "In") or contains(., "tro")]')->length);
+            $I->assertSame(1, $xpath->query('//span[contains(@style, "font-family") and contains(., "First")]')->length);
+        }
     }
 
     public function pastedGeneralHtmlSupportLinkFontPreventsPropagation(AcceptanceTester $I): void
