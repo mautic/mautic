@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use MauticPlugin\MauticSocialBundle\Entity\Tweet;
 use MauticPlugin\MauticSocialBundle\Entity\TweetRepository;
 use MauticPlugin\MauticSocialBundle\Model\TweetModel;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
 final class TweetControllerTest extends MauticMysqlTestCase
@@ -58,9 +59,11 @@ final class TweetControllerTest extends MauticMysqlTestCase
      */
     public function testCreateTweetInTheWindowOfAList(): void
     {
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/tweets/new?modal=1&contentOnly=1&updateSelect=list_of_tweets');
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/tweets/new?modal=1&contentOnly=1&updateSelect=list_of_tweets');
         $this->assertResponseIsSuccessful();
-        $form = $crawler->selectButton('Save & Close')->form();
+        $window  = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $crawler = new Crawler($window['newContent'], $this->client->getInternalRequest()->getUri());
+        $form    = $crawler->filter('#twitter_tweet_buttons_save')->form();
         $form['twitter_tweet[name]']->setValue('Tweet of the window');
         $form['twitter_tweet[text]']->setValue('Here is the tweet of the window');
 
