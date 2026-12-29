@@ -26,7 +26,7 @@ final class SubmissionRepositoryTest extends TestCase
             'other_'.MAUTIC_TABLE_PREFIX.'form_results_1_contact',
             MAUTIC_TABLE_PREFIX.'forms',
             MAUTIC_TABLE_PREFIX.'form_results_2_contact',
-            strtoupper(MAUTIC_TABLE_PREFIX).'form_results_3_contact',
+            strtoupper(MAUTIC_TABLE_PREFIX.'form_results_').'3_contact',
         ]);
         $this->connection->method('createSchemaManager')->willReturn($schemaManager);
         $this->connection->method('fetchOne')->with('SELECT @@lower_case_table_names')->willReturn((string) $lowerCaseTableNames);
