@@ -13,7 +13,7 @@ abstract class AbstractCustomRequestEvent extends Event
     protected $request;
 
     /**
-     * @var string
+     * @var string|null
      */
     protected $route;
 
@@ -47,6 +47,14 @@ abstract class AbstractCustomRequestEvent extends Event
     public function getRequest()
     {
         return $this->request;
+    }
+
+    /**
+     * Returns an empty string when the request has no matched route.
+     */
+    public function getRouteName(): string
+    {
+        return $this->route ?? '';
     }
 
     /**

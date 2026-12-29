@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\EventListener;
 
+use Doctrine\DBAL\Exception as DBALException;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionTotalRepository;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\FormEvents;
 use Mautic\PageBundle\Helper\AggregateAnalyticsHelper;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Routing\RouterInterface;
 
@@ -23,6 +25,7 @@ final readonly class SubmissionTotalSubscriber implements EventSubscriberInterfa
         private SubmissionTotalRepository $submissionTotalRepository,
         private AggregateAnalyticsHelper $aggregateAnalyticsHelper,
         private RouterInterface $router,
+        private LoggerInterface $mauticLogger,
     ) {
     }
 
@@ -46,7 +49,14 @@ final readonly class SubmissionTotalSubscriber implements EventSubscriberInterfa
             return;
         }
 
-        $this->submissionTotalRepository->increment($form->getId(), $submission->getDateSubmitted());
+        try {
+            $this->submissionTotalRepository->increment($form->getId(), $submission->getDateSubmitted());
+        } catch (DBALException $exception) {
+            $this->mauticLogger->warning('Failed to record submission total for form {formId}.', [
+                'formId'    => $form->getId(),
+                'exception' => $exception,
+            ]);
+        }
     }
 
     /**

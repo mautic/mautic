@@ -283,6 +283,12 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
                 $detachContactReference = true;
             }
 
+            if (null === $contact) {
+                $detachContactReference = false;
+
+                continue;
+            }
+
             $this->webhookModel->queueWebhooksByType(
                 LeadEvents::LEAD_LIST_CHANGE,
                 [

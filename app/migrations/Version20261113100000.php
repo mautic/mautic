@@ -20,8 +20,6 @@ final class Version20261113100000 extends PreUpAssertionMigration
 {
     protected const TABLE_NAME = SubmissionTotal::TABLE_NAME;
 
-    private const FOREIGN_KEY = 'FK_EA3A22DE5FF69B7D';
-
     private const HOUR_FORMAT = '%Y-%m-%d %H:00:00';
 
     public function isTransactional(): bool
@@ -36,7 +34,7 @@ final class Version20261113100000 extends PreUpAssertionMigration
             "Table {$this->getPrefixedTableName()} already exists"
         );
         $this->skipAssertion(
-            fn (Schema $schema): bool => $schema->hasTable($this->getPrefixedTableName()) && $schema->getTable($this->getPrefixedTableName())->hasForeignKey(self::FOREIGN_KEY),
+            fn (Schema $schema): bool => $this->hasForeignKeyToForms($schema),
             "Table {$this->getPrefixedTableName()} already has its foreign key"
         );
         $this->skipAssertion(
@@ -50,6 +48,9 @@ final class Version20261113100000 extends PreUpAssertionMigration
         $totals = $this->getPrefixedTableName();
         $forms  = $this->getPrefixedTableName(Form::TABLE_NAME);
 
+        // Doctrine builds the key names from the prefixed table name and prefixes the unique index, so the same is done here.
+        [$index, $foreignKey] = $this->generateKeys(self::TABLE_NAME, ['form_id']);
+
         if (!$schema->hasTable($totals)) {
             // Legacy installs can have a signed forms.id, and the foreign key needs the same type.
             $formIdType = $this->getColumnTypeSignedOrUnsigned($schema, Form::TABLE_NAME, 'id');
@@ -59,14 +60,14 @@ final class Version20261113100000 extends PreUpAssertionMigration
                 `form_id` INT {$formIdType} NOT NULL,
                 `hour`    DATETIME NOT NULL COMMENT '(DC2Type:datetime_immutable)',
                 `total`   INT NOT NULL,
-                INDEX IDX_EA3A22DE5FF69B7D (`form_id`),
-                UNIQUE INDEX form_submission_totals_form_hour (`form_id`, `hour`),
+                INDEX {$index} (`form_id`),
+                UNIQUE INDEX {$this->prefix}form_submission_totals_form_hour (`form_id`, `hour`),
                 PRIMARY KEY(`id`)
             ) DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_ci` ENGINE = InnoDB ROW_FORMAT = DYNAMIC");
         }
 
-        if (!$schema->hasTable($totals) || !$schema->getTable($totals)->hasForeignKey(self::FOREIGN_KEY)) {
-            $this->addSql("ALTER TABLE `{$totals}` ADD CONSTRAINT ".self::FOREIGN_KEY." FOREIGN KEY (`form_id`) REFERENCES `{$forms}` (`id`) ON DELETE CASCADE");
+        if (!$this->hasForeignKeyToForms($schema)) {
+            $this->addSql("ALTER TABLE `{$totals}` ADD CONSTRAINT {$foreignKey} FOREIGN KEY (`form_id`) REFERENCES `{$forms}` (`id`) ON DELETE CASCADE");
         }
     }
 
@@ -121,6 +122,28 @@ final class Version20261113100000 extends PreUpAssertionMigration
         if ($schema->hasTable($this->getPrefixedTableName())) {
             $this->addSql("DROP TABLE `{$this->getPrefixedTableName()}`");
         }
+    }
+
+    /**
+     * The key is looked up by its column and target table, not by its name: an earlier version of this migration
+     * named it differently, and a second key on form_id must not be added next to that one.
+     */
+    private function hasForeignKeyToForms(Schema $schema): bool
+    {
+        if (!$schema->hasTable($this->getPrefixedTableName())) {
+            return false;
+        }
+
+        // Doctrine returns the referenced table name in lower case, so a prefix with capitals is lowered to match.
+        $forms = strtolower($this->getPrefixedTableName(Form::TABLE_NAME));
+
+        foreach ($schema->getTable($this->getPrefixedTableName())->getForeignKeys() as $foreignKey) {
+            if (['form_id'] === $foreignKey->getUnquotedLocalColumns() && $forms === $foreignKey->getUnqualifiedForeignTableName()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
