@@ -19,7 +19,9 @@ use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Entity\WebhookQueue;
 use Mautic\WebhookBundle\Entity\WebhookQueueRepository;
 use Mautic\WebhookBundle\Model\WebhookModel;
+use Mautic\WebhookBundle\WebhookEvents;
 use Psr\Http\Message\RequestInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
 {
@@ -88,13 +90,37 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(5, $segmentModel->rebuildListLeads($segment, 2));
         $this->assertSame(['added' => $contactIds], $this->findQueuedContactIdsByAction());
 
-        $this->connection->executeStatement(
-            sprintf('UPDATE %s SET email = REPLACE(email, ?, ?)', $this->em->getClassMetadata(Lead::class)->getTableName()),
-            ['rebuild.example', 'left.example']
-        );
+        $segment->setFilters($this->createEmailFilter('nobody.example'));
 
         $this->assertSame(5, $segmentModel->rebuildListLeads($segment, 2));
         $this->assertSame(['added' => $contactIds, 'removed' => $contactIds], $this->findQueuedContactIdsByAction());
+    }
+
+    /**
+     * A user unpublishes one of two webhooks while a batch runs. The rest of the batch is queued for the other webhook only.
+     */
+    public function testWebhookUnpublishedDuringASegmentRebuildIsNotQueuedAgain(): void
+    {
+        /** @var ListModel $segmentModel */
+        $segmentModel = self::getContainer()->get(ListModel::class);
+
+        $unpublishedWebhook = $this->createWebhook();
+        $publishedWebhook   = $this->createWebhook();
+        $webhookTable       = $this->em->getClassMetadata(Webhook::class)->getTableName();
+
+        $this->createContactIds(['one@unpublish.example', 'two@unpublish.example', 'three@unpublish.example']);
+        $segment = $this->createSegmentFilteredByEmail('unpublish.example');
+
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(
+            WebhookEvents::WEBHOOK_QUEUE_ON_ADD,
+            fn (): int|string => $this->connection->update($webhookTable, ['is_published' => 0], ['id' => $unpublishedWebhook->getId()])
+        );
+
+        $this->assertSame(3, $segmentModel->rebuildListLeads($segment));
+
+        $webhookQueueRepository = $this->em->getRepository(WebhookQueue::class);
+        $this->assertSame(1, $webhookQueueRepository->count(['webhook' => $unpublishedWebhook]));
+        $this->assertSame(3, $webhookQueueRepository->count(['webhook' => $publishedWebhook]));
     }
 
     /**
@@ -108,10 +134,10 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
         $segmentModel = self::getContainer()->get(ListModel::class);
 
         $goneWebhook = $this->createWebhook();
-        $goneWebhook->setWebhookUrl('https://httpbin.org/status/410');
+        $goneWebhook->setWebhookUrl('https://8.8.8.8/status/410');
         $goneWebhook->setUnHealthySince(new \DateTimeImmutable('-1 hour'));
         $liveWebhook = $this->createWebhook();
-        $liveWebhook->setWebhookUrl('https://httpbin.org/post');
+        $liveWebhook->setWebhookUrl('https://8.8.8.8/post');
         $this->em->flush();
 
         $contactIds = $this->createContactIds(['one@gone.example', 'two@gone.example', 'three@gone.example']);
@@ -171,16 +197,16 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
      */
     private function createContactIds(array $emails): array
     {
-        $contactIds = [];
+        $contacts = [];
         foreach ($emails as $email) {
             $contact = new Lead();
             $contact->setEmail($email);
             $this->em->persist($contact);
-            $this->em->flush();
-            $contactIds[] = $contact->getId();
+            $contacts[] = $contact;
         }
+        $this->em->flush();
 
-        return $contactIds;
+        return array_map(static fn (Lead $contact): int => $contact->getId(), $contacts);
     }
 
     /**
@@ -192,7 +218,21 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
         $segment->setName('Rebuilt segment');
         $segment->setPublicName('Rebuilt segment');
         $segment->setAlias('rebuilt-segment');
-        $segment->setFilters([
+        $segment->setFilters($this->createEmailFilter($emailText));
+        $this->em->persist($segment);
+        $this->em->flush();
+
+        return $segment;
+    }
+
+    /**
+     * Returns the segment filters for the contacts whose email address contains the given text.
+     *
+     * @return array<int, array<string, string|null>>
+     */
+    private function createEmailFilter(string $emailText): array
+    {
+        return [
             [
                 'glue'     => 'and',
                 'field'    => 'email',
@@ -202,11 +242,7 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
                 'display'  => null,
                 'operator' => 'like',
             ],
-        ]);
-        $this->em->persist($segment);
-        $this->em->flush();
-
-        return $segment;
+        ];
     }
 
     /**
