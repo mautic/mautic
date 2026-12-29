@@ -761,9 +761,10 @@ class ListModel extends FormModel implements GlobalSearchInterface
             $lists = [$lists];
         }
 
-        $persistLists   = [];
-        $dispatchEvents = [];
-        $listIdsToCount = [];
+        $persistLists              = [];
+        $dispatchEvents            = [];
+        $listIdsToCount            = [];
+        $listIdsWithCorrectedCount = [];
 
         foreach ($lists as $listId) {
             if (!isset($this->leadChangeLists[$listId])) {
@@ -822,6 +823,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
             if ($this->hasCorrectableContactCount($listId)) {
                 $this->segmentCountCacheHelper->incrementSegmentContactCount($listId);
+                $listIdsWithCorrectedCount[] = $listId;
             } else {
                 $listIdsToCount[] = $listId;
             }
@@ -831,6 +833,10 @@ class ListModel extends FormModel implements GlobalSearchInterface
             if ([] !== $persistLists) {
                 $this->getRepository()->saveEntities($persistLists);
             }
+        } catch (\Throwable $error) {
+            $this->resetSegmentContactCounts($listIdsWithCorrectedCount);
+
+            throw $error;
         } finally {
             $this->resetSegmentContactCounts($listIdsToCount);
         }
@@ -910,10 +916,11 @@ class ListModel extends FormModel implements GlobalSearchInterface
             $lists = [$lists];
         }
 
-        $persistLists   = [];
-        $deleteLists    = [];
-        $dispatchEvents = [];
-        $listIdsToCount = [];
+        $persistLists              = [];
+        $deleteLists               = [];
+        $dispatchEvents            = [];
+        $listIdsToCount            = [];
+        $listIdsWithCorrectedCount = [];
 
         foreach ($lists as $listId) {
             if (!isset($this->leadChangeLists[$listId])) {
@@ -957,6 +964,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
             if ($this->hasCorrectableContactCount($listId)) {
                 $this->segmentCountCacheHelper->decrementSegmentContactCount($listId);
+                $listIdsWithCorrectedCount[] = $listId;
             } else {
                 $listIdsToCount[] = $listId;
             }
@@ -972,6 +980,10 @@ class ListModel extends FormModel implements GlobalSearchInterface
             if ([] !== $deleteLists) {
                 $this->getRepository()->deleteEntities($deleteLists);
             }
+        } catch (\Throwable $error) {
+            $this->resetSegmentContactCounts($listIdsWithCorrectedCount);
+
+            throw $error;
         } finally {
             $this->resetSegmentContactCounts($listIdsToCount);
         }
