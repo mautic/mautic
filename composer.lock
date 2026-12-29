@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "97b1a05c4e806a838533a1a0e696cb01",
+    "content-hash": "1c9caaa773703b76e2b7171058eac3e4",
     "packages": [
         {
             "name": "api-platform/core",
-            "version": "v4.4.11",
+            "version": "v5.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/core.git",
-                "reference": "34b510d0406a574ea0f120fa374d1b19a1e619e6"
+                "reference": "9851ccfefb16b770eab8d480af09499a62a1c91f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/api-platform/core/zipball/34b510d0406a574ea0f120fa374d1b19a1e619e6",
-                "reference": "34b510d0406a574ea0f120fa374d1b19a1e619e6",
+                "url": "https://api.github.com/repos/api-platform/core/zipball/9851ccfefb16b770eab8d480af09499a62a1c91f",
+                "reference": "9851ccfefb16b770eab8d480af09499a62a1c91f",
                 "shasum": ""
             },
             "require": {
@@ -34,7 +34,7 @@
                 "symfony/property-info": "^7.4 || ^8.0",
                 "symfony/serializer": "^7.4.23 || ^8.1.11",
                 "symfony/translation-contracts": "^3.3",
-                "symfony/type-info": "^7.4 || ^8.0",
+                "symfony/type-info": "^7.4.20 || ^8.1.8",
                 "symfony/validator": "^7.4 || ^8.0",
                 "symfony/web-link": "^7.4 || ^8.0",
                 "willdurand/negotiation": "^3.1"
@@ -73,10 +73,10 @@
                 "api-platform/serializer": "self.version",
                 "api-platform/state": "self.version",
                 "api-platform/symfony": "self.version",
+                "api-platform/test": "self.version",
                 "api-platform/validator": "self.version"
             },
             "require-dev": {
-                "doctrine/common": "^3.2.2",
                 "doctrine/dbal": "^4.0",
                 "doctrine/doctrine-bundle": "^2.11.1 || ^3.1",
                 "doctrine/orm": "^2.17 || ^3.3",
@@ -102,7 +102,7 @@
                 "phpstan/phpstan-doctrine": "^2.0",
                 "phpstan/phpstan-phpunit": "^2.0",
                 "phpstan/phpstan-symfony": "^2.0",
-                "phpunit/phpunit": "^11.5 || ^12.2",
+                "phpunit/phpunit": "^11.5 || ^12.2 || ^13.0",
                 "psr/log": "^1.0 || ^2.0 || ^3.0",
                 "ramsey/uuid": "^4.7",
                 "ramsey/uuid-doctrine": "^2.0",
@@ -124,12 +124,13 @@
                 "symfony/framework-bundle": "^7.4 || ^8.0",
                 "symfony/http-client": "^7.4 || ^8.0",
                 "symfony/intl": "^7.4 || ^8.0",
+                "symfony/json-schema": "^8.2",
                 "symfony/json-streamer": "^7.4 || ^8.0",
                 "symfony/maker-bundle": "^1.24",
                 "symfony/mcp-bundle": "^0.15",
                 "symfony/mercure-bundle": "^0.5",
                 "symfony/messenger": "^7.4 || ^8.0",
-                "symfony/object-mapper": "^7.4 || ^8.0",
+                "symfony/object-mapper": "^7.4.26 || ^8.1.14",
                 "symfony/routing": "^7.4 || ^8.0",
                 "symfony/security-bundle": "^7.4 || ^8.0",
                 "symfony/security-core": "^7.4 || ^8.0",
@@ -140,12 +141,13 @@
                 "symfony/var-exporter": "^7.4 || ^8.0",
                 "symfony/web-profiler-bundle": "^7.4 || ^8.0",
                 "symfony/yaml": "^7.4 || ^8.0",
-                "twig/twig": "^1.42.3 || ^2.12 || ^3.0",
+                "twig/twig": "^1.42.3 || ^2.12 || ^3.0 || ^4.0",
                 "webonyx/graphql-php": "^15.0"
             },
             "suggest": {
                 "doctrine/mongodb-odm-bundle": "To support MongoDB. Only versions 4.0 and later are supported.",
                 "elasticsearch/elasticsearch": "To support Elasticsearch.",
+                "ext-deepclone": "To speed up the PHP files metadata cache with symfony/var-exporter 8.1+ (install symfony/deepclone with PIE).",
                 "opensearch-project/opensearch-php": "To support OpenSearch (^2.5).",
                 "phpstan/phpdoc-parser": "To support extracting metadata from PHPDoc.",
                 "psr/cache-implementation": "To use metadata caching.",
@@ -154,6 +156,7 @@
                 "symfony/config": "To load XML configuration files.",
                 "symfony/expression-language": "To use authorization features.",
                 "symfony/http-client": "To use the HTTP cache invalidation system.",
+                "symfony/json-schema": "To generate JSON Schemas with the Symfony JsonSchema component (opt-in, api_platform.json_schema.generator).",
                 "symfony/json-streamer": "To use the JSON Streamer component.",
                 "symfony/messenger": "To support messenger integration.",
                 "symfony/security": "To use authorization features.",
@@ -181,7 +184,9 @@
                     "dev-3.4": "3.4.x-dev",
                     "dev-4.1": "4.1.x-dev",
                     "dev-4.2": "4.2.x-dev",
-                    "dev-main": "4.4.x-dev"
+                    "dev-5.0": "5.0.x-dev",
+                    "dev-5.1": "5.1.x-dev",
+                    "dev-main": "5.2.x-dev"
                 }
             },
             "autoload": {
@@ -220,9 +225,10 @@
             ],
             "support": {
                 "issues": "https://github.com/api-platform/core/issues",
-                "source": "https://github.com/api-platform/core/tree/v4.4.11"
+                "source": "https://github.com/api-platform/core/tree/v5.1.0"
             },
-            "time": "2026-12-04T18:17:27+00:00"
+            "time": "2026-12-19T08:04:19+00:00",
+            "published-time": "2026-12-19T08:04:38+00:00"
         },
         {
             "name": "aws/aws-crt-php",
@@ -448,8 +454,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-03-30T18:24:57+00:00",
-            "published-time": "2026-03-31T09:42:51+00:00"
+            "time": "2026-03-30T18:24:57+00:00"
         },
         {
             "name": "beberlei/doctrineextensions",
@@ -887,16 +892,16 @@
         },
         {
             "name": "composer/installers",
-            "version": "v2.3.0",
+            "version": "v2.4.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/composer/installers.git",
-                "reference": "12fb2dfe5e16183de69e784a7b84046c43d97e8e"
+                "reference": "d4ed731e9e1a7c13de31273d536a718f3dffcb16"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/composer/installers/zipball/12fb2dfe5e16183de69e784a7b84046c43d97e8e",
-                "reference": "12fb2dfe5e16183de69e784a7b84046c43d97e8e",
+                "url": "https://api.github.com/repos/composer/installers/zipball/d4ed731e9e1a7c13de31273d536a718f3dffcb16",
+                "reference": "d4ed731e9e1a7c13de31273d536a718f3dffcb16",
                 "shasum": ""
             },
             "require": {
@@ -904,12 +909,12 @@
                 "php": "^7.2 || ^8.0"
             },
             "require-dev": {
-                "composer/composer": "^1.10.27 || ^2.7",
-                "composer/semver": "^1.7.2 || ^3.4.0",
-                "phpstan/phpstan": "^1.11",
-                "phpstan/phpstan-phpunit": "^1",
-                "symfony/phpunit-bridge": "^7.1.1",
-                "symfony/process": "^5 || ^6 || ^7"
+                "composer/composer": "^1.10.27 || ^2.7.8",
+                "composer/semver": "^1.7.2 || ^3.4.2",
+                "phpstan/phpstan": "^1.11.11",
+                "phpstan/phpstan-phpunit": "^1.4",
+                "phpunit/phpunit": "^8.5.39 || ^9.6.20",
+                "symfony/process": "^5 || ^6 || ^7.1.3"
             },
             "type": "composer-plugin",
             "extra": {
@@ -936,7 +941,6 @@
                 }
             ],
             "description": "A multi-framework Composer library installer",
-            "homepage": "https://composer.github.io/installers/",
             "keywords": [
                 "Dolibarr",
                 "Eliasis",
@@ -1013,7 +1017,7 @@
             ],
             "support": {
                 "issues": "https://github.com/composer/installers/issues",
-                "source": "https://github.com/composer/installers/tree/v2.3.0"
+                "source": "https://github.com/composer/installers/tree/v2.4.0"
             },
             "funding": [
                 {
@@ -1023,13 +1027,9 @@
                 {
                     "url": "https://github.com/composer",
                     "type": "github"
-                },
-                {
-                    "url": "https://tidelift.com/funding/github/packagist/composer/composer",
-                    "type": "tidelift"
                 }
             ],
-            "time": "2024-06-24T20:46:46+00:00"
+            "time": "2026-12-14T08:57:49+00:00"
         },
         {
             "name": "composer/metadata-minifier",
@@ -3604,8 +3604,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-17T00:46:46+00:00",
-            "published-time": "2026-12-17T00:48:01+00:00"
+            "time": "2026-12-17T00:46:46+00:00"
         },
         {
             "name": "guzzlehttp/oauth-subscriber",
@@ -3697,8 +3696,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-22T16:43:31+00:00",
-            "published-time": "2026-11-22T16:44:38+00:00"
+            "time": "2026-11-22T16:43:31+00:00"
         },
         {
             "name": "guzzlehttp/promises",
@@ -3782,8 +3780,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-21T03:48:02+00:00",
-            "published-time": "2026-11-21T03:48:27+00:00"
+            "time": "2026-11-21T03:48:02+00:00"
         },
         {
             "name": "guzzlehttp/psr7",
@@ -3904,8 +3901,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-17T02:59:12+00:00",
-            "published-time": "2026-12-17T02:59:37+00:00"
+            "time": "2026-12-17T02:59:12+00:00"
         },
         {
             "name": "helios-ag/fm-elfinder-bundle",
@@ -4049,8 +4045,7 @@
                     "type": "ko_fi"
                 }
             ],
-            "time": "2026-12-19T15:06:42+00:00",
-            "published-time": "2026-12-20T08:49:16+00:00"
+            "time": "2026-12-19T15:06:42+00:00"
         },
         {
             "name": "intervention/image",
@@ -4126,8 +4121,7 @@
                     "type": "ko_fi"
                 }
             ],
-            "time": "2026-12-19T08:42:43+00:00",
-            "published-time": "2026-12-19T08:44:46+00:00"
+            "time": "2026-12-19T08:42:43+00:00"
         },
         {
             "name": "ip2location/ip2location-php",
@@ -4188,8 +4182,7 @@
                 "issues": "https://github.com/ip2location/IP2Location-PHP-Module/issues",
                 "source": "https://github.com/ip2location/IP2Location-PHP-Module/tree/9.8.1"
             },
-            "time": "2025-12-21T22:28:29+00:00",
-            "published-time": "2025-12-21T23:52:24+00:00"
+            "time": "2025-12-21T22:28:29+00:00"
         },
         {
             "name": "jbroadway/urlify",
@@ -5606,7 +5599,7 @@
                 "ext-json": "*",
                 "php": "^8.0",
                 "psr/log": "^1 || ^2 || ^3",
-                "robrichards/xmlseclibs": "^4.0.1",
+                "robrichards/xmlseclibs": "^5.0.3",
                 "symfony/event-dispatcher": "^6.4 || ^7.0 || ^8.0",
                 "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0"
             },
@@ -6182,10 +6175,10 @@
             "dist": {
                 "type": "path",
                 "url": "app",
-                "reference": "5f8752e53a79c13225df09a5bc138a5543de0714"
+                "reference": "f84238a7ce02dc6e489bc2819018d0d4b922a5eb"
             },
             "require": {
-                "api-platform/core": "^4.4.11",
+                "api-platform/core": "^5.1",
                 "aws/aws-sdk-php": "~3.413",
                 "barryvdh/elfinder-flysystem-driver": "^0.6",
                 "beberlei/doctrineextensions": "^1.5",
@@ -7402,16 +7395,16 @@
         },
         {
             "name": "phpseclib/phpseclib",
-            "version": "3.0.59",
+            "version": "3.0.60",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phpseclib/phpseclib.git",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9"
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/527959f6f26591d532c07cf1c426585ef7279fa9",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9",
+                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
                 "shasum": ""
             },
             "require": {
@@ -7420,6 +7413,7 @@
                 "php": ">=5.6.1"
             },
             "require-dev": {
+                "brianium/paratest": "*",
                 "phpunit/phpunit": "*"
             },
             "suggest": {
@@ -7492,7 +7486,7 @@
             ],
             "support": {
                 "issues": "https://github.com/phpseclib/phpseclib/issues",
-                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.59"
+                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.60"
             },
             "funding": [
                 {
@@ -7508,7 +7502,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-20T07:39:42+00:00"
+            "time": "2026-12-21T05:12:34+00:00",
+            "published-time": "2026-12-21T05:20:24+00:00"
         },
         {
             "name": "phpstan/phpdoc-parser",
@@ -7978,8 +7973,7 @@
             "support": {
                 "source": "https://github.com/php-fig/http-message/tree/2.0"
             },
-            "time": "2023-04-04T09:54:51+00:00",
-            "published-time": "2023-04-04T09:55:35+00:00"
+            "time": "2023-04-04T09:54:51+00:00"
         },
         {
             "name": "psr/link",
@@ -8366,24 +8360,24 @@
         },
         {
             "name": "robrichards/xmlseclibs",
-            "version": "4.0.2",
+            "version": "5.0.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/robrichards/xmlseclibs.git",
-                "reference": "a8c54900b91d9cd6569b0c87a8f3809bec6d8170"
+                "reference": "2a3e7c60badbbee3094d5cd46ac600afe128e4d8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/robrichards/xmlseclibs/zipball/a8c54900b91d9cd6569b0c87a8f3809bec6d8170",
-                "reference": "a8c54900b91d9cd6569b0c87a8f3809bec6d8170",
+                "url": "https://api.github.com/repos/robrichards/xmlseclibs/zipball/2a3e7c60badbbee3094d5cd46ac600afe128e4d8",
+                "reference": "2a3e7c60badbbee3094d5cd46ac600afe128e4d8",
                 "shasum": ""
             },
             "require": {
-                "php": ">= 8.0",
-                "phpseclib/phpseclib": "^3.0.57"
-            },
-            "suggest": {
-                "ext-openssl": "Improves phpseclib performance when available"
+                "ext-dom": "*",
+                "ext-libxml": "*",
+                "ext-openssl": "*",
+                "php": ">= 8.3",
+                "phpseclib/phpseclib": "^3.0.60"
             },
             "type": "library",
             "autoload": {
@@ -8405,9 +8399,10 @@
             ],
             "support": {
                 "issues": "https://github.com/robrichards/xmlseclibs/issues",
-                "source": "https://github.com/robrichards/xmlseclibs/tree/4.0.2"
+                "source": "https://github.com/robrichards/xmlseclibs/tree/5.0.3"
             },
-            "time": "2026-11-07T08:54:15+00:00"
+            "time": "2026-12-26T15:44:31+00:00",
+            "published-time": "2026-12-26T15:45:42+00:00"
         },
         {
             "name": "seld/jsonlint",
@@ -12689,8 +12684,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-25T15:50:05+00:00",
-            "published-time": "2026-09-30T10:23:32+00:00"
+            "time": "2026-09-25T15:50:05+00:00"
         },
         {
             "name": "symfony/polyfill-php84",
@@ -17066,7 +17060,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-04T09:27:29+00:00"
+            "time": "2026-12-04T09:27:29+00:00",
+            "published-time": "2026-12-04T09:28:08+00:00"
         },
         {
             "name": "phpstan/phpstan-deprecation-rules",
@@ -19793,5 +19788,5 @@
     "platform-overrides": {
         "php": "8.4.1"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }

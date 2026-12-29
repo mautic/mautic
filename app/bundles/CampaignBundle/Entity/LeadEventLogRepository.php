@@ -355,7 +355,7 @@ final class LeadEventLogRepository extends CommonRepository
 
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->update(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log')
-            ->set('lead_id', $toLeadId)
+            ->set('lead_id', (string) $toLeadId)
             ->where('lead_id = '.$fromLeadId);
 
         if ([] !== $exists) {
@@ -625,7 +625,7 @@ SQL;
         // Now unschedule them
         $qb = $connection->createQueryBuilder();
         $qb->update(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log')
-            ->set('is_scheduled', 0)
+            ->set('is_scheduled', '0')
             ->where(
                 $qb->expr()->and(
                     $qb->expr()->eq('is_scheduled', '1'),

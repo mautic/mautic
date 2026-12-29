@@ -753,7 +753,7 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
 
         $imageTypes = ['jpg', 'jpeg', 'png', 'gif'];
 
-        return in_array($fileType, $imageTypes);
+        return in_array($fileType, $imageTypes, true);
     }
 
     /**

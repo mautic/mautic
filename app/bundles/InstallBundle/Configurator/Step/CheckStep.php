@@ -243,7 +243,7 @@ final class CheckStep implements StepInterface
     {
         $parameters = [];
 
-        foreach ($data as $key => $value) {
+        foreach (get_object_vars($data) as $key => $value) {
             // Exclude keys from the config
             if (!in_array($key, ['configIsWritable', 'projectDir'])) {
                 $parameters[$key] = $value;

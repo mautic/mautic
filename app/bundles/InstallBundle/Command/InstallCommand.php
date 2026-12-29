@@ -402,7 +402,7 @@ final class InstallCommand extends Command
                 $step = $this->installer->getStep($index);
                 if ($step instanceof DoctrineStep) {
                     // Set all step fields based on parameters
-                    foreach ($step as $key => $value) {
+                    foreach (get_object_vars($step) as $key => $value) {
                         if (isset($params[$key])) {
                             $step->{$key} = $params[$key];
                         }

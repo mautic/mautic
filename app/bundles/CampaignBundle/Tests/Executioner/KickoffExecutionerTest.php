@@ -67,7 +67,6 @@ final class KickoffExecutionerTest extends TestCase
         $limiter = new ContactLimiter(0, 0, 0, 0);
 
         $counter = $this->getExecutioner()->execute($campaign, $limiter, new BufferedOutput());
-        $this->assertInstanceOf(Counter::class, $counter);
 
         $this->assertSame(0, $counter->getTotalEvaluated());
     }
@@ -117,7 +116,7 @@ final class KickoffExecutionerTest extends TestCase
             ->method('validateAndScheduleEventForContacts')
             ->willReturnCallback(function () use (&$callbackCounter): void {
                 ++$callbackCounter;
-                if (in_array($callbackCounter, [3, 4])) {
+                if (in_array($callbackCounter, [3, 4], true)) {
                     throw new NotSchedulableException();
                 }
             });
@@ -130,7 +129,6 @@ final class KickoffExecutionerTest extends TestCase
             });
 
         $counter = $this->getExecutioner()->execute($campaign, $limiter, new BufferedOutput());
-        $this->assertInstanceOf(Counter::class, $counter);
 
         $this->assertSame(4, $counter->getTotalEvaluated());
         $this->assertSame(2, $counter->getTotalScheduled());

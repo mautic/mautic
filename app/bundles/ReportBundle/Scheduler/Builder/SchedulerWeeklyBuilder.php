@@ -29,8 +29,8 @@ final class SchedulerWeeklyBuilder implements BuilderInterface
             }
 
             $rule->setByDay($days);
-        } catch (InvalidArgument|InvalidRRule) {
-            throw new InvalidSchedulerException();
+        } catch (InvalidArgument|InvalidRRule $e) {
+            throw new InvalidSchedulerException(message: $e->getMessage(), code: $e->getCode(), previous: $e);
         }
 
         return $rule;

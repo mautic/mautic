@@ -182,6 +182,11 @@ final class LeadSubscriber
     )]
     public function onLeadChange(LeadChangeEvent $event): void
     {
+        // A contact without a tracking ID, like one who turned tracking off, doesn't take over the earlier visitor's page hits
+        if (null === $event->getNewTrackingId()) {
+            return;
+        }
+
         $this->hitRepository->updateLeadByTrackingId(
             $event->getNewLead()->getId(),
             $event->getNewTrackingId(),

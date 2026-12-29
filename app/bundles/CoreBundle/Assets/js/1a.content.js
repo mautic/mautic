@@ -345,6 +345,8 @@ Mautic.onPageLoad = function (container, response, inModal) {
         Mautic.activateLiveSearch(mQuery(this), "lastSearchStr", "liveCache");
     });
 
+    Mautic.initDataTable(container);
+
     mQuery(container).find('[data-bs-toggle="tab"], [data-bs-toggle="pill"]').each((index, element) => {
         if (bootstrap.Tab.getInstance(element)) {
             return;
@@ -717,27 +719,26 @@ Mautic.onPageLoad = function (container, response, inModal) {
         Mautic.stopPageLoadingBar();
     }
 
-    const maps= mQuery(container).find('[data-load="map"]');
-    if(maps.length) {
-        maps.each((index,map) => map.addEventListener('click', () => {
-            const scopeId = event.target.getAttribute('href');
-            const scope = mQuery(scopeId);
-
-            if (scope.length) {
-                // Check if map is not already rendered
-                if (scope.children('.map-rendered').length) {
-                    return;
-                }
-
-                // Loaded via AJAX not to block loading a whole page
-                const mapUrl = scope.attr('data-map-url');
-
-                scope.load(mapUrl, '', () => {
-                    const map = Mautic.initMap(scope, 'regions');
-                });
+    mQuery(container).find('[data-load="map"]').each((index, map) => {
+        const loadMap = () => {
+            const scope = mQuery(map.getAttribute('data-bs-target') || map.getAttribute('href'));
+            if (!scope.length || scope.data('mapLoading') || scope.children('.map-rendered').length) {
+                return;
             }
-        }, false));
-    }
+
+            scope.data('mapLoading', true).load(scope.attr('data-map-url'), '', function (response, status) {
+                scope.removeData('mapLoading');
+                if (status !== 'error') {
+                    Mautic.initMap(scope, 'regions');
+                }
+            });
+        };
+
+        mQuery(map).off('shown.bs.tab.lazyMap').on('shown.bs.tab.lazyMap', loadMap);
+        if (map.classList.contains('active')) {
+            loadMap();
+        }
+    });
 
     mQuery(container).trigger('mautic:onPageLoad:after', [container, response, inModal]);
 };

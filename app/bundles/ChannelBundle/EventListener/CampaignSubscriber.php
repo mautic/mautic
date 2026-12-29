@@ -144,14 +144,14 @@ final class CampaignSubscriber
     /**
      * @param array<string, mixed> $messageChannel
      *
-     * @return bool|Collection<int, LeadEventLog>
+     * @return Collection<int, LeadEventLog>
      *
      * @throws LogNotProcessedException
      * @throws LogPassedAndFailedException
      * @throws \ReflectionException
      * @param Collection<int, LeadEventLog> $logs
      */
-    private function sendChannelMessage(Collection $logs, int|string $channel, array $messageChannel)
+    private function sendChannelMessage(Collection $logs, int|string $channel, array $messageChannel): Collection
     {
         /** @var ActionAccessor $config */
         $config = $this->eventCollector->getEventConfig($this->pseudoEvent);

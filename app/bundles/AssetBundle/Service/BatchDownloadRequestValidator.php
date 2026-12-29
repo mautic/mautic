@@ -56,8 +56,8 @@ final readonly class BatchDownloadRequestValidator
 
         try {
             $ids = json_decode($idsPayload, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            throw new BatchDownloadException('mautic.asset.asset.batch_download.error.no_selection');
+        } catch (\JsonException $e) {
+            throw new BatchDownloadException('mautic.asset.asset.batch_download.error.no_selection', previous: $e);
         }
 
         if (!is_array($ids) || !array_is_list($ids) || [] === $ids) {
