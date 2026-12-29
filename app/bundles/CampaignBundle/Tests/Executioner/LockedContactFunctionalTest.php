@@ -13,6 +13,7 @@ use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\ScheduledEvent;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
+use Mautic\CoreBundle\Event\JobExtendTimeEvent;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\LeadBundle\Entity\Lead;
@@ -154,14 +155,7 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
 
     public function testResumeCommandReportsTheLockedContact(): void
     {
-        $firstEvent = $this->createPointsEvent(1, 'immediate');
-        $nextEvent  = $this->createPointsEvent(2, 'immediate');
-        $nextEvent->setParent($firstEvent);
-        $nextEvent->setDateLinked(new \DateTime('-1 day'));
-        foreach ($this->contacts as $contact) {
-            $this->createCampaignLeadEventLog($contact, $firstEvent, $this->campaign)->setDateTriggered(new \DateTime());
-        }
-        $this->saveEvents($firstEvent, $nextEvent);
+        $this->createStuckEvents();
 
         $this->lockContact($this->contacts[1]);
         $commandTester = $this->resumeCampaign();
@@ -175,6 +169,41 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         $this->assertSame([10, 10, 10], $this->getPoints());
         $this->assertStringContainsString('All next events processed.', $commandTester->getDisplay());
         $commandTester->assertCommandIsSuccessful();
+    }
+
+    /**
+     * The last contact of a batch is also the first one of the next batch, so its event gets another try in the same run.
+     */
+    public function testResumeCommandReportsNoEventThatRanInTheNextBatch(): void
+    {
+        $this->createStuckEvents();
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(JobExtendTimeEvent::class, function (): void {
+            if ($this->otherConnection->isTransactionActive()) {
+                $this->otherConnection->rollBack();
+            }
+        });
+
+        $this->lockContact($this->contacts[1]);
+        $commandTester = $this->resumeCampaign(['--batch-limit' => 2]);
+
+        $this->assertSame([10, 10, 10], $this->getPoints());
+        $this->assertStringNotContainsString('did not run', $commandTester->getDisplay());
+        $commandTester->assertCommandIsSuccessful();
+    }
+
+    /**
+     * Creates two events of which all contacts did only the first one.
+     */
+    private function createStuckEvents(): void
+    {
+        $firstEvent = $this->createPointsEvent(1, 'immediate');
+        $nextEvent  = $this->createPointsEvent(2, 'immediate');
+        $nextEvent->setParent($firstEvent);
+        $nextEvent->setDateLinked(new \DateTime('-1 day'));
+        foreach ($this->contacts as $contact) {
+            $this->createCampaignLeadEventLog($contact, $firstEvent, $this->campaign)->setDateTriggered(new \DateTime());
+        }
+        $this->saveEvents($firstEvent, $nextEvent);
     }
 
     private function saveEvents(Event ...$events): void
@@ -223,11 +252,14 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         return $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $this->campaign->getId()])->getDisplay();
     }
 
-    private function resumeCampaign(): CommandTester
+    /**
+     * @param array<string, int> $options
+     */
+    private function resumeCampaign(array $options = []): CommandTester
     {
         $this->em->clear();
 
-        return $this->testSymfonyCommand(ResumeStuckCampaignCommand::COMMAND_NAME, ['campaign-id' => $this->campaign->getId()]);
+        return $this->testSymfonyCommand(ResumeStuckCampaignCommand::COMMAND_NAME, ['campaign-id' => $this->campaign->getId(), ...$options]);
     }
 
     /**

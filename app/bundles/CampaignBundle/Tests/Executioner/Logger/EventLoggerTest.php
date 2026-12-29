@@ -22,6 +22,7 @@ use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository as ContactRepository;
 use Mautic\LeadBundle\Tracker\ContactTracker;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -60,6 +61,10 @@ final class EventLoggerTest extends TestCase
             $log = $this->createMock(LeadEventLog::class);
             $log->method('getId')
                 ->willReturn($logCollection->count() + 1);
+            $log->method('getLead')
+                ->willReturn(new Lead());
+            $log->method('getEvent')
+                ->willReturn(new Event());
 
             $logCollection->add($log);
         }
@@ -134,7 +139,20 @@ final class EventLoggerTest extends TestCase
         $this->assertSame([1, 3], $this->getContactIdsOfPersistedLogs([1, 2, 3]));
     }
 
-    public function testContactWithoutLogIsTakenOutOfTheGroupOnce(): void
+    /**
+     * @return iterable<string, array{class-string<\Throwable>, int}>
+     */
+    public static function provideErrorsOfAContact(): iterable
+    {
+        yield 'locked contact' => [LockWaitTimeoutException::class, 1];
+        yield 'deleted contact' => [ForeignKeyConstraintViolationException::class, 0];
+    }
+
+    /**
+     * @param class-string<\Throwable> $errorClass
+     */
+    #[DataProvider('provideErrorsOfAContact')]
+    public function testContactWithoutLogIsTakenOutOfTheGroupOnce(string $errorClass, int $expectedUnsavedLogCount): void
     {
         $contacts = array_map(static function (int $contactId): Lead {
             $contact = new Lead();
@@ -142,11 +160,11 @@ final class EventLoggerTest extends TestCase
 
             return $contact;
         }, [1, 2, 3]);
-        $lockedContacts = new ArrayCollection([$contacts[1]]);
+        $failingContacts = new ArrayCollection([$contacts[1]]);
         $this->ipLookupHelper->method('getIpAddress')->willReturn(new IpAddress());
-        $this->leadEventLogRepository->method('upsert')->willReturnCallback(function (LeadEventLog $log) use ($lockedContacts): void {
-            if ($lockedContacts->contains($log->getLead())) {
-                throw $this->createStub(LockWaitTimeoutException::class);
+        $this->leadEventLogRepository->method('upsert')->willReturnCallback(function (LeadEventLog $log) use ($failingContacts, $errorClass): void {
+            if ($failingContacts->contains($log->getLead())) {
+                throw $this->createStub($errorClass);
             }
         });
         $campaign = $this->createStub(Campaign::class);
@@ -159,11 +177,13 @@ final class EventLoggerTest extends TestCase
         $firstGroup = new ArrayCollection($contacts);
         $eventLogger->generateLogsFromContacts($event, new ActionAccessor([]), $firstGroup, false);
         $this->assertSame([$contacts[0], $contacts[2]], $firstGroup->getValues());
+        $this->assertSame($expectedUnsavedLogCount, $eventLogger->getUnsavedLogCount());
 
-        $lockedContacts->clear();
+        $failingContacts->clear();
         $secondGroup = new ArrayCollection($contacts);
         $eventLogger->generateLogsFromContacts($event, new ActionAccessor([]), $secondGroup, false);
         $this->assertSame($contacts, $secondGroup->getValues());
+        $this->assertSame(0, $eventLogger->getUnsavedLogCount());
     }
 
     public function testBuildLogEntry(): void
