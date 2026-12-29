@@ -5,22 +5,55 @@ declare(strict_types=1);
 namespace Mautic\ApiBundle\State;
 
 use ApiPlatform\Metadata\Operation;
+use ApiPlatform\Metadata\Property\Factory\PropertyMetadataFactoryInterface;
 use ApiPlatform\Metadata\Put;
 use ApiPlatform\State\ProcessorInterface;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Mapping\ClassMetadata;
+use Symfony\Component\HttpFoundation\Exception\JsonException;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\PropertyAccess\Exception\InvalidTypeException;
+use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 
 /**
  * Custom processor for PUT operations to ensure entities are replaced instead of created.
  *
  * This processor decorates the default persist processor and intercepts PUT operations
- * to load existing entities from the database and completely replace them with incoming data,
+ * to load existing entities from the database and replace what the API can write with the incoming data,
  * following proper HTTP PUT semantics. It applies globally to all API Platform entities.
  */
 final readonly class PutProcessor implements ProcessorInterface
 {
+    /**
+     * Fields that Mautic fills itself. A request that leaves them out keeps their stored values.
+     */
+    private const FIELDS_FILLED_BY_MAUTIC = [
+        'dateAdded',
+        'dateLinked',
+        'dateModified',
+        'deleted',
+        'downloadCount',
+        'hits',
+        'isFixed',
+        'revision',
+        'score',
+        'secret',
+        'socialCache',
+        'uniqueDownloadCount',
+        'uniqueHits',
+        'uuid',
+        'variantHits',
+        'variantStartDate',
+    ];
+
+    private const JSON_API_FORMAT = 'jsonapi';
+
     public function __construct(
         private ProcessorInterface $persistProcessor,
         private EntityManagerInterface $entityManager,
+        private PropertyMetadataFactoryInterface $propertyMetadataFactory,
+        private PropertyAccessorInterface $propertyAccessor,
     ) {
     }
 
@@ -43,7 +76,7 @@ final readonly class PutProcessor implements ProcessorInterface
         // The incoming $data contains the new state that should replace the existing entity
         // Following HTTP PUT semantics: completely replace the resource
 
-        $this->mergeEntityData($data, $existingEntity, $data::class);
+        $this->replaceEntityData($data, $existingEntity, $operation, $this->getSentFields($context));
 
         // Persist the changes
         $this->entityManager->persist($existingEntity);
@@ -53,46 +86,131 @@ final readonly class PutProcessor implements ProcessorInterface
     }
 
     /**
-     * Replace data from the incoming entity into the existing entity.
+     * Replace the data of the existing entity with the data of the incoming entity.
      *
-     * For PUT operations, we completely replace the resource with the provided data,
-     * including setting fields to null if they're not provided in the request.
-     *
-     * @param class-string $entityClass
+     * @param string[] $sentFields
      */
-    private function mergeEntityData(object $sourceEntity, object $targetEntity, string $entityClass): void
+    private function replaceEntityData(object $sourceEntity, object $targetEntity, Operation $operation, array $sentFields): void
     {
-        // Get the entity metadata to know which properties to update
-        $metadata = $this->entityManager->getClassMetadata($entityClass);
+        $metadata = $this->entityManager->getClassMetadata($sourceEntity::class);
 
-        // Update regular fields
-        foreach ($metadata->getFieldNames() as $fieldName) {
-            if (!$metadata->isIdentifier($fieldName)) {
-                $this->updateEntityField($sourceEntity, $targetEntity, $fieldName);
+        foreach ([...$metadata->getFieldNames(), ...$metadata->getAssociationNames()] as $fieldName) {
+            if (!$metadata->isIdentifier($fieldName)
+                && $this->propertyAccessor->isWritable($targetEntity, $fieldName)
+                && $this->isReplaced($metadata, $sourceEntity, $fieldName, $operation, $sentFields)
+            ) {
+                $this->replaceValue($metadata, $targetEntity, $fieldName, $metadata->getFieldValue($sourceEntity, $fieldName));
             }
-        }
-
-        // Update associations
-        foreach ($metadata->getAssociationNames() as $associationName) {
-            $this->updateEntityField($sourceEntity, $targetEntity, $associationName);
         }
     }
 
     /**
-     * Replace a single field/association on the target entity from the source entity.
+     * Check whether the incoming value of a field replaces the stored one.
      *
-     * For PUT operations, we replace the entire resource, so we set the value
-     * from the source entity regardless of whether it's null or not.
+     * A field that the API can write goes back to its default when the request leaves it out,
+     * unless Mautic fills it. Any other field is replaced only when another processor gave it a value.
+     *
+     * @param ClassMetadata<object> $metadata
+     * @param string[]              $sentFields
      */
-    private function updateEntityField(object $sourceEntity, object $targetEntity, string $fieldName): void
+    private function isReplaced(ClassMetadata $metadata, object $sourceEntity, string $fieldName, Operation $operation, array $sentFields): bool
     {
-        $getter = 'get'.ucfirst($fieldName);
-        $setter = 'set'.ucfirst($fieldName);
+        $isWritableInApi = $this->isWritableInApi($metadata->getName(), $fieldName, $operation);
 
-        if (method_exists($sourceEntity, $getter) && method_exists($targetEntity, $setter)) {
-            $value = $sourceEntity->{$getter}();
-            // For PUT, we replace the entire resource, so set the value even if it's null
-            $targetEntity->{$setter}($value);
+        if (in_array($fieldName, self::FIELDS_FILLED_BY_MAUTIC, true)) {
+            return $isWritableInApi && in_array($fieldName, $sentFields, true);
         }
+
+        if ($isWritableInApi) {
+            return true;
+        }
+
+        $value = $metadata->getFieldValue($sourceEntity, $fieldName);
+
+        return $value instanceof Collection
+            ? !$value->isEmpty()
+            : $value !== $metadata->getFieldValue($metadata->newInstance(), $fieldName);
+    }
+
+    /**
+     * Check whether a request can set a field in this operation.
+     *
+     * @param class-string $entityClass
+     */
+    private function isWritableInApi(string $entityClass, string $fieldName, Operation $operation): bool
+    {
+        return true === $this->propertyMetadataFactory->create($entityClass, $fieldName, [
+            'normalization_groups'   => $operation->getNormalizationContext()['groups'] ?? null,
+            'denormalization_groups' => $operation->getDenormalizationContext()['groups'] ?? null,
+            'operation_name'         => $operation->getName(),
+        ])->isWritable();
+    }
+
+    /**
+     * Replace a single field or association of the existing entity.
+     *
+     * The stored value stays when the new one is null and the setter doesn't take null.
+     *
+     * @param ClassMetadata<object> $metadata
+     */
+    private function replaceValue(ClassMetadata $metadata, object $targetEntity, string $fieldName, mixed $value): void
+    {
+        if ($value instanceof Collection && $metadata->isAssociationInverseSide($fieldName)) {
+            $this->linkToEntity($value, $metadata->getAssociationMappedByTargetField($fieldName), $targetEntity);
+        }
+
+        if ($value === $metadata->getFieldValue($targetEntity, $fieldName)) {
+            return;
+        }
+
+        try {
+            $this->propertyAccessor->setValue($targetEntity, $fieldName, $value);
+        } catch (InvalidTypeException $exception) {
+            if (null !== $value) {
+                throw $exception;
+            }
+        }
+    }
+
+    /**
+     * Link the items of a collection to the existing entity, because they belong to the incoming one.
+     *
+     * @param Collection<array-key, object> $items
+     */
+    private function linkToEntity(Collection $items, string $ownerField, object $targetEntity): void
+    {
+        foreach ($items as $item) {
+            $this->entityManager->getClassMetadata($item::class)->setFieldValue($item, $ownerField, $targetEntity);
+        }
+    }
+
+    /**
+     * Get the names of the fields in the request, because the entity can't tell a sent value from its default.
+     *
+     * JSON:API sends the fields under data.attributes, JSON and JSON-LD at the top.
+     *
+     * @param array<string, mixed> $context
+     *
+     * @return string[]
+     */
+    private function getSentFields(array $context): array
+    {
+        $request = $context['request'] ?? null;
+
+        if (!$request instanceof Request) {
+            return [];
+        }
+
+        try {
+            $payload = $request->toArray();
+        } catch (JsonException) {
+            return [];
+        }
+
+        if (self::JSON_API_FORMAT === $request->getContentTypeFormat()) {
+            $payload = $payload['data']['attributes'] ?? [];
+        }
+
+        return is_array($payload) ? array_keys($payload) : [];
     }
 }
