@@ -103,10 +103,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
      */
     private MockObject $leadRepositoryMock;
 
-    /**
-     * @var MockObject&TagRepository
-     */
-    private MockObject $tagRepositoryMock;
+    private MockObject&TagRepository $tagRepositoryMock;
 
     /**
      * @var MockObject&CompanyLeadRepository
