@@ -336,7 +336,7 @@ class SalesforceIntegration extends CrmAbstractIntegration
     }
 
     /**
-     * Accepts a My Domain name, or a host or URL that ends in a Salesforce suffix.
+     * Accepts a My Domain name, or a host or URL that ends in a Salesforce suffix, within the DNS length limits.
      */
     private function parseAuthDomain(string $value): ?string
     {
@@ -345,14 +345,16 @@ class SalesforceIntegration extends CrmAbstractIntegration
             return '';
         }
 
-        $label = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?';
+        $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
         $host  = "(?<host>{$label}(?:\.{$label})*)\.(?:my\.salesforce|lightning\.force)\.com";
 
         if (!preg_match("~^(?:https?://)?(?:{$host}|(?<name>{$label}))(?:[/?#].*)?$~D", $value, $matches, PREG_UNMATCHED_AS_NULL)) {
             return null;
         }
 
-        return $matches['name'] ?? $matches['host'];
+        $domain = $matches['name'] ?? $matches['host'];
+
+        return strlen($domain.'.my.salesforce.com') <= 253 ? $domain : null;
     }
 
     public function getApiUrl(): string

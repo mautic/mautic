@@ -164,6 +164,8 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
         yield 'Lightning URL' => ['https://mycompany.lightning.force.com/lightning/page/home', 'mycompany.my.salesforce.com'];
         yield 'sandbox' => ['mycompany--test.sandbox.my.salesforce.com', 'mycompany--test.sandbox.my.salesforce.com'];
         yield 'other Salesforce partition' => ['mycompany-dev-ed.develop.my.salesforce.com', 'mycompany-dev-ed.develop.my.salesforce.com'];
+        yield 'longest label' => [str_repeat('a', 63), str_repeat('a', 63).'.my.salesforce.com'];
+        yield 'longest host' => [self::getHost(253), self::getHost(253)];
         yield 'sandbox Lightning URL' => ['https://mycompany--test.sandbox.lightning.force.com/', 'mycompany--test.sandbox.my.salesforce.com'];
     }
 
@@ -204,6 +206,9 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
         yield 'partition without suffix' => ['mycompany--test.sandbox'];
         yield 'only the suffix' => ['.my.salesforce.com'];
         yield 'space' => ['my company'];
+        yield 'too long name' => [str_repeat('a', 64)];
+        yield 'too long label in a host' => ['mycompany.'.str_repeat('a', 64).'.my.salesforce.com'];
+        yield 'too long host' => [self::getHost(254)];
         yield 'line break' => ["mycompany\nexample"];
     }
 
@@ -245,6 +250,16 @@ final class SalesforceIntegrationPkceTest extends AbstractIntegrationTestCase
         $this->handleCallback($login['state']);
 
         $this->assertChallengeMatchesVerifier($login, $this->getTokenParameters()[0]['code_verifier']);
+    }
+
+    /**
+     * Returns a host of the given length with only valid labels.
+     */
+    private static function getHost(int $length): string
+    {
+        $suffix = '.my.salesforce.com';
+
+        return substr(str_repeat(str_repeat('a', 49).'.', 5), 0, $length - strlen($suffix)).$suffix;
     }
 
     /**
