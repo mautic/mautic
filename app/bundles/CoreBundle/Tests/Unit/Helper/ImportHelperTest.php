@@ -357,6 +357,8 @@ final class ImportHelperTest extends TestCase
     public static function provideUnreadableData(): iterable
     {
         yield 'invalid JSON' => [['entity_data.json' => '{"key": '], 'Invalid JSON'];
+        yield 'null' => [['entity_data.json' => 'null'], 'Invalid JSON'];
+        yield 'text' => [['entity_data.json' => '"campaign"'], 'Invalid JSON'];
         yield 'no JSON file' => [[], 'JSON file not found'];
     }
 
