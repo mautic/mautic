@@ -134,13 +134,7 @@ final readonly class EntityParamConcreteTypeRule implements Rule
     {
         $innerTypes = $type instanceof UnionType ? $type->getTypes() : [$type];
 
-        foreach ($innerTypes as $innerType) {
-            if ($innerType->getObjectClassNames() !== []) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($innerTypes, fn(Type $innerType): bool => $innerType->getObjectClassNames() !== []);
     }
 
     private function isModelOrRepository(ClassReflection $classReflection): bool

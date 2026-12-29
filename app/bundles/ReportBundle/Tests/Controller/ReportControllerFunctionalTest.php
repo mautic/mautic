@@ -17,11 +17,13 @@ use Mautic\PageBundle\Entity\Page;
 use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Entity\ReportRepository;
 use Mautic\ReportBundle\Entity\SchedulerRepository;
+use Mautic\ReportBundle\Event\ReportDataEvent;
 use Mautic\ReportBundle\Model\ReportFileWriter;
 use Mautic\ReportBundle\Model\ReportModel;
 use Mautic\ReportBundle\Scheduler\Enum\SchedulerEnum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -619,6 +621,43 @@ final class ReportControllerFunctionalTest extends MauticMysqlTestCase
     private function domTableToArray(Crawler $crawler): array
     {
         return $crawler->filter('tr')->each(fn ($tr) => $tr->filter('td')->each(fn ($td): string => trim($td->text())));
+    }
+
+    #[DataProvider('reportDataEventExportFlagProvider')]
+    public function testReportDataEventKnowsIfDataIsExported(string $urlSuffix, bool $expectedIsExport): void
+    {
+        $contact = new Lead();
+        $contact->setEmail('export@example.com');
+        $this->em->persist($contact);
+
+        $report = $this->createReport('Export flag report', 'leads', []);
+        $report->setColumns(['l.email']);
+        $this->em->flush();
+
+        $isExportFlags = [];
+        $this->getService(EventDispatcherInterface::class)->addListener(
+            ReportDataEvent::class,
+            function (ReportDataEvent $event) use (&$isExportFlags): void {
+                $isExportFlags[] = $event->getOptions()['isExport'];
+            }
+        );
+
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId().$urlSuffix);
+        self::assertResponseIsSuccessful();
+
+        $this->assertNotEmpty($isExportFlags);
+        $this->assertSame([$expectedIsExport], array_unique($isExportFlags));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function reportDataEventExportFlagProvider(): iterable
+    {
+        yield 'view' => ['', false];
+        yield 'csv export' => ['/export/csv', true];
+        yield 'xlsx export' => ['/export/xlsx', true];
+        yield 'html export' => ['/export/html', true];
     }
 
     /**
