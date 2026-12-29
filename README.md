@@ -411,6 +411,9 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center" valign="top" width="14.28%"><a href="https://samuelmuthui.top"><img src="https://avatars.githubusercontent.com/u/160041254?v=4&size=100" width="100px" height="100px" alt="Samuel Muthui"/><br /><sub><b>Samuel Muthui</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=Engsam1990" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/ZainnQureshii"><img src="https://avatars.githubusercontent.com/u/43629888?v=4&size=100" width="100px" height="100px" alt="Zain Qureshi"/><br /><sub><b>Zain Qureshi</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=ZainnQureshii" title="Code">💻</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/es-77"><img src="https://avatars.githubusercontent.com/u/101662490?v=4&size=100" width="100px" height="100px" alt="Emmanuel Saleem"/><br /><sub><b>Emmanuel Saleem</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=es-77" title="Documentation">📖</a></td>
+    </tr>
   </tbody>
 </table>
 
