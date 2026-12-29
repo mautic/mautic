@@ -2050,6 +2050,15 @@
       "contributions": [
         "doc"
       ]
+    },
+    {
+      "login": "SirLouen",
+      "name": "Manuel Camargo",
+      "avatar_url": "https://avatars.githubusercontent.com/u/224787?v=4",
+      "profile": "https://github.com/SirLouen",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,
