@@ -22,7 +22,7 @@
     "ext-pdo": "*",
     "ext-zip": "*",
     "ext-zlib": "*",
-    "api-platform/core": "^4.4.11",
+    "api-platform/core": "^5.1",
     "aws/aws-sdk-php": "~3.413",
     "barryvdh/elfinder-flysystem-driver": "^0.6",
     "beberlei/doctrineextensions": "^1.5",
@@ -139,7 +139,7 @@
           "ext-dom": "*",
           "ext-json": "*",
           "psr/log": "^1 || ^2 || ^3",
-          "robrichards/xmlseclibs": "^4.0.1",
+          "robrichards/xmlseclibs": "^5.0.3",
           "symfony/event-dispatcher": "^6.4 || ^7.0 || ^8.0",
           "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0"
         },

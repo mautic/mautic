@@ -960,7 +960,7 @@ class Event implements ChannelInterface, UuidInterface
             return new \DateTime($triggerDate);
         }
 
-        return $triggerDate;
+        throw new \InvalidArgumentException(sprintf('Unable to convert "%s" to DateTime.', get_debug_type($triggerDate)));
     }
 
     public function getDateLinked(): ?\DateTime

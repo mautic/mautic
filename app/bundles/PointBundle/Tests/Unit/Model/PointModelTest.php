@@ -168,4 +168,50 @@ final class PointModelTest extends TestCase
         $this->assertSame('hit', $pointsChangeLog->getActionName());
         $this->assertSame($pointDelta, $pointsChangeLog->getDelta());
     }
+
+    public function testTriggerUrlHitWithCallbackClosure(): void
+    {
+        $type       = 'url.hit';
+        $pointDelta = 5;
+        $this->security->expects($this->once())->method('isAnonymous')->willReturn(true);
+        $this->ipLookupHelper->expects($this->once())->method('getIpAddress')->willReturn(new IpAddress());
+
+        $lead         = new Lead();
+        $eventDetails = new Hit();
+
+        $point = new Point();
+        $point->setRepeatable(true);
+        $point->setType($type);
+        ReflectionHelper::setEntityId($point, 123);
+        $point->setName('Point name');
+        $point->setDelta($pointDelta);
+
+        $this->pointRepositoryMock->expects($this->once())->method('getPublishedByType')->willReturn([$point]);
+        $this->pointRepositoryMock->expects($this->once())->method('getCompletedLeadActions')->willReturn([]);
+
+        $callbackCalls = new \ArrayObject();
+        $callback      = function (array $action, Lead $lead, Hit $eventDetails) use ($callbackCalls): bool {
+            $this->assertSame(123, $action['id']);
+            $this->assertSame(0, $lead->getPoints());
+            $callbackCalls->append(true);
+
+            return true;
+        };
+
+        $this->dispatcher->expects($this->exactly(2))->method('dispatch')
+            ->willReturnCallback(function (Event $event) use ($type, $callback): Event {
+                if ($event instanceof PointBuilderEvent) {
+                    $event->addAction($type, ['callback' => $callback, 'group' => 'group', 'label' => 'label']);
+                }
+
+                return $event;
+            });
+
+        $this->leadModel->expects($this->once())->method('saveEntity')->with($lead);
+
+        $this->pointModel->triggerAction($type, $eventDetails, null, $lead);
+
+        $this->assertCount(1, $callbackCalls);
+        $this->assertSame($pointDelta, $lead->getPoints());
+    }
 }

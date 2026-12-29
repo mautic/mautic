@@ -107,7 +107,7 @@ final class ReportDAO
     }
 
     /**
-     * @param int $objectId
+     * @param int|string $objectId
      */
     public function getObject(string $objectName, $objectId): ?ObjectDAO
     {
