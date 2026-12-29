@@ -480,7 +480,20 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
     public static function invalidTimePlaceholderProvider(): iterable
     {
         yield 'zero date placeholder' => ['0000-00-00'];
+        yield 'zero datetime placeholder' => ['0000-00-00 00:00:00'];
         yield 'invalid midnight time' => ['00:99:99'];
+    }
+
+    public function testTransformedZeroDateDoesNotOverwriteExistingTime(): void
+    {
+        $lead = new Lead();
+        $lead->setFields(['core' => ['custom_time' => ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00']]]);
+        $values = \Mautic\LeadBundle\Helper\CustomFieldHelper::fieldsValuesTransformer(
+            ['custom_time' => ['type' => 'time']],
+            ['custom_time' => '0000-00-00 00:00:00']
+        );
+        $this->leadModel->setFieldValues($lead, $values, false, false);
+        $this->assertSame('12:00:00', $lead->getFields()['core']['custom_time']['value']);
     }
 
     public function testSetFieldValuesWithStage(): void

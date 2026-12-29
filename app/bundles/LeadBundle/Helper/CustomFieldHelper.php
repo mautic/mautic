@@ -68,8 +68,8 @@ final class CustomFieldHelper
             return $value;
         }
 
-        // Not sure if this happens anywhere but just in case do not transform empty strings
-        if ('' === $value) {
+        // Reject empty values and zero-date placeholders before date parsing.
+        if ('' === $value || (is_string($value) && preg_match('/^0000-00-00(?:$|[ T])/', $value))) {
             return null;
         }
 

@@ -291,4 +291,24 @@ final class CustomFieldHelperTest extends TestCase
             date_default_timezone_set($originalTimezone);
         }
     }
+
+    public function testLocalDateTimeKeepsClockPartAcrossDaylightSavingGap(): void
+    {
+        $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousTimezone = $property->getValue();
+        $property->setValue(null, 'Europe/Belgrade');
+
+        try {
+            $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025-03-30 02:30:00'));
+            $this->assertSame('2025-03-30 01:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'datetime'], '2025-03-30 02:30:00'));
+        } finally {
+            $property->setValue(null, $previousTimezone);
+        }
+    }
+
+    public function testZeroDateTimePlaceholderIsRejectedBeforeParsing(): void
+    {
+        $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '0000-00-00 00:00:00'));
+        $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '0000-00-00T12:15:00'));
+    }
 }

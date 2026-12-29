@@ -374,4 +374,23 @@ final class DateTimeHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($before, $after);
         $this->assertSame('Europe/Berlin', $after);
     }
+
+    #[DataProvider('clockValueProvider')]
+    public function testNormalizeClockValue(mixed $value, ?string $expected): void
+    {
+        $this->assertSame($expected, DateTimeHelper::normalizeTimeValue($value));
+    }
+
+    /** @return iterable<string, array{mixed, ?string}> */
+    public static function clockValueProvider(): iterable
+    {
+        yield 'midnight' => ['00:00:00', '00:00:00'];
+        yield 'short clock' => ['2:30', '02:30:00'];
+        yield 'local datetime gap' => ['2025-03-30 02:30:00', '02:30:00'];
+        yield 'ISO local datetime' => ['2025-03-30T02:30', '02:30:00'];
+        yield 'zero date' => ['0000-00-00 00:00:00', null];
+        yield 'invalid date' => ['2025-02-30 12:00:00', null];
+        yield 'invalid clock' => ['24:00:00', null];
+        yield 'non string' => [null, null];
+    }
 }
