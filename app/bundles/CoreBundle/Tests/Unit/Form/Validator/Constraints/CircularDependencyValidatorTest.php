@@ -7,7 +7,7 @@ namespace Mautic\CoreBundle\Tests\Unit\Form\Validator\Constraints;
 use Mautic\CoreBundle\Form\Validator\Constraints\CircularDependency;
 use Mautic\CoreBundle\Form\Validator\Constraints\CircularDependencyValidator;
 use Mautic\LeadBundle\Entity\LeadList;
-use Mautic\LeadBundle\Model\ListModel;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Form\FormInterface;
@@ -15,7 +15,7 @@ use Symfony\Component\Validator\Context\ExecutionContext;
 
 final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
 {
-    private MockObject&ListModel $mockListModel;
+    private MockObject&LeadListRepository $leadListRepository;
 
     private MockObject&ExecutionContext $context;
 
@@ -27,14 +27,14 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
     {
         parent::setUp();
 
-        $this->mockListModel = $this->createMock(ListModel::class);
-        $this->context       = $this->createMock(ExecutionContext::class);
-        $this->form          = $this->createMock(FormInterface::class);
+        $this->leadListRepository = $this->createMock(LeadListRepository::class);
+        $this->context            = $this->createMock(ExecutionContext::class);
+        $this->form               = $this->createMock(FormInterface::class);
 
         $this->context->method('getRoot')
             ->willReturn($this->form);
 
-        $this->validator = new CircularDependencyValidator($this->mockListModel);
+        $this->validator = new CircularDependencyValidator($this->leadListRepository);
         $this->validator->initialize($this->context);
     }
 
@@ -46,8 +46,8 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
         $this->form->method('getData')
             ->willReturn(new LeadList());
 
-        $this->mockListModel->method('getEntity')
-            ->willReturn(new LeadList());
+        $this->leadListRepository->expects($this->never())
+            ->method('findOneBy');
 
         $this->context->expects($this->never())
             ->method('addViolation');
@@ -98,39 +98,12 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
             ],
         ];
 
-        $mockEntity1 = $this->createMock(LeadList::class);
-        $mockEntity1
-            ->method('getId')
-            ->willReturn(1);
-        $mockEntity1
-            ->method('getFilters')
-            ->willReturn($filters);
-
-        $mockEntity2 = $this->createMock(LeadList::class);
-        $mockEntity2
-            ->method('getId')
-            ->willReturn(2);
-        $mockEntity2
-            ->method('getFilters')
-            ->willReturn($filters2);
-
-        $mockEntity3 = $this->createMock(LeadList::class);
-        $mockEntity3
-            ->method('getId')
-            ->willReturn(3);
-        $mockEntity3
-            ->method('getFilters')
-            ->willReturn($filters3);
-
-        $entities = [
-            1 => $mockEntity1,
-            2 => $mockEntity2,
-            3 => $mockEntity3,
+        $segments = [
+            1 => $this->createSegment(1, $filters),
+            2 => $this->createSegment(2, $filters2),
+            3 => $this->createSegment(3, $filters3),
         ];
-
-        $this->mockListModel
-            ->method('getEntity')
-            ->willReturnCallback(fn ($id): LeadList&\PHPUnit\Framework\MockObject\MockObject => $entities[$id]);
+        $this->setStoredSegments($segments);
 
         if (!empty($expectedMessage)) {
             $this->context->expects($this->once())
@@ -142,7 +115,7 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
         }
 
         $this->form->method('getData')
-            ->willReturn($entities[$currentSegmentId]);
+            ->willReturn($segments[$currentSegmentId]);
 
         return $this->validator;
     }
@@ -267,19 +240,12 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
     {
         $segments = [];
         foreach ($usedSegmentIds as $segmentId => $usedIds) {
-            $segment = $this->createMock(LeadList::class);
-            $segment->method('getId')
-                ->willReturn($segmentId);
-            $segment->method('getFilters')
-                ->willReturn([['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => $usedIds]]]);
-            $segments[$segmentId] = $segment;
+            $segments[$segmentId] = $this->createSegment($segmentId, [['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => $usedIds]]]);
         }
 
         $this->form->method('getData')
             ->willReturn($segments[1]);
-
-        $this->mockListModel->method('getEntity')
-            ->willReturnCallback(fn ($id): ?LeadList => $segments[$id] ?? null);
+        $this->setStoredSegments($segments);
 
         $this->context->expects($isCircular ? $this->once() : $this->never())
             ->method('addViolation')
@@ -297,5 +263,44 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
         yield 'segment 1 uses 2, which uses 3, which uses 1' => [true, [1 => [2], 2 => [3], 3 => [1]]];
         yield 'segment 1 uses 2, while 2 and 3 use each other' => [false, [1 => [2], 2 => [3], 3 => [2]]];
         yield 'segment 1 uses 2, which uses a deleted segment' => [false, [1 => [2], 2 => [3]]];
+    }
+
+    /**
+     * Checks that a segment is not accepted when the segments it uses cannot be read.
+     */
+    public function testReadErrorIsNotHidden(): void
+    {
+        $segment = $this->createSegment(1, [['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => [2]]]]);
+        $this->form->method('getData')
+            ->willReturn($segment);
+        $this->leadListRepository->method('findOneBy')
+            ->willThrowException(new \RuntimeException('The database is gone.'));
+
+        $this->expectExceptionMessage('The database is gone.');
+
+        $this->validator->validate($segment->getFilters(), new CircularDependency());
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $filters
+     */
+    private function createSegment(int $id, array $filters): LeadList
+    {
+        $segment = new LeadList();
+        $segment->setId($id);
+        $segment->setFilters($filters);
+
+        return $segment;
+    }
+
+    /**
+     * Makes the repository find the given segments.
+     *
+     * @param array<int, LeadList> $segments the segments by ID
+     */
+    private function setStoredSegments(array $segments): void
+    {
+        $this->leadListRepository->method('findOneBy')
+            ->willReturnCallback(fn (array $criteria): ?LeadList => $segments[$criteria['id']] ?? null);
     }
 }
