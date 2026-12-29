@@ -27,7 +27,7 @@ final class IpwhoLookupTest extends TestCase
         $details = $ipService->setIpAddress('18.3.8.190')->getDetails();
 
         $this->assertSame('https://api.ipwho.org/ip/18.3.8.190', (string) $mockHandler->getLastRequest()?->getUri());
-        $this->assertSame('test-key', $mockHandler->getLastRequest()->getHeaderLine('X-API-Key'));
+        $this->assertSame('Bearer test-key', $mockHandler->getLastRequest()->getHeaderLine('Authorization'));
         $this->assertSame('Cambridge', $details['city']);
         $this->assertSame('Massachusetts', $details['region']);
         $this->assertSame('02139', $details['zipcode']);

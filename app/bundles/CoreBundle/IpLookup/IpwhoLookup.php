@@ -32,7 +32,7 @@ final class IpwhoLookup extends AbstractRemoteDataLookup
      */
     protected function getHeaders(): array
     {
-        return ['X-API-Key' => (string) $this->auth];
+        return ['Authorization' => 'Bearer '.$this->auth];
     }
 
     protected function parseResponse(mixed $response): void
