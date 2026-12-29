@@ -28,6 +28,7 @@ use Mautic\FormBundle\Entity\Submission;
 use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Entity\SubmissionTotal;
 use Mautic\FormBundle\Entity\SubmissionTotalRepository;
+use Mautic\FormBundle\Event\FormResultsExportEvent;
 use Mautic\FormBundle\Event\Service\FieldValueTransformer;
 use Mautic\FormBundle\Event\SubmissionEvent;
 use Mautic\FormBundle\Event\ValidationEvent;
@@ -527,7 +528,12 @@ final class SubmissionModel extends CommonFormModel
         $viewOnlyFields              = $this->formModel->getCustomComponents()['viewOnlyFields'];
         $queryArgs['viewOnlyFields'] = $viewOnlyFields;
         $queryArgs['simpleResults']  = true;
+        /** @var array<int, array<string, mixed>> $results */
         $results                     = $this->getEntities($queryArgs);
+
+        if ($this->dispatcher->hasListeners(FormResultsExportEvent::class)) {
+            $results = $this->dispatcher->dispatch(new FormResultsExportEvent($form, $results))->getResults();
+        }
 
         $date = new DateTimeHelper()->toLocalString();
         $name = str_replace(' ', '_', $date).'_'.$form->getAlias();
@@ -899,11 +905,8 @@ final class SubmissionModel extends CommonFormModel
 
     /**
      * Get a list of top submission referrers.
-     *
-     * @param string $dateFrom
-     * @param string $dateTo
      */
-    public function getTopSubmissionReferrers(int $limit = 10, $dateFrom = null, $dateTo = null, array $filters = [], bool $canViewOthers = true): array
+    public function getTopSubmissionReferrers(int $limit, \DateTime $dateFrom, \DateTime $dateTo, array $filters = [], bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(DISTINCT t.id) AS submissions, t.referer')
@@ -927,11 +930,8 @@ final class SubmissionModel extends CommonFormModel
 
     /**
      * Get a list of the most submisions per lead.
-     *
-     * @param string $dateFrom
-     * @param string $dateTo
      */
-    public function getTopSubmitters(int $limit = 10, $dateFrom = null, $dateTo = null, array $filters = [], bool $canViewOthers = true): array
+    public function getTopSubmitters(int $limit, \DateTime $dateFrom, \DateTime $dateTo, array $filters = [], bool $canViewOthers = true): array
     {
         $q = $this->em->getConnection()->createQueryBuilder();
         $q->select('COUNT(DISTINCT t.id) AS submissions, t.lead_id, l.firstname, l.lastname, l.email')

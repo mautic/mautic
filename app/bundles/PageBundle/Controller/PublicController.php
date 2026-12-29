@@ -17,11 +17,12 @@ use Mautic\CoreBundle\Twig\Helper\AnalyticsHelper;
 use Mautic\CoreBundle\Twig\Helper\AssetsHelper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\ContactRequestHelper;
+use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\Helper\TokenHelper;
-use Mautic\LeadBundle\Model\DeviceModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\Service\DeviceTrackingService\DeviceTrackingServiceInterface;
+use Mautic\LeadBundle\Tracker\TrackingIdentifierRevoker;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Event\PageDisplayEvent;
 use Mautic\PageBundle\Event\TrackingEvent;
@@ -44,6 +45,15 @@ use Symfony\Component\Routing\RouterInterface;
 
 final class PublicController extends AbstractFormController
 {
+    /**
+     * What the tracking script gets back for a visitor it must not recognise again.
+     */
+    private const array NO_IDENTIFIERS = [
+        'id'        => null,
+        'sid'       => null,
+        'device_id' => null,
+    ];
+
     /**
      * @throws \Exception
      * @throws FileNotFoundException
@@ -396,6 +406,7 @@ final class PublicController extends AbstractFormController
         ContactTracker $contactTracker,
         PageModel $model,
         IpLookupHelper $ipLookupHelper,
+        ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ): JsonResponse {
         $notSuccessResponse = new JsonResponse(
             [
@@ -415,19 +426,17 @@ final class PublicController extends AbstractFormController
 
         // A visitor Mautic doesn't track isn't looked up, and gets nothing back that would let the script recognise them again
         if (!$ipLookupHelper->isRequestTrackable()) {
-            return new JsonResponse(
-                [
-                    'id'        => null,
-                    'sid'       => null,
-                    'device_id' => null,
-                    'events'    => [],
-                ]
-            );
+            return new JsonResponse(self::NO_IDENTIFIERS + ['events' => []]);
         }
 
         $lead = $contactTracker->getContact();
         if (null === $lead) {
             return $notSuccessResponse;
+        }
+
+        // Neither does a contact who turned tracking off, even when a link identified them
+        if (!$contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+            return new JsonResponse(self::NO_IDENTIFIERS + ['events' => []]);
         }
 
         $trackedDevice = $deviceTrackingService->getTrackedDevice();
@@ -625,18 +634,19 @@ final class PublicController extends AbstractFormController
         path: '/mtc',
         name: 'mautic_page_tracker_getcontact',
     )]
-    public function getContactIdAction(DeviceTrackingServiceInterface $trackedDeviceService, ContactTracker $contactTracker, IpLookupHelper $ipLookupHelper): JsonResponse
+    public function getContactIdAction(DeviceTrackingServiceInterface $trackedDeviceService, ContactTracker $contactTracker, IpLookupHelper $ipLookupHelper, ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper): JsonResponse
     {
         $data = [];
         if ($this->security->isAnonymous() && !$ipLookupHelper->isRequestTrackable()) {
             // A visitor Mautic doesn't track isn't looked up, and gets nothing back that would let the script recognise them again
-            $data = [
-                'id'        => null,
-                'sid'       => null,
-                'device_id' => null,
-            ];
+            $data = self::NO_IDENTIFIERS;
         } elseif ($this->security->isAnonymous()) {
-            $lead          = $contactTracker->getContact();
+            $lead = $contactTracker->getContact();
+            if ($lead && !$contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+                // Neither does a contact who turned tracking off
+                return new JsonResponse(self::NO_IDENTIFIERS);
+            }
+
             $trackedDevice = $trackedDeviceService->getTrackedDevice();
             $trackingId    = ($trackedDevice?->getTrackingId());
             $data          = [
@@ -659,7 +669,7 @@ final class PublicController extends AbstractFormController
         name: 'mautic_page_tracker_withdraw',
         methods: ['POST']
     )]
-    public function withdrawTrackingConsentAction(Request $request, DeviceModel $deviceModel, DeviceTrackingServiceInterface $deviceTrackingService, CookieHelper $cookieHelper): JsonResponse
+    public function withdrawTrackingConsentAction(Request $request, TrackingIdentifierRevoker $trackingIdentifierRevoker, CookieHelper $cookieHelper): JsonResponse
     {
         if (!$this->security->isAnonymous()) {
             return new JsonResponse(['success' => 0]);
@@ -678,22 +688,8 @@ final class PublicController extends AbstractFormController
             static fn (mixed $deviceId): bool => is_string($deviceId) && 1 === preg_match('/^[A-Za-z0-9]{1,191}$/D', $deviceId)
         ));
 
-        $deviceModel->forgetTrackingIds(array_values($deviceIds));
-        $deviceTrackingService->reset();
-
-        $cookies = ['mautic_device_id', 'mtc_id', 'mautic_referer_id', 'mautic_session_id'];
-
-        // Contacts tracked before 2.13.0 also have a cookie named after their session ID that holds the contact ID.
-        // Mautic made that ID from letters and digits only, so no other value gets to name a cookie to expire.
-        $sessionId = $cookieHelper->getCookie('mautic_session_id');
-        if (is_string($sessionId) && 1 === preg_match('/^[A-Za-z0-9]{1,64}$/', $sessionId)) {
-            $cookies[] = $sessionId;
-        }
-
-        foreach ($cookies as $name) {
-            // SameSite=None like when they were written, so the browser also takes the expiry from a request sent by another site
-            $cookieHelper->deleteCookie($name, sameSite: Cookie::SAMESITE_NONE);
-        }
+        // The same steps as for a contact who turns tracking off: the devices lose their tracking ID and the cookies expire
+        $trackingIdentifierRevoker->revokeTrackingIds(array_values($deviceIds));
 
         return new JsonResponse(['success' => 1]);
     }

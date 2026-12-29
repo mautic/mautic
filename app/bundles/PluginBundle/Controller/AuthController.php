@@ -4,6 +4,7 @@ namespace Mautic\PluginBundle\Controller;
 
 use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\PluginBundle\Event\PluginIntegrationAuthRedirectEvent;
+use Mautic\PluginBundle\Exception\ApiErrorException;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\PluginBundle\Integration\AbstractIntegration;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -44,8 +45,8 @@ final class AuthController extends AbstractFormController
 
         try {
             $error = $integrationObject->authCallback();
-        } catch (\InvalidArgumentException $invalidArgumentException) {
-            $session->set('mautic.integration.postauth.message', [$invalidArgumentException->getMessage(), [], 'error']);
+        } catch (ApiErrorException|\InvalidArgumentException $exception) {
+            $session->set('mautic.integration.postauth.message', [$exception->getMessage(), [], 'error']);
             $redirectUrl = $this->generateUrl('mautic_integration_auth_postauth', ['integration' => $integration]);
             if ($isAjax) {
                 return new JsonResponse(['url' => $redirectUrl]);
