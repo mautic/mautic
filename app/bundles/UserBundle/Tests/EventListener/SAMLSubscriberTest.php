@@ -7,136 +7,69 @@ namespace Mautic\UserBundle\Tests\EventListener;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\UserBundle\EventListener\SAMLSubscriber;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Routing\Router;
 
 final class SAMLSubscriberTest extends TestCase
 {
-    /**
-     * @var MockObject&RequestEvent
-     */
-    private MockObject $event;
+    private const LOGIN_URL = '/s/login';
 
-    /**
-     * @var MockObject&CoreParametersHelper
-     */
-    private MockObject $coreParametersHelper;
-
-    /**
-     * @var MockObject&Router
-     */
-    private MockObject $router;
-
-    protected function setUp(): void
+    #[DataProvider('provideSamlRoutes')]
+    public function testSamlRouteIsRedirectedToLoginIfSamlDisabled(string $route): void
     {
-        $this->event = $this->createMock(RequestEvent::class);
-        $this->event->expects($this->once())
-            ->method('isMainRequest')
-            ->willReturn(true);
+        $response = $this->getResponse($route, '');
 
-        $this->coreParametersHelper = $this->createMock(CoreParametersHelper::class);
-        $this->router               = $this->createMock(Router::class);
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertSame(self::LOGIN_URL, $response->getTargetUrl());
+    }
+
+    #[DataProvider('provideSamlRoutes')]
+    public function testSamlRouteIsLeftAloneIfSamlEnabled(string $route): void
+    {
+        $this->assertNotInstanceOf(Response::class, $this->getResponse($route, 'any_string'));
     }
 
     /**
-     * Checks that a SAML URL is sent to the login page when SAML is disabled.
+     * @return iterable<array{string}>
      */
-    public function testSamlUrlIsRedirectedToLoginIfSamlDisabled(): void
+    public static function provideSamlRoutes(): iterable
     {
-        $redirect   = '/redirect';
-        $subscriber = new SAMLSubscriber($this->coreParametersHelper, $this->router);
+        yield ['lightsaml_sp.login'];
+        yield ['lightsaml_sp.login_check'];
+        yield ['lightsaml_sp.metadata'];
+        yield ['lightsaml_sp.discovery'];
+        yield ['mautic_saml_login_retry'];
+    }
 
-        $request             = $this->createMock(Request::class);
-        $request->attributes = new ParameterBag();
-
-        $request->method('getPathInfo')
-            ->willReturn('/saml/login');
-
-        $this->event->method('getRequest')
-            ->willReturn($request);
-
-        $this->coreParametersHelper->expects($this->once())
-            ->method('get')
-            ->with('saml_idp_metadata')
-            ->willReturn('');
-
-        $this->router->expects($this->once())
-            ->method('generate')
-            ->with('login')
-            ->willReturn($redirect);
-
-        $this->event->expects($this->once())
-            ->method('setResponse')
-            ->with(new RedirectResponse($redirect));
-
-        $subscriber->onKernelRequest($this->event);
+    public function testOtherRouteIsLeftAloneIfSamlDisabled(): void
+    {
+        $this->assertNotInstanceOf(Response::class, $this->getResponse('mautic_page_public', ''));
     }
 
     /**
-     * Checks that a SAML URL is left alone when SAML is enabled.
+     * Returns the response that the subscriber gives to a request for the route, null when it lets the request pass.
      */
-    public function testRedirectIsIgnoredIfSamlEnabled(): void
+    private function getResponse(string $route, string $identityProviderMetadata): ?Response
     {
-        $subscriber = new SAMLSubscriber($this->coreParametersHelper, $this->router);
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')
+            ->willReturn($identityProviderMetadata);
 
-        $request             = $this->createMock(Request::class);
-        $request->attributes = new ParameterBag();
+        $router = $this->createStub(Router::class);
+        $router->method('generate')
+            ->willReturn(self::LOGIN_URL);
 
-        $request->method('getPathInfo')
-            ->willReturn('/saml/login');
+        $request = new Request();
+        $request->attributes->set('_route', $route);
+        $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
 
-        $this->event->method('getRequest')
-            ->willReturn($request);
+        (new SAMLSubscriber($coreParametersHelper, $router))->onKernelRequest($event);
 
-        $this->coreParametersHelper->expects($this->once())
-            ->method('get')
-            ->with('saml_idp_metadata')
-            ->willReturn('any_string');
-
-        $this->router->expects($this->never())
-            ->method('generate');
-
-        $this->event->expects($this->never())
-            ->method('setResponse');
-
-        $subscriber->onKernelRequest($this->event);
-    }
-
-    /**
-     * Lists requests to other pages whose full URL has "/saml/" in it.
-     *
-     * @return iterable<string, array{Request}>
-     */
-    public static function provideOtherRequests(): iterable
-    {
-        yield 'in the query string' => [Request::create('/s/contacts?search=/saml/')];
-        yield 'in the folder of the installation' => [Request::create('/saml/mautic/index.php/s/login', server: [
-            'SCRIPT_NAME'     => '/saml/mautic/index.php',
-            'SCRIPT_FILENAME' => '/var/www/saml/mautic/index.php',
-        ])];
-    }
-
-    /**
-     * Checks that a request to another page is left alone when SAML is disabled.
-     */
-    #[DataProvider('provideOtherRequests')]
-    public function testOtherRequestIsNotRedirectedIfSamlDisabled(Request $request): void
-    {
-        $this->event->method('getRequest')
-            ->willReturn($request);
-        $this->coreParametersHelper->method('get')
-            ->willReturn('');
-        $this->router->method('generate')
-            ->willReturn('/s/login');
-        $this->event->expects($this->never())
-            ->method('setResponse');
-
-        $subscriber = new SAMLSubscriber($this->coreParametersHelper, $this->router);
-        $subscriber->onKernelRequest($this->event);
+        return $event->getResponse();
     }
 }
