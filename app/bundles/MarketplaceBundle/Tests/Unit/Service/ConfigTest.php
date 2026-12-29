@@ -29,7 +29,11 @@ final class ConfigTest extends TestCase
         yield 'parent segment' => ['package-media/../../secret.png', null];
         yield 'parent segment before query' => ['package-media/..?x=1', null];
         yield 'parent segment before fragment' => ['package-media/../banner.png#x', null];
-        yield 'backslash parent segment' => ['package-media/..\\..\\secret.png', null];
+        yield 'backslash parent segment' => ['package-media/..\\\\..\\\\secret.png', null];
+        yield 'single backslash parent segment' => ['package-media/..\\secret.png', null];
+        yield 'encoded backslash parent segment' => ['package-media/..%5csecret.png', null];
+        yield 'encoded slash parent segment' => ['package-media/..%2fsecret.png', null];
+        yield 'control character in path' => ["package-media/.\t./secret.png", null];
         yield 'encoded parent segment' => ['package-media/%2e%2e/secret.png', null];
         yield 'current segment' => ['package-media/./banner.png', null];
         yield 'missing banner' => [null, null];

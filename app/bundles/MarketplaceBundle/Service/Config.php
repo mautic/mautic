@@ -75,7 +75,7 @@ final readonly class Config
         }
 
         $path = (string) parse_url($url, PHP_URL_PATH);
-        if (preg_match('#(^|/)(\.|%2e){1,2}(/|$)|\\\\#i', $path)) {
+        if (preg_match('#(^|/)(\.|%2e){1,2}(/|$)|\\\\|%2f|%5c#i', $path)) {
             return null;
         }
 
