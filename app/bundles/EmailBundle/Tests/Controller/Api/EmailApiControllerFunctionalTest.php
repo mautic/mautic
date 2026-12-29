@@ -798,6 +798,28 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $testCustomReplyTo();
     }
 
+    public function testSendActionWithAnEmptyLimitHasNoLimit(): void
+    {
+        $segment = $this->createSegment('API segment', 'api-segment');
+        $contact = new Lead();
+        $contact->setEmail('jane@api.test');
+        $this->em->persist($contact);
+        $segmentContact = new ListLead();
+        $segmentContact->setLead($contact);
+        $segmentContact->setList($segment);
+        $segmentContact->setDateAdded(new \DateTime());
+        $this->em->persist($segmentContact);
+        $this->em->flush();
+        $email = $this->createEmail('API email', 'API email', 'list', 'blank', 'Hello', [$segment->getId() => $segment]);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_POST, "/api/emails/{$email->getId()}/send", ['limit' => '', 'batch' => 10]);
+
+        $this->assertResponseIsSuccessful();
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(1, $response['sentCount']);
+    }
+
     public function testGetEmails(): void
     {
         $segment1 = $this->createSegment('Segment A', 'segment-a');
