@@ -12,6 +12,7 @@ use Mautic\EmailBundle\Entity\StatDevice;
 use Mautic\LeadBundle\Entity\LeadDevice;
 use Mautic\LeadBundle\Entity\LeadList;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class EmailGraphStatsControllerFunctionalTest extends MauticMysqlTestCase
 {
@@ -56,10 +57,11 @@ final class EmailGraphStatsControllerFunctionalTest extends MauticMysqlTestCase
 
         $crawler = $this->client->request(Request::METHOD_GET, "/s/emails-graph-stats/{$email->getId()}/0/2022-08-21/2022-09-21");
 
-        self::assertResponseIsSuccessful();
-        $chart = json_decode($crawler->filter('canvas.horizontal-bar-chart')->text(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertResponseIsSuccessful();
+        $chart        = json_decode($crawler->filter('canvas.horizontal-bar-chart')->text(), true, 512, JSON_THROW_ON_ERROR);
+        $unknownLabel = self::getContainer()->get(TranslatorInterface::class)->trans('mautic.core.unknown');
         $this->assertEquals(
-            ['desktop' => 1, 'smartphone' => 2, 'Unknown' => 3],
+            ['desktop' => 1, 'smartphone' => 2, $unknownLabel => 3],
             array_combine($chart['labels'], $chart['datasets'][0]['data'])
         );
     }
