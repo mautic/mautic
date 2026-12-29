@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\WebhookBundle\Tests\Functional\Model;
 
-use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Mautic\CoreBundle\Entity\NotificationRepository;
 use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
@@ -21,28 +22,34 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
 {
     use ClientMockTrait;
 
-    private WebhookModel $webhookModel;
+    private const WEBHOOK_URL = 'https://8.8.8.8';
 
-    private MockHandler $clientMockHandler;
+    private WebhookModel $webhookModel;
 
     protected function setUp(): void
     {
         $this->configParams['queue_mode']             = WebhookModel::IMMEDIATE_PROCESS;
         $this->configParams['disable_auto_unpublish'] = 'testDisableAutoUnpublishIsEnabled' === $this->name();
-        $this->configParams['webhook_disable_limit']  = 2;
+        $this->configParams['webhook_disable_limit']  = match ($this->name()) {
+            'testStopMessageNamesTheLogMaximumWhenItIsLower' => 100,
+            'testWebhookIsNeverStoppedWithoutADisableLimit'  => 0,
+            default                                          => 2,
+        };
+        $this->configParams['webhook_log_max'] = 'testStopMessageNamesTheLogMaximumWhenItIsLower' === $this->name() ? 3 : 1000;
         parent::setUp();
 
-        $this->webhookModel                = self::$kernel->getContainer()->get(WebhookModel::class);
-        $this->clientMockHandler           = new MockHandler();
+        $this->webhookModel = self::$kernel->getContainer()->get(WebhookModel::class);
     }
 
     /**
+     * The disable limit is 2 here. The failed call counts itself, whether the endpoint answers with an error or not at all.
+     *
      * @param array<int> $logStatusCodes
      */
     #[DataProvider('dataFailureWithPreviousLogs')]
-    public function testFailureWithPreviousLogs(array $logStatusCodes, bool $expectedIsPublished, int $expectedNumberOfLogs): void
+    public function testFailureWithPreviousLogs(Response|ConnectException $answer, array $logStatusCodes, bool $expectedIsPublished): void
     {
-        $this->clientMockHandler->append(new Response(401));
+        $this->getClientMockHandler()->append($answer);
         $webhook = $this->createWebhook();
         $webhook->setUnHealthySince(new \DateTimeImmutable());
         foreach ($logStatusCodes as $logStatusCode) {
@@ -53,17 +60,28 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $this->processWebhook($webhook);
 
         $this->assertSame($expectedIsPublished, $webhook->getIsPublished());
-        $this->assertNumberOfLogs($expectedNumberOfLogs);
+        $this->assertTrue($expectedIsPublished || null !== $webhook->getMarkedUnhealthyAt(), 'A stopped webhook is marked unhealthy.');
+        $this->assertLoggedStatusCodes([...$logStatusCodes, $answer instanceof Response ? $answer->getStatusCode() : 'N/A']);
     }
 
     /**
-     * @return iterable<mixed>
+     * Returns the answer to the call, the status codes already logged and whether the webhook stays published.
+     *
+     * @return iterable<string, array{Response|ConnectException, array<int>, bool}>
      */
     public static function dataFailureWithPreviousLogs(): iterable
     {
-        yield 'no previous logs' => [[], true, 1];
-        yield 'at least one successful previous log' => [[200, 403], true, 3];
-        yield 'all failed previous logs' => [[401, 403], false, 3];
+        $answers = [
+            'error answer' => new Response(401),
+            'no answer'    => new ConnectException('Connection refused', new Request('POST', self::WEBHOOK_URL)),
+        ];
+
+        foreach ($answers as $name => $answer) {
+            yield $name.', no previous logs' => [$answer, [], true];
+            yield $name.', previous call successful' => [$answer, [403, 200], true];
+            yield $name.', previous call failed' => [$answer, [403], false];
+            yield $name.', previous call failed after a successful one' => [$answer, [200, 403], false];
+        }
     }
 
     /**
@@ -73,71 +91,104 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
     {
         $this->getClientMockHandler()->append(new Response(500));
         $webhook = $this->createWebhook();
-        $webhook->setWebhookUrl('https://8.8.8.8');
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertTrue($webhook->getIsPublished());
         $this->assertInstanceOf(\DateTimeImmutable::class, $webhook->getMarkedUnhealthyAt());
-        $this->assertNumberOfLogs(1);
+        $this->assertLoggedStatusCodes([500]);
     }
 
     public function test404DoesNotProduceRedundantLog(): void
     {
-        $this->clientMockHandler->append(new Response(404));
+        $this->getClientMockHandler()->append(new Response(404));
 
         $webhook = $this->createWebhook();
         $webhook->setUnHealthySince(new \DateTimeImmutable());
-        $this->createWebhookLog($webhook, 401);
         $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertFalse($webhook->getIsPublished());
-        $this->assertNumberOfLogs(3);
+        $this->assertLoggedStatusCodes([401, 404]);
     }
 
     public function testWebhookIsNotUnpublishedIfModifiedRecently(): void
     {
+        $this->getClientMockHandler()->append(new Response(401));
         $webhook = $this->createWebhook();
         $webhook->setDateModified(new \DateTime('-1 day'));
-        $this->createWebhookLog($webhook, 401);
         $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertTrue($webhook->getIsPublished());
-        $this->assertNumberOfLogs(3);
+        $this->assertLoggedStatusCodes([401, 401]);
     }
 
     public function testWebhookIsUnpublishedIfNotModifiedRecently(): void
     {
+        $this->getClientMockHandler()->append(new Response(401));
         $webhook = $this->createWebhook();
         $webhook->setUnHealthySince(new \DateTimeImmutable());
-        $this->createWebhookLog($webhook, 401);
         $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertFalse($webhook->getIsPublished());
-        $this->assertNumberOfLogs(3);
+        $this->assertLoggedStatusCodes([401, 401]);
     }
 
     public function testDisableAutoUnpublishIsEnabled(): void
     {
+        $this->getClientMockHandler()->append(new Response(401));
         $webhook = $this->createWebhook();
-        $this->createWebhookLog($webhook, 401);
         $this->createWebhookLog($webhook, 401);
 
         $this->em->flush();
         $this->processWebhook($webhook);
 
         $this->assertTrue($webhook->getIsPublished());
-        $this->assertNumberOfLogs(3);
+        $this->assertLoggedStatusCodes([401, 401]);
+    }
+
+    /**
+     * Only 3 logs are kept here, so the third failed call in a row stops the webhook, and the message says 3 and not the disable limit of 100.
+     */
+    public function testStopMessageNamesTheLogMaximumWhenItIsLower(): void
+    {
+        $this->getClientMockHandler()->append(new Response(500), $this->createConnectException(), $this->createConnectException());
+        $webhook = $this->createWebhook();
+
+        $this->processWebhook($webhook);
+        $this->processWebhook($webhook);
+        $this->assertTrue($webhook->getIsPublished());
+
+        $this->processWebhook($webhook);
+        $this->assertFalse($webhook->getIsPublished());
+
+        $lastLog = $this->em->getRepository(Log::class)->findOneBy([], ['id' => 'DESC']);
+        $this->assertInstanceOf(Log::class, $lastLog);
+        $this->assertSame(
+            'Connection refused '.self::getContainer()->get(TranslatorInterface::class)->trans('mautic.webhook.killed', ['%limit%' => 3]),
+            $lastLog->getNote()
+        );
+    }
+
+    public function testWebhookIsNeverStoppedWithoutADisableLimit(): void
+    {
+        $this->getClientMockHandler()->append(new Response(500), $this->createConnectException());
+        $webhook = $this->createWebhook();
+
+        $this->processWebhook($webhook);
+        $this->processWebhook($webhook);
+
+        $this->assertTrue($webhook->getIsPublished());
+        $this->assertLoggedStatusCodes([500, 'N/A']);
     }
 
     /**
@@ -150,7 +201,6 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
     {
         $this->getClientMockHandler()->append(new Response($statusCode));
         $webhook = $this->createWebhook();
-        $webhook->setWebhookUrl('https://8.8.8.8');
         foreach ($logStatusCodes as $logStatusCode) {
             $this->createWebhookLog($webhook, $logStatusCode);
         }
@@ -176,6 +226,9 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         yield 'endpoint failing again' => [500, [500]];
     }
 
+    /**
+     * Returns a webhook whose URL has an IP address, so that no test needs a DNS server.
+     */
     private function createWebhook(): Webhook
     {
         $user = $this->em->getRepository(User::class)->findOneBy([]);
@@ -183,7 +236,7 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $webhook = new Webhook();
         $webhook->setCreatedBy($user);
         $webhook->setName('Test');
-        $webhook->setWebhookUrl('https://domain.tld');
+        $webhook->setWebhookUrl(self::WEBHOOK_URL);
         $webhook->setSecret('secret');
         $webhook->setDateModified(new \DateTime('-1 week'));
         $this->em->persist($webhook);
@@ -191,6 +244,11 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $webhook->setChanges([]);
 
         return $webhook;
+    }
+
+    private function createConnectException(): ConnectException
+    {
+        return new ConnectException('Connection refused', new Request('POST', self::WEBHOOK_URL));
     }
 
     private function createWebhookEvent(Webhook $webhook): Event
@@ -218,8 +276,16 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $this->webhookModel->processWebhook($webhook, $queue);
     }
 
-    private function assertNumberOfLogs(int $expectedNumberOfLogs): void
+    /**
+     * Checks the status codes of all logs, oldest first. The code of a call without an answer is "N/A".
+     *
+     * @param array<int|string> $expectedStatusCodes
+     */
+    private function assertLoggedStatusCodes(array $expectedStatusCodes): void
     {
-        $this->assertSame($expectedNumberOfLogs, $this->em->getRepository(Log::class)->count([]));
+        $this->assertSame(
+            array_map(strval(...), $expectedStatusCodes),
+            array_map(static fn (Log $log): string => (string) $log->getStatusCode(), $this->em->getRepository(Log::class)->findBy([], ['id' => 'ASC']))
+        );
     }
 }
