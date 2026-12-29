@@ -122,6 +122,10 @@ final class EmailApiController extends CommonApiController
 
         [$count, $failed] = $this->model->sendEmailToLists($entity, $lists, $limit, $batch);
 
+        if ($this->model->isEmailQueueUnavailable()) {
+            return $this->returnError('mautic.email.queue.unavailable', Response::HTTP_SERVICE_UNAVAILABLE, ['sentCount' => $count]);
+        }
+
         $view = $this->view(
             [
                 'success'          => 1,
