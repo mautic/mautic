@@ -671,7 +671,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * Lets the contacts of the segments be counted again, by the next read or in the background. Call it after the members are saved, because a count from before that misses the change.
+     * Lets the contacts of the segments be counted again, by the next read or in the background. Call it after the members are saved, because a count from before that misses the change, and also when the save fails, because the groups of members before the error are saved.
      *
      * @param int[] $segmentIds
      */
@@ -827,11 +827,13 @@ class ListModel extends FormModel implements GlobalSearchInterface
             }
         }
 
-        if ([] !== $persistLists) {
-            $this->getRepository()->saveEntities($persistLists);
+        try {
+            if ([] !== $persistLists) {
+                $this->getRepository()->saveEntities($persistLists);
+            }
+        } finally {
+            $this->resetSegmentContactCounts($listIdsToCount);
         }
-
-        $this->resetSegmentContactCounts($listIdsToCount);
 
         // Clear ListLead entities from Doctrine memory
         $this->getRepository()->detachEntities($persistLists);
@@ -934,6 +936,8 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 continue;
             }
 
+            $isCounted = !$listLead->wasManuallyRemoved();
+
             if (($manuallyRemoved && $listLead->wasManuallyAdded()) || (!$manuallyRemoved && !$listLead->wasManuallyAdded())) {
                 // lead was manually added and now manually removed or was not manually added and now being removed
                 $deleteLists[]    = $listLead;
@@ -943,6 +947,12 @@ class ListModel extends FormModel implements GlobalSearchInterface
 
                 $persistLists[]   = $listLead;
                 $dispatchEvents[] = $listId;
+            } else {
+                continue;
+            }
+
+            if (!$isCounted) {
+                continue;
             }
 
             if ($this->hasCorrectableContactCount($listId)) {
@@ -954,15 +964,17 @@ class ListModel extends FormModel implements GlobalSearchInterface
             unset($listLead);
         }
 
-        if ([] !== $persistLists) {
-            $this->getRepository()->saveEntities($persistLists);
-        }
+        try {
+            if ([] !== $persistLists) {
+                $this->getRepository()->saveEntities($persistLists);
+            }
 
-        if ([] !== $deleteLists) {
-            $this->getRepository()->deleteEntities($deleteLists);
+            if ([] !== $deleteLists) {
+                $this->getRepository()->deleteEntities($deleteLists);
+            }
+        } finally {
+            $this->resetSegmentContactCounts($listIdsToCount);
         }
-
-        $this->resetSegmentContactCounts($listIdsToCount);
 
         // Clear ListLead entities from Doctrine memory
         $this->listLeadRepository->detachEntities($persistLists);
