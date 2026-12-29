@@ -253,6 +253,8 @@ final readonly class ExportHelper
      * @param array<string|int, string> $assetList
      * @param string                    $path      Directory for entity_data.zip. If empty, a uniquely named file is created in the
      *                                             system temporary directory, and the caller has to delete it.
+     *
+     * @throws \RuntimeException when the JSON cannot be added to the ZIP file
      */
     public function writeToZipFile(string $jsonOutput, array $assetList, string $path): string
     {
@@ -270,12 +272,20 @@ final readonly class ExportHelper
         // Add the JSON from a file, because addFromString() would keep a second copy of it in memory.
         $jsonFilePath = sprintf('%s/entity_data_%s.json', dirname($zipFilePath), bin2hex(random_bytes(16)));
 
+        // Other users of the server must not be able to read exports in the system temporary directory.
+        $previousUmask = umask('' === $path ? 0077 : umask());
+
         try {
-            file_put_contents($jsonFilePath, $jsonOutput);
+            if (strlen($jsonOutput) !== @file_put_contents($jsonFilePath, $jsonOutput)) {
+                throw new \RuntimeException(sprintf('Could not write the export data to "%s".', $jsonFilePath));
+            }
 
             $zip = new \ZipArchive();
             if (true === $zip->open($zipFilePath, \ZipArchive::CREATE)) {
-                $zip->addFile($jsonFilePath, 'entity_data.json');
+                if (!$zip->addFile($jsonFilePath, 'entity_data.json')) {
+                    throw new \RuntimeException(sprintf('Could not add the export data to "%s".', $zipFilePath));
+                }
+
                 foreach ($assetList as $assetPath) {
                     if (file_exists($assetPath)) {
                         $zip->addFile($assetPath, 'assets/'.basename($assetPath));
@@ -292,6 +302,8 @@ final readonly class ExportHelper
                 $zip->close();
             }
         } finally {
+            umask($previousUmask);
+
             if (file_exists($jsonFilePath)) {
                 unlink($jsonFilePath);
             }

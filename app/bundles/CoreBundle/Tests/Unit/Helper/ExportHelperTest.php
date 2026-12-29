@@ -142,6 +142,24 @@ final class ExportHelperTest extends TestCase
         $this->assertSame('{"export":"second"}', file_get_contents('zip://'.$secondZipFilePath.'#entity_data.json'));
     }
 
+    public function testWriteToZipFileIsOnlyReadableByOwnerInTemporaryDirectory(): void
+    {
+        $umask             = umask();
+        $zipFilePath       = $this->exportHelper->writeToZipFile('{}', [], '');
+        $this->filePaths[] = $zipFilePath;
+
+        $this->assertSame(0600, fileperms($zipFilePath) & 0777);
+        $this->assertSame($umask, umask());
+    }
+
+    public function testWriteToZipFileFailsIfJsonCannotBeWritten(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('Could not write the export data');
+
+        $this->exportHelper->writeToZipFile('{}', [], sys_get_temp_dir().'/missing_'.bin2hex(random_bytes(8)));
+    }
+
     public function testWriteToZipFileIncludesAssetsWithCustomPath(): void
     {
         $filesystem = new Filesystem();
