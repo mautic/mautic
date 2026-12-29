@@ -3,8 +3,6 @@
 namespace Mautic\CampaignBundle\Executioner;
 
 use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\DBAL\Exception as DBALException;
-use Doctrine\ORM\OptimisticLockException;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\FailedLeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
@@ -434,19 +432,8 @@ class EventExecutioner
         $this->executeEventsForContacts($children, $contacts, $counter);
     }
 
-    /**
-     * The events have already been executed, so a failure to update the statistics must not replace their result or exception.
-     */
     public function persistSummaries(): void
     {
-        try {
-            $this->eventLogger->getSummaryModel()->persistSummaries();
-        } catch (DBALException|OptimisticLockException $exception) {
-            try {
-                $this->logger->error('CAMPAIGN: Could not update the campaign summary: '.$exception->getMessage());
-            } catch (\Throwable) {
-                // Not being able to write to the log must not replace them either
-            }
-        }
+        $this->eventLogger->getSummaryModel()->persistSummaries();
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Model;
 
 use Doctrine\DBAL\Exception as DBALException;
+use Doctrine\ORM\OptimisticLockException;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Entity\Summary;
@@ -52,10 +53,14 @@ class SummaryModel extends AbstractCommonModel
             $campaign = $log->getCampaign();
             $event    = $log->getEvent();
 
-            // A scheduled log leaves the hour it was created in when it is executed
-            foreach (array_filter([$log->getPreviousDateTriggered(), $log->getDateTriggered()]) as $dateTriggered) {
-                $timestamp = $dateTriggered->getTimestamp();
-                $timestamp -= ($timestamp % 3600);
+            $hours = [$this->getHour($log->getDateTriggered()) => false];
+
+            // A scheduled log leaves the hour it was created in when it is executed, which may have been the last log of that hour
+            if ($log->getPreviousDateTriggered()) {
+                $hours += [$this->getHour($log->getPreviousDateTriggered()) => true];
+            }
+
+            foreach ($hours as $timestamp => $isLeft) {
                 $dateFrom = $now->setTimestamp($timestamp);
                 $dateTo   = (clone $dateFrom)->modify('+1 hour -1 second');
                 $key      = $campaign->getId().'.'.$event->getId().'.'.$timestamp;
@@ -65,23 +70,13 @@ class SummaryModel extends AbstractCommonModel
                     'eventId'    => $event->getId(),
                     'dateFrom'   => clone $dateFrom,
                     'dateTo'     => clone $dateTo,
+                    'mayBeEmpty' => $isLeft || ($this->logData[$key]['mayBeEmpty'] ?? false),
                 ];
             }
         }
 
-        if (count($this->logData) < 100) {
-            return;
-        }
-
-        try {
+        if (count($this->logData) >= 100) {
             $this->persistSummaries();
-        } catch (DBALException $exception) {
-            // The hours are kept for the next attempt. The events still have to go on with their children.
-            try {
-                $this->logger->error('CAMPAIGN: Could not update the campaign summary: '.$exception->getMessage());
-            } catch (\Throwable) {
-                // Not being able to write to the log must not stop them either
-            }
         }
     }
 
@@ -162,24 +157,34 @@ class SummaryModel extends AbstractCommonModel
     }
 
     /**
-     * @throws DBALException
+     * Update the summaries of the affected hours. The events have already been executed, so a failure is only logged
+     * and must not replace their result or stop their children. The hours that are left are kept for the next update.
      */
     public function persistSummaries(): void
     {
-        if (!$this->logData) {
-            return;
-        }
+        try {
+            foreach ($this->logData as $key => $log) {
+                $this->summaryRepository->summarize($log['dateFrom'], $log['dateTo'], $log['campaignId'], $log['eventId']);
+                if ($log['mayBeEmpty']) {
+                    $this->summaryRepository->deleteWithoutLogs($log['dateFrom'], $log['dateTo'], $log['campaignId'], $log['eventId']);
+                }
 
-        foreach ($this->logData as $log) {
-            $dateFrom   = $log['dateFrom'];
-            $dateTo     = $log['dateTo'];
-            $campaignId = $log['campaignId'];
-            $eventId    = $log['eventId'];
-            $this->summaryRepository->summarize($dateFrom, $dateTo, $campaignId, $eventId);
-            $this->summaryRepository->deleteWithoutLogs($dateFrom, $dateTo, $campaignId, $eventId);
+                unset($this->logData[$key]);
+            }
+        } catch (DBALException|OptimisticLockException $exception) {
+            try {
+                $this->logger->error('CAMPAIGN: Could not update the campaign summary: '.$exception->getMessage());
+            } catch (\Throwable) {
+                // Not being able to write to the log must not stop the events either
+            }
         }
+    }
 
-        $this->logData = [];
+    private function getHour(\DateTimeInterface $dateTime): int
+    {
+        $timestamp = $dateTime->getTimestamp();
+
+        return $timestamp - ($timestamp % 3600);
     }
 
     private function outputProcessTime(\DateTime $startedAt, OutputInterface $output): void

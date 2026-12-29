@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Mautic\CampaignBundle\Tests\Executioner;
 
 use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\DBAL\Exception\InvalidArgumentException as DBALInvalidArgumentException;
-use Doctrine\ORM\OptimisticLockException;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
@@ -26,14 +24,12 @@ use Mautic\CampaignBundle\Executioner\Result\EvaluatedContacts;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\CampaignBundle\Form\Type\CampaignEventJumpToEventType;
 use Mautic\CampaignBundle\Helper\RemovedContactTracker;
-use Mautic\CampaignBundle\Model\SummaryModel;
 use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Form\Type\EmailSendType;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Form\Type\PointActionType;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 
@@ -185,7 +181,7 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
         $this->getEventExecutioner()->executeEventsForContacts($events, $contacts);
     }
 
-    private function getEventExecutioner(?LoggerInterface $logger = null): EventExecutioner
+    private function getEventExecutioner(): EventExecutioner
     {
         return new EventExecutioner(
             $this->eventCollector,
@@ -193,7 +189,7 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
             $this->actionExecutioner,
             $this->createStub(ConditionExecutioner::class),
             $this->createStub(DecisionExecutioner::class),
-            $logger ?? $this->createStub(LoggerInterface::class),
+            $this->createStub(LoggerInterface::class),
             $this->eventScheduler,
             $this->createStub(RemovedContactTracker::class),
             $this->optimisticLockService
@@ -308,47 +304,5 @@ final class EventExecutionerTest extends \PHPUnit\Framework\TestCase
         $this->expectExceptionMessage('Test exception');
 
         $this->getEventExecutioner()->executeLogs($event, $logs);
-    }
-
-    /**
-     * @return iterable<string, array{\Exception}>
-     */
-    public static function provideSummaryExceptions(): iterable
-    {
-        yield 'database error' => [new DBALInvalidArgumentException('Update failed')];
-        yield 'optimistic lock' => [new OptimisticLockException('Update failed', null)];
-    }
-
-    #[DataProvider('provideSummaryExceptions')]
-    public function testFailedSummaryUpdateIsLogged(\Exception $summaryException): void
-    {
-        $summaryModel = $this->createStub(SummaryModel::class);
-        $summaryModel->method('persistSummaries')
-            ->willThrowException($summaryException);
-        $this->eventLogger->method('getSummaryModel')
-            ->willReturn($summaryModel);
-
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->once())
-            ->method('error')
-            ->with('CAMPAIGN: Could not update the campaign summary: Update failed');
-
-        $this->getEventExecutioner($logger)->persistSummaries();
-    }
-
-    public function testFailedLoggingOfAFailedSummaryUpdateIsIgnored(): void
-    {
-        $summaryModel = $this->createStub(SummaryModel::class);
-        $summaryModel->method('persistSummaries')
-            ->willThrowException(new DBALInvalidArgumentException('Update failed'));
-        $this->eventLogger->method('getSummaryModel')
-            ->willReturn($summaryModel);
-
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->once())
-            ->method('error')
-            ->willThrowException(new \UnexpectedValueException('The log file could not be opened'));
-
-        $this->getEventExecutioner($logger)->persistSummaries();
     }
 }
