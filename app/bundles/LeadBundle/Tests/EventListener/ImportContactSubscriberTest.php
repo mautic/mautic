@@ -133,6 +133,33 @@ final class ImportContactSubscriberTest extends \PHPUnit\Framework\TestCase
         yield 'Company City without a name' => ['companycity', false];
     }
 
+    public function testPrimaryCompanyMappingStillReportsOtherMissingCompanyField(): void
+    {
+        $fieldList = $this->createStub(FieldList::class);
+        $fieldList->method('getFieldList')->willReturnMap([
+            [false, false, ['isPublished' => true, 'object' => 'lead', 'isRequired' => true], []],
+            [false, false, ['isPublished' => true, 'object' => 'company', 'isRequired' => true], ['companyname' => 'Company Name', 'companycity' => 'City']],
+        ]);
+        $translator = $this->createStub(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(
+            static fn (string $id, array $parameters): string => $id.': '.$parameters['%requiredFields%']
+        );
+        $form = Forms::createFormFactory()->createBuilder()->add('organization', TextType::class)->getForm();
+        $form->submit(['organization' => 'company']);
+        $event      = new ImportValidateEvent('contacts', $form);
+        $subscriber = new ImportContactSubscriber(
+            $fieldList,
+            $this->getCorePermissionsFake(),
+            $this->getLeadModelFake(),
+            $translator
+        );
+
+        $subscriber->onValidateImport($event);
+
+        $this->assertCount(1, $form->getErrors());
+        $this->assertSame('mautic.import.missing.required.fields: City', $form->getErrors()[0]->getMessage());
+    }
+
     public function testOnImportInitForUknownObject(): void
     {
         $subscriber = new ImportContactSubscriber(
