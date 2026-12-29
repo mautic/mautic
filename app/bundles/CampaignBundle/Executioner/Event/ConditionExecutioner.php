@@ -10,6 +10,7 @@ use Mautic\CampaignBundle\EventCollector\Accessor\Event\ConditionAccessor;
 use Mautic\CampaignBundle\Executioner\Dispatcher\ConditionDispatcher;
 use Mautic\CampaignBundle\Executioner\Exception\CannotProcessEventException;
 use Mautic\CampaignBundle\Executioner\Exception\ConditionFailedException;
+use Mautic\CampaignBundle\Executioner\Logger\EventLogger;
 use Mautic\CampaignBundle\Executioner\Result\EvaluatedContacts;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
@@ -26,6 +27,7 @@ class ConditionExecutioner implements EventInterface
         #[Autowire(service: 'monolog.logger.mautic')]
         private readonly LoggerInterface $logger,
         private readonly EventScheduler $scheduler,
+        private readonly EventLogger $eventLogger,
     ) {
     }
 
@@ -82,9 +84,22 @@ class ConditionExecutioner implements EventInterface
             $log->setDateTriggered(new \DateTime());
         }
 
-        $this->scheduler->rescheduleFailures($failedLogs);
+        $this->scheduleRetries($logs, $failedLogs);
 
         return $evaluatedContacts;
+    }
+
+    /**
+     * Another worker can finish a retry as soon as its log is unlocked, and nothing may save the old log after that. So the failed logs leave the batch, and the entity manager no longer knows them.
+     */
+    private function scheduleRetries(ArrayCollection $logs, ArrayCollection $failedLogs): void
+    {
+        foreach ($failedLogs as $failedLog) {
+            $logs->removeElement($failedLog);
+        }
+
+        $this->eventLogger->clearCollection($failedLogs);
+        $this->scheduler->rescheduleFailures($failedLogs);
     }
 
     /**
