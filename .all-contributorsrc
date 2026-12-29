@@ -2032,6 +2032,15 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "es-77",
+      "name": "Emmanuel Saleem",
+      "avatar_url": "https://avatars.githubusercontent.com/u/101662490?v=4",
+      "profile": "https://github.com/es-77",
+      "contributions": [
+        "doc"
+      ]
     }
   ],
   "contributorsPerLine": 7,
