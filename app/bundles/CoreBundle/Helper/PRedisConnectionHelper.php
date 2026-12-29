@@ -89,7 +89,7 @@ final class PRedisConnectionHelper
      *
      * The replication option of sentinels does not go to Predis. It would use it in place of the aggregate, and "primaryOnly" would have no effect.
      *
-     * @param mixed[]|string $endpoints    one address or a list of them
+     * @param mixed[]|string $endpoints    one address as text, the connection parameters of one server, or a list of addresses
      * @param mixed[]        $inputOptions
      */
     public static function createClient(array|string $endpoints, array $inputOptions): Client
@@ -115,7 +115,7 @@ final class PRedisConnectionHelper
 
         if (is_string($endpoints) && $hasSeveralNodes) {
             $endpoints = self::getRedisEndpoints($endpoints);
-        } elseif (is_array($endpoints) && 1 === count($endpoints) && !$hasSeveralNodes) {
+        } elseif (is_array($endpoints) && array_is_list($endpoints) && 1 === count($endpoints) && !$hasSeveralNodes) {
             $endpoints = reset($endpoints);
         }
 
