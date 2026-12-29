@@ -172,7 +172,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     /**
      * Reorganizes a field list to be keyed by field's group then alias.
      */
-    public function organizeFieldsByGroup($fields): array
+    public function organizeFieldsByGroup(iterable $fields): array
     {
         $array = [];
 
@@ -394,7 +394,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     /**
      * @throws ORMException
      */
-    public function removeLeadFromCompany($companies, $lead): void
+    public function removeLeadFromCompany(Company|array $companies, Lead|array|int|string $lead): void
     {
         if (!$lead instanceof Lead) {
             $leadId = (is_array($lead) && isset($lead['id'])) ? $lead['id'] : $lead;
@@ -754,7 +754,7 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
      *
      * @throws \Exception
      */
-    public function importCompany(array $fields, array $data, $owner = null, bool $persist = true, bool $skipIfExists = false, bool $createNew = true): ?Company
+    public function importCompany(array $fields, array $data, int|string|null $owner = null, bool $persist = true, bool $skipIfExists = false, bool $createNew = true): ?Company
     {
         try {
             $duplicateCompanies = $this->companyDeduper->checkForDuplicateCompanies($this->getFieldData($fields, $data));

@@ -6,6 +6,7 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\RequestOptions;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
@@ -471,7 +472,7 @@ final class UpdateHelperTest extends TestCase
                 function (string $method, string $url, array $options): never {
                     $request = $this->createMock(RequestInterface::class);
 
-                    throw new RequestException('something bad happened', $request, $this->response);
+                    throw new ResponseException('something bad happened', $request, $this->response);
                 }
             );
 
@@ -697,7 +698,7 @@ final class UpdateHelperTest extends TestCase
         $this->client->expects($this->once())
             ->method('request')
             ->with('GET', $updateUrl)
-            ->willThrowException(new RequestException('bad', $this->createStub(RequestInterface::class), $this->response));
+            ->willThrowException(new ResponseException('bad', $this->createStub(RequestInterface::class), $this->response));
 
         $this->releaseParser->expects($this->never())
             ->method('getLatestSupportedRelease');

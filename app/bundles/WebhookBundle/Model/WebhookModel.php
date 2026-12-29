@@ -225,9 +225,9 @@ final class WebhookModel extends FormModel
         );
     }
 
-    public function queueWebhooks($webhookEvents, $payload, array $serializationGroups = []): void
+    public function queueWebhooks(array $webhookEvents, array $payload, array $serializationGroups = []): void
     {
-        if (!count($webhookEvents) || !is_array($webhookEvents)) {
+        if ($webhookEvents === []) {
             return;
         }
 
@@ -249,7 +249,7 @@ final class WebhookModel extends FormModel
     /**
      * Creates a WebhookQueue entity, sets the date and returns the created entity.
      */
-    public function queueWebhook(Webhook $webhook, $event, array $payload, array $serializationGroups = []): WebhookQueue
+    public function queueWebhook(Webhook $webhook, ?Event $event, array $payload, array $serializationGroups = []): WebhookQueue
     {
         $serializedPayload = $this->serializeData($payload, $serializationGroups);
 
@@ -424,10 +424,10 @@ final class WebhookModel extends FormModel
     /**
      * Add a log for the webhook response HTTP status and save it.
      *
-     * @param int    $statusCode
-     * @param float  $runtime    in seconds
-     * @param string $note
-     *                           $runtime variable unit is in seconds
+     * @param int|string $statusCode
+     * @param float      $runtime    in seconds
+     * @param string     $note
+     *                               $runtime variable unit is in seconds
      */
     public function addLog(Webhook $webhook, $statusCode, $runtime, ?string $note = null): void
     {
@@ -589,7 +589,7 @@ final class WebhookModel extends FormModel
         return $this->eventsOrderByDir;
     }
 
-    public function serializeData($payload, array $groups = [], array $customExclusionStrategies = []): string
+    public function serializeData(array $payload, array $groups = [], array $customExclusionStrategies = []): string
     {
         $context = SerializationContext::create();
         if ($groups !== []) {

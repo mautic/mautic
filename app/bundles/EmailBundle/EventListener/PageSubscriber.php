@@ -44,7 +44,7 @@ final readonly class PageSubscriber
             if (! $stat instanceof Stat) {
                 if ($lead = $hit->getLead()) {
                     // Try searching by email and lead IDs
-                    $stats = $this->emailModel->getEmailStati($hit->getSourceId(), $lead->getId());
+                    $stats = $this->emailModel->getEmailStati($email->getId(), $lead->getId());
                     if (count($stats)) {
                         $stat = $stats[0];
                     }

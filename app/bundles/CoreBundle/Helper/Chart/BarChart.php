@@ -30,7 +30,7 @@ final class BarChart extends AbstractChart implements ChartInterface
     /**
      * Define a dataset by name and data. Method will add the rest.
      *
-     * @param string $label
+     * @param string|null $label
      */
     public function setDataset($label, array $data, ?int $order = null): static
     {

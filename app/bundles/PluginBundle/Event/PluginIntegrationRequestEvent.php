@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Mautic\PluginBundle\Event;
 
-use Mautic\PluginBundle\Integration\UnifiedIntegrationInterface;
+use Mautic\PluginBundle\Integration\AbstractIntegration;
 
 final class PluginIntegrationRequestEvent extends AbstractPluginIntegrationEvent
 {
     public function __construct(
-        UnifiedIntegrationInterface $integration,
+        AbstractIntegration $integration,
         private readonly string $url,
         private array $parameters,
         private array $headers,

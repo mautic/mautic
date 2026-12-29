@@ -33,6 +33,27 @@ final class MailboxTest extends TestCase
         $this->assertEquals($expected, $mailbox->getMailboxSettings());
     }
 
+    public function testIsNotConfiguredWithoutGeneralMailbox(): void
+    {
+        $parametersHelper = $this->createStub(CoreParametersHelper::class);
+        $parametersHelper->method('get')
+            ->willReturn([
+                'EmailBundle_bounces' => [
+                    'override_settings' => 0,
+                    'folder'            => 'Bounces',
+                ],
+            ]);
+
+        $pathsHelper = $this->createStub(PathsHelper::class);
+        $pathsHelper->method('getSystemPath')
+            ->willReturn(__DIR__.'/../../../../cache/');
+
+        $mailbox = new Mailbox($parametersHelper, $pathsHelper);
+
+        $this->assertFalse($mailbox->isConfigured('EmailBundle', 'bounces'));
+        $this->assertSame('Bounces', $mailbox->getMailboxSettings('EmailBundle', 'bounces')['folder']);
+    }
+
     public function testSettingsForMonitoredEmailWithoutOverride(): void
     {
         $config = [

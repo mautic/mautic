@@ -82,7 +82,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     public const string TABLE_NAME = 'pages';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['page:read', 'download:read', 'email:read'])]
     #[ORM\Id]
@@ -340,7 +340,7 @@ class Page extends FormEntity implements TranslationEntityInterface, VariantEnti
     }
 
     /**
-     * @return int
+     * @return int|null
      */
     public function getId()
     {

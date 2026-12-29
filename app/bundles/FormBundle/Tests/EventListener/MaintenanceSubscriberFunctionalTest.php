@@ -24,6 +24,7 @@ use Mautic\FormBundle\Helper\SubmissionFileRemover;
 use Mautic\FormBundle\Tests\FormTestHelperTrait;
 use Mautic\LeadBundle\Entity\Lead;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -34,6 +35,9 @@ use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+// Upload folders are named after form ids, which repeat across the per-worker databases, and teardown removes them,
+// so a parallel worker could delete the files of a test running in another one
+#[Group('non-parallel')]
 final class MaintenanceSubscriberFunctionalTest extends MauticMysqlTestCase
 {
     use FormTestHelperTrait;

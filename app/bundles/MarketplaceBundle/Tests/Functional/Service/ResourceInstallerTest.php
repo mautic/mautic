@@ -6,6 +6,7 @@ namespace Mautic\MarketplaceBundle\Tests\Functional\Service;
 
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\TransferException;
+use GuzzleHttp\Psr7\Request;
 use Mautic\CoreBundle\Event\EntityImportEvent;
 use Mautic\CoreBundle\Event\EntityImportUndoEvent;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -142,7 +143,7 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
         $this->mockPackageWithDistUrl('https://example.test/pkg.zip');
 
         $this->httpClient->method('request')
-            ->willThrowException(new TransferException('connection refused'));
+            ->willThrowException(new TransferException('connection refused', new Request('GET', 'https://example.test/pkg.zip')));
 
         $result = $this->installer->install(self::PACKAGE, 1);
 

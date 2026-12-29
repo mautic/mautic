@@ -472,7 +472,7 @@ final class CampaignSubscriber
             return;
         }
 
-        $score = $event->getEvent()->getProperties()['score'];
+        $score = (int) ($event->getEvent()->getProperties()['score'] ?? 0);
 
         foreach ($event->getPending() as $log) {
             if (!$this->leadModel->scoreContactsCompany($log->getLead(), $score)) {
@@ -799,7 +799,7 @@ final class CampaignSubscriber
         $triggerIntervalUnit = strtoupper($triggerIntervalUnit);
         $timeNotation        = '';
         // add T for Time units
-        if (in_array($triggerIntervalUnit, ['H', 'I'])) {
+        if (in_array($triggerIntervalUnit, ['H', 'I'], true)) {
             $timeNotation = 'T';
             // DateInterval Minutes notation is 'M'
             $triggerIntervalUnit = ('I' === $triggerIntervalUnit) ? 'M' : $triggerIntervalUnit;

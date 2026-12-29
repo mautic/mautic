@@ -604,6 +604,21 @@ final class LeadModelTest extends TestCase
         $this->leadModel->modifyCompanies($lead, $companies);
     }
 
+    public function testModifyCompaniesKeepsCompanyWithNonCanonicalId(): void
+    {
+        $lead = $this->getLead(1);
+
+        $this->companyLeadRepositoryMock->expects($this->once())
+            ->method('getCompaniesByLeadId')
+            ->with($lead->getId())
+            ->willReturn([['company_id' => 1]]);
+
+        $this->companyModelMock->expects($this->never())->method('addLeadToCompany');
+        $this->companyModelMock->expects($this->never())->method('removeLeadFromCompany');
+
+        $this->leadModel->modifyCompanies($lead, ['01']);
+    }
+
     private function getLead(int $id): Lead
     {
         return new class($id) extends Lead {

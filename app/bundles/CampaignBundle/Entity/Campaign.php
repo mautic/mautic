@@ -74,7 +74,7 @@ class Campaign extends FormEntity implements OptimisticLockInterface, UuidInterf
     public const string ENTITY_NAME = 'campaign';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['campaign:read', 'campaign:write'])]
     #[ORM\Id]

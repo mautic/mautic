@@ -9,12 +9,12 @@ final class CalculatorHelper
     /**
      * @throws \Exception
      */
-    public static function getYearLabel($year, $labelFormat): string
+    public static function getYearLabel(int|string $year, string $labelFormat): string
     {
         return new \DateTime(self::getYearDateString($year))->format($labelFormat);
     }
 
-    public static function getYearDateString($year): string
+    public static function getYearDateString(int|string $year): string
     {
         return "{$year}-01-01 00:00:00";
     }
@@ -48,12 +48,12 @@ final class CalculatorHelper
     /**
      * @throws \Exception
      */
-    public static function getMonthLabel($month, $labelFormat): string
+    public static function getMonthLabel(string $month, string $labelFormat): string
     {
         return new \DateTime(self::getMonthDateString($month))->format($labelFormat);
     }
 
-    public static function getMonthDateString($month): string
+    public static function getMonthDateString(string $month): string
     {
         return "{$month}-01 00:00:00";
     }
@@ -87,12 +87,12 @@ final class CalculatorHelper
     /**
      * @throws \Exception
      */
-    public static function getDayLabel($day, $labelFormat): string
+    public static function getDayLabel(string $day, string $labelFormat): string
     {
         return new \DateTime(self::getDayDateString($day))->format($labelFormat);
     }
 
-    public static function getDayDateString($day): string
+    public static function getDayDateString(string $day): string
     {
         return "{$day} 00:00:00";
     }
@@ -116,7 +116,7 @@ final class CalculatorHelper
         return new \DateTime(self::getWeekDateString($date))->format($labelFormat);
     }
 
-    public static function getWeekDateString($date): string
+    public static function getWeekDateString(string $date): string
     {
         if (!preg_match('/^([0-9]{4})-([0-9]{2})$/', $date, $matches)) {
             throw new \InvalidArgumentException('Invalid argument, Y-W format is required.');
@@ -174,12 +174,12 @@ final class CalculatorHelper
     /**
      * @throws \Exception
      */
-    public static function getHourLabel($hour, $labelFormat): string
+    public static function getHourLabel(string $hour, string $labelFormat): string
     {
         return new \DateTime(self::getHourDateString($hour))->format($labelFormat);
     }
 
-    public static function getHourDateString($hour): string
+    public static function getHourDateString(string $hour): string
     {
         return "{$hour}:00:00";
     }

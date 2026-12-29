@@ -39,7 +39,7 @@ final class LineChart extends AbstractChart implements ChartInterface
         private readonly ?string $dateFormat = null,
     ) {
         $this->unit       = $unit ?? $this->getTimeUnitFromDateRange($dateFrom, $dateTo);
-        $this->isTimeUnit = in_array($this->unit, ['H', 'i', 's']);
+        $this->isTimeUnit = in_array($this->unit, ['H', 'i', 's'], true);
         $this->setDateRange($dateFrom, $dateTo);
         $this->amount     = $this->countAmountFromDateRange();
         $this->generateTimeLabels($this->amount);

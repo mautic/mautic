@@ -9,9 +9,9 @@ use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Form;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Service\Attribute\Required;
 
 abstract class AbstractFormController extends CommonController
@@ -75,7 +75,7 @@ abstract class AbstractFormController extends CommonController
      * Returns view to index with a locked out message.
      *
      * @param bool   $batch          Flag if a batch action is being performed
-     * @return ($batch is true ? array : JsonResponse|RedirectResponse)
+     * @return ($batch is true ? array : Response)
      */
     protected function isLocked(array $postActionVars, object $entity, string $modelName, bool $batch = false)
     {
@@ -237,7 +237,7 @@ abstract class AbstractFormController extends CommonController
             return $vars;
         }
 
-        $returnUrl         = !empty($request->server->get('HTTP_REFERER')) ? $request->server->get('HTTP_REFERER') : '';
+        $returnUrl         = $request->server->get('HTTP_REFERER');
         $vars['returnUrl'] = $returnUrl;
 
         $urlMatcher  = explode('/s/', $returnUrl);

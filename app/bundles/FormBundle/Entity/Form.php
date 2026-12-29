@@ -64,7 +64,7 @@ class Form extends FormEntity implements UuidInterface, IdentifierInterface
     public const string TABLE_NAME  = 'forms';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['form:read', 'download:read', 'campaign:read', 'email:read'])]
     #[ORM\Id]

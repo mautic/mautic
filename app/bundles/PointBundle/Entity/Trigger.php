@@ -58,7 +58,7 @@ class Trigger extends FormEntity implements UuidInterface, IdentifierInterface
     public const string ENTITY_NAME = 'point_trigger';
 
     /**
-     * @var int
+     * @var int|null
      */
     #[Groups(['trigger:read'])]
     #[ORM\Id]

@@ -177,7 +177,7 @@ final readonly class FileManager
             ];
         } elseif ('svg' === $extension) {
             $info = $this->getSvgFileInfo($filePath, $file->getRelativePathname());
-        } elseif (in_array($extension, ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'])) {
+        } elseif (in_array($extension, ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'], true)) {
             $info = [
                 'src'  => $this->getFullUrl($file->getRelativePathname()),
                 'type' => 'document',

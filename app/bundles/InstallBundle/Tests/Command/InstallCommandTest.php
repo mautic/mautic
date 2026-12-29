@@ -10,6 +10,7 @@ use Mautic\CoreBundle\Doctrine\Connection\ConnectionWrapper;
 use Mautic\InstallBundle\Command\InstallCommand;
 use Mautic\InstallBundle\Install\InstallService;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
@@ -117,6 +118,35 @@ final class InstallCommandTest extends TestCase
         $this->assertStringNotContainsString('<strong>', $display);
         $this->assertStringNotContainsString('</strong>', $display);
         $this->assertStringNotContainsString('%min_memory_limit%', $display);
+    }
+
+    #[DataProvider('provideStartSteps')]
+    public function testCommandFailsWhenRequirementsAreNotMet(string $step): void
+    {
+        $this->installer->method('checkIfInstalled')->willReturn(false);
+        $this->installer->method('getStep')->willReturn($this->createStub(StepInterface::class));
+        $this->installer->method('checkRequirements')->willReturn(['Install and enable the <strong>bcmath</strong> extension.']);
+        $this->installer->method('checkOptionalSettings')->willReturn([]);
+        $this->installer->expects($this->never())->method('createDatabaseStep');
+        $this->installer->expects($this->never())->method('createAdminUserStep');
+        $this->installer->expects($this->never())->method('createFinalConfigStep');
+
+        $output   = new BufferedOutput();
+        $exitCode = $this->command->run(new ArrayInput(['site_url' => 'localhost', 'step' => $step]), $output);
+
+        $this->assertSame(Command::FAILURE, $exitCode);
+        $this->assertStringContainsString('Install canceled', $output->fetch());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideStartSteps(): iterable
+    {
+        yield 'requirements step' => ['0'];
+        yield 'database step' => ['1'];
+        yield 'admin user step' => ['2'];
+        yield 'final step' => ['3'];
     }
 
     public function testCommandCreatesTheInstallDirectoriesBeforeCheckingRequirements(): void

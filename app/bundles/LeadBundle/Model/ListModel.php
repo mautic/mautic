@@ -40,7 +40,6 @@ use Mautic\LeadBundle\Form\Type\ListType;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Segment\ContactSegmentService;
 use Mautic\LeadBundle\Segment\Exception\FieldNotFoundException;
-use Mautic\LeadBundle\Segment\Exception\SegmentNotFoundException;
 use Mautic\LeadBundle\Segment\Exception\TableNotFoundException;
 use Mautic\LeadBundle\Segment\Stat\ChartQuery\SegmentContactsLineChartQuery;
 use Mautic\LeadBundle\Segment\Stat\SegmentChartQueryFactory;
@@ -52,7 +51,6 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
 
 /**
  * @extends FormModel<LeadList>
@@ -157,6 +155,18 @@ class ListModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * @param LeadList $entity
+     */
+    public function togglePublishStatus(object $entity): bool
+    {
+        if ($entity->isPublished(false)) {
+            $this->dispatcher->dispatch(new ListPreUnpublishEvent($entity));
+        }
+
+        return parent::togglePublishStatus($entity);
+    }
+
+    /**
      * @param array<int> $ids
      *
      * @return array<object>
@@ -201,7 +211,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         $this->leadListRepository->setSegmentAsDeleted($id);
 
         $entity->deletedId = $id;
-        $this->dispatchEvent('on_list_delete', $entity);
+        $this->dispatcher->dispatch(new ListDeleteEvent($entity));
         $entity->setId(null);
     }
 
@@ -246,34 +256,6 @@ class ListModel extends FormModel implements GlobalSearchInterface
     public function getSoftDeletedEntity(int $id): ?LeadList
     {
         return $this->leadListRepository->getSoftDeletedEntity($id);
-    }
-
-    /**
-     * @param LeadList $entity
-     *
-     * @throws MethodNotAllowedHttpException
-     */
-    protected function dispatchEvent(string $action, object &$entity, bool $isNew = false, ?Event $event = null): ?Event
-    {
-        if ('pre_unpublish' !== $action && 'on_list_delete' !== $action) {
-            return parent::dispatchEvent($action, $entity, $isNew, $event);
-        }
-
-        if (!$entity instanceof LeadList) {
-            throw new MethodNotAllowedHttpException(['LeadList'], 'Entity must be of class LeadList()');
-        }
-
-        $event = 'pre_unpublish' === $action
-            ? new ListPreUnpublishEvent($entity, $isNew)
-            : new ListDeleteEvent($entity, $isNew);
-
-        if (!$this->dispatcher->hasListeners($event::class)) {
-            return null;
-        }
-
-        $this->dispatcher->dispatch($event);
-
-        return $event;
     }
 
     /**
@@ -371,9 +353,6 @@ class ListModel extends FormModel implements GlobalSearchInterface
             $newLeadsCount = $this->leadSegmentService->getNewLeadListLeadsCount($leadList, $batchLimiters);
         } catch (FieldNotFoundException) {
             // A field from filter does not exist anymore. Do not rebuild.
-            return 0;
-        } catch (SegmentNotFoundException) {
-            // A segment from filter does not exist anymore. Do not rebuild.
             return 0;
         } catch (TableNotFoundException $e) {
             // Invalid filter table, filter definition is not well asset or it is deleted.  Do not rebuild but log.
@@ -752,6 +731,9 @@ class ListModel extends FormModel implements GlobalSearchInterface
     /**
      * Remove a lead from lists.
      *
+     * @param Lead|array<string, mixed>|int|string $lead
+     * @param LeadList|array<int|string>          $lists
+     *
      * @throws \Exception
      */
     public function removeLead($lead, $lists, bool $manuallyRemoved = false, bool $batchProcess = false, bool $skipFindOne = false): void
@@ -994,7 +976,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
      * @param bool                 $canViewOthers
      * @param array<string, mixed> $filter
      */
-    public function getLifeCycleSegmentChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat, array $filter, $canViewOthers, $listName): array
+    public function getLifeCycleSegmentChartData(?string $unit, \DateTime $dateFrom, \DateTime $dateTo, ?string $dateFormat, array $filter, $canViewOthers, string $listName): array
     {
         $chart = new PieChart();
         $query = new ChartQuery($this->em->getConnection(), $dateFrom, $dateTo);
@@ -1029,7 +1011,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
      *
      * @return array{labels: list<string>, datasets: list<array<string, mixed>>, options: array{xAxes: array<int, array{display: bool}>, yAxes: array<int, array{display: bool}>}}
      */
-    public function getStagesBarChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
+    public function getStagesBarChartData(?string $unit, \DateTime $dateFrom, \DateTime $dateTo, ?string $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $data           = [];
         $data['values'] = [];
@@ -1093,7 +1075,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
      *
      * @return array{labels: list<string>, datasets: list<array<string, mixed>>, options: array{xAxes: array<int, array{display: bool}>, yAxes: array<int, array{display: bool}>}}
      */
-    public function getDeviceGranularityData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
+    public function getDeviceGranularityData(?string $unit, \DateTime $dateFrom, \DateTime $dateTo, ?string $dateFormat = null, array $filter = [], bool $canViewOthers = true): array
     {
         $data           = [];
         $data['values'] = [];
@@ -1158,8 +1140,8 @@ class ListModel extends FormModel implements GlobalSearchInterface
     /**
      * Get line chart data of hits.
      *
-     * @param string $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
-     * @param string $dateFormat
+     * @param string|null $unit       {@link php.net/manual/en/function.date.php#refsect1-function.date-parameters}
+     * @param string      $dateFormat
      */
     public function getSegmentContactsLineChartData($unit, \DateTime $dateFrom, \DateTime $dateTo, $dateFormat = null, array $filter = []): array
     {
@@ -1196,10 +1178,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         return $this->getEntities(['filter' => $filter]);
     }
 
-    /**
-     * @param $segmentId *
-     */
-    public function getSegmentsWithDependenciesOnSegment($segmentId, string $returnProperty = 'name'): array
+    public function getSegmentsWithDependenciesOnSegment(int $segmentId, string $returnProperty = 'name'): array
     {
         $filter = [
             'force'  => [
