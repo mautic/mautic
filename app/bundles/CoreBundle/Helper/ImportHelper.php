@@ -209,13 +209,13 @@ class ImportHelper
 
         $zip->close();
 
-        $mediaPath = $this->pathsHelper->getMediaPath().'/files/';
+        $uploadDir = rtrim((string) $this->coreParametersHelper->get('upload_dir'), '/').'/';
 
         // Process extracted files using stored file list
         foreach ($fileList as $filename) {
             $normalizedFilename = $this->normalizePath($filename);
             $sourcePath         = $tempDir.'/'.$normalizedFilename;
-            $destinationPath    = $mediaPath.substr($normalizedFilename, strlen('assets/'));
+            $destinationPath    = $uploadDir.substr($normalizedFilename, strlen('assets/'));
 
             if (str_starts_with($normalizedFilename, 'assets/')) {
                 if (is_dir($sourcePath)) {

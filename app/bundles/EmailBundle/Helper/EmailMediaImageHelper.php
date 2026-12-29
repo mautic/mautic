@@ -15,9 +15,9 @@ use Mautic\CoreBundle\Helper\PathsHelper;
  *  - on import it makes the packed files available again under the media images directory and rewrites the
  *    references to host-relative URLs so they resolve on any instance.
  *
- * The export/import plumbing restores archived assets into the media files directory, which is deny-all and
- * therefore cannot be served to the browser; the builder serves images from the media images directory, so
- * on import the files are relocated there.
+ * The export/import plumbing restores archived assets into the configured upload directory, which cannot be
+ * served to the browser; the builder serves images from the media images directory, so on import the files
+ * are relocated there.
  */
 final readonly class EmailMediaImageHelper
 {
@@ -101,7 +101,7 @@ final readonly class EmailMediaImageHelper
         $destination = $imageDir.'/'.$basename;
 
         if (!is_file($destination)) {
-            $restored = rtrim($this->pathsHelper->getMediaPath(), '/').'/files/'.$basename;
+            $restored = rtrim((string) $this->coreParametersHelper->get('upload_dir'), '/').'/'.$basename;
             if (is_file($restored)) {
                 @copy($restored, $destination);
                 $this->scrubSvg($destination);
