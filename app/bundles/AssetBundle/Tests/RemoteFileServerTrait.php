@@ -34,6 +34,28 @@ trait RemoteFileServerTrait
         return 'http://'.$this->remoteFileServerHost.'/'.$fixture;
     }
 
+    /**
+     * Returns the URL of a file on the same local server under the host name "localhost", another domain than 127.0.0.1.
+     *
+     * @param string $fixture the path of the file on the server
+     */
+    protected function serveRemoteFileFromLocalhost(string $fixture): string
+    {
+        return str_replace('127.0.0.1', 'localhost', $this->serveRemoteFile($fixture));
+    }
+
+    /**
+     * Returns the requests the local server has answered, for example "HEAD /image.jpg".
+     *
+     * @return string[]
+     */
+    protected function getRemoteFileRequests(): array
+    {
+        preg_match_all('/\[\d{3}\]: (\S+ \S+)/', (string) $this->remoteFileServer?->getErrorOutput(), $matches);
+
+        return $matches[1];
+    }
+
     #[After]
     protected function stopRemoteFileServer(): void
     {
