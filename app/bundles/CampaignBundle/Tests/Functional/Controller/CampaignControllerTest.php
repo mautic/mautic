@@ -451,7 +451,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
 
         // Mock the ExportHelper to simulate file creation failure
         $exportHelperMock = $this->createMock(ExportHelper::class);
-        $exportHelperMock->method('writeToZipFile')->willReturn('/invalid/path/to/file.zip');
+        $exportHelperMock->method('writeToZipFile')->willThrowException(new \RuntimeException('Could not save the ZIP file.'));
 
         // Use the test container to replace the service with the mock
         self::getContainer()->set(ExportHelper::class, $exportHelperMock);
