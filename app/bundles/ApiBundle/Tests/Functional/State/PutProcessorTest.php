@@ -326,11 +326,13 @@ final class PutProcessorTest extends MauticMysqlTestCase
     /**
      * A new name must not delete the permissions of a role. A request that holds permissions still replaces them.
      *
-     * @param array<string, mixed> $body
-     * @param string[]             $expectedBundles
+     * The raw permissions always list the permissions that the role holds.
+     *
+     * @param array<string, mixed>    $body
+     * @param array<string, string[]> $expectedRawPermissions
      */
     #[DataProvider('provideRoles')]
-    public function testPutOfARoleKeepsThePermissionsThatItLeavesOut(string $format, array $body, array $expectedBundles): void
+    public function testPutOfARoleKeepsThePermissionsThatItLeavesOut(string $format, array $body, array $expectedRawPermissions): void
     {
         $role            = new Role();
         $emailPermission = $this->createPermission('email', 'emails');
@@ -348,22 +350,48 @@ final class PutProcessorTest extends MauticMysqlTestCase
         $storedRole = $this->em->find(Role::class, $role->getId());
         $this->assertInstanceOf(Role::class, $storedRole);
         $this->assertSame('New name', $storedRole->getName());
-        $this->assertSame($expectedBundles, $storedRole->getPermissions()->map(static fn (Permission $permission): string => (string) $permission->getBundle())->getValues());
+        $this->assertSame(array_keys($expectedRawPermissions), $storedRole->getPermissions()->map(static fn (Permission $permission): string => $permission->getBundle().':'.$permission->getName())->getValues());
+        $this->assertSame($expectedRawPermissions, $storedRole->getRawPermissions());
     }
 
     /**
-     * @return iterable<string, array{string, array<string, mixed>, string[]}>
+     * @return iterable<string, array{string, array<string, mixed>, array<string, string[]>}>
      */
     public static function provideRoles(): iterable
     {
-        $name        = ['name' => 'New name'];
-        $permissions = ['permissions' => ['data' => [['type' => 'Permission', 'id' => 'email permission']]]];
+        $name              = ['name' => 'New name'];
+        $permissions       = ['permissions' => ['data' => [['type' => 'Permission', 'id' => 'email permission']]]];
+        $emailPermission   = ['email:emails' => ['viewown']];
+        $storedPermissions = $emailPermission + ['page:pages' => ['viewown']];
+        $rawPermissions    = ['rawPermissions' => ['page:pages' => ['full']]];
 
-        yield 'JSON-LD without permissions' => ['application/ld+json', $name, ['email', 'page']];
-        yield 'JSON-LD with one permission' => ['application/ld+json', $name + ['permissions' => ['email permission']], ['email']];
+        yield 'JSON-LD without permissions' => ['application/ld+json', $name, $storedPermissions];
+        yield 'JSON-LD with one permission' => ['application/ld+json', $name + ['permissions' => ['email permission']], $emailPermission];
         yield 'JSON-LD with an empty list' => ['application/ld+json', $name + ['permissions' => []], []];
-        yield 'JSON:API without permissions' => ['application/vnd.api+json', ['data' => ['type' => 'Role', 'attributes' => $name]], ['email', 'page']];
-        yield 'JSON:API with one permission' => ['application/vnd.api+json', ['data' => ['type' => 'Role', 'attributes' => $name, 'relationships' => $permissions]], ['email']];
+        yield 'JSON-LD with only raw permissions' => ['application/ld+json', $name + $rawPermissions, $storedPermissions];
+        yield 'JSON-LD with one permission and other raw permissions' => ['application/ld+json', $name + ['permissions' => ['email permission']] + $rawPermissions, $emailPermission];
+        yield 'JSON:API without permissions' => ['application/vnd.api+json', ['data' => ['type' => 'Role', 'attributes' => $name]], $storedPermissions];
+        yield 'JSON:API with one permission' => ['application/vnd.api+json', ['data' => ['type' => 'Role', 'attributes' => $name, 'relationships' => $permissions]], $emailPermission];
+    }
+
+    /**
+     * A role can hold a permission of a plugin that is gone. Mautic has no names for its levels, so the raw permissions leave it out.
+     */
+    public function testPutOfARoleWithThePermissionOfARemovedPlugin(): void
+    {
+        $role = new Role();
+        $role->setName('Role');
+        $role->setRawPermissions([]);
+        $role->addPermission($this->createPermission('removedplugin', 'items'));
+        $role->addPermission($this->createPermission('email', 'emails'));
+        $this->saveAndClear($role);
+
+        $this->sendPut('/api/v2/roles/'.$role->getId(), ['name' => 'New name', 'rawPermissions' => []]);
+
+        $storedRole = $this->em->find(Role::class, $role->getId());
+        $this->assertInstanceOf(Role::class, $storedRole);
+        $this->assertCount(2, $storedRole->getPermissions());
+        $this->assertSame(['email:emails' => ['viewown']], $storedRole->getRawPermissions());
     }
 
     public function testPutKeepsAValueWhenTheSetterDoesNotTakeNull(): void
