@@ -11,6 +11,7 @@ use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Event\ReportFilterConditionEvent;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
 use Mautic\ReportBundle\Helper\RelativeDateHelper;
+use Mautic\ReportBundle\Helper\SortExpressionHelper;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -91,7 +92,12 @@ final class MauticReportBuilder implements ReportBuilderInterface
         'OR', 'NOT', 'NULL', 'IS', 'IN', 'LIKE', 'BETWEEN', 'EXISTS', 'DISTINCT',
         'AS', 'ASC', 'DESC', 'INTERVAL', 'DAY', 'DAYOFWEEK', 'DAYOFMONTH',
         'DAYOFYEAR', 'HOUR', 'MINUTE', 'SECOND', 'WEEK', 'MONTH', 'QUARTER',
-        'YEAR', 'TRUE', 'FALSE',
+        'YEAR', 'TRUE', 'FALSE', 'FOR', 'BOTH', 'LEADING', 'TRAILING', 'OVER',
+        'PARTITION', 'BY', 'ORDER', 'ROWS', 'RANGE', 'UNBOUNDED', 'PRECEDING',
+        'FOLLOWING', 'CURRENT', 'ROW', 'CURRENT_DATE', 'CURRENT_TIME',
+        'CURRENT_TIMESTAMP', 'LOCALTIME', 'LOCALTIMESTAMP',
+        'YEAR_MONTH', 'DAY_HOUR', 'DAY_MINUTE', 'DAY_SECOND',
+        'HOUR_MINUTE', 'HOUR_SECOND', 'MINUTE_SECOND',
     ];
 
     /**
@@ -104,6 +110,17 @@ final class MauticReportBuilder implements ReportBuilderInterface
     ];
 
     private ?string $contentTemplate = null;
+
+    /**
+     * Sort mapping built while configuring the query: normalized sort
+     * expression (column, alias, formula or aggregator header) to the SQL
+     * expression a sort on it must order by. ReportModel reuses this map
+     * instead of rebuilding its own, so a listener alias or a grouped date
+     * resolves exactly as the builder rewrote it.
+     *
+     * @var array<string, string>
+     */
+    private array $sortTargets = [];
 
     public function __construct(
         private readonly EventDispatcherInterface $dispatcher,
@@ -118,10 +135,20 @@ final class MauticReportBuilder implements ReportBuilderInterface
      */
     public function getQuery(array $options): TrackingQueryBuilder
     {
-        $queryBuilder = $this->configureBuilder($options);
+        // A failed call must not leave the previous call's mapping behind
+        // for a caller reusing this builder to sanitize sorts against.
+        $this->sortTargets = [];
 
-        if (!array_key_exists('select', $queryBuilder->getQueryParts())) {
-            throw new InvalidReportQueryException('Only SELECT statements are valid');
+        try {
+            $queryBuilder = $this->configureBuilder($options);
+
+            if (!array_key_exists('select', $queryBuilder->getQueryParts())) {
+                throw new InvalidReportQueryException('Only SELECT statements are valid');
+            }
+        } catch (\Throwable $exception) {
+            $this->sortTargets = [];
+
+            throw $exception;
         }
 
         return $queryBuilder;
@@ -133,6 +160,16 @@ final class MauticReportBuilder implements ReportBuilderInterface
     public function getContentTemplate(): ?string
     {
         return $this->contentTemplate;
+    }
+
+    /**
+     * The sort mapping from the last getQuery() call.
+     *
+     * @return array<string, string>
+     */
+    public function getSortTargets(): array
+    {
+        return $this->sortTargets;
     }
 
     /**
@@ -200,38 +237,38 @@ final class MauticReportBuilder implements ReportBuilderInterface
             }
         }
 
-        // Build ORDER BY clause
-        $orderByColumns = [];
+        // Build ORDER BY clause. Accepted shapes: a single expression string
+        // (possibly several comma-separated sorts), a ['column' =>, 'direction' =>]
+        // pair, a flat [column, direction] pair, a list of expression strings, or
+        // a list of [column, direction] pairs. Directions are normalized so a
+        // malformed saved order can neither warn nor inject SQL.
         if (!empty($options['order'])) {
-            if (is_array($options['order'])) {
-                if (isset($options['order']['column'])) {
-                    $queryBuilder->orderBy($options['order']['column'], $options['order']['direction']);
-                    $orderByColumns[] = $options['order']['column'];
-                } elseif (!empty($options['order'][0][1])) {
-                    [$column, $dir] = $options['order'];
-                    $queryBuilder->orderBy($column, $dir);
-                    $orderByColumns[] = $column;
+            $firstOrder = true;
+            foreach ($this->normalizeOrderOptions($options['order']) as [$orderColumn, $orderDirection]) {
+                if ($firstOrder) {
+                    $queryBuilder->orderBy($orderColumn, $orderDirection);
+                    $firstOrder = false;
                 } else {
-                    foreach ($options['order'] as $order) {
-                        $queryBuilder->orderBy($order);
-
-                        if (is_string($order)) {
-                            $orderByColumns[] = $order;
-                        }
-                    }
+                    $queryBuilder->addOrderBy($orderColumn, $orderDirection);
                 }
-            } else {
-                $queryBuilder->orderBy($options['order']);
-                $orderByColumns[] = $options['order'];
             }
         } elseif ($order = $this->entity->getTableOrder()) {
             foreach ($order as $o) {
-                if (!empty($options['columns'][$o['column']]['formula'])) {
-                    $queryBuilder->orderBy($options['columns'][$o['column']]['formula'], $o['direction']);
-                    $orderByColumns[] = $options['columns'][$o['column']]['formula'];
-                } elseif (!empty($o['column'])) {
-                    $queryBuilder->orderBy($o['column'], $o['direction']);
-                    $orderByColumns[] = $o['column'];
+                if (!is_array($o) || empty($o['column']) || !is_string($o['column'])) {
+                    continue;
+                }
+                if (in_array($o['column'], $this->entity->getGroupBy() ?: [], true)
+                    && !isset($options['columns'][$o['column']])) {
+                    // Saved sort on a grouping field that has since been
+                    // removed: skip it like the grouping itself below,
+                    // instead of failing on the unknown column.
+                    continue;
+                }
+                $direction = $this->normalizeOrderDirection($o['direction'] ?? null);
+                if (!empty($options['columns'][$o['column']]['formula']) && is_string($options['columns'][$o['column']]['formula'])) {
+                    $queryBuilder->addOrderBy($options['columns'][$o['column']]['formula'], $direction);
+                } else {
+                    $queryBuilder->addOrderBy($o['column'], $direction);
                 }
             }
         }
@@ -241,16 +278,30 @@ final class MauticReportBuilder implements ReportBuilderInterface
             $groupByColumns = [];
 
             foreach ($groupByOptions as $groupBy) {
-                if (isset($options['columns'][$groupBy])) {
-                    $fieldOptions = $options['columns'][$groupBy];
-
-                    if (isset($fieldOptions['groupByFormula'])) {
-                        $groupByColumns[] = $fieldOptions['groupByFormula'];
-                    } elseif (isset($fieldOptions['formula'])) {
-                        $groupByColumns[] = $fieldOptions['formula'];
-                    } else {
-                        $groupByColumns[] = $groupBy;
-                    }
+                if (!is_string($groupBy) || '' === $groupBy) {
+                    continue;
+                }
+                $fieldOptions = $options['columns'][$groupBy] ?? null;
+                if (!is_array($fieldOptions)) {
+                    // The grouping field no longer exists (e.g. removed
+                    // after the report was saved): skip it and keep the
+                    // valid groups instead of failing the whole report
+                    // on an unknown column.
+                    continue;
+                }
+                if (isset($fieldOptions['groupByFormula']) && is_string($fieldOptions['groupByFormula'])) {
+                    $groupByColumns[] = $fieldOptions['groupByFormula'];
+                } elseif (array_key_exists('channelData', $fieldOptions) && is_array($fieldOptions['channelData'])) {
+                    // channel.* is virtual; group by the CASE expression that
+                    // resolves it, never by the unknown channel column itself.
+                    $groupByColumns[] = trim(SortExpressionHelper::buildChannelCaseSelect($fieldOptions['channelData']));
+                } elseif (isset($fieldOptions['formula']) && is_string($fieldOptions['formula'])
+                    && !$this->hasOuterAggregate($fieldOptions['formula'])) {
+                    $groupByColumns[] = $fieldOptions['formula'];
+                } else {
+                    // A formula that already aggregates (MAX(fs.name)) cannot
+                    // be a GROUP BY expression; group by the underlying field.
+                    $groupByColumns[] = $groupBy;
                 }
             }
 
@@ -278,64 +329,540 @@ final class MauticReportBuilder implements ReportBuilderInterface
         }
 
         $selectColumns            = [];
-        $aggregators              = $this->entity->getAggregators();
+        $aggregators              = array_values(array_filter(
+            $this->entity->getAggregators(),
+            static fn (mixed $aggregator): bool => is_array($aggregator)
+                && isset($aggregator['function'], $aggregator['column'])
+                && is_string($aggregator['column']) && '' !== $aggregator['column']
+                && in_array(strtoupper((string) $aggregator['function']), ['COUNT', 'AVG', 'SUM', 'MIN', 'MAX'], true)
+        ));
         $groupByColumns           = $queryBuilder->getQueryPart('groupBy') ?? [];
         $groupByColumnsKeys       = array_flip($groupByColumns);
         $aggregatorFieldKeys      = $groupByOptions && $aggregators
             ? array_flip(array_column($aggregators, 'column'))
             : [];
         $ungroupedSelectColumns   = [];
-        $expressionSelectColumns = [];
+        $expressionSelectColumns  = [];
+        $aggregateSafeExpressions = [];
+        $aggregateSafeSortTargets = [];
+        $fields                   = [];
+        $listenerSelectColumns    = $event->getSelectColumns();
 
         // Build SELECT clause
-        if (!$event->getSelectColumns()) {
-            $fields           = $this->entity->getColumns();
-            $groupByFieldKeys = $groupByOptions !== [] ? array_flip($groupByOptions) : [];
-
-            foreach ($fields as $field) {
-                // With GROUP BY + aggregators, a column listed only for COUNT/AVG must not
-                // also appear as a raw SELECT (ONLY_FULL_GROUP_BY rejects ph.id when grouped
-                // by ph.url). Columns not in groupBy but functionally dependent (e.g. e.subject
-                // when grouped by e.id) must remain in SELECT.
-                if ($groupByOptions && !isset($groupByFieldKeys[$field]) && isset($aggregatorFieldKeys[$field])) {
+        if (!$listenerSelectColumns) {
+            foreach ($this->entity->getColumns() as $field) {
+                if (!is_string($field) || !isset($options['columns'][$field]) || !is_array($options['columns'][$field])) {
+                    // Not actually displayed (no definition): leave it out of
+                    // $fields so a sort on it is treated as hidden below.
                     continue;
                 }
+                $fields[]     = $field;
+                $fieldOptions = $options['columns'][$field];
+                $alias        = isset($fieldOptions['alias']) && is_string($fieldOptions['alias']) ? $fieldOptions['alias'] : null;
+                $prefix       = isset($fieldOptions['prefix']) && is_scalar($fieldOptions['prefix']) ? (string) $fieldOptions['prefix'] : '';
+                $suffix       = isset($fieldOptions['suffix']) && is_scalar($fieldOptions['suffix']) ? (string) $fieldOptions['suffix'] : '';
 
-                if (isset($options['columns'][$field])) {
-                    $fieldOptions = $options['columns'][$field];
+                // A displayed column that is also an aggregator target (e.g.
+                // e.id shown next to COUNT(e.id), or the Unique clicks formula
+                // shown next to its count) must not be dropped from SELECT, or
+                // the template loses the alias it renders (e_id) and grouped
+                // reports crash. It also must not join GROUP BY, directly or
+                // through a formula's base columns, or the aggregate's
+                // grouping level changes (COUNT would count per id / per
+                // click value). Selecting it aggregate-safe keeps the alias
+                // present and the query ONLY_FULL_GROUP_BY-safe without
+                // touching grouping or the aggregate result. The value is
+                // shown only when the group holds a single distinct one;
+                // with several, the cell is empty instead of picking one.
+                $isGroupedField = in_array($field, $groupByOptions ?: [], true)
+                    || isset($groupByColumnsKeys[$field])
+                    || (isset($fieldOptions['formula']) && isset($groupByColumnsKeys[$fieldOptions['formula']]))
+                    || (isset($fieldOptions['groupByFormula']) && isset($groupByColumnsKeys[$fieldOptions['groupByFormula']]));
 
-                    if (array_key_exists('channelData', $fieldOptions)) {
-                        $selectText = $this->buildCaseSelect($fieldOptions['channelData']);
-                        $expressionSelectColumns[] = $selectText;
+                $aggregateSafeExpression = null;
+                $sortTargetExpression    = null;
+                $sortBaseExpression      = null;
+
+                if (array_key_exists('channelData', $fieldOptions) && is_array($fieldOptions['channelData'])) {
+                    $selectText     = trim(SortExpressionHelper::buildChannelCaseSelect($fieldOptions['channelData']));
+                    $isGroupedField = $isGroupedField || isset($groupByColumnsKeys[$selectText]);
+
+                    if (isset($aggregatorFieldKeys[$field]) && !$isGroupedField) {
+                        $aggregateSafeExpressions[] = $selectText;
+                        $aggregateSafeExpression    = $selectText;
+                        $selectText                 = $this->buildAggregateSafeSelect($selectText);
+                    } elseif ($isGroupedField) {
+                        // Already the grouping expression: completing GROUP BY
+                        // with its base columns would split the channel groups.
+                        $sortTargetExpression = $selectText;
                     } else {
-                        // If there is a group by, and this field has groupByFormula
-                        if (isset($fieldOptions['groupByFormula']) && isset($groupByColumnsKeys[$fieldOptions['groupByFormula']])) {
-                            $selectText = $fieldOptions['groupByFormula'];
-                        } elseif (isset($fieldOptions['formula'])) {
-                            $selectText = $fieldOptions['formula'];
-                            // The expression itself is not a groupable column; the
-                            // completion pass below groups its base columns instead.
-                            $expressionSelectColumns[] = $selectText;
-                        } else {
-                            $selectText                = $this->sanitizeColumnName($field);
-                            $ungroupedSelectColumns[] = $field;
+                        $expressionSelectColumns[] = $selectText;
+                        // channel.* is virtual: a sort on the field itself
+                        // must resolve to the selected alias / CASE, never
+                        // the unknown channel column.
+                        $sortTargetExpression = $selectText;
+                        $sortBaseExpression   = $selectText;
+                    }
+                } elseif (isset($fieldOptions['groupByFormula']) && is_string($fieldOptions['groupByFormula'])
+                    && isset($groupByColumnsKeys[$fieldOptions['groupByFormula']])) {
+                    $selectText           = $fieldOptions['groupByFormula'];
+                    $sortTargetExpression = $selectText;
+                } elseif (isset($fieldOptions['formula']) && is_string($fieldOptions['formula'])) {
+                    $selectText = $fieldOptions['formula'];
+
+                    if (isset($aggregatorFieldKeys[$field]) && !$isGroupedField && $this->canWrapAggregateSafe($selectText)) {
+                        $aggregateSafeExpressions[] = $selectText;
+                        $aggregateSafeExpression    = $selectText;
+                        $selectText                 = $this->buildAggregateSafeSelect($selectText);
+                    } elseif ($isGroupedField && isset($groupByColumnsKeys[$selectText])) {
+                        // Grouped by this very formula: its base columns must
+                        // not refine the grouping (NULL vs 0 would split).
+                        $sortTargetExpression = $selectText;
+                    } else {
+                        // The expression itself is not a groupable column; the
+                        // completion pass below groups its base columns instead.
+                        // An aggregator target whose formula cannot be wrapped
+                        // (it already aggregates) also lands here; extraction
+                        // skips aggregate arguments, so grouping is untouched.
+                        $expressionSelectColumns[] = $selectText;
+                        if (isset($aggregatorFieldKeys[$field]) && !$isGroupedField) {
+                            $sortTargetExpression = $selectText;
+                            $sortBaseExpression   = $selectText;
                         }
                     }
+                } elseif (isset($aggregatorFieldKeys[$field]) && !$isGroupedField) {
+                    $aggregateSafeExpression = $this->sanitizeColumnName($field);
+                    $selectText              = $this->buildAggregateSafeSelect($aggregateSafeExpression);
+                } else {
+                    $selectText               = $this->sanitizeColumnName($field);
+                    $ungroupedSelectColumns[] = $field;
+                }
 
-                    // support for prefix and suffix to value in query
-                    $prefix     = $fieldOptions['prefix'] ?? '';
-                    $suffix     = $fieldOptions['suffix'] ?? '';
-                    if ($prefix || $suffix) {
-                        $selectText = "CONCAT('".$prefix."', ".$selectText.",'".$suffix."')";
+                if (null !== $aggregateSafeExpression || null !== $sortTargetExpression) {
+                    // A saved sort on this column must order by the selected
+                    // alias (or the aggregate-safe/grouping expression when
+                    // there is no alias), not the raw expression: the raw
+                    // formula is not grouped, so MySQL rejects it under
+                    // ONLY_FULL_GROUP_BY, and grouping by it would split the
+                    // aggregate. With a prefix/suffix the alias is display
+                    // text ('9%' sorts after '10%'), so order numerically by
+                    // the underlying value instead.
+                    $sortExpression = $aggregateSafeExpression ?? $sortTargetExpression;
+                    $sortBase       = $sortBaseExpression ?? $sortExpression;
+                    $sortTarget     = $alias
+                        ?? (null !== $aggregateSafeExpression
+                            ? $this->buildAggregateSafeSelect($aggregateSafeExpression)
+                            : $sortTargetExpression);
+                    if ('' !== $prefix || '' !== $suffix) {
+                        $sortTarget = (null !== $aggregateSafeExpression
+                            ? $this->buildAggregateSafeSelect($sortBase)
+                            : $sortBase).' + 0';
                     }
 
-                    if (isset($fieldOptions['alias'])) {
-                        $selectText .= ' AS '.$fieldOptions['alias'];
+                    $aggregateSafeSortTargets[SortExpressionHelper::normalize($field)]          = $sortTarget;
+                    $aggregateSafeSortTargets[SortExpressionHelper::normalize($sortExpression)] = $sortTarget;
+                    if (isset($fieldOptions['formula']) && is_string($fieldOptions['formula'])) {
+                        $aggregateSafeSortTargets[SortExpressionHelper::normalize($fieldOptions['formula'])] = $sortTarget;
                     }
+                    if (isset($fieldOptions['groupByFormula']) && is_string($fieldOptions['groupByFormula'])) {
+                        $aggregateSafeSortTargets[SortExpressionHelper::normalize($fieldOptions['groupByFormula'])] = $sortTarget;
+                    }
+                    if (null !== $alias) {
+                        $aggregateSafeSortTargets[SortExpressionHelper::normalize($alias)] = $sortTarget;
+                    }
+                } elseif (null !== $alias || (isset($fieldOptions['formula']) && is_string($fieldOptions['formula']))) {
+                    // Sorting by a plain displayed alias must not pull the
+                    // alias into GROUP BY (grouping by the displayed value,
+                    // or an invalid group function for aggregate formulas).
+                    // A saved table order on a formula column reaches the
+                    // sanitizer as the formula text itself, so the formula
+                    // (and the virtual field name) must resolve too, or the
+                    // sort is dropped; the SELECT completion below already
+                    // groups the formula's base columns.
+                    $sortTarget = $alias ?? $fieldOptions['formula'];
+                    if ('' !== $prefix || '' !== $suffix) {
+                        $sortTarget = $this->baseExpression($field, $fieldOptions).' + 0';
+                    }
+                    if (null !== $alias) {
+                        $aggregateSafeSortTargets[SortExpressionHelper::normalize($alias)] ??= $sortTarget;
+                    }
+                    if (isset($fieldOptions['formula']) && is_string($fieldOptions['formula'])) {
+                        $aggregateSafeSortTargets[SortExpressionHelper::normalize($field)]                 ??= $sortTarget;
+                        $aggregateSafeSortTargets[SortExpressionHelper::normalize($fieldOptions['formula'])] ??= $sortTarget;
+                    }
+                }
 
-                    $selectColumns[] = $selectText;
+                // support for prefix and suffix to value in query
+                if ('' !== $prefix || '' !== $suffix) {
+                    $selectText = "CONCAT('".$prefix."', ".$selectText.",'".$suffix."')";
+                }
+
+                if (null !== $alias) {
+                    $selectText .= ' AS '.$alias;
+                }
+
+                $selectColumns[] = $selectText;
+            }
+        }
+
+        if ($listenerSelectColumns) {
+            // A listener supplied its own SELECT columns, so the displayed
+            // fields are the listener's, not the report entity's. Derive them
+            // (field name from the key, the expression, or its alias) so the
+            // hidden-sort pass below does not treat displayed columns as
+            // hidden, and $fields is always initialized either way.
+            foreach ($listenerSelectColumns as $listenerKey => $listenerColumn) {
+                if (!is_string($listenerColumn)) {
+                    continue;
+                }
+                $listenerExpression = trim($listenerColumn);
+                $listenerAlias      = null;
+                if (preg_match('/^(.*\S)\s+AS\s+(?:`([^`]+)`|\'([^\']+)\'|"([^"]+)"|(\w+))$/i', $listenerExpression, $matches)) {
+                    $listenerExpression = trim($matches[1]);
+                    $listenerAlias      = '' !== ($matches[2] ?? '') ? $matches[2]
+                        : ('' !== ($matches[3] ?? '') ? $matches[3]
+                        : ('' !== ($matches[4] ?? '') ? $matches[4] : $matches[5]));
+                } elseif (preg_match('/^([\w.`]+)\s+(?:`([^`]+)`|(\w+))$/', $listenerExpression, $matches)) {
+                    $listenerExpression = $matches[1];
+                    $listenerAlias      = '' !== ($matches[2] ?? '') ? $matches[2] : $matches[3];
+                }
+                $listenerField = is_string($listenerKey) ? $listenerKey : null;
+                if (null === $listenerField) {
+                    $normalizedExpression = SortExpressionHelper::normalize(SortExpressionHelper::unwrapParentheses($listenerExpression));
+                    foreach ($options['columns'] ?? [] as $optionField => $optionDefinition) {
+                        if (!is_array($optionDefinition)) {
+                            continue;
+                        }
+                        // A missing alias must never match: null === null would
+                        // pin the column to the first alias-less definition.
+                        if (SortExpressionHelper::normalize((string) $optionField) === $normalizedExpression
+                            || (null !== $listenerAlias && ($optionDefinition['alias'] ?? null) === $listenerAlias)
+                            || (isset($optionDefinition['formula']) && is_string($optionDefinition['formula']) && SortExpressionHelper::normalize($optionDefinition['formula']) === $normalizedExpression)
+                            || (isset($optionDefinition['groupByFormula']) && is_string($optionDefinition['groupByFormula']) && SortExpressionHelper::normalize($optionDefinition['groupByFormula']) === $normalizedExpression)
+                            || (isset($optionDefinition['channelData']) && is_array($optionDefinition['channelData'])
+                                && SortExpressionHelper::normalize(trim(SortExpressionHelper::buildChannelCaseSelect($optionDefinition['channelData']))) === $normalizedExpression)) {
+                            $listenerField = $optionField;
+                            break;
+                        }
+                    }
+                }
+                if (null === $listenerField) {
+                    continue;
+                }
+                $fields[]   = $listenerField;
+                $definition = $options['columns'][$listenerField] ?? [];
+                if (!is_array($definition)) {
+                    $definition = [];
+                }
+                $isAggregatorTarget = isset($aggregatorFieldKeys[$listenerField]);
+                $isGroupedField     = in_array($listenerField, $groupByOptions ?: [], true);
+                $isChannelField     = isset($definition['channelData']) && is_array($definition['channelData']);
+                $hasFormula         = isset($definition['formula']) && is_string($definition['formula']);
+                $definitionAlias    = isset($definition['alias']) && is_string($definition['alias']) ? $definition['alias'] : null;
+                $hasAffix           = !empty($definition['prefix']) || !empty($definition['suffix']);
+                // The value actually selected: when the listener expression
+                // differs from the definition's base (DATE(es.date_sent)
+                // for a date column), sorting must follow the listener
+                // expression, not the raw underlying column.
+                $listenerBase = SortExpressionHelper::normalize(SortExpressionHelper::unwrapParentheses($listenerExpression))
+                    === SortExpressionHelper::normalize($listenerField)
+                    ? $this->baseExpression($listenerField, $definition)
+                    : $listenerExpression;
+
+                if (!$isAggregatorTarget && !$isGroupedField && !isset($definition['groupByFormula'])) {
+                    // Plain listener column. A differing listener alias is
+                    // still a selected alias: without a mapping entry the
+                    // sanitizer drops a sort on it (or on the definition
+                    // alias) and the GROUP BY completion groups by that
+                    // unknown alias. The plain field itself keeps the
+                    // completion/model path, except for virtual channel
+                    // and formula fields, which must never reach the SQL.
+                    if (null !== $listenerAlias) {
+                        $sortTarget = $hasAffix
+                            ? $this->baseExpression($listenerField, $definition).' + 0'
+                            : (preg_match('/^\w+$/', $listenerAlias)
+                                ? $listenerAlias
+                                : '`'.str_replace('`', '``', $listenerAlias).'`');
+                        $aggregateSafeSortTargets[SortExpressionHelper::normalize($listenerAlias)] ??= $sortTarget;
+                        if (null !== $definitionAlias) {
+                            $aggregateSafeSortTargets[SortExpressionHelper::normalize($definitionAlias)] ??= $sortTarget;
+                        }
+                        if ($isChannelField || $hasFormula) {
+                            $aggregateSafeSortTargets[SortExpressionHelper::normalize($listenerField)]      = $sortTarget;
+                            $aggregateSafeSortTargets[SortExpressionHelper::normalize($listenerExpression)] = $sortTarget;
+                            if ($hasFormula) {
+                                $aggregateSafeSortTargets[SortExpressionHelper::normalize($definition['formula'])] = $sortTarget;
+                            }
+                        }
+                    } elseif ($isChannelField || $hasFormula) {
+                        $base       = $isChannelField
+                            ? trim(SortExpressionHelper::buildChannelCaseSelect($definition['channelData']))
+                            : $definition['formula'];
+                        $sortTarget = $groupByColumns && $this->canWrapAggregateSafe($base)
+                            ? $this->buildAggregateSafeSelect($base)
+                            : $base;
+                        if ($hasAffix) {
+                            $sortTarget .= ' + 0';
+                        }
+                        $aggregateSafeSortTargets[SortExpressionHelper::normalize($listenerField)] = $sortTarget;
+                        $aggregateSafeSortTargets[SortExpressionHelper::normalize($base)]          = $sortTarget;
+                        if (null !== $definitionAlias) {
+                            $aggregateSafeSortTargets[SortExpressionHelper::normalize($definitionAlias)] = $sortTarget;
+                        }
+                    }
+                    continue;
+                }
+                // A listener alias is a selected alias, so sorting by it is
+                // valid even when it differs from the definition's alias;
+                // ReportModel reuses this mapping, so it recognizes it too.
+                // With no alias at all, sort by the aggregate-safe/grouping
+                // expression instead.
+                if (null !== $listenerAlias) {
+                    $sortTarget = preg_match('/^\w+$/', $listenerAlias)
+                        ? $listenerAlias
+                        : '`'.str_replace('`', '``', $listenerAlias).'`';
+                } elseif ($isGroupedField) {
+                    $sortTarget = $this->groupingExpression($listenerField, $definition);
+                } else {
+                    $sortTarget = $this->canWrapAggregateSafe($listenerBase)
+                        ? $this->buildAggregateSafeSelect($listenerBase)
+                        : $listenerBase;
+                }
+                if ($hasAffix) {
+                    $base       = $isGroupedField
+                        ? $this->groupingExpression($listenerField, $definition)
+                        : $listenerBase;
+                    $sortTarget = ($isGroupedField || !$this->canWrapAggregateSafe($base)
+                        ? $base
+                        : $this->buildAggregateSafeSelect($base)).' + 0';
+                }
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($listenerField)]      = $sortTarget;
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($listenerExpression)] = $sortTarget;
+                if (null !== $listenerAlias) {
+                    $aggregateSafeSortTargets[SortExpressionHelper::normalize($listenerAlias)] = $sortTarget;
+                }
+                if (null !== $definitionAlias) {
+                    $aggregateSafeSortTargets[SortExpressionHelper::normalize($definitionAlias)] = $sortTarget;
+                }
+                if ($hasFormula) {
+                    $aggregateSafeSortTargets[SortExpressionHelper::normalize($definition['formula'])] = $sortTarget;
+                }
+                if (isset($definition['groupByFormula']) && is_string($definition['groupByFormula'])) {
+                    $aggregateSafeSortTargets[SortExpressionHelper::normalize($definition['groupByFormula'])] = $sortTarget;
                 }
             }
+            $fields = array_values(array_unique($fields));
+        }
+
+        // Saved sorts may target columns that are not displayed: an ungrouped
+        // aggregator target sorts by its aggregate-safe expression, and a
+        // grouped groupByFormula column by the grouping expression, instead
+        // of the raw column (ONLY_FULL_GROUP_BY / defeated DATE grouping).
+        foreach (array_keys($aggregatorFieldKeys) as $aggregatorField) {
+            if (!is_string($aggregatorField) || in_array($aggregatorField, $fields, true)
+                || in_array($aggregatorField, $groupByOptions ?: [], true)) {
+                continue;
+            }
+            $definition = $options['columns'][$aggregatorField] ?? [];
+            if (!is_array($definition)) {
+                $definition = [];
+            }
+            // No definition is fine: a plain hidden aggregator target (e.g.
+            // ph.id ordered while grouping by ph.url) still sorts by its
+            // aggregate-safe expression, never the raw column. A formula that
+            // already aggregates sorts by itself; wrapping it would nest
+            // aggregate functions.
+            $expression = $this->baseExpression($aggregatorField, $definition);
+            $target     = $this->canWrapAggregateSafe($expression)
+                ? $this->buildAggregateSafeSelect($expression)
+                : $expression;
+            if (!empty($definition['prefix']) || !empty($definition['suffix'])) {
+                $target .= ' + 0';
+            }
+            $aggregateSafeSortTargets[SortExpressionHelper::normalize($aggregatorField)] = $target;
+            $aggregateSafeSortTargets[SortExpressionHelper::normalize($expression)]      = $target;
+            if (isset($definition['alias']) && is_string($definition['alias'])) {
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($definition['alias'])] = $target;
+            }
+            if (isset($definition['groupByFormula']) && is_string($definition['groupByFormula'])) {
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($definition['groupByFormula'])] = $target;
+            }
+        }
+        foreach ($groupByOptions ?: [] as $groupedField) {
+            if (!is_string($groupedField) || in_array($groupedField, $fields, true)) {
+                continue;
+            }
+            $definition = $options['columns'][$groupedField] ?? [];
+            if (!is_array($definition)) {
+                $definition = [];
+            }
+            // Hidden grouped column: sort by its grouping expression (DATE()
+            // for date columns, the CASE for channel columns, the formula
+            // for formula columns), never the raw column.
+            $target = $this->groupingExpression($groupedField, $definition);
+            if (!empty($definition['prefix']) || !empty($definition['suffix'])) {
+                $target .= ' + 0';
+            }
+            $aggregateSafeSortTargets[SortExpressionHelper::normalize($groupedField)] = $target;
+            $aggregateSafeSortTargets[SortExpressionHelper::normalize($target)]       = $target;
+            if (isset($definition['alias']) && is_string($definition['alias'])) {
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($definition['alias'])] = $target;
+            }
+            if (isset($definition['formula']) && is_string($definition['formula'])) {
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($definition['formula'])] = $target;
+            }
+            if (isset($definition['groupByFormula']) && is_string($definition['groupByFormula'])) {
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($definition['groupByFormula'])] = $target;
+            }
+        }
+        // Hidden channel columns are virtual even when neither grouped nor
+        // aggregated: a sort on one resolves to its CASE expression (wrapped
+        // aggregate-safe when the report is grouped), never channel.* itself.
+        foreach ($options['columns'] ?? [] as $channelField => $definition) {
+            if (!is_string($channelField) || !is_array($definition)
+                || !isset($definition['channelData']) || !is_array($definition['channelData'])
+                || in_array($channelField, $fields, true)
+                || isset($aggregateSafeSortTargets[SortExpressionHelper::normalize($channelField)])) {
+                continue;
+            }
+            $expression = trim(SortExpressionHelper::buildChannelCaseSelect($definition['channelData']));
+            $target     = $groupByColumns ? $this->buildAggregateSafeSelect($expression) : $expression;
+            if (!empty($definition['prefix']) || !empty($definition['suffix'])) {
+                $target .= ' + 0';
+            }
+            $aggregateSafeSortTargets[SortExpressionHelper::normalize($channelField)] = $target;
+            $aggregateSafeSortTargets[SortExpressionHelper::normalize($expression)]   = $target;
+            if (isset($definition['alias']) && is_string($definition['alias'])) {
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($definition['alias'])] = $target;
+            }
+        }
+
+        // A saved table order may target a column that is not displayed:
+        // for a formula column it reaches the sanitizer as the formula
+        // text, and a stale session sort may still name its alias. Neither
+        // is an allowed column name, so without a mapping entry the sort
+        // is dropped and the GROUP BY completion groups by the unknown
+        // alias/formula base columns. Resolve both to the underlying value
+        // (aggregate-safe when grouped, so the aggregate grouping level
+        // does not change), without hijacking a displayed sort or a sort
+        // naming another column.
+        $definitionFieldKeys = [];
+        foreach ($options['columns'] ?? [] as $definitionField => $definition) {
+            if (is_string($definitionField)) {
+                $definitionFieldKeys[SortExpressionHelper::normalize($definitionField)] = true;
+            }
+        }
+        foreach ($options['columns'] ?? [] as $hiddenField => $definition) {
+            if (!is_string($hiddenField) || !is_array($definition)
+                || in_array($hiddenField, $fields, true)) {
+                continue;
+            }
+            $hiddenAlias   = isset($definition['alias']) && is_string($definition['alias']) ? $definition['alias'] : null;
+            $hiddenFormula = isset($definition['formula']) && is_string($definition['formula']) ? $definition['formula'] : null;
+            if (null === $hiddenAlias && null === $hiddenFormula) {
+                continue;
+            }
+            $base = $this->baseExpression($hiddenField, $definition);
+            if (!$groupByColumns && $this->hasOuterAggregate($base)) {
+                // Ordering an ungrouped report by a hidden aggregate would
+                // collapse it to a single aggregate row; leave that sort
+                // to be dropped instead.
+                continue;
+            }
+            $target = $groupByColumns && $this->canWrapAggregateSafe($base)
+                ? $this->buildAggregateSafeSelect($base)
+                : $base;
+            if (!empty($definition['prefix']) || !empty($definition['suffix'])) {
+                $target .= ' + 0';
+            }
+            if (null !== $hiddenFormula) {
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($hiddenFormula)] ??= $target;
+            }
+            if (null !== $hiddenAlias
+                && SortExpressionHelper::normalize($hiddenAlias) !== SortExpressionHelper::normalize($hiddenField)
+                && !isset($definitionFieldKeys[SortExpressionHelper::normalize($hiddenAlias)])) {
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($hiddenAlias)] ??= $target;
+            }
+        }
+
+        // Sorting by an aggregator header ('COUNT e.id') orders by the
+        // selected aggregate alias; register it in the same mapping. Only
+        // when the aggregate select below is actually added (aggregators
+        // plus an entity group-by): a listener-supplied GROUP BY alone
+        // selects no such alias, so ordering by it would fail, and an
+        // entity group-by whose entries are all unusable still selects it.
+        if ($aggregators && $groupByOptions) {
+            foreach ($aggregators as $aggregator) {
+                $header = strtoupper((string) $aggregator['function']).' '.$aggregator['column'];
+                $aggregateSafeSortTargets[SortExpressionHelper::normalize($header)] = '`'.$header.'`';
+            }
+        }
+
+        // Expose the mapping (plus each target as its own key, so the
+        // rewritten form is recognized too) for ReportModel to reuse.
+        $this->sortTargets = $aggregateSafeSortTargets;
+        foreach ($aggregateSafeSortTargets as $target) {
+            $this->sortTargets[SortExpressionHelper::normalize($target)] ??= $target;
+        }
+
+        // Rewrite a sort on an aggregate-safe column to its selected alias (see
+        // above), and keep it out of the GROUP BY completion below: ordering by
+        // the alias neither needs nor may add the raw column to the grouping,
+        // or the aggregate would split into one row per sorted value.
+        $orderByParts   = $queryBuilder->getQueryPart('orderBy') ?? [];
+        $orderByColumns = [];
+        foreach ($orderByParts as $orderByPart) {
+            if (!is_string($orderByPart)) {
+                continue;
+            }
+            foreach (SortExpressionHelper::split($orderByPart) as $orderExpression) {
+                $expression = trim($orderExpression);
+                if (preg_match('/^(.*\S)\s+(ASC|DESC)$/i', $expression, $matches)) {
+                    $expression = $matches[1];
+                }
+                if ('' !== $expression) {
+                    $orderByColumns[] = $expression;
+                }
+            }
+        }
+
+        if ([] !== $aggregateSafeSortTargets) {
+            $rewritten = [];
+
+            foreach ($orderByParts as $orderByPart) {
+                if (!is_string($orderByPart)) {
+                    continue;
+                }
+                foreach (SortExpressionHelper::split($orderByPart) as $orderExpression) {
+                    $expression = trim($orderExpression);
+                    $direction  = '';
+
+                    if (preg_match('/^(.*\S)\s+(ASC|DESC)$/i', $expression, $matches)) {
+                        $expression = $matches[1];
+                        $direction  = ' '.strtoupper($matches[2]);
+                    }
+
+                    $sortTarget = $aggregateSafeSortTargets[SortExpressionHelper::normalize($expression)]
+                        ?? $aggregateSafeSortTargets[SortExpressionHelper::normalize(SortExpressionHelper::unwrapParentheses($expression))]
+                        ?? $expression;
+                    // Keep the original spelling when the target is the same
+                    // expression (e.g. a quoted variant of the grouped column).
+                    if (SortExpressionHelper::normalize($sortTarget) === SortExpressionHelper::normalize($expression)) {
+                        $sortTarget = $expression;
+                    }
+                    $rewritten[] = $sortTarget.$direction;
+                }
+            }
+
+            if ($rewritten !== $orderByParts) {
+                $queryBuilder->setQueryPart('orderBy', $rewritten);
+            }
+
+            $orderByColumns = array_values(array_filter(
+                $orderByColumns,
+                fn (string $column): bool => !isset($aggregateSafeSortTargets[SortExpressionHelper::normalize($column)])
+                    && !isset($aggregateSafeSortTargets[SortExpressionHelper::normalize(SortExpressionHelper::unwrapParentheses($column))])
+            ));
         }
 
         // Complete GROUP BY with every non-aggregated column that ends up in SELECT or
@@ -347,9 +874,18 @@ final class MauticReportBuilder implements ReportBuilderInterface
         // listener are merged in rather than appended a second time.
         if ($groupByColumns) {
             $normalizedAggregatorKeys = array_flip(array_map(
-                $this->normalizeColumnIdentifier(...),
+                SortExpressionHelper::normalize(...),
                 array_keys($aggregatorFieldKeys)
             ));
+            // Selected aggregate aliases (e.g. `COUNT e.id` from an aggregator
+            // header sort) are already aggregated: never extract grouping
+            // columns from them, or a bare COUNT lands in GROUP BY.
+            $selectedAggregateAliases = [];
+            foreach ($aggregators as $aggregator) {
+                if (isset($aggregator['function'], $aggregator['column'])) {
+                    $selectedAggregateAliases[] = SortExpressionHelper::normalize($aggregator['function'].' '.$aggregator['column']);
+                }
+            }
             $normalizedGroupBy = [];
             $dedupedGroupBy    = [];
 
@@ -357,7 +893,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
             // expressions; deduplicate them as-is. Only the new completion candidates
             // go through base-column extraction.
             foreach ($groupByColumns as $column) {
-                $normalized = $this->normalizeColumnIdentifier($column);
+                $normalized = SortExpressionHelper::normalize($column);
 
                 if ('' === $normalized || in_array($normalized, $normalizedGroupBy, true)) {
                     continue;
@@ -368,12 +904,13 @@ final class MauticReportBuilder implements ReportBuilderInterface
             }
 
             foreach ([...$ungroupedSelectColumns, ...$expressionSelectColumns, ...$orderByColumns] as $column) {
-                if (str_contains($column, '{{count}}')) {
+                if (str_contains($column, '{{count}}') || in_array($column, $aggregateSafeExpressions, true)
+                    || in_array(SortExpressionHelper::normalize(SortExpressionHelper::unwrapParentheses($column)), $selectedAggregateAliases, true)) {
                     continue;
                 }
 
                 foreach ($this->extractBaseColumns($column) as $baseColumn) {
-                    $normalized = $this->normalizeColumnIdentifier($baseColumn);
+                    $normalized = SortExpressionHelper::normalize($baseColumn);
 
                     if ('' === $normalized
                         || in_array($normalized, $normalizedGroupBy, true)
@@ -393,8 +930,14 @@ final class MauticReportBuilder implements ReportBuilderInterface
             }
         }
 
-        // Generate a count query in case a formula needs total number
+        // Generate a count query in case a formula needs total number. It is
+        // a scalar total over the filtered rows, so grouping, ordering and
+        // having from the report query must not leak into it (a grouped
+        // count would return one row per group).
         $countQuery = clone $queryBuilder;
+        $countQuery->resetQueryPart('groupBy');
+        $countQuery->resetQueryPart('orderBy');
+        $countQuery->resetQueryPart('having');
         $countQuery->select('COUNT(*) as count');
 
         $countSql = sprintf('(%s)', $countQuery->getSQL());
@@ -405,6 +948,13 @@ final class MauticReportBuilder implements ReportBuilderInterface
                 $columnValue = str_replace('{{count}}', $countSql, $columnValue);
             }
         });
+        $orderByParts = $queryBuilder->getQueryPart('orderBy') ?? [];
+        foreach ($orderByParts as $index => $orderByPart) {
+            if (is_string($orderByPart) && str_contains($orderByPart, '{{count}}')) {
+                $orderByParts[$index] = str_replace('{{count}}', $countSql, $orderByPart);
+            }
+        }
+        $queryBuilder->setQueryPart('orderBy', $orderByParts);
 
         // DBAL 4 requires at least one expression, so an empty list is skipped
         if ([] !== $selectColumns) {
@@ -416,37 +966,179 @@ final class MauticReportBuilder implements ReportBuilderInterface
 
         if ($aggregators && $groupByOptions) {
             foreach ($aggregators as $aggregator) {
-                if (isset($options['columns'][$aggregator['column']]) && isset($options['columns'][$aggregator['column']]['formula'])) {
-                    $columnSelect = $options['columns'][$aggregator['column']]['formula'];
+                if (!is_array($aggregator) || !isset($aggregator['function'], $aggregator['column'])
+                    || !is_string($aggregator['column']) || '' === $aggregator['column']
+                    || !in_array(strtoupper((string) $aggregator['function']), ['COUNT', 'AVG', 'SUM', 'MIN', 'MAX'], true)) {
+                    continue;
+                }
+                $function   = strtoupper((string) $aggregator['function']);
+                $definition = $options['columns'][$aggregator['column']] ?? [];
+                if (!is_array($definition)) {
+                    $definition = [];
+                }
+                if (isset($definition['channelData']) && is_array($definition['channelData'])) {
+                    $columnSelect = trim(SortExpressionHelper::buildChannelCaseSelect($definition['channelData']));
+                } elseif (isset($definition['formula']) && is_string($definition['formula'])
+                    && !$this->hasOuterAggregate($definition['formula'])) {
+                    $columnSelect = $definition['formula'];
                 } else {
+                    // Plain column, or a formula that already aggregates
+                    // (COUNT(MAX(fs.id)) would nest aggregate functions):
+                    // aggregate the underlying field.
                     $columnSelect = $aggregator['column'];
                 }
+                $columnSelect = str_replace('{{count}}', $countSql, $columnSelect);
 
-                $selectText = sprintf('%s(%s)', $aggregator['function'], $columnSelect);
-
-                $aggregatorSelect[] = sprintf("%s AS '%s %s'", $selectText, $aggregator['function'], $aggregator['column']);
+                $aggregatorSelect[] = sprintf("%s(%s) AS '%s %s'", $function, $columnSelect, $function, $aggregator['column']);
             }
 
-            $queryBuilder->addSelect(...$aggregatorSelect);
+            if ([] !== $aggregatorSelect) {
+                $queryBuilder->addSelect(...$aggregatorSelect);
+            }
         }
 
         return $queryBuilder;
     }
 
     /**
-     * Build a CASE select statement.
-     *
-     * @param array $channelData ['channelName' => ['prefix' => XX, 'column' => 'XX.XX']
+     * Wraps a displayed aggregator target so it can stay in SELECT without
+     * joining GROUP BY: the single distinct value in the group, or NULL when
+     * the group holds several (an id cell must not silently pick one).
      */
-    private function buildCaseSelect(array $channelData): string
+    private function buildAggregateSafeSelect(string $expression): string
     {
-        $case = 'CASE';
+        return sprintf('CASE WHEN COUNT(DISTINCT %s) = 1 AND COUNT(*) = COUNT(%s) THEN MAX(%s) END', $expression, $expression, $expression);
+    }
 
-        foreach ($channelData as $data) {
-            $case .= ' WHEN '.$data['column'].' IS NOT NULL THEN '.$data['column'];
+    /**
+     * Aggregate functions and subqueries cannot be nested inside the
+     * COUNT(DISTINCT ...) / MAX(...) wrapper, so formulas already containing
+     * them keep the plain expression path.
+     */
+    private function canWrapAggregateSafe(string $expression): bool
+    {
+        // String literals may contain aggregate-looking text ('MAX('); they
+        // must not block wrapping.
+        $expression = preg_replace("/'(?:\\\\.|[^'\\\\])*'/", "''", $expression) ?? '';
+        $expression = preg_replace('/"(?:\\\\.|[^"\\\\])*"/', '""', $expression) ?? '';
+
+        if (str_contains($expression, '{{count}}') || preg_match('/\bSELECT\b/i', $expression)) {
+            return false;
         }
 
-        return $case.' ELSE NULL END ';
+        return !preg_match('/\b(?:'.implode('|', self::AGGREGATE_FUNCTIONS).')\s*\(/i', $expression);
+    }
+
+    /**
+     * Whether the expression contains an aggregate function at its own level
+     * (aggregates inside a subquery belong to that subquery's scope). Such a
+     * formula cannot be grouped by, nor aggregated again.
+     */
+    private function hasOuterAggregate(string $expression): bool
+    {
+        $expression = preg_replace("/'(?:\\\\.|[^'\\\\])*'/", "''", $expression) ?? '';
+        $expression = preg_replace('/"(?:\\\\.|[^"\\\\])*"/', '""', $expression) ?? '';
+        $expression = $this->removeSubqueries($expression);
+
+        return (bool) preg_match('/\b(?:'.implode('|', self::AGGREGATE_FUNCTIONS).')\s*\(/i', $expression);
+    }
+
+    /**
+     * The expression a column's value comes from: the channel CASE, its
+     * formula, or the quoted plain column.
+     *
+     * @param array<string, mixed> $definition
+     */
+    private function baseExpression(string $field, array $definition): string
+    {
+        if (isset($definition['channelData']) && is_array($definition['channelData'])) {
+            return trim(SortExpressionHelper::buildChannelCaseSelect($definition['channelData']));
+        }
+        if (isset($definition['formula']) && is_string($definition['formula'])) {
+            return $definition['formula'];
+        }
+
+        return $this->sanitizeColumnName($field);
+    }
+
+    /**
+     * The expression a grouped column groups by.
+     *
+     * @param array<string, mixed> $definition
+     */
+    private function groupingExpression(string $field, array $definition): string
+    {
+        if (isset($definition['groupByFormula']) && is_string($definition['groupByFormula'])) {
+            return $definition['groupByFormula'];
+        }
+        if (isset($definition['channelData']) && is_array($definition['channelData'])) {
+            return trim(SortExpressionHelper::buildChannelCaseSelect($definition['channelData']));
+        }
+        if (isset($definition['formula']) && is_string($definition['formula'])
+            && !$this->hasOuterAggregate($definition['formula'])) {
+            return $definition['formula'];
+        }
+
+        return $field;
+    }
+
+    private function normalizeOrderDirection(mixed $direction): string
+    {
+        return is_string($direction) && 'DESC' === strtoupper(trim($direction)) ? 'DESC' : 'ASC';
+    }
+
+    /**
+     * @return array<int, array{0: string, 1: string}> [column, direction] pairs
+     */
+    private function normalizeOrderOptions(mixed $order): array
+    {
+        $pairs = [];
+        $add   = function (mixed $column, mixed $direction = null) use (&$pairs): void {
+            if (!is_string($column) || '' === trim($column)) {
+                return;
+            }
+            $column = trim($column);
+            // A string may carry its own direction and/or several sorts.
+            foreach (SortExpressionHelper::split($column) as $part) {
+                $part      = trim($part);
+                $partDir   = $direction;
+                if (preg_match('/^(.*\S)\s+(ASC|DESC)$/i', $part, $matches)) {
+                    $part    = $matches[1];
+                    $partDir = $matches[2];
+                }
+                if ('' !== $part) {
+                    $pairs[] = [$part, $this->normalizeOrderDirection($partDir)];
+                }
+            }
+        };
+
+        if (is_string($order)) {
+            $add($order);
+        } elseif (is_array($order)) {
+            if (isset($order['column'])) {
+                $add($order['column'], $order['direction'] ?? null);
+            } elseif (2 === count($order) && isset($order[0], $order[1]) && is_string($order[0]) && is_string($order[1])
+                && !preg_match('/\s+(ASC|DESC)$/i', trim($order[0]))
+                && (in_array(strtoupper(trim($order[1])), ['ASC', 'DESC'], true)
+                    || preg_match('/^(ASC|DESC)\b/i', trim($order[1]))
+                    || preg_match('/^[A-Za-z]+$/', trim($order[1])))) {
+                // Flat [column, direction] pair; a malformed direction
+                // normalizes to ASC instead of becoming a sort expression.
+                $add($order[0], $order[1]);
+            } else {
+                foreach ($order as $entry) {
+                    if (is_string($entry)) {
+                        $add($entry);
+                    } elseif (is_array($entry) && isset($entry['column'])) {
+                        $add($entry['column'], $entry['direction'] ?? null);
+                    } elseif (is_array($entry) && isset($entry[0])) {
+                        $add($entry[0], $entry[1] ?? null);
+                    }
+                }
+            }
+        }
+
+        return $pairs;
     }
 
     /**
@@ -483,24 +1175,52 @@ final class MauticReportBuilder implements ReportBuilderInterface
             $expression = $this->removeAggregateCalls($expression);
         }
 
+        // CAST/CONVERT target types and collation names are not columns:
+        // CAST(x AS CHAR), CONVERT(x, SIGNED), x COLLATE utf8mb4_bin.
+        $expression = (string) preg_replace(
+            '/\bAS\s+(?:CHAR|SIGNED|UNSIGNED|BINARY|DATE|DATETIME|TIME|TIMESTAMP|JSON|DECIMAL|INTEGER|INT|FLOAT|DOUBLE|REAL)\b/i',
+            ' ',
+            $expression
+        );
+        $expression = (string) preg_replace('/\bCOLLATE\s+`?[A-Za-z0-9_]+`?/i', ' ', $expression);
+        $expression = (string) preg_replace('/\bCHARACTER\s+SET\s+`?[A-Za-z0-9_]+`?/i', ' ', $expression);
+
         // Remove the names of the remaining scalar function calls (DATE, CONCAT, …)
         // so only their arguments are scanned for column references.
         $expression = (string) preg_replace('/\b[A-Za-z_][A-Za-z0-9_]*\s*(?=\()/', ' ', $expression);
 
-        // Match optionally qualified, optionally backtick-quoted identifiers.
-        if (!preg_match_all('/`?([A-Za-z_][A-Za-z0-9_]*)`?(?:\.`?([A-Za-z_][A-Za-z0-9_]*)`?)?/', $expression, $matches)) {
+        // Match optionally qualified identifiers. Backtick-quoted parts may
+        // start with a digit (auto-generated aliases like `8e296a06`) or
+        // contain spaces; unquoted parts follow the usual identifier rules.
+        $identifier = '(?:`([^`]+)`|([A-Za-z_][A-Za-z0-9_$]*))';
+        if (!preg_match_all('/'.$identifier.'(?:\.'.$identifier.')?/', $expression, $matches, PREG_OFFSET_CAPTURE)) {
             return [];
         }
 
         $columns = [];
-        foreach ($matches[0] as $index => $match) {
-            if (in_array(strtoupper($matches[1][$index]), self::SQL_KEYWORD_TOKENS, true)) {
+        foreach ($matches[0] as $index => [$match, $offset]) {
+            $first  = '' !== $matches[1][$index][0] ? $matches[1][$index][0] : $matches[2][$index][0];
+            $second = '' !== ($matches[3][$index][0] ?? '') ? $matches[3][$index][0] : ($matches[4][$index][0] ?? '');
+
+            if (in_array(strtoupper($first), self::SQL_KEYWORD_TOKENS, true)) {
                 continue;
             }
+            if (in_array(strtoupper($first), self::AGGREGATE_FUNCTIONS, true) && '' === $second) {
+                // A bare aggregate name followed by another identifier is an
+                // aggregate alias ('COUNT e.id'), not a column; followed by
+                // an operator or the end it is a column named e.g. count.
+                $rest = ltrim(substr($expression, $offset + strlen($match)));
+                if ('' !== $rest && preg_match('/^[A-Za-z_`]/', $rest)) {
+                    continue;
+                }
+            }
 
-            $columns[] = '' !== $matches[2][$index]
-                ? $matches[1][$index].'.'.$matches[2][$index]
-                : $matches[1][$index];
+            $quotePart = static fn (string $part): string => preg_match('/^[A-Za-z_][A-Za-z0-9_$]*$/', $part)
+                ? $part
+                : '`'.str_replace('`', '``', $part).'`';
+            $columns[] = '' !== $second
+                ? $quotePart($first).'.'.$quotePart($second)
+                : $quotePart($first);
         }
 
         return array_values(array_unique($columns));
@@ -573,15 +1293,6 @@ final class MauticReportBuilder implements ReportBuilderInterface
         }
 
         return -1;
-    }
-
-    /**
-     * Reduces a column reference to a comparable key: quoting, whitespace and
-     * letter case are ignored, so `ph`.`url` matches ph.URL.
-     */
-    private function normalizeColumnIdentifier(string $column): string
-    {
-        return strtolower((string) preg_replace('/[`"\s]+/', '', $column));
     }
 
     private function applyFilters(array $filters, TrackingQueryBuilder $queryBuilder, array $filterDefinitions): void
@@ -867,9 +1578,12 @@ final class MauticReportBuilder implements ReportBuilderInterface
      */
     private function sanitizeColumnName(string $fullColumnName): string
     {
-        [$tableAlias, $columnName] = explode('.', $fullColumnName);
-
-        return "`{$tableAlias}`.`{$columnName}`";
+        // Quote every part; a column without a table prefix (unique_hits)
+        // quotes as a single identifier instead of warning on a missing part.
+        return implode('.', array_map(
+            static fn (string $part): string => '`'.str_replace('`', '``', $part).'`',
+            explode('.', $fullColumnName)
+        ));
     }
 
     /**

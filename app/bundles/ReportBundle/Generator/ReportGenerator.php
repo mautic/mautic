@@ -20,6 +20,11 @@ final class ReportGenerator
 
     private ?string $contentTemplate = null;
 
+    /**
+     * @var array<string, string>
+     */
+    private array $sortTargets = [];
+
     public function __construct(
         private readonly EventDispatcherInterface $dispatcher,
         private readonly Connection $db,
@@ -34,11 +39,15 @@ final class ReportGenerator
      */
     public function getQuery(array $options = []): QueryBuilder
     {
+        // A failed call must not leave the previous call's mapping behind.
+        $this->sortTargets = [];
+
         $builder = $this->getBuilder();
 
         $query = $builder->getQuery($options);
 
         $this->contentTemplate = $builder->getContentTemplate();
+        $this->sortTargets     = $builder->getSortTargets();
 
         return $query;
     }
@@ -59,6 +68,17 @@ final class ReportGenerator
     public function getContentTemplate(): ?string
     {
         return $this->contentTemplate;
+    }
+
+    /**
+     * Sort mapping built by the query builder during getQuery(), for
+     * ReportModel to reuse when sanitizing the ORDER BY.
+     *
+     * @return array<string, string>
+     */
+    public function getSortTargets(): array
+    {
+        return $this->sortTargets;
     }
 
     /**

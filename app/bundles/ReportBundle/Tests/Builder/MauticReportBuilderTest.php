@@ -287,6 +287,10 @@ final class MauticReportBuilderTest extends TestCase
 
     public function testGroupByWithCountOmitsNonGroupedSelectColumns(): void
     {
+        // ph.id is selected for display next to COUNT(ph.id). It must stay in
+        // SELECT, aggregate-safe, so the template keeps the alias it renders,
+        // without joining GROUP BY and changing the aggregate's grouping level.
+        // The id shows only when the group holds a single distinct one.
         $report = new Report();
         $report->setColumns(['ph.url_title', 'ph.url', 'ph.id']);
         $report->setGroupBy(['ph.url', 'ph.url_title']);
@@ -308,9 +312,8 @@ final class MauticReportBuilderTest extends TestCase
         ]);
 
         $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', '
-            SELECT `ph`.`url_title`, `ph`.`url`, COUNT(ph.id) AS \'COUNT ph.id\' GROUP BY ph.url, ph.url_title
+            SELECT `ph`.`url_title`, `ph`.`url`, CASE WHEN COUNT(DISTINCT `ph`.`id`) = 1 AND COUNT(*) = COUNT(`ph`.`id`) THEN MAX(`ph`.`id`) END, COUNT(ph.id) AS \'COUNT ph.id\' GROUP BY ph.url, ph.url_title
         ')), $query->getSql());
-        $this->assertStringNotContainsString('`ph`.`id`', $query->getSql());
     }
 
     public function testGroupByCompletesMissingSelectColumnInsteadOfDroppingIt(): void
@@ -395,7 +398,7 @@ final class MauticReportBuilderTest extends TestCase
         ]);
 
         $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', '
-            SELECT `ph`.`url`, COUNT(ph.id) AS \'COUNT ph.id\' GROUP BY ph.url ORDER BY ph.id DESC
+            SELECT `ph`.`url`, COUNT(ph.id) AS \'COUNT ph.id\' GROUP BY ph.url ORDER BY CASE WHEN COUNT(DISTINCT `ph`.`id`) = 1 AND COUNT(*) = COUNT(`ph`.`id`) THEN MAX(`ph`.`id`) END DESC
         ')), $query->getSql());
     }
 
@@ -500,6 +503,360 @@ final class MauticReportBuilderTest extends TestCase
         ')), $query->getSql());
     }
 
+    public function testDisplayedAggregatorColumnStaysInSelectAggregateSafe(): void
+    {
+        // Emails Sent report grouped by a contact field, showing the email name
+        // and id next to a COUNT on the email id. The displayed e.id must stay
+        // in SELECT as e_id, the alias the template renders, or the grouped
+        // report crashes on the missing e_id key. It must not join GROUP BY,
+        // or COUNT(e.id) would count per email id instead of per group, and
+        // the id shows only when the group holds a single distinct one.
+        $report = new Report();
+        $report->setColumns(['e.name', 'e.id']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([
+            [
+                'column'   => 'e.id',
+                'function' => 'COUNT',
+            ],
+        ]);
+
+        $builder = $this->buildBuilder($report);
+        $query   = $builder->getQuery([
+            'columns' => [
+                'e.name'  => ['alias' => 'e_name'],
+                'e.id'    => ['alias' => 'e_id'],
+                'l.email' => [],
+            ],
+            'groupBy' => ['l.email'],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
+            SELECT `e`.`name` AS e_name, CASE WHEN COUNT(DISTINCT `e`.`id`) = 1 AND COUNT(*) = COUNT(`e`.`id`) THEN MAX(`e`.`id`) END AS e_id, COUNT(e.id) AS 'COUNT e.id' GROUP BY l.email, e.name
+        ")), $query->getSql());
+    }
+
+    public function testDisplayedFormulaAggregatorColumnKeepsOriginalGrouping(): void
+    {
+        // Emails Sent report grouped by email name, showing the Unique clicks
+        // formula column next to a COUNT on it. The formula's base column
+        // (tr.unique_hits) must not join GROUP BY through the completion pass,
+        // or rows with differing click values split the count. The formula
+        // stays in SELECT aggregate-safe under its alias instead.
+        $report = new Report();
+        $report->setColumns(['e.name', 'unique_hits']);
+        $report->setGroupBy(['e.name']);
+        $report->setAggregators([
+            [
+                'column'   => 'unique_hits',
+                'function' => 'COUNT',
+            ],
+        ]);
+
+        $builder = $this->buildBuilder($report);
+        $query   = $builder->getQuery([
+            'columns' => [
+                'e.name'      => ['alias' => 'e_name'],
+                'unique_hits' => [
+                    'alias'   => 'unique_hits',
+                    'formula' => 'IFNULL(tr.unique_hits, 0)',
+                ],
+            ],
+            'groupBy' => ['e.name'],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
+            SELECT `e`.`name` AS e_name, CASE WHEN COUNT(DISTINCT IFNULL(tr.unique_hits, 0)) = 1 AND COUNT(*) = COUNT(IFNULL(tr.unique_hits, 0)) THEN MAX(IFNULL(tr.unique_hits, 0)) END AS unique_hits, COUNT(IFNULL(tr.unique_hits, 0)) AS 'COUNT unique_hits' GROUP BY e.name
+        ")), $query->getSql());
+    }
+
+    public function testSavedSortOnDisplayedFormulaAggregatorColumnUsesAlias(): void
+    {
+        // Same Unique clicks shape, but the report's saved sort is on that
+        // column. ORDER BY must use the selected alias: the raw formula is
+        // not grouped, so MySQL rejects it under ONLY_FULL_GROUP_BY, and
+        // grouping by it would split the count into one row per click value.
+        $report = new Report();
+        $report->setColumns(['e.name', 'unique_hits']);
+        $report->setGroupBy(['e.name']);
+        $report->setTableOrder([
+            [
+                'column'    => 'unique_hits',
+                'direction' => 'DESC',
+            ],
+        ]);
+        $report->setAggregators([
+            [
+                'column'   => 'unique_hits',
+                'function' => 'COUNT',
+            ],
+        ]);
+
+        $builder = $this->buildBuilder($report);
+        $query   = $builder->getQuery([
+            'columns' => [
+                'e.name'      => ['alias' => 'e_name'],
+                'unique_hits' => [
+                    'alias'   => 'unique_hits',
+                    'formula' => 'IFNULL(tr.unique_hits, 0)',
+                ],
+            ],
+            'groupBy' => ['e.name'],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
+            SELECT `e`.`name` AS e_name, CASE WHEN COUNT(DISTINCT IFNULL(tr.unique_hits, 0)) = 1 AND COUNT(*) = COUNT(IFNULL(tr.unique_hits, 0)) THEN MAX(IFNULL(tr.unique_hits, 0)) END AS unique_hits, COUNT(IFNULL(tr.unique_hits, 0)) AS 'COUNT unique_hits' GROUP BY e.name ORDER BY unique_hits DESC
+        ")), $query->getSql());
+    }
+
+    public function testSortByAliasOfDisplayedAggregatorColumnDoesNotGroupByAlias(): void
+    {
+        // Sorting by the selected alias must not pull the alias into GROUP BY:
+        // grouping by the displayed id value would split the aggregate.
+        $report = new Report();
+        $report->setColumns(['e.name', 'e.id']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([
+            [
+                'column'   => 'e.id',
+                'function' => 'COUNT',
+            ],
+        ]);
+
+        $builder = $this->buildBuilder($report);
+        $query   = $builder->getQuery([
+            'columns' => [
+                'e.name'  => ['alias' => 'e_name'],
+                'e.id'    => ['alias' => 'e_id'],
+                'l.email' => [],
+            ],
+            'order'   => ['e_id', 'DESC'],
+            'groupBy' => ['l.email'],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
+            SELECT `e`.`name` AS e_name, CASE WHEN COUNT(DISTINCT `e`.`id`) = 1 AND COUNT(*) = COUNT(`e`.`id`) THEN MAX(`e`.`id`) END AS e_id, COUNT(e.id) AS 'COUNT e.id' GROUP BY l.email, e.name ORDER BY e_id DESC
+        ")), $query->getSql());
+    }
+
+    public function testSortOnGroupByFormulaColumnUsesAlias(): void
+    {
+        // Grouped by DATE(es.date_sent) via groupByFormula; a saved sort on the
+        // raw column would be rejected under ONLY_FULL_GROUP_BY, so it must
+        // order by the selected alias.
+        $report = new Report();
+        $report->setColumns(['e.name', 'es.date_sent']);
+        $report->setGroupBy(['es.date_sent']);
+        $report->setTableOrder([
+            [
+                'column'    => 'es.date_sent',
+                'direction' => 'DESC',
+            ],
+        ]);
+        $report->setAggregators([
+            [
+                'column'   => 'es.date_sent',
+                'function' => 'COUNT',
+            ],
+        ]);
+
+        $builder = $this->buildBuilder($report);
+        $query   = $builder->getQuery([
+            'columns' => [
+                'e.name'       => ['alias' => 'e_name'],
+                'es.date_sent' => ['alias' => 'date_sent', 'groupByFormula' => 'DATE(es.date_sent)'],
+            ],
+            'groupBy' => ['es.date_sent'],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
+            SELECT `e`.`name` AS e_name, DATE(es.date_sent) AS date_sent, COUNT(es.date_sent) AS 'COUNT es.date_sent' GROUP BY DATE(es.date_sent), e.name ORDER BY date_sent DESC
+        ")), $query->getSql());
+    }
+
+    public function testSortExpressionsWithCommasAndParenthesesAreRewritten(): void
+    {
+        // A listener may register several sorts in one ORDER BY part, and a
+        // sort may wrap the formula in parentheses; both must still resolve
+        // to the selected alias instead of the raw ungrouped expression.
+        $report = new Report();
+        $report->setColumns(['e.name', 'e.id', 'unique_hits']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([
+            [
+                'column'   => 'e.id',
+                'function' => 'COUNT',
+            ],
+            [
+                'column'   => 'unique_hits',
+                'function' => 'COUNT',
+            ],
+        ]);
+
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(
+            ReportGeneratorEvent::class,
+            function (ReportGeneratorEvent $event): void {
+                $event->getQueryBuilder()->addOrderBy('(IFNULL(tr.unique_hits, 0))', 'DESC');
+                $event->getQueryBuilder()->addOrderBy('e.id DESC, e.name', 'ASC');
+            }
+        );
+
+        $builder = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper);
+        $query   = $builder->getQuery([
+            'columns' => [
+                'e.name'      => ['alias' => 'e_name'],
+                'e.id'        => ['alias' => 'e_id'],
+                'l.email'     => [],
+                'unique_hits' => [
+                    'alias'   => 'unique_hits',
+                    'formula' => 'IFNULL(tr.unique_hits, 0)',
+                ],
+            ],
+            'groupBy' => ['l.email'],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
+            SELECT `e`.`name` AS e_name, CASE WHEN COUNT(DISTINCT `e`.`id`) = 1 AND COUNT(*) = COUNT(`e`.`id`) THEN MAX(`e`.`id`) END AS e_id, CASE WHEN COUNT(DISTINCT IFNULL(tr.unique_hits, 0)) = 1 AND COUNT(*) = COUNT(IFNULL(tr.unique_hits, 0)) THEN MAX(IFNULL(tr.unique_hits, 0)) END AS unique_hits, COUNT(e.id) AS 'COUNT e.id', COUNT(IFNULL(tr.unique_hits, 0)) AS 'COUNT unique_hits' GROUP BY l.email, e.name ORDER BY unique_hits DESC, e_id DESC, e.name ASC
+        ")), $query->getSql());
+    }
+
+    public function testSortByAggregatorHeaderDoesNotPolluteGroupBy(): void
+    {
+        // Clicking the COUNT header sorts by the aggregate alias
+        // (`COUNT e.id`); the bare function name must not be completed
+        // into GROUP BY.
+        $report = new Report();
+        $report->setColumns(['e.name', 'e.id']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([
+            [
+                'column'   => 'e.id',
+                'function' => 'COUNT',
+            ],
+        ]);
+
+        $builder = $this->buildBuilder($report);
+        $query   = $builder->getQuery([
+            'columns' => [
+                'e.name'  => ['alias' => 'e_name'],
+                'e.id'    => ['alias' => 'e_id'],
+                'l.email' => [],
+            ],
+            'order' => ['`COUNT e.id`', 'DESC'],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
+            SELECT `e`.`name` AS e_name, CASE WHEN COUNT(DISTINCT `e`.`id`) = 1 AND COUNT(*) = COUNT(`e`.`id`) THEN MAX(`e`.`id`) END AS e_id, COUNT(e.id) AS 'COUNT e.id' GROUP BY l.email, e.name ORDER BY `COUNT e.id` DESC
+        ")), $query->getSql());
+    }
+
+    public function testSuffixFormulaAggregatorColumnStaysAggregateSafe(): void
+    {
+        // Ratio columns carry a % suffix around the displayed value; the
+        // aggregate-safe wrapper goes inside the CONCAT.
+        $report = new Report();
+        $report->setColumns(['e.name', 'read_ratio']);
+        $report->setGroupBy(['e.name']);
+        $report->setAggregators([
+            [
+                'column'   => 'read_ratio',
+                'function' => 'AVG',
+            ],
+        ]);
+
+        $builder = $this->buildBuilder($report);
+        $query   = $builder->getQuery([
+            'columns' => [
+                'e.name'     => ['alias' => 'e_name'],
+                'read_ratio' => [
+                    'alias'   => 'read_ratio',
+                    'formula' => 'IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), 0)',
+                    'suffix'  => '%',
+                ],
+            ],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
+            SELECT `e`.`name` AS e_name, CONCAT('', CASE WHEN COUNT(DISTINCT IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), 0)) = 1 AND COUNT(*) = COUNT(IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), 0)) THEN MAX(IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), 0)) END,'%') AS read_ratio, AVG(IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), 0)) AS 'AVG read_ratio' GROUP BY e.name
+        ")), $query->getSql());
+    }
+
+    public function testSavedSortOnNonDisplayedAggregatorAndGroupedDateColumns(): void
+    {
+        $report = new Report();
+        $report->setColumns(['e.name']);
+        $report->setGroupBy(['es.date_sent']);
+        $report->setTableOrder([
+            ['column' => 'e.id', 'direction' => 'DESC'],
+            ['column' => 'es.date_sent', 'direction' => 'ASC'],
+        ]);
+        $report->setAggregators([
+            [
+                'column'   => 'e.id',
+                'function' => 'COUNT',
+            ],
+        ]);
+
+        $builder = $this->buildBuilder($report);
+        $query   = $builder->getQuery([
+            'columns' => [
+                'e.name'       => ['alias' => 'e_name'],
+                'e.id'         => ['alias' => 'e_id'],
+                'es.date_sent' => ['alias' => 'date_sent', 'groupByFormula' => 'DATE(es.date_sent)'],
+            ],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
+            SELECT `e`.`name` AS e_name, COUNT(e.id) AS 'COUNT e.id' GROUP BY DATE(es.date_sent), e.name ORDER BY CASE WHEN COUNT(DISTINCT `e`.`id`) = 1 AND COUNT(*) = COUNT(`e`.`id`) THEN MAX(`e`.`id`) END DESC, DATE(es.date_sent) ASC
+        ")), $query->getSql());
+    }
+
+    public function testListenerSelectColumnsDriveDisplayedSortFields(): void
+    {
+        // A listener supplying its own SELECT columns leaves the entity
+        // columns undisplayed: $fields must come from the listener columns
+        // (and always be initialized), or the hidden-sort pass throws and
+        // treats displayed columns as hidden.
+        $report = new Report();
+        $report->setColumns(['e.name']);
+        $report->setGroupBy(['l.email']);
+        $report->setTableOrder([
+            [
+                'column'    => 'e.id',
+                'direction' => 'DESC',
+            ],
+        ]);
+        $report->setAggregators([
+            [
+                'column'   => 'e.id',
+                'function' => 'COUNT',
+            ],
+        ]);
+
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(
+            ReportGeneratorEvent::class,
+            function (ReportGeneratorEvent $event): void {
+                $event->setSelectColumns(['e.name AS e_name', 'e.id AS e_id']);
+                $event->getQueryBuilder()->select('e.name AS e_name', 'e.id AS e_id');
+            }
+        );
+
+        $builder = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper);
+        $query   = $builder->getQuery([
+            'columns' => [
+                'e.name'  => ['alias' => 'e_name'],
+                'e.id'    => ['alias' => 'e_id'],
+                'l.email' => [],
+            ],
+        ]);
+
+        $this->assertSame(trim(preg_replace('/\s{2,}/', ' ', "
+            SELECT e.name AS e_name, e.id AS e_id, COUNT(e.id) AS 'COUNT e.id' GROUP BY l.email ORDER BY e_id DESC
+        ")), $query->getSql());
+    }
+
     public function testGroupByIgnoresIdentifiersInsideCorrelatedSubqueryFormulas(): void
     {
         $report = new Report();
@@ -583,15 +940,548 @@ final class MauticReportBuilderTest extends TestCase
             'groupBy' => ['e.id'],
         ]);
 
-        $sql = $query->getSql();
-        $this->assertStringNotContainsString('fs2.focus_id, GROUP', $sql);
-        $this->assertStringNotContainsString('GROUP BY GROUP', $sql);
         // The CASE's base column is completed; nothing from the subquery scope is.
         $this->assertSame(
             trim(preg_replace('/\s{2,}/', ' ', "
             SELECT `e`.`id`, {$formula} GROUP BY e.id, fs.type
         ")),
-            trim(preg_replace('/\s{2,}/', ' ', $sql))
+            trim(preg_replace('/\s{2,}/', ' ', $query->getSql()))
+        );
+    }
+
+    public function testFormulaGroupedDisplayedAggregatorDoesNotRefineGrouping(): void
+    {
+        // Grouped by the Unique clicks formula itself: completing GROUP BY
+        // with its base column would split NULL from 0 and change COUNT.
+        $report = new Report();
+        $report->setColumns(['unique_hits']);
+        $report->setGroupBy(['unique_hits']);
+        $report->setAggregators([['column' => 'unique_hits', 'function' => 'COUNT']]);
+
+        $query = $this->buildBuilder($report)->getQuery([
+            'columns' => [
+                'unique_hits' => ['alias' => 'unique_hits', 'formula' => 'IFNULL(tr.unique_hits, 0)'],
+            ],
+        ]);
+
+        $this->assertSame(
+            "SELECT IFNULL(tr.unique_hits, 0) AS unique_hits, COUNT(IFNULL(tr.unique_hits, 0)) AS 'COUNT unique_hits' GROUP BY IFNULL(tr.unique_hits, 0)",
+            $query->getSql()
+        );
+    }
+
+    public function testGroupedDateWithoutAliasSortsByGroupingExpression(): void
+    {
+        // Most date definitions carry no alias; the saved sort must still
+        // order by DATE(...) instead of pulling the raw timestamp into
+        // GROUP BY and splitting the date groups.
+        $report = new Report();
+        $report->setColumns(['es.date_sent']);
+        $report->setGroupBy(['es.date_sent']);
+        $report->setTableOrder([['column' => 'es.date_sent', 'direction' => 'DESC']]);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+
+        $query = $this->buildBuilder($report)->getQuery([
+            'columns' => [
+                'es.date_sent' => ['groupByFormula' => 'DATE(es.date_sent)'],
+                'e.id'         => ['alias' => 'e_id'],
+            ],
+        ]);
+
+        $this->assertSame(
+            "SELECT DATE(es.date_sent), COUNT(e.id) AS 'COUNT e.id' GROUP BY DATE(es.date_sent) ORDER BY DATE(es.date_sent) DESC",
+            $query->getSql()
+        );
+    }
+
+    public function testChannelColumnGroupingAggregationAndSorts(): void
+    {
+        $columns = [
+            'l.email'      => ['alias' => 'email'],
+            'channel.name' => [
+                'alias'       => 'channel_name',
+                'channelData' => [
+                    'email' => ['prefix' => 'email', 'column' => 'e.name'],
+                    'sms'   => ['prefix' => 'sms', 'column' => 's.name'],
+                ],
+            ],
+        ];
+        $case = 'CASE WHEN e.name IS NOT NULL THEN e.name WHEN s.name IS NOT NULL THEN s.name ELSE NULL END';
+
+        // Grouped by the virtual channel column: group, count and sort by
+        // the CASE that resolves it, never by channel.name itself.
+        $report = new Report();
+        $report->setColumns(['channel.name']);
+        $report->setGroupBy(['channel.name']);
+        $report->setTableOrder([['column' => 'channel.name', 'direction' => 'DESC']]);
+        $report->setAggregators([['column' => 'channel.name', 'function' => 'COUNT']]);
+
+        $query = $this->buildBuilder($report)->getQuery(['columns' => $columns]);
+        $this->assertSame(
+            "SELECT {$case} AS channel_name, COUNT({$case}) AS 'COUNT channel.name' GROUP BY {$case} ORDER BY channel_name DESC",
+            $query->getSql()
+        );
+
+        // Hidden channel aggregator target sorted while grouping elsewhere.
+        $this->setUp();
+        $report = new Report();
+        $report->setColumns(['l.email']);
+        $report->setGroupBy(['l.email']);
+        $report->setTableOrder([['column' => 'channel.name', 'direction' => 'DESC']]);
+        $report->setAggregators([['column' => 'channel.name', 'function' => 'COUNT']]);
+
+        $query = $this->buildBuilder($report)->getQuery(['columns' => $columns]);
+        $this->assertStringContainsString("COUNT({$case}) AS 'COUNT channel.name'", $query->getSql());
+        $this->assertStringContainsString(
+            "ORDER BY CASE WHEN COUNT(DISTINCT {$case}) = 1 AND COUNT(*) = COUNT({$case}) THEN MAX({$case}) END DESC",
+            $query->getSql()
+        );
+        $this->assertStringNotContainsString('channel.name', str_replace("'COUNT channel.name'", '', $query->getSql()));
+    }
+
+    public function testGroupedAndSelectedColumnsWithoutDefinitions(): void
+    {
+        // A grouped column with no definition must still group (dropping it
+        // would count the whole table), and a displayed aggregator target
+        // with no definition sorts aggregate-safe instead of by the raw
+        // ungrouped column.
+        $report = new Report();
+        $report->setColumns(['l.email', 'e.id']);
+        $report->setGroupBy(['l.email']);
+        $report->setTableOrder([['column' => 'e.id', 'direction' => 'DESC']]);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+
+        $query = $this->buildBuilder($report)->getQuery([
+            'columns' => ['l.email' => ['alias' => 'email']],
+        ]);
+
+        $this->assertSame(
+            "SELECT `l`.`email` AS email, COUNT(e.id) AS 'COUNT e.id' GROUP BY l.email ORDER BY CASE WHEN COUNT(DISTINCT `e`.`id`) = 1 AND COUNT(*) = COUNT(`e`.`id`) THEN MAX(`e`.`id`) END DESC",
+            $query->getSql()
+        );
+
+        // A column key without a table prefix quotes as one identifier.
+        $this->setUp();
+        $report = new Report();
+        $report->setColumns(['l.email', 'unique_hits']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([['column' => 'unique_hits', 'function' => 'COUNT']]);
+
+        $query = $this->buildBuilder($report)->getQuery([
+            'columns' => [
+                'l.email'     => ['alias' => 'email'],
+                'unique_hits' => ['alias' => 'unique_hits'],
+            ],
+        ]);
+
+        $this->assertStringContainsString('COUNT(DISTINCT `unique_hits`)', $query->getSql());
+    }
+
+    public function testRemovedGroupingFieldIsSkippedAndValidGroupsKept(): void
+    {
+        // A saved report grouping by a field that has since been removed
+        // must not fail on the unknown column: the removed field is
+        // skipped and the remaining valid grouping is kept.
+        $report = new Report();
+        $report->setColumns(['l.email', 'e.id']);
+        $report->setGroupBy(['removed.field', 'l.email']);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+        // The saved sort on the removed grouping field is skipped too;
+        // the valid sort after it is kept.
+        $report->setTableOrder([
+            ['column' => 'removed.field', 'direction' => 'DESC'],
+            ['column' => 'l.email', 'direction' => 'ASC'],
+        ]);
+
+        $query = $this->buildBuilder($report)->getQuery([
+            'columns' => [
+                'l.email' => ['alias' => 'email'],
+                'e.id'    => ['alias' => 'e_id'],
+            ],
+        ]);
+
+        $this->assertStringContainsString('GROUP BY l.email', $query->getSql());
+        $this->assertStringContainsString('ORDER BY l.email ASC', $query->getSql());
+        $this->assertStringNotContainsString('removed.field', $query->getSql());
+    }
+
+    public function testListenerSelectColumnsWithoutAliasSortAggregateSafeAndDifferingAliasSortsByAlias(): void
+    {
+        $columns = [
+            'e.name'  => ['alias' => 'e_name'],
+            'e.id'    => ['alias' => 'e_id'],
+            'l.email' => ['alias' => 'email'],
+        ];
+
+        foreach (['e.id', 'e.id AS `email id`'] as $listenerSelect) {
+            $this->setUp();
+            $report = new Report();
+            $report->setColumns(['e.name']);
+            $report->setGroupBy(['l.email']);
+            $report->setTableOrder([['column' => 'e.id', 'direction' => 'DESC']]);
+            $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+
+            $dispatcher = new EventDispatcher();
+            $dispatcher->addListener(
+                ReportGeneratorEvent::class,
+                static function (ReportGeneratorEvent $event) use ($listenerSelect): void {
+                    $event->setSelectColumns(['e.name AS e_name', $listenerSelect]);
+                    $event->getQueryBuilder()->select('e.name AS e_name', $listenerSelect);
+                }
+            );
+
+            $builder = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper);
+            $query   = $builder->getQuery(['columns' => $columns]);
+
+            if ('e.id' === $listenerSelect) {
+                // No listener alias: sort aggregate-safe, never the raw id.
+                $this->assertStringContainsString(
+                    'ORDER BY CASE WHEN COUNT(DISTINCT `e`.`id`) = 1 AND COUNT(*) = COUNT(`e`.`id`) THEN MAX(`e`.`id`) END DESC',
+                    $query->getSql()
+                );
+            } else {
+                // A differing listener alias is selected, so sort by it; the
+                // mapping ReportModel reuses carries it too.
+                $this->assertStringContainsString('ORDER BY `email id` DESC', $query->getSql());
+                $this->assertSame('`email id`', $builder->getSortTargets()['e.id']);
+                $this->assertSame('`email id`', $builder->getSortTargets()['emailid']);
+            }
+        }
+    }
+
+    public function testPlainFormulaTableOrderSortResolvesThroughMapping(): void
+    {
+        // A saved table order on a plain (non-aggregator, non-grouped)
+        // formula column reaches ReportModel as the formula text; without
+        // a mapping entry for it the sanitizer drops the sort.
+        $columns = [
+            'e.name'      => ['alias' => 'e_name'],
+            'unique_hits' => ['alias' => 'unique_hits', 'formula' => 'IFNULL(tr.unique_hits, 0)'],
+            'read_ratio'  => [
+                'alias'   => 'read_ratio',
+                'formula' => "IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), '0.0')",
+                'suffix'  => '%',
+            ],
+        ];
+
+        foreach (['unique_hits' => 'ORDER BY unique_hits DESC', 'read_ratio' => "ORDER BY IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), '0.0') + 0 DESC"] as $field => $expectedOrder) {
+            $this->setUp();
+            $report = new Report();
+            $report->setColumns(['e.name', $field]);
+            $report->setTableOrder([['column' => $field, 'direction' => 'DESC']]);
+
+            $builder = $this->buildBuilder($report);
+            $query   = $builder->getQuery(['columns' => $columns]);
+
+            $this->assertStringContainsString($expectedOrder, $query->getSql());
+            $formulaKey = strtolower((string) preg_replace('/[`"\s]+/', '', $columns[$field]['formula']));
+            $this->assertArrayHasKey($formulaKey, $builder->getSortTargets());
+        }
+    }
+
+    public function testHiddenFormulaAndAliasSortsResolveAggregateSafe(): void
+    {
+        $columns = [
+            'e.name'      => ['alias' => 'e_name'],
+            'e.id'        => ['alias' => 'e_id'],
+            'l.email'     => ['alias' => 'email'],
+            'unique_hits' => ['alias' => 'unique_hits', 'formula' => 'IFNULL(tr.unique_hits, 0)'],
+        ];
+
+        // Saved table order on a hidden formula column: aggregate-safe
+        // instead of refining the grouping or being dropped.
+        $report = new Report();
+        $report->setColumns(['l.email']);
+        $report->setGroupBy(['l.email']);
+        $report->setTableOrder([['column' => 'unique_hits', 'direction' => 'DESC']]);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+
+        $query = $this->buildBuilder($report)->getQuery(['columns' => $columns]);
+        $this->assertStringContainsString('GROUP BY l.email ORDER BY CASE WHEN COUNT(DISTINCT IFNULL(tr.unique_hits, 0)) = 1', $query->getSql());
+
+        // A stale sort naming a hidden column's alias must not group by
+        // that unknown alias.
+        $this->setUp();
+        $report = new Report();
+        $report->setColumns(['l.email']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+
+        $query = $this->buildBuilder($report)->getQuery(['columns' => $columns, 'order' => ['e_name', 'DESC']]);
+        $this->assertStringContainsString('GROUP BY l.email ORDER BY CASE WHEN COUNT(DISTINCT `e`.`name`) = 1', $query->getSql());
+        $this->assertStringNotContainsString('GROUP BY l.email, e_name', $query->getSql());
+    }
+
+    public function testListenerPlainDifferingAliasSortsBySelectedAlias(): void
+    {
+        $columns = [
+            'e.name'       => ['alias' => 'e_name'],
+            'e.id'         => ['alias' => 'e_id'],
+            'l.email'      => ['alias' => 'email'],
+            'channel.name' => [
+                'alias'       => 'channel_name',
+                'channelData' => [
+                    'email' => ['prefix' => 'email', 'column' => 'e.name'],
+                    'sms'   => ['prefix' => 'sms', 'column' => 's.name'],
+                ],
+            ],
+        ];
+        $case = 'CASE WHEN e.name IS NOT NULL THEN e.name WHEN s.name IS NOT NULL THEN s.name ELSE NULL END';
+
+        // Plain listener column under a differing alias: sorts naming the
+        // listener alias or the definition alias both resolve to the
+        // selected alias, without grouping by either unknown alias.
+        foreach (['title', 'e_name'] as $sort) {
+            $this->setUp();
+            $report = new Report();
+            $report->setColumns(['e.name']);
+            $report->setGroupBy(['l.email']);
+            $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+
+            $dispatcher = new EventDispatcher();
+            $dispatcher->addListener(
+                ReportGeneratorEvent::class,
+                static function (ReportGeneratorEvent $event): void {
+                    $event->setSelectColumns(['e.name AS title']);
+                    $event->getQueryBuilder()->select('e.name AS title');
+                }
+            );
+
+            $builder = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper);
+            $query   = $builder->getQuery(['columns' => $columns, 'order' => [$sort, 'DESC']]);
+
+            $this->assertStringContainsString('GROUP BY l.email ORDER BY title DESC', $query->getSql());
+            $this->assertSame('title', $builder->getSortTargets()['title']);
+            $this->assertSame('title', $builder->getSortTargets()['e_name']);
+        }
+
+        // Plain channel column selected by a listener under a differing
+        // alias: the virtual channel.name sort resolves to that alias.
+        $this->setUp();
+        $report = new Report();
+        $report->setColumns(['channel.name']);
+        $report->setGroupBy(['l.email']);
+        $report->setTableOrder([['column' => 'channel.name', 'direction' => 'DESC']]);
+
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(
+            ReportGeneratorEvent::class,
+            static function (ReportGeneratorEvent $event) use ($case): void {
+                $event->setSelectColumns([$case.' AS chan']);
+                $event->getQueryBuilder()->select($case.' AS chan');
+            }
+        );
+
+        $builder = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper);
+        $query   = $builder->getQuery(['columns' => $columns]);
+
+        $this->assertStringContainsString('GROUP BY l.email ORDER BY chan DESC', $query->getSql());
+        $this->assertSame('chan', $builder->getSortTargets()['channel.name']);
+    }
+
+    public function testAggregatorHeaderMappingMatchesAggregateSelect(): void
+    {
+        $columns = [
+            'e.name'  => ['alias' => 'e_name'],
+            'e.id'    => ['alias' => 'e_id'],
+            'l.email' => ['alias' => 'email'],
+        ];
+
+        // A listener-supplied GROUP BY without an entity group-by selects
+        // no aggregate alias, so the header must not be mapped to one.
+        $report = new Report();
+        $report->setColumns(['e.name']);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(
+            ReportGeneratorEvent::class,
+            static function (ReportGeneratorEvent $event): void {
+                $event->getQueryBuilder()->groupBy('e.name');
+            }
+        );
+
+        $builder = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper);
+        $builder->getQuery(['columns' => $columns, 'order' => ['`COUNT e.id`', 'DESC']]);
+        $this->assertArrayNotHasKey('counte.id', $builder->getSortTargets());
+
+        // An entity group-by whose entries are all unusable still selects
+        // the aggregate alias, so the header sort must resolve to it.
+        $this->setUp();
+        $report = new Report();
+        $report->setColumns(['e.name']);
+        $report->setGroupBy(['']);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+
+        $builder = $this->buildBuilder($report);
+        $query   = $builder->getQuery(['columns' => $columns, 'order' => ['`COUNT e.id`', 'DESC']]);
+        $this->assertStringContainsString("COUNT(e.id) AS 'COUNT e.id'", $query->getSql());
+        $this->assertSame('`COUNT e.id`', $builder->getSortTargets()['counte.id']);
+    }
+
+    public function testFailedGetQueryClearsSortTargets(): void
+    {
+        $columns = [
+            'e.name'  => ['alias' => 'e_name'],
+            'e.id'    => ['alias' => 'e_id'],
+            'l.email' => ['alias' => 'email'],
+        ];
+
+        $report = new Report();
+        $report->setColumns(['e.name']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+
+        $calls      = 0;
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(
+            ReportGeneratorEvent::class,
+            static function (ReportGeneratorEvent $event) use (&$calls): void {
+                if (++$calls > 1) {
+                    throw new \RuntimeException('listener failure');
+                }
+            }
+        );
+
+        $builder = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper);
+        $builder->getQuery(['columns' => $columns]);
+        $this->assertNotSame([], $builder->getSortTargets());
+
+        try {
+            $builder->getQuery(['columns' => $columns]);
+            $this->fail('Expected the listener failure to propagate');
+        } catch (\RuntimeException) {
+            $this->assertSame([], $builder->getSortTargets());
+        }
+    }
+
+    public function testMultiSortOrderOptionsAndListenerSortCompletion(): void
+    {
+        $columns = [
+            'e.name'  => ['alias' => 'e_name'],
+            'e.id'    => ['alias' => 'e_id'],
+            'l.email' => ['alias' => 'email'],
+        ];
+
+        $report = new Report();
+        $report->setColumns(['e.name', 'e.id']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+
+        foreach ([
+            ['e.name ASC', 'e.id DESC'],
+            [['e.name', 'ASC'], ['e.id', 'DESC']],
+            'e.name ASC, e.id DESC',
+        ] as $order) {
+            $this->setUp();
+            $query = $this->buildBuilder($report)->getQuery(['columns' => $columns, 'order' => $order]);
+            $this->assertStringContainsString('ORDER BY e.name ASC, e_id DESC', $query->getSql());
+            $this->assertStringContainsString('GROUP BY l.email, e.name', $query->getSql());
+        }
+
+        // A plain sort registered by a listener is completed into GROUP BY
+        // like any other order column.
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(
+            ReportGeneratorEvent::class,
+            static function (ReportGeneratorEvent $event): void {
+                $event->getQueryBuilder()->addOrderBy('p.title', 'DESC');
+            }
+        );
+        $this->setUp();
+        $builder = new MauticReportBuilder($dispatcher, $this->connection, $report, $this->channelListHelper);
+        $query   = $builder->getQuery(['columns' => $columns]);
+        $this->assertStringContainsString('GROUP BY l.email, e.name, p.title ORDER BY p.title DESC', $query->getSql());
+
+        // Sorting by a plain displayed alias does not group by the alias.
+        $this->setUp();
+        $query = $this->buildBuilder($report)->getQuery(['columns' => $columns, 'order' => ['e_name', 'DESC']]);
+        $this->assertStringContainsString('GROUP BY l.email, e.name ORDER BY e_name DESC', $query->getSql());
+    }
+
+    public function testGroupByCompletionIgnoresCastTypesAndKeepsBareCountColumn(): void
+    {
+        $report = new Report();
+        $report->setColumns(['e.id', 'x', 'y', 'z']);
+        $report->setGroupBy(['e.id']);
+
+        $query = $this->buildBuilder($report)->getQuery([
+            'columns' => [
+                'e.id' => [],
+                'x'    => ['alias' => 'x', 'formula' => 'CAST(e.sent_count AS CHAR)'],
+                'y'    => ['alias' => 'y', 'formula' => 'count + 1'],
+                'z'    => ['alias' => 'z', 'formula' => '`8e296a06`.`id`'],
+            ],
+        ]);
+
+        $this->assertStringContainsString('GROUP BY e.id, e.sent_count, count, `8e296a06`.id', $query->getSql());
+    }
+
+    public function testAggregateFormulaColumnGroupsAndCountsByUnderlyingField(): void
+    {
+        // MAX(fs.name) cannot be a GROUP BY expression and COUNT(MAX(fs.id))
+        // would nest aggregates; both resolve to the underlying field.
+        $report = new Report();
+        $report->setColumns(['fs.name', 'fs.id']);
+        $report->setGroupBy(['fs.name']);
+        $report->setAggregators([['column' => 'fs.id', 'function' => 'COUNT']]);
+
+        $query = $this->buildBuilder($report)->getQuery([
+            'columns' => [
+                'fs.name' => ['alias' => 'focus_name', 'formula' => 'MAX(fs.name)'],
+                'fs.id'   => ['alias' => 'focus_id', 'formula' => 'MAX(fs.id)'],
+            ],
+        ]);
+
+        $this->assertSame(
+            "SELECT MAX(fs.name) AS focus_name, MAX(fs.id) AS focus_id, COUNT(fs.id) AS 'COUNT fs.id' GROUP BY fs.name",
+            $query->getSql()
+        );
+    }
+
+    public function testSuffixAggregatorSortOrdersNumerically(): void
+    {
+        // The displayed alias is display text ('9%' would sort after '10%'),
+        // so the sort orders by the underlying value.
+        $report = new Report();
+        $report->setColumns(['e.name', 'read_ratio']);
+        $report->setGroupBy(['e.name']);
+        $report->setTableOrder([['column' => 'read_ratio', 'direction' => 'DESC']]);
+        $report->setAggregators([['column' => 'read_ratio', 'function' => 'AVG']]);
+
+        $formula = 'IFNULL(ROUND((e.read_count/e.sent_count)*100, 1), 0)';
+        $query   = $this->buildBuilder($report)->getQuery([
+            'columns' => [
+                'e.name'     => ['alias' => 'e_name'],
+                'read_ratio' => ['alias' => 'read_ratio', 'formula' => $formula, 'suffix' => '%'],
+            ],
+        ]);
+
+        $this->assertStringContainsString(
+            "ORDER BY CASE WHEN COUNT(DISTINCT {$formula}) = 1 AND COUNT(*) = COUNT({$formula}) THEN MAX({$formula}) END + 0 DESC",
+            $query->getSql()
+        );
+    }
+
+    public function testMalformedTableOrderAndAggregatorDoNotWarn(): void
+    {
+        $report = new Report();
+        $report->setColumns(['e.name']);
+        $report->setGroupBy(['l.email']);
+        $report->setTableOrder([['column' => 'e.name'], ['direction' => 'DESC']]);
+        $report->setAggregators([['column' => 'e.id'], ['column' => 'e.id', 'function' => 'COUNT; DROP']]);
+
+        $query = $this->buildBuilder($report)->getQuery([
+            'columns' => [
+                'e.name'  => ['alias' => 'e_name'],
+                'e.id'    => ['alias' => 'e_id'],
+                'l.email' => ['alias' => 'email'],
+            ],
+        ]);
+
+        $this->assertSame(
+            'SELECT `e`.`name` AS e_name GROUP BY l.email, e.name ORDER BY e.name ASC',
+            $query->getSql()
         );
     }
 

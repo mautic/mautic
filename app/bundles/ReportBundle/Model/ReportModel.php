@@ -27,6 +27,7 @@ use Mautic\ReportBundle\Event\ReportGraphEvent;
 use Mautic\ReportBundle\Event\ReportQueryEvent;
 use Mautic\ReportBundle\Generator\ReportGenerator;
 use Mautic\ReportBundle\Helper\ReportHelper;
+use Mautic\ReportBundle\Helper\SortExpressionHelper;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -526,7 +527,11 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
         }
 
         $columnsAllowed = $this->getColumnList($entity->getSource());
-        $order          = $this->getOrderBySanitized($order, $columnsAllowed);
+        $order          = $this->getOrderBySanitized(
+            $order,
+            $columnsAllowed,
+            $reportGenerator->getSortTargets()
+        );
         if ($order['hasOrderBy']) {
             $query->add('orderBy', $order['orderBy']);
         }
@@ -623,31 +628,68 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * Sanitize order by array comparing it to the allowed columns.
+     * Sanitize ORDER BY SQL strings comparing them to the allowed columns.
      *
-     * @param iterable<mixed> $orderBys
+     * Each entry of $orderBys is an SQL string as built by
+     * MauticReportBuilder (a column, a selected alias, a formula, an
+     * aggregate-safe CASE expression, or an aggregator header such as
+     * `COUNT e.id`, each optionally followed by ASC/DESC; one string may
+     * carry several comma-separated sorts). $sortTargets is the builder's
+     * own sort mapping (normalized sort expression to the SQL expression to
+     * order by), reused here so a listener alias or a grouped date resolves
+     * exactly as the builder rewrote it instead of being dropped or swapped
+     * for a blank value by a second, divergent mapping.
      *
-     * @return array{orderBy: iterable<mixed>, hasOrderBy: bool}
+     * @param iterable<string>      $orderBys
+     * @param array<string, string> $sortTargets
+     *
+     * @return array{orderBy: string[], hasOrderBy: bool}
      */
-    private function getOrderBySanitized(iterable $orderBys, \stdClass $allowedColumns): array
+    private function getOrderBySanitized(iterable $orderBys, \stdClass $allowedColumns, array $sortTargets = []): array
     {
         $hasOrderBy  = false;
-        $definitions = $allowedColumns->definitions ?? [];
+        $definitions = isset($allowedColumns->definitions) && is_array($allowedColumns->definitions)
+            ? $allowedColumns->definitions
+            : [];
+        $choices = isset($allowedColumns->choices) && is_array($allowedColumns->choices)
+            ? $allowedColumns->choices
+            : [];
 
-        foreach ($orderBys as $key => $orderBy) {
-            $order = $this->parseOrderBy((string) $orderBy);
+        // A single ORDER BY part may carry several sorts.
+        $expandedOrderBys = [];
+        foreach ($orderBys as $orderBy) {
+            foreach (SortExpressionHelper::split((string) $orderBy) as $part) {
+                $expandedOrderBys[] = $part;
+            }
+        }
 
-            if (null !== $order && $this->orderByIsValid($order['column'], $order['direction'], $allowedColumns->choices)) {
-                $orderBys[$key] = $this->getOrderByExpression($order['column'], $order['direction'], $definitions);
-                $hasOrderBy     = true;
-                continue;
+        $sanitizedOrderBys = [];
+        foreach ($expandedOrderBys as $orderBy) {
+            $order = $this->parseOrderBy($orderBy);
+
+            if (null !== $order && in_array($order['direction'], ['ASC', 'DESC', ''], true)) {
+                $target = $sortTargets[SortExpressionHelper::normalize($order['column'])]
+                    ?? $sortTargets[SortExpressionHelper::normalize(SortExpressionHelper::unwrapParentheses($order['column']))]
+                    ?? null;
+                if (null !== $target) {
+                    $sanitizedOrderBys[] = trim($target.' '.$order['direction']);
+                    $hasOrderBy          = true;
+                    continue;
+                }
             }
 
-            $orderBys[$key] = '';
+            if (null !== $order && $this->orderByIsValid($order['column'], $order['direction'], $choices)) {
+                $sanitizedOrderBys[] = $this->getOrderByExpression($order['column'], $order['direction'], $definitions);
+                $hasOrderBy          = true;
+            }
+
+            // An unrecognized sort is dropped outright: keeping a blank
+            // entry next to a valid one would leave a stray comma in the
+            // ORDER BY clause and fail the whole report query.
         }
 
         return [
-            'orderBy'    => $orderBys,
+            'orderBy'    => $sanitizedOrderBys,
             'hasOrderBy' => $hasOrderBy,
         ];
     }
@@ -670,8 +712,14 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
             $order     = trim(substr($order, 0, -strlen($matches[0])));
         }
 
+        // Unquote a fully quoted identifier (`e`.`id`, `COUNT e.id`) without
+        // touching backticks inside an expression.
+        if (preg_match('/^`[^`]+`(?:\.`[^`]+`)*$/', $order)) {
+            $order = str_replace('`', '', $order);
+        }
+
         return [
-            'column'    => trim($order, '`'),
+            'column'    => $order,
             'direction' => $direction,
         ];
     }
@@ -692,11 +740,15 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
     private function getOrderByExpression(string $orderBy, string $orderByDirection, array $definitions): string
     {
         $expression = $orderBy;
+        $definition = $definitions[$orderBy] ?? [];
 
-        if (!empty($definitions[$orderBy]['formula'])) {
-            $expression = $definitions[$orderBy]['formula'];
+        if (is_array($definition) && isset($definition['channelData']) && is_array($definition['channelData'])) {
+            // channel.* is virtual; order by the CASE that resolves it.
+            $expression = SortExpressionHelper::buildChannelCaseSelect($definition['channelData']);
+        } elseif (is_array($definition) && !empty($definition['formula']) && is_string($definition['formula'])) {
+            $expression = $definition['formula'];
 
-            if (!empty($definitions[$orderBy]['prefix']) || !empty($definitions[$orderBy]['suffix'])) {
+            if (!empty($definition['prefix']) || !empty($definition['suffix'])) {
                 $expression = sprintf('(%s) + 0', $expression);
             }
         }
