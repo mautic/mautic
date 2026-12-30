@@ -1431,9 +1431,7 @@ class Asset extends FormEntity implements UuidInterface
     private function buildRemoteCurl(): \CurlHandle
     {
         $ch = curl_init($this->remotePath);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, null === $this->allowedRemoteDomains);
         curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
-        curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
         curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
 
@@ -1441,7 +1439,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Asks for the data of the remote file and follows the redirects, to allowed domains only.
+     * Asks for the data of the remote file and follows the redirects, only to allowed domains when these are checked.
      *
      * All its requests share one limit of time and of bytes. A file that is larger than the limit is cut there.
      *
@@ -1453,16 +1451,16 @@ class Asset extends FormEntity implements UuidInterface
     {
         $this->rejectedRemoteDomain = null;
 
-        $url           = (string) $this->remotePath;
-        $endTime       = hrtime(true) + static::MAX_REMOTE_LOOKUP_SECONDS * 1_000_000_000;
-        $receivedBytes = 0;
-        $answer        = '';
+        $url            = (string) $this->remotePath;
+        $endTime        = hrtime(true) + static::MAX_REMOTE_LOOKUP_SECONDS * 1_000_000_000;
+        $remainingBytes = self::MAX_REMOTE_LOOKUP_BYTES;
+        $answer         = '';
 
-        curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function (\CurlHandle $ch, string $data) use (&$receivedBytes, &$answer): int {
-            $receivedBytes += strlen($data);
-            $answer .= $data;
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function (\CurlHandle $ch, string $data) use (&$remainingBytes, &$answer): int {
+            $answer .= substr($data, 0, $remainingBytes);
+            $remainingBytes -= min($remainingBytes, strlen($data));
 
-            return $receivedBytes < self::MAX_REMOTE_LOOKUP_BYTES ? strlen($data) : 0;
+            return $remainingBytes > 0 ? strlen($data) : 0;
         });
 
         for ($redirects = 0; $redirects <= self::MAX_REMOTE_REDIRECTS; ++$redirects) {
@@ -1472,13 +1470,19 @@ class Asset extends FormEntity implements UuidInterface
                 return false;
             }
 
+            $remainingMilliseconds = intdiv($endTime - hrtime(true), 1_000_000);
+
+            if ($remainingMilliseconds <= 0) {
+                return false;
+            }
+
             $answer = '';
             curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_TIMEOUT_MS, max(1, intdiv($endTime - hrtime(true), 1_000_000)));
+            curl_setopt($ch, CURLOPT_TIMEOUT_MS, $remainingMilliseconds);
             $isComplete = curl_exec($ch);
             $url        = curl_getinfo($ch, CURLINFO_REDIRECT_URL);
 
-            if (!$url || null === $this->allowedRemoteDomains) {
+            if (!$url) {
                 return $isComplete || $this->isRemoteFileCut($ch) ? $answer : false;
             }
         }
