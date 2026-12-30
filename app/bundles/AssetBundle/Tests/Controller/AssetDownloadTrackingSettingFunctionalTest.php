@@ -73,8 +73,10 @@ final class AssetDownloadTrackingSettingFunctionalTest extends MauticMysqlTestCa
 
         $this->assertCounts($asset, 1, 0);
         $this->assertSame([], $this->getDownloadContactIds($asset));
-        $this->assertTrue($logHandler->hasWarningThatContains('the download is not linked to a contact'));
-        $this->assertFalse($logHandler->hasWarningThatContains('not-a-clickthrough'), 'the value can contain the IDs of a contact and a message');
+        $this->assertTrue($logHandler->hasWarning([
+            'message' => 'Invalid clickthrough value: the download is not linked to a contact',
+            'context' => ['assetId' => $asset->getId()],
+        ]), 'the value stays out of the log, because it can contain the IDs of a contact and a message');
     }
 
     public function testDownloadFromTrackedVisitorIsRecordedOnTheirContact(): void

@@ -35,6 +35,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\ServerBag;
@@ -182,11 +183,13 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
             ->with('HTTP_REFERER')
             ->willReturn('http://localhost');
 
-        $request->server = $serverBag;
-        $matcher         = $this->exactly(6);
+        $request->server  = $serverBag;
+        $request->query   = new InputBag();
+        $request->request = new InputBag();
+        $matcher          = $this->exactly(5);
 
         $request->expects($matcher)
-            ->method('get')->willReturnCallback(function (...$parameters) use ($matcher): string|false {
+            ->method('get')->willReturnCallback(function (...$parameters) use ($matcher): string {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertEquals('utm_campaign', $parameters[0]);
 
@@ -211,11 +214,6 @@ final class AssetModelTest extends \PHPUnit\Framework\TestCase
                     $this->assertEquals('utm_term', $parameters[0]);
 
                     return 'test_utm_term';
-                }
-                if (6 === $matcher->numberOfInvocations()) {
-                    $this->assertEquals('ct', $parameters[0]);
-
-                    return false;
                 }
 
                 throw new Exception(sprintf('Method not be called for %dth time', $matcher->numberOfInvocations()));
