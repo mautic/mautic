@@ -116,6 +116,14 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
         $this->assertSame('Stored plain text', trim((string) $message->getTextBody()));
     }
 
+    public function testAStoredPlainTextIsSentWhenTheSpaceAroundLinksShownAsBlocksIsRemoved(): void
+    {
+        $message = $this->sendStoredEmail(static fn (string $body): string => (string) preg_replace('/>\s+</', '><', $body));
+
+        $this->assertStringContainsString('First link</a><a style="display: block">Second link</a><strong>', (string) $message->getHtmlBody());
+        $this->assertSame('Stored plain text', trim((string) $message->getTextBody()));
+    }
+
     public function testThePlainTextFollowsAnEditedLineBreakInPreformattedText(): void
     {
         $message = $this->sendStoredEmail(static fn (string $body): string => str_replace("Pay 100\nUSD", 'Pay 100 USD', $body));
@@ -151,7 +159,7 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
     {
         $contact = $this->createContact();
         $email   = $this->createEmail('Newsletter', 'list');
-        $email->setCustomHtml("<html>\n    <body>\n        <p>Stored body</p>\n        <p>Open to <span>any</span>one</p>\n        <pre>Pay 100\nUSD</pre>\n    </body>\n</html>");
+        $email->setCustomHtml("<html>\n    <body>\n        <p>Stored body</p>\n        <p>Open to <span>any</span>one</p>\n        <a style=\"display:block\">First link</a>\n        <a style=\"display: block\">Second link</a>\n        <strong>After the links</strong>\n        <pre>Pay 100\nUSD</pre>\n    </body>\n</html>");
         $email->setPlainText('Stored plain text');
         $this->em->flush();
 
