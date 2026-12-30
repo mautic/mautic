@@ -12,8 +12,10 @@ use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\ListChangeEvent;
 use Mautic\LeadBundle\EventListener\WebhookSubscriber;
+use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\WebhookBundle\Entity\Event;
+use Mautic\WebhookBundle\Entity\EventRepository;
 use Mautic\WebhookBundle\Entity\Log;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Entity\WebhookQueue;
@@ -72,6 +74,28 @@ final class WebhookSubscriberFunctionalTest extends MauticMysqlTestCase
         $queueWebhook   = $webhookQueueRepository->getEntity(1);
         $decodedPayload = json_decode($queueWebhook->getPayload(), true);
         $this->assertEquals('added', $decodedPayload['action']);
+    }
+
+    /**
+     * The published webhooks are read when the change is queued, so the change of one contact needs no lookup before that.
+     */
+    public function testSegmentChangeOfOneContactLooksUpTheWebhooksOnce(): void
+    {
+        $eventRepository         = self::getContainer()->get(EventRepository::class);
+        $countingEventRepository = $this->createMock(EventRepository::class);
+        $countingEventRepository->expects($this->once())
+            ->method('getEntitiesByEventType')
+            ->with(LeadEvents::LEAD_LIST_CHANGE)
+            ->willReturnCallback($eventRepository->getEntitiesByEventType(...));
+        self::getContainer()->set(EventRepository::class, $countingEventRepository);
+
+        $this->createWebhook();
+        $contactIds = $this->createContactIds(['one@lookup.example']);
+        $segment    = $this->createSegmentFilteredByEmail('lookup.example');
+
+        self::getContainer()->get(ListModel::class)->addLead($this->em->find(Lead::class, $contactIds[0]), $segment);
+
+        $this->assertSame(['added' => $contactIds], $this->findQueuedContactIdsByAction());
     }
 
     /**
