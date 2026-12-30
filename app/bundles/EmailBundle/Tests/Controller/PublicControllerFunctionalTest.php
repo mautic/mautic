@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller;
 
-use Doctrine\ORM\Event\PrePersistEventArgs;
-use Doctrine\ORM\Events;
 use Doctrine\ORM\ORMException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
@@ -45,6 +43,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         'testUnsubscribeWithExistingStatRejectsDifferentValidEmailHashPair',
         'testUnsubscribeWithDeletedStatAllowsValidEmailHashPair',
         'testUnsubscribeWithoutTheContactOfTheEmailReachesEveryContactWithTheAddress',
+        'testUnsubscribeWithASuffixInTheAddressDoesNotReachTheAddressWithoutIt',
         'testErrorOnOneContactWithTheAddressUnsubscribesNone',
     ];
 
@@ -291,7 +290,38 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * The contacts with the address are unsubscribed together, so an error on the last one does not leave the others unsubscribed. The contacts are saved in batches of 20.
+     * Not every mail provider delivers an address with a + suffix to the owner of the address without it.
+     *
+     * @param array<string, string> $parameters
+     */
+    #[DataProvider('unsubscribeRequestsWithASuffixInTheAddress')]
+    public function testUnsubscribeWithASuffixInTheAddressDoesNotReachTheAddressWithoutIt(string $method, array $parameters, bool $hasStat, int $expectedStatusCode): void
+    {
+        $contact = $this->createLead();
+        if ($hasStat) {
+            $this->getStat()->setEmailAddress('john+news@doe.email');
+        }
+        $this->em->flush();
+
+        $trackingHash = $hasStat ? 'tracking_hash_unsubscribe_form_email' : 'deleted-stat-hash';
+        $this->client->request($method, '/email/unsubscribe/'.$trackingHash.'/john+news@doe.email/'.$this->getSecretHash('john+news@doe.email'), $parameters);
+
+        self::assertResponseStatusCodeSame($expectedStatusCode);
+        $this->assertSame(0, $this->em->getRepository(DoNotContact::class)->count(['lead' => $contact->getId()]));
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>, bool, int}>
+     */
+    public static function unsubscribeRequestsWithASuffixInTheAddress(): iterable
+    {
+        yield 'one-click, the contact was deleted' => [Request::METHOD_POST, ['List-Unsubscribe' => 'One-Click'], true, Response::HTTP_OK];
+        yield 'one-click, the stat was deleted' => [Request::METHOD_POST, ['List-Unsubscribe' => 'One-Click'], false, Response::HTTP_NOT_FOUND];
+        yield 'link opened, the contact was deleted' => [Request::METHOD_GET, [], true, Response::HTTP_OK];
+    }
+
+    /**
+     * The contacts with the address are unsubscribed together, so an error after they are saved does not leave some of them unsubscribed. The contacts are saved in batches of 20.
      */
     #[DataProvider('numbersOfContactsWithTheAddress')]
     public function testErrorOnOneContactWithTheAddressUnsubscribesNone(int $contactCount): void
@@ -300,28 +330,20 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
             $this->createLead();
         }
         $this->em->flush();
-        $failingListener = new class($contactCount) {
-            public int $numberOfEntries = 0;
-
-            public function __construct(
-                private readonly int $failingEntryNumber,
-            ) {
+        $entryCounts            = [];
+        $doNotContactRepository = $this->em->getRepository(DoNotContact::class);
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(LeadEvents::LEAD_POST_SAVE, static function () use (&$entryCounts, $doNotContactRepository, $contactCount): void {
+            $entryCounts[] = $doNotContactRepository->count([]);
+            if ($contactCount === count($entryCounts)) {
+                throw new \RuntimeException('Made up');
             }
-
-            public function prePersist(PrePersistEventArgs $event): void
-            {
-                if ($event->getObject() instanceof DoNotContact && $this->failingEntryNumber === ++$this->numberOfEntries) {
-                    throw new \RuntimeException('The last entry cannot be saved.');
-                }
-            }
-        };
-        $this->em->getEventManager()->addEventListener([Events::prePersist], $failingListener);
+        });
 
         $this->client->request(Request::METHOD_POST, '/email/unsubscribe/deleted-stat-hash/john@doe.email/'.$this->getSecretHash('john@doe.email'), ['List-Unsubscribe' => 'One-Click']);
 
         self::assertResponseStatusCodeSame(Response::HTTP_INTERNAL_SERVER_ERROR);
-        $this->assertSame($contactCount, $failingListener->numberOfEntries);
-        $this->assertSame(0, $this->em->getRepository(DoNotContact::class)->count([]));
+        $this->assertSame(array_fill(0, $contactCount, $contactCount), $entryCounts);
+        $this->assertSame(0, $doNotContactRepository->count([]));
     }
 
     /**
