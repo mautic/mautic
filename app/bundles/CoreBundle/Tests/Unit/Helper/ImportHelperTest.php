@@ -11,6 +11,7 @@ use Mautic\CoreBundle\Helper\ImportHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -386,18 +387,43 @@ final class ImportHelperTest extends TestCase
     /**
      * The import can still be cancelled after its preview.
      */
-    public function testReadingWithoutAssetsLeavesTheUploadDirAsItIs(): void
+    #[TestWith(['/uploads'], 'outside the temporary directory')]
+    #[TestWith(['/tmp/assets'], 'inside the temporary directory')]
+    public function testOnlyTheImportChangesTheUploadDir(string $uploadDir): void
     {
-        file_put_contents($this->uploadDir.'/logo.png', 'used by an asset');
-        $zipPath = $this->createZip([
+        $this->uploadDir = dirname($this->pathsHelper->getTemporaryPath()).$uploadDir;
+        (new Filesystem())->dumpFile($this->uploadDir.'/logo.png', 'used by an asset');
+        $importHelper = new ImportHelper($this->pathsHelper, $this->createCoreParametersHelper([]));
+        $zipPath      = $this->createZip([
             'entity_data.json' => '{"key": "value"}',
             'assets/logo.png'  => 'from the archive',
             'assets/new.png'   => 'from the archive',
         ]);
 
-        $this->assertSame(['key' => 'value'], $this->importHelper->readZipFileWithoutAssets($zipPath));
+        $this->assertSame(['key' => 'value'], $importHelper->readZipFileWithoutAssets($zipPath));
         $this->assertStringEqualsFile($this->uploadDir.'/logo.png', 'used by an asset');
         $this->assertFileDoesNotExist($this->uploadDir.'/new.png');
+
+        $this->assertSame(['key' => 'value'], $importHelper->readZipFile($zipPath));
+        $this->assertStringEqualsFile($this->uploadDir.'/logo.png', 'from the archive');
+        $this->assertStringEqualsFile($this->uploadDir.'/new.png', 'from the archive');
+    }
+
+    #[TestWith(['readZipFile', '{"key": "value"}'], 'import')]
+    #[TestWith(['readZipFile', '{"key": '], 'import of invalid JSON')]
+    #[TestWith(['readZipFileWithoutAssets', '{"key": "value"}'], 'preview')]
+    #[TestWith(['readZipFileWithoutAssets', '{"key": '], 'preview of invalid JSON')]
+    public function testNoExtractedFileIsLeft(string $method, string $entityData): void
+    {
+        $zipPath = $this->createZip(['entity_data.json' => $entityData, 'assets/logo.png' => 'from the archive']);
+
+        try {
+            $this->importHelper->{$method}($zipPath);
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('Invalid JSON', $exception->getMessage());
+        }
+
+        $this->assertSame([], glob($this->pathsHelper->getTemporaryPath().'/*'));
     }
 
     /**
