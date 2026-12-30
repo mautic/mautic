@@ -50,10 +50,16 @@ final class PluginDatabaseFunctionalTest extends MauticMysqlTestCase
 
         $_SERVER['MAUTIC_TABLE_PREFIX'] = $_ENV['MAUTIC_TABLE_PREFIX'] = $this->envPrefix;
 
+        if (is_file($this->migrationFile)) {
+            unlink($this->migrationFile);
+        }
+
         // rmdir() only removes empty directories
-        unlink($this->migrationFile);
-        rmdir(dirname($this->migrationFile));
-        rmdir(dirname($this->migrationFile, 2));
+        foreach ([dirname($this->migrationFile), dirname($this->migrationFile, 2)] as $directory) {
+            if (is_dir($directory)) {
+                rmdir($directory);
+            }
+        }
 
         foreach ([MAUTIC_TABLE_PREFIX, '', 'env_'.MAUTIC_TABLE_PREFIX] as $prefix) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS '.$prefix.self::TABLE);
@@ -95,7 +101,8 @@ final class PluginDatabaseFunctionalTest extends MauticMysqlTestCase
         $this->envPrefix = $_SERVER['MAUTIC_TABLE_PREFIX'];
 
         $this->assertDirectoryDoesNotExist($directory);
-        (new Filesystem())->dumpFile($directory.'/Migrations/Version_1_0_0.php', <<<PHP
+        $this->migrationFile = $directory.'/Migrations/Version_1_0_0.php';
+        (new Filesystem())->dumpFile($this->migrationFile, <<<PHP
             <?php
 
             namespace {$namespace};
@@ -116,7 +123,6 @@ final class PluginDatabaseFunctionalTest extends MauticMysqlTestCase
                 }
             }
             PHP);
-        $this->migrationFile = $directory.'/Migrations/Version_1_0_0.php';
 
         $plugin = new Plugin();
         $plugin->setName('Prefix fixture');
