@@ -104,15 +104,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * Whether a clickthrough value was sent that gives nothing, such as one cut by mail software. The visitor came from a message, but nobody can tell who they are.
-     */
-    private function isClickthroughBroken(mixed $clickthrough): bool
-    {
-        return !in_array($clickthrough, [false, null, ''], true) && (!is_string($clickthrough) || [] === $this->decodeArrayFromUrl($clickthrough));
-    }
-
-    /**
-     * A download with a broken clickthrough value is handled as untracked, so it doesn't create a contact.
+     * A clickthrough value that gives nothing, such as one cut by mail software, comes from a message, but nobody can tell who the visitor is. That download is handled as untracked, so it doesn't create a contact.
      *
      * @param array $systemEntry
      *
@@ -147,8 +139,9 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         // Denied (401) or missing (404) files weren't downloaded, so they don't count as downloads
         $countsAsDownload = $code < Response::HTTP_BAD_REQUEST;
 
-        $clickthrough         = empty($systemEntry) ? $request->get('ct', false) : false;
-        $isClickthroughBroken = $this->isClickthroughBroken($clickthrough);
+        $ct                   = empty($systemEntry) ? $request->query->all()['ct'] ?? $request->request->all()['ct'] ?? '' : '';
+        $clickthrough         = is_string($ct) ? $this->decodeArrayFromUrl($ct) : [];
+        $isClickthroughBroken = '' !== $ct && [] === $clickthrough;
 
         if ($isClickthroughBroken) {
             $this->logger->warning('Invalid clickthrough value: the download is not linked to a contact', ['assetId' => $asset->getId()]);
@@ -172,8 +165,6 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         if (empty($systemEntry)) {
             // check for any clickthrough info
             if (!empty($clickthrough)) {
-                $clickthrough = $this->decodeArrayFromUrl($clickthrough);
-
                 if (!empty($clickthrough['lead'])) {
                     $lead = $this->leadModel->getEntity($clickthrough['lead']);
                     if (null !== $lead) {
