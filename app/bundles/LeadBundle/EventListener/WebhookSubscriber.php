@@ -268,20 +268,23 @@ final readonly class WebhookSubscriber implements EventSubscriberInterface
         $this->doSegmentChange($changeEvent);
     }
 
-    public function onSegmentBatchChange(ListChangeEvent $changeEvent): void
-    {
-        $this->doSegmentChange($changeEvent);
-    }
-
     /**
-     * Queues the webhooks of every contact whose segment membership changed. No contact is loaded when no published webhook listens. The webhooks are read again for every contact, because they can be edited or unpublished during a long batch.
+     * Loads no contact of the batch when no published webhook listens.
      */
-    private function doSegmentChange(ListChangeEvent $changeEvent): void
+    public function onSegmentBatchChange(ListChangeEvent $changeEvent): void
     {
         if ([] === $this->webhookModel->getEventWebooksByType(LeadEvents::LEAD_LIST_CHANGE)) {
             return;
         }
 
+        $this->doSegmentChange($changeEvent);
+    }
+
+    /**
+     * Queues the webhooks of every contact whose segment membership changed. The webhooks are read again for every contact, because they can be edited or unpublished during a long batch.
+     */
+    private function doSegmentChange(ListChangeEvent $changeEvent): void
+    {
         $contacts               = $changeEvent->getLeads() ?? [$changeEvent->getLead()];
         $detachContactReference = false;
         foreach ($contacts as $contact) {
