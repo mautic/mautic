@@ -523,7 +523,7 @@ final class PublicController extends AbstractFormController
         if (null !== $ct && '' !== $ct) {
             if ($isClickTrackable) {
                 // Search replace lead fields in the URL
-                $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
+                $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $clickthrough]);
                 $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
 
                 if ($lead) {
