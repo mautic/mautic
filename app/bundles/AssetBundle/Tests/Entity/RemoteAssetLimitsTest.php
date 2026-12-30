@@ -36,7 +36,9 @@ final class RemoteAssetLimitsTest extends TestCase
         $asset = $this->createAsset('redirect-loop.php?milliseconds=300&bytes=0', $isValidationOn);
 
         $this->assertSame('', $asset->getRemoteMimeTypeFromHeader());
-        $this->assertLessThanOrEqual(4, count($this->getRemoteFileRequests()));
+        $requestCount = count($this->getRemoteFileRequests());
+        $this->assertGreaterThan(1, $requestCount);
+        $this->assertLessThanOrEqual(4, $requestCount);
     }
 
     /**
@@ -55,15 +57,15 @@ final class RemoteAssetLimitsTest extends TestCase
     }
 
     /**
-     * Checks that at most 20 redirects are followed.
+     * Checks that 20 redirects are followed and not one more.
      */
     #[DataProvider('provideValidationSettings')]
     public function testRedirectLoopStopsAfterTwentyRedirects(bool $isValidationOn): void
     {
-        $asset = $this->createAsset('redirect-loop.php?milliseconds=0&bytes=0', $isValidationOn);
+        $asset = $this->createAsset('redirect-loop.php?milliseconds=0&bytes=0', $isValidationOn, new Asset());
 
         $this->assertSame('', $asset->getRemoteMimeTypeFromHeader());
-        $this->assertLessThanOrEqual(21, count($this->getRemoteFileRequests()));
+        $this->assertCount(21, $this->getRemoteFileRequests());
     }
 
     /**
@@ -72,10 +74,10 @@ final class RemoteAssetLimitsTest extends TestCase
     #[DataProvider('provideValidationSettings')]
     public function testRedirectsWithABodyStopAtTheLimitOfBytes(bool $isValidationOn): void
     {
-        $asset = $this->createAsset('redirect-loop.php?milliseconds=0&bytes=30000', $isValidationOn);
+        $asset = $this->createAsset('redirect-loop.php?milliseconds=0&bytes=30000', $isValidationOn, new Asset());
 
         $this->assertSame('', $asset->getRemoteMimeTypeFromMagicBytes());
-        $this->assertLessThanOrEqual(3, count($this->getRemoteFileRequests()));
+        $this->assertCount(3, $this->getRemoteFileRequests());
     }
 
     /**
