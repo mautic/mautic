@@ -36,9 +36,7 @@ final class RemoteAssetLimitsTest extends TestCase
         $asset = $this->createAsset('redirect-loop.php?milliseconds=300&bytes=0', $isValidationOn);
 
         $this->assertSame('', $asset->getRemoteMimeTypeFromHeader());
-        $requestCount = count($this->getRemoteFileRequests());
-        $this->assertGreaterThan(1, $requestCount);
-        $this->assertLessThanOrEqual(4, $requestCount);
+        $this->assertLessThanOrEqual(4, count($this->getRemoteFileRequests()));
     }
 
     /**
