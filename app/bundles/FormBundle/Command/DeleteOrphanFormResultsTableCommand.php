@@ -71,14 +71,24 @@ final class DeleteOrphanFormResultsTableCommand extends Command
     {
         $resultsTableNames = $this->submissionRepository->getExistingResultsTableNames();
         $formIds           = array_map(
-            $this->formRepository->getFormTableIdViaResults(...),
+            $this->getFormIdOfResultsTable(...),
             array_column($this->formRepository->getValidFormResultsTable(), 'validFormTable')
         );
 
         return array_filter($resultsTableNames, function (string $tableName) use ($formIds): bool {
-            $formId = $this->formRepository->getFormTableIdViaResults($tableName);
+            $formId = $this->getFormIdOfResultsTable($tableName);
 
             return null !== $formId && !in_array($formId, $formIds, true);
         });
+    }
+
+    /**
+     * Returns the form ID right after the prefix of the results tables. A name with another text there is not the table of a form, even with an ID later in the name.
+     */
+    private function getFormIdOfResultsTable(string $tableName): ?string
+    {
+        preg_match('/^'.preg_quote(MAUTIC_TABLE_PREFIX.'form_results_', '/').'([0-9]+)_/', $tableName, $matches);
+
+        return $matches[1] ?? null;
     }
 }
