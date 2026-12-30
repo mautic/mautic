@@ -181,7 +181,15 @@ class AppKernel extends Kernel
                     continue;
                 }
 
-                foreach (new DirectoryIterator($directory->getPathname()) as $file) {
+                try {
+                    $files = new DirectoryIterator($directory->getPathname());
+                } catch (UnexpectedValueException $e) {
+                    error_log(sprintf('Mautic plugin directory "%s" could not be opened; skipping it: %s', $directory->getPathname(), $e->getMessage()));
+
+                    continue;
+                }
+
+                foreach ($files as $file) {
                     if (str_ends_with($file->getFilename(), 'Bundle.php') && !str_starts_with($file->getFilename(), '.') && $file->isFile()) {
                         $bundleFiles[] = $file->getPathname();
                     }
