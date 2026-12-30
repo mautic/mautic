@@ -312,6 +312,16 @@ class MessageQueueModel extends FormModel
         $message->setProcessed();
     }
 
+    /**
+     * Reschedules a message that could not be tried, for example because the email queue is unavailable. It keeps its attempts for real tries.
+     */
+    public function rescheduleWithoutAttempt(MessageQueue $message): void
+    {
+        $message->setScheduledDate((new \DateTime())->add(new \DateInterval(self::DEFAULT_RESCHEDULE_INTERVAL)));
+        $message->setStatus(MessageQueue::STATUS_RESCHEDULED);
+        $message->setProcessed();
+    }
+
     public function getQueuedChannelCount($channel, ?array $channelIds = []): int
     {
         return $this->messageQueueRepository->getQueuedChannelCount($channel, $channelIds);

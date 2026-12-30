@@ -5,6 +5,7 @@ namespace Mautic\EmailBundle\EventListener;
 use Mautic\ChannelBundle\ChannelEvents;
 use Mautic\ChannelBundle\Entity\MessageQueue;
 use Mautic\ChannelBundle\Event\MessageQueueBatchProcessEvent;
+use Mautic\ChannelBundle\Model\MessageQueueModel;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Model\EmailModel;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -13,6 +14,7 @@ final readonly class MessageQueueSubscriber implements EventSubscriberInterface
 {
     public function __construct(
         private EmailModel $emailModel,
+        private MessageQueueModel $messageQueueModel,
     ) {
     }
 
@@ -24,7 +26,7 @@ final readonly class MessageQueueSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * Sends campaign emails.
+     * Sends campaign emails. An email that the email queue did not take is rescheduled without using one of its attempts.
      */
     public function onProcessMessageQueueBatch(MessageQueueBatchProcessEvent $event): void
     {
@@ -62,11 +64,17 @@ final readonly class MessageQueueSubscriber implements EventSubscriberInterface
         if (count($sendTo)) {
             $options['resend_message_queue'] = $messagesByContact;
             $errors                          = $this->emailModel->sendEmail($email, $sendTo, $options);
+            $pendingContacts                 = $this->emailModel->getPendingContactsOfLastSend();
 
             // Let's see who was successful
             foreach ($messagesByContact as $contactId => $message) {
                 // If the message is processed, it was rescheduled by sendEmail
                 if ($message->isProcessed()) {
+                    continue;
+                }
+
+                if (isset($pendingContacts[$contactId])) {
+                    $this->messageQueueModel->rescheduleWithoutAttempt($message);
                     continue;
                 }
 
