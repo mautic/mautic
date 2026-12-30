@@ -14,10 +14,11 @@ use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\Test\AbstractMauticTestCase;
 use Mautic\MarketplaceBundle\Api\Connection;
 use Mautic\MarketplaceBundle\Service\ResourceInstaller;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Http\Message\ResponseInterface;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -32,6 +33,8 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
     private MockObject&EventDispatcherInterface $dispatcher;
 
     private string $tmpRoot;
+
+    private TestHandler $logHandler;
 
     private ResourceInstaller $installer;
 
@@ -59,12 +62,13 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
             ['upload_dir', null, $this->tmpRoot.'/uploads'],
         ]);
 
-        $this->installer = new ResourceInstaller(
+        $this->logHandler = new TestHandler();
+        $this->installer  = new ResourceInstaller(
             $this->marketplaceConnection,
             $this->httpClient,
             $pathsHelper,
             $this->dispatcher,
-            $this->createStub(LoggerInterface::class),
+            new Logger('test', [$this->logHandler]),
             new ImportHelper($pathsHelper, $coreParametersHelper),
         );
     }
@@ -325,6 +329,7 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
             'campaign.json'          => $campaignJson,
             'composer.json'          => '{"name":"vendor/pkg"}',
             'assets/images/logo.png' => 'png-bytes',
+            'assets/broken.svg'      => 'not XML',
         ]);
 
         $this->httpClient->method('request')
@@ -345,6 +350,7 @@ final class ResourceInstallerTest extends AbstractMauticTestCase
 
         $this->assertTrue($result['success']);
         $this->assertFileExists($this->tmpRoot.'/uploads/images/logo.png');
+        $this->assertTrue($this->logHandler->hasWarning('The image broken.svg of the resource vendor/pkg was not installed, because it is not a valid SVG file or is too large.'));
     }
 
     public function testUninstallIsNoOpWhenPackageWasNeverInstalled(): void

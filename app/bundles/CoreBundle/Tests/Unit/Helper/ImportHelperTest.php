@@ -384,6 +384,23 @@ final class ImportHelperTest extends TestCase
     }
 
     /**
+     * The import can still be cancelled after its preview.
+     */
+    public function testReadingWithoutAssetsLeavesTheUploadDirAsItIs(): void
+    {
+        file_put_contents($this->uploadDir.'/logo.png', 'used by an asset');
+        $zipPath = $this->createZip([
+            'entity_data.json' => '{"key": "value"}',
+            'assets/logo.png'  => 'from the archive',
+            'assets/new.png'   => 'from the archive',
+        ]);
+
+        $this->assertSame(['key' => 'value'], $this->importHelper->readZipFileWithoutAssets($zipPath));
+        $this->assertStringEqualsFile($this->uploadDir.'/logo.png', 'used by an asset');
+        $this->assertFileDoesNotExist($this->uploadDir.'/new.png');
+    }
+
+    /**
      * @return iterable<string, array{string, 1?: string}>
      */
     public static function provideSvgScripts(): iterable
@@ -494,6 +511,7 @@ final class ImportHelperTest extends TestCase
 
         $this->assertFileDoesNotExist($this->uploadDir.'/broken.svg');
         $this->assertNull($this->importHelper->getImportedFilePath('broken.svg'));
+        $this->assertSame(['broken.svg'], $this->importHelper->getSkippedFilePaths());
     }
 
     /**
@@ -507,6 +525,15 @@ final class ImportHelperTest extends TestCase
 
         $this->assertFileDoesNotExist($this->uploadDir.'/large.svgz');
         $this->assertNull($this->importHelper->getImportedFilePath('large.svgz'));
+        $this->assertSame(['large.svgz'], $this->importHelper->getSkippedFilePaths());
+    }
+
+    public function testSkippedFilesAreThoseOfTheLastArchive(): void
+    {
+        $this->importHelper->readZipFile($this->createZip(['entity_data.json' => '{"key": "value"}', 'assets/first.svg' => 'not XML']));
+        $this->importHelper->readZipFile($this->createZip(['entity_data.json' => '{"key": "value"}', 'assets/sub/second.svg' => 'not XML', 'assets/logo.png' => 'logo']));
+
+        $this->assertSame(['sub/second.svg'], $this->importHelper->getSkippedFilePaths());
     }
 
     public function testImportedFilesAreThoseOfTheLastArchive(): void

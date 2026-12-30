@@ -470,6 +470,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         if (true === $zip->open($zipPath, \ZipArchive::CREATE)) {
             $zip->addFromString('campaign.json', json_encode(FixtureHelper::getPayload(), JSON_PRETTY_PRINT));
             $zip->addFile($asset, 'assets/'.basename($asset));
+            $zip->addFromString('assets/broken.svg', 'not XML');
             $zip->close();
         } else {
             $this->fail('Failed to create test ZIP file.');
@@ -497,6 +498,7 @@ final class CampaignApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseStatusCodeSame(201);
         $decoded = json_decode($response->getContent(), true);
         $this->assertContains('Import successful: Imported campaigns are switched off by default.', $decoded);
+        $this->assertContains('The image broken.svg was not imported, because it is not a valid SVG file or is too large. Correct it in the ZIP file and import the campaign again.', $decoded);
     }
 
     public function testImportCampaignAccessDenied(): void
