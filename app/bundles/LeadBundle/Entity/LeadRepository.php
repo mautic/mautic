@@ -1489,24 +1489,30 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
-     * Saves new points together with their history entries, so that a save that failed can be repeated without a second
-     * entry. Points that the flush writes are rounded as the database rounds them.
+     * Saves new points of a stored contact together with their history entries and the custom fields, so that a save that
+     * failed can be repeated without adding the points twice. A new contact needs its ID before its custom fields can be
+     * saved. Points that the flush writes are rounded as the database rounds them.
      *
      * @param Lead $entity
      * @param bool $flush
      */
     public function saveEntity($entity, $flush = true): void
     {
-        if ($flush && $entity->getPointChanges()) {
-            if ($this->doesFlushWritePoints($entity)) {
-                $entity->setPoints((int) round($entity->getPoints()));
-            } else {
-                $this->savePointsWithHistory($entity);
-                $flush = false;
-            }
+        if (!$flush || !$entity->getPointChanges()) {
+            $this->saveEntityWithCustomFields($entity, $flush);
+
+            return;
         }
 
-        $this->saveEntityWithCustomFields($entity, $flush);
+        if ($this->doesFlushWritePoints($entity)) {
+            $entity->setPoints((int) round($entity->getPoints()));
+        }
+
+        if ($entity->getId()) {
+            $this->saveInOneTransaction($entity);
+        } else {
+            $this->saveEntityWithCustomFields($entity);
+        }
     }
 
     /**
@@ -1522,20 +1528,22 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
-     * Adds the points before the flush, in one transaction. When the points query fails nothing has been flushed yet, so
-     * the same contact can be saved again. The query also locks the contact. Without that, two saves that both added a
-     * history entry would wait for each other.
+     * Adds the points and saves the custom fields before the flush, in one transaction. When one of these queries fails
+     * nothing has been flushed yet, so the same contact can be saved again. The points query also locks the contact.
+     * Without that, two saves that both added a history entry would wait for each other.
      *
      * @throws DriverException
      */
-    private function savePointsWithHistory(Lead $contact, int $tries = 1): void
+    private function saveInOneTransaction(Lead $contact, int $tries = 1): void
     {
         $entityManager = $this->getEntityManager();
         $connection    = $entityManager->getConnection();
 
         try {
             $newPoints = $connection->transactional(function () use ($contact, $entityManager): int {
-                $newPoints = $this->updateContactPoints($contact->getPointChanges(), $contact->getId());
+                $pointChanges = $contact->getPointChanges();
+                $newPoints    = [] === $pointChanges ? $contact->getPoints() : $this->updateContactPoints($pointChanges, $contact->getId());
+                $this->saveCustomFields($contact);
                 $entityManager->persist($contact);
                 $entityManager->flush();
 
@@ -1546,7 +1554,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
                 throw $exception;
             }
 
-            $this->savePointsWithHistory($contact, $tries + 1);
+            $this->saveInOneTransaction($contact, $tries + 1);
 
             return;
         }
