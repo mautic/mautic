@@ -98,7 +98,9 @@ final readonly class PutProcessor implements ProcessorInterface
         $metadata = $this->entityManager->getClassMetadata($sourceEntity::class);
 
         foreach ([...$metadata->getFieldNames(), ...$metadata->getAssociationNames()] as $fieldName) {
-            if (!$metadata->isIdentifier($fieldName)
+            if ($this->isLinkedByItems($metadata, $fieldName)) {
+                $this->restoreItems($metadata->getFieldValue($sourceEntity, $fieldName) ?? [], $targetEntity);
+            } elseif (!$metadata->isIdentifier($fieldName)
                 && $this->propertyAccessor->isWritable($targetEntity, $fieldName)
                 && $this->isReplaced($metadata, $sourceEntity, $fieldName, $operation, $sentFields)
             ) {
@@ -133,6 +135,35 @@ final readonly class PutProcessor implements ProcessorInterface
         return $value instanceof Collection
             ? !$value->isEmpty()
             : $value !== $metadata->getFieldValue($metadata->newInstance(), $fieldName);
+    }
+
+    /**
+     * Check whether a field holds records of their own that name this one as their parent, such as the translations of a page.
+     *
+     * Their link is saved only with them, so a PUT leaves them as they are. The items of the other collections belong to the
+     * record and are deleted when they leave it.
+     *
+     * @param ClassMetadata<object> $metadata
+     */
+    private function isLinkedByItems(ClassMetadata $metadata, string $fieldName): bool
+    {
+        return $metadata->isCollectionValuedAssociation($fieldName)
+            && $metadata->isAssociationInverseSide($fieldName)
+            && !$metadata->getAssociationMapping($fieldName)['orphanRemoval'];
+    }
+
+    /**
+     * Load the stored values of the items again, because the request may hold other values, which the response would show.
+     *
+     * @param iterable<object> $items
+     */
+    private function restoreItems(iterable $items, object $targetEntity): void
+    {
+        foreach ($items as $item) {
+            if ($item !== $targetEntity && $this->entityManager->contains($item)) {
+                $this->entityManager->refresh($item);
+            }
+        }
     }
 
     /**
