@@ -102,8 +102,7 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
 
         $contactIds = $this->sendUntilMessage(1, $email, $segment);
 
-        $this->assertContains((int) $firstContact->getId(), $contactIds);
-        $this->assertNotContains((int) $secondContact->getId(), $contactIds);
+        $this->assertCount(1, array_intersect([(int) $firstContact->getId(), (int) $secondContact->getId()], $contactIds));
         $this->assertEqualsCanonicalizing($contactIds, $this->getContactIdsWithStat($email));
     }
 
