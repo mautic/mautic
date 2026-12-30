@@ -189,10 +189,23 @@ final class RemoteAssetDomainFunctionalTest extends MauticMysqlTestCase
     public function testSizeIsUnknownAfterARedirectToADomainThatIsNotAllowed(): void
     {
         $asset = $this->readRedirectedAsset();
-        $asset->getSize(false);
 
         $this->assertSame(-1.0, $asset->getSize(false));
+        $this->assertSame(-1.0, $asset->getSize(false));
         $this->assertSame(['HEAD /redirect.php/image.jpg'], $this->getRemoteFileRequests());
+    }
+
+    /**
+     * Checks that the first read of an unknown size already returns the size of the remote file.
+     */
+    public function testSizeOfAnAllowedFileIsTheSameOnBothReads(): void
+    {
+        $asset = $this->readRemoteAsset('image.jpg');
+        $size  = (float) filesize(__DIR__.'/../Fixtures/remote/image.jpg');
+
+        $this->assertSame($size, $asset->getSize(false));
+        $this->assertSame($size, $asset->getSize(false));
+        $this->assertSame(['HEAD /image.jpg'], $this->getRemoteFileRequests());
     }
 
     /**
@@ -281,7 +294,17 @@ final class RemoteAssetDomainFunctionalTest extends MauticMysqlTestCase
      */
     private function readRedirectedAsset(): Asset
     {
-        $assetId = $this->createRemoteAsset($this->serveRemoteFile('redirect.php/image.jpg'), null)->getId();
+        return $this->readRemoteAsset('redirect.php/image.jpg');
+    }
+
+    /**
+     * Saves an asset with a file of the local server and an unknown size, and reads it from the database.
+     *
+     * @param string $fixture the path of the file on the local server
+     */
+    private function readRemoteAsset(string $fixture): Asset
+    {
+        $assetId = $this->createRemoteAsset($this->serveRemoteFile($fixture), null)->getId();
         $this->em->clear();
 
         $asset = $this->em->find(Asset::class, $assetId);
