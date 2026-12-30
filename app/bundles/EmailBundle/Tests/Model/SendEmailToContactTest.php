@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Helper\ThemeHelper;
 use Mautic\EmailBundle\Entity\CopyRepository;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Exception\FailedToSendToContactException;
 use Mautic\EmailBundle\Helper\DTO\AddressDTO;
@@ -34,6 +35,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Lock\Exception\LockConflictedException;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Routing\Router;
 use Symfony\Component\Routing\RouterInterface;
@@ -563,6 +565,65 @@ final class SendEmailToContactTest extends \PHPUnit\Framework\TestCase
     }
 
     #[TestDox('Test that a failed email from the transport is handled')]
+    public function testLeaseLossKeepsSentGroupAndDeletesOnlyUnsentStats(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(4))->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'nobody@nowhere.com'],
+            ['mailer_from_name', null, 'Test'],
+            ['mailer_address_length_limit', null, 320],
+            ['secret_key', null, 'synthetic'],
+        ]);
+        $email = $this->createMock(Email::class);
+        $email->method('getId')->willReturn(1);
+        $email->method('getSubject')->willReturn('Test');
+        $email->method('getCustomHtml')->willReturn('<html>Test</html>');
+        $this->fromEmaiHelper->method('getFromAddressConsideringOwner')->willReturnCallback(
+            static fn (AddressDTO $from, array $contact): AddressDTO => new AddressDTO('sender'.$contact['id'].'@example.com')
+        );
+        $dispatcher = new EventDispatcher();
+        $attempts = 0;
+        $dispatcher->addListener(\Mautic\EmailBundle\EmailEvents::EMAIL_PRE_SEND, static function () use (&$attempts): void {
+            if (++$attempts >= 2) {
+                throw new LockConflictedException('Synthetic lost lease');
+            }
+        });
+        $transport = new BatchTransport(false, 4);
+        $helper = $this->getMockBuilder(MailHelper::class)->setConstructorArgs([
+            new Mailer($transport), $this->fromEmaiHelper, $this->coreParametersHelper,
+            $this->mailbox, $this->loggerMock, $this->mailHashHelper,
+            $this->createStub(RouterInterface::class), $this->twig,
+            $this->createStub(ThemeHelper::class), $this->pathsHelper, $dispatcher,
+            new RequestStack(), $this->createStub(EntityManagerInterface::class),
+            $this->assetModel, $this->trackableModel, $this->redirectModel,
+            $this->sMimeHelper, $this->emailStatModel, $this->createStub(CopyRepository::class),
+        ])->onlyMethods(['createEmailStat'])->getMock();
+        $helper->method('createEmailStat')->willReturnCallback(function () use ($helper, $email): Stat {
+            $contact = $helper->getLead();
+            $stat = $this->getMockBuilder(Stat::class)->onlyMethods(['getId'])->getMock();
+            $stat->method('getId')->willReturn((string) $contact['id']);
+            $stat->setEmail($email);
+            $lead = $this->createStub(Lead::class);
+            $lead->method('getId')->willReturn($contact['id']);
+            $stat->setLead($lead);
+
+            return $stat;
+        });
+        $repository = $this->createMock(StatRepository::class);
+        $repository->expects($this->once())->method('deleteStats')->with(['2', '3']);
+        $this->emailStatModel->method('getRepository')->willReturn($repository);
+        $this->dncModel->expects($this->never())->method('addDncForContact');
+        $model = new SendEmailToContact($helper, $this->statHelper, $this->dncModel, $this->translator);
+        $model->setEmail($email);
+        foreach (array_slice($this->contacts, 0, 3) as $contact) {
+            $model->setContact($contact)->send();
+        }
+        $model->finalFlush();
+        $this->assertSame([2 => $this->contacts[1]['email'], 3 => $this->contacts[2]['email']], $model->getFailedContacts());
+        $this->assertSame([1 => 1], $model->getSentCounts());
+        $this->assertCount(1, $transport->getMetadatas());
+        $this->assertSame([$this->contacts[0]['email']], array_keys($transport->getMetadatas()[0]));
+    }
+
     public function testThatAFailureFromTransportIsHandled(): void
     {
         $this->coreParametersHelper->expects($this->atLeast(2))->method('get')->willReturnMap([['mailer_from_email', null, 'nobody@nowhere.com'], ['secret_key', null, 'secret']]);

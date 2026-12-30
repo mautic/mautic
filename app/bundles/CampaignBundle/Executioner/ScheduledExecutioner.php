@@ -25,6 +25,7 @@ use Mautic\CampaignBundle\Executioner\Helper\EventRedirectionHelper;
 use Mautic\CampaignBundle\Executioner\Result\Counter;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\CampaignBundle\Executioner\Scheduler\Exception\NotSchedulableException;
+use Mautic\CoreBundle\Event\JobExtendTimeEvent;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\ProgressBarHelper;
 use Mautic\CoreBundle\ProcessSignal\Exception\SignalCaughtException;
@@ -33,6 +34,8 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -63,6 +66,7 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
         private readonly EntityManagerInterface $entityManager,
         private readonly EventRedirectionHelper $eventRedirectionHelper,
         private readonly LeadRepository $leadRepository,
+        private readonly EventDispatcherInterface $eventDispatcher = new EventDispatcher(),
     ) {
     }
 
@@ -141,6 +145,7 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
         // Organize the logs by event ID
         $organized = $this->organizeByEvent($logs);
         foreach ($organized as $organizedLogs) {
+            $this->eventDispatcher->dispatch(new JobExtendTimeEvent());
             /** @var Event $event */
             $event = $organizedLogs->first()->getEvent();
 
@@ -239,6 +244,7 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
     {
         $logs = $this->repo->getScheduled($eventId, $this->now, $this->limiter);
         while ($logs->count()) {
+            $this->eventDispatcher->dispatch(new JobExtendTimeEvent());
             try {
                 $fetchedContacts = $this->scheduledContactFinder->hydrateContacts($logs);
             } catch (NoContactsFoundException) {
