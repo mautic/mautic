@@ -49,8 +49,9 @@ final class CampaignOwnershipApiV2AuthorizationRegressionTest extends OwnershipS
     #[DataProvider('provideLinkedEvents')]
     public function testOwnScopeCanLinkAnEventOnlyInsideTheOwnCampaign(array $body, int $expectedStatus, array $expectedEvents): void
     {
-        $addresses = [];
-        foreach ($this->createCampaigns() as $campaignName => $campaign) {
+        $campaigns = $this->createCampaigns();
+        $events    = [];
+        foreach ($campaigns as $campaignName => $campaign) {
             foreach (['first', 'second'] as $eventName) {
                 $event = new Event();
                 $event->setName($eventName);
@@ -58,9 +59,13 @@ final class CampaignOwnershipApiV2AuthorizationRegressionTest extends OwnershipS
                 $event->setEventType('action');
                 $event->setCampaign($campaign);
                 $this->em->persist($event);
-                $this->em->flush();
-                $addresses[$campaignName.' '.$eventName] = '/api/v2/events/'.$event->getId();
+                $events[$campaignName.' '.$eventName] = $event;
             }
+        }
+        $this->em->flush();
+
+        $addresses = array_map(static fn (Event $event): string => '/api/v2/events/'.$event->getId(), $events);
+        foreach ($campaigns as $campaignName => $campaign) {
             $addresses[$campaignName.' campaign'] = '/api/v2/campaigns/'.$campaign->getId();
         }
         $this->em->clear();
@@ -73,7 +78,9 @@ final class CampaignOwnershipApiV2AuthorizationRegressionTest extends OwnershipS
         self::assertResponseStatusCodeSame($expectedStatus, (string) $this->client->getResponse()->getContent());
         $this->em->clear();
         $this->assertSame($expectedEvents, array_map(
-            static fn (Event $event): string => $event->getCampaign()->getName().' '.$event->getName().($event->getParent() ? ' with parent' : ''),
+            static fn (Event $event): string => $event->getCampaign()->getName().' '.$event->getName()
+                .($event->getParent() ? ' with parent '.$event->getParent()->getName() : '')
+                .($event->getRedirectEvent() ? ' with redirect event '.$event->getRedirectEvent()->getName() : ''),
             $this->em->getRepository(Event::class)->findBy([], ['id' => 'ASC'])
         ));
     }
@@ -91,6 +98,9 @@ final class CampaignOwnershipApiV2AuthorizationRegressionTest extends OwnershipS
         yield 'foreign parent with a new name' => [
             ['parent' => ['id' => 'foreign first', 'name' => 'renamed']], Response::HTTP_FORBIDDEN, $unchanged,
         ];
+        yield 'foreign redirect event' => [
+            ['redirectEvent' => 'foreign first'], Response::HTTP_FORBIDDEN, $unchanged,
+        ];
         yield 'foreign redirect event with a new name' => [
             ['redirectEvent' => ['id' => 'foreign first', 'name' => 'renamed']], Response::HTTP_FORBIDDEN, $unchanged,
         ];
@@ -101,7 +111,10 @@ final class CampaignOwnershipApiV2AuthorizationRegressionTest extends OwnershipS
             ['parent' => ['id' => 'own second', 'redirectEvent' => ['id' => 'foreign first', 'name' => 'renamed']]], Response::HTTP_FORBIDDEN, $unchanged,
         ];
         yield 'own parent with a new name' => [
-            ['parent' => ['id' => 'own second', 'name' => 'renamed']], Response::HTTP_OK, ['foreign first', 'foreign second', 'own first with parent', 'own renamed'],
+            ['parent' => ['id' => 'own second', 'name' => 'renamed']], Response::HTTP_OK, ['foreign first', 'foreign second', 'own first with parent renamed', 'own renamed'],
+        ];
+        yield 'own redirect event' => [
+            ['redirectEvent' => 'own second'], Response::HTTP_OK, ['foreign first', 'foreign second', 'own first with redirect event second', 'own second'],
         ];
     }
 
