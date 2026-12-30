@@ -66,6 +66,20 @@ final class EmailVariantOwnershipApiV2AuthorizationRegressionTest extends Owners
         yield 'POST the content of a foreign email with only the right to create' => ['POST', '/api/v2/emails', $newEmail, ['create']];
         yield 'PUT the content of a foreign email' => ['PUT', '{own}', $newEmail];
         yield 'PUT a foreign email into the own variants' => ['PUT', '{own}', ['name' => 'New', 'subject' => 'New', 'variantChildren' => ['{foreign}']]];
+        yield 'PUT a foreign email beside a stored foreign variant' => ['PUT', '{own}', ['name' => 'New', 'subject' => 'New', 'variantChildren' => ['{foreignVariant}', '{foreign}']]];
+        yield 'PUT a stored foreign variant into a new variant' => ['PUT', '{own}', ['name' => 'New', 'subject' => 'New', 'variantChildren' => [['name' => 'New', 'subject' => 'New', 'variantChildren' => ['{foreignVariant}']]]]];
+    }
+
+    /**
+     * Test that a PUT may name the stored variants of the own email, also a foreign one.
+     */
+    public function testStoredForeignVariantDoesNotBlockAPut(): void
+    {
+        $this->createEmailsAndLogin(self::OWN_SCOPE);
+
+        $this->sendRequest('PUT', '{own}', ['name' => 'New', 'subject' => 'New', 'variantChildren' => ['{ownVariant}', '{foreignVariant}']]);
+
+        $this->assertNotSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
     }
 
     /**
