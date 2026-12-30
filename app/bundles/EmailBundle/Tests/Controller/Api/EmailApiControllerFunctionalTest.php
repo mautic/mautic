@@ -802,14 +802,16 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
     public function testSendActionWithALimitThatIsNotANumber(string|false $limit, ?int $batch, int $expectedSentCount): void
     {
         $segment = $this->createSegment('API segment', 'api-segment');
-        $contact = new Lead();
-        $contact->setEmail('jane@api.test');
-        $this->em->persist($contact);
-        $segmentContact = new ListLead();
-        $segmentContact->setLead($contact);
-        $segmentContact->setList($segment);
-        $segmentContact->setDateAdded(new \DateTime());
-        $this->em->persist($segmentContact);
+        foreach (['jane@api.test', 'john@api.test'] as $emailAddress) {
+            $contact = new Lead();
+            $contact->setEmail($emailAddress);
+            $this->em->persist($contact);
+            $segmentContact = new ListLead();
+            $segmentContact->setLead($contact);
+            $segmentContact->setList($segment);
+            $segmentContact->setDateAdded(new \DateTime());
+            $this->em->persist($segmentContact);
+        }
         $this->em->flush();
         $email = $this->createEmail('API email', 'API email', 'list', 'blank', 'Hello', [$segment->getId() => $segment]);
         $this->em->flush();
@@ -829,15 +831,15 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * Provides limits without a number and the number of contacts reached: all of them in batches, none in one fetch.
+     * Provides limits without a number and how many of the two contacts are reached. In batches of one contact, an empty limit reaches both, and false stops after the first batch.
      *
      * @return iterable<string, array{string|false, int|null, int}>
      */
     public static function provideLimitsWithoutANumber(): iterable
     {
-        yield 'empty limit, in batches' => ['', 10, 1];
+        yield 'empty limit, in batches' => ['', 1, 2];
         yield 'empty limit, in one fetch' => ['', null, 0];
-        yield 'false as limit, in batches' => [false, 10, 1];
+        yield 'false as limit, in batches' => [false, 1, 1];
         yield 'false as limit, in one fetch' => [false, null, 0];
     }
 
