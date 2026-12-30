@@ -53,6 +53,17 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(3, $contactRepository->count([]), $output->getDisplay());
     }
 
+    public function testDeduplicateCommandSucceedsWithoutDuplicates(): void
+    {
+        $this->saveContact('john@doe.email');
+        $this->em->flush();
+
+        $output = $this->testSymfonyCommand(DeduplicateCommand::NAME);
+
+        $this->assertSame(Command::SUCCESS, $output->getStatusCode());
+        $this->assertStringContainsString('No contacts to deduplicate.', $output->getDisplay());
+    }
+
     public function testDeduplicateCommandWithAnotherUniqueFieldAndAnd(): void
     {
         $contactRepository = $this->em->getRepository(Lead::class);
