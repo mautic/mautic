@@ -240,6 +240,11 @@ class MailHelper
     private array $embedImagesReplaces = [];
 
     /**
+     * @var array<string, int[]>
+     */
+    private array $failedContactIds = [];
+
+    /**
      * @param MailerInterface $mailer @api cannot be readonly as changed in tests via reflection
      */
     public function __construct(
@@ -432,17 +437,8 @@ class MailHelper
                     The nature of symfony/mailer is working with transactional emails only
                     if a message fails to send, all the contacts on that message will be considered failed
                 */
-                $failures = $this->tokenizationEnabled ? array_keys($this->message->getMetadata()) : [];
                 // Exception encountered when sending so all recipients are considered failures
-                $this->errors['failures'] = array_unique(
-                    array_merge(
-                        $failures,
-                        array_map(
-                            static fn (Address $address): string => $address->getAddress(),
-                            [...$this->message->getTo(), ...$this->message->getCc(), ...$this->message->getBcc()]
-                        )
-                    )
-                );
+                $this->errors['failures'] = $this->getMessageAddresses();
 
                 $this->logError($exception->getMessage());
             }
@@ -455,6 +451,23 @@ class MailHelper
         } // else handled in flushQueue
 
         return $error;
+    }
+
+    /**
+     * Gets the addresses the message goes to. The messages of a batch share their CC and BCC addresses, and one of these can belong to a contact of another message, so they are left out there.
+     *
+     * @return string[]
+     */
+    private function getMessageAddresses(): array
+    {
+        $recipients = $this->tokenizationEnabled
+            ? $this->message->getTo()
+            : [...$this->message->getTo(), ...$this->message->getCc(), ...$this->message->getBcc()];
+
+        return array_unique([
+            ...($this->tokenizationEnabled ? array_keys($this->message->getMetadata()) : []),
+            ...array_map(static fn (Address $address): string => $address->getAddress(), $recipients),
+        ]);
     }
 
     /**
@@ -502,6 +515,10 @@ class MailHelper
                 }
 
                 $this->metadata[$metadataKey]['contacts'][$email] = $this->buildMetadata($name, $tokens);
+
+                if (!empty($this->lead['id'])) {
+                    $this->metadata[$metadataKey]['contactIds'][$email][] = (int) $this->lead['id'];
+                }
             }
 
             // Reset recipients
@@ -553,12 +570,16 @@ class MailHelper
     /**
      * Send batched mail to mailer.
      *
+     * When the message queue does not take a message, the other messages are not tried and their contacts fail too.
+     *
      * @param array $resetEmailTypes Array of email types to clear after flusing the queue
      *
      * @return bool
      */
     public function flushQueue($resetEmailTypes = ['To', 'Cc', 'Bcc'])
     {
+        $this->failedContactIds = [];
+
         // Assume true unless there was a fatal error configuring the mailer because if tokenizationEnabled is false, the send happened in queue()
         $flushed = empty($this->fatal);
         if ($this->tokenizationEnabled && count($this->metadata) && $flushed) {
@@ -567,6 +588,14 @@ class MailHelper
             $flushed            = false;
 
             foreach ($this->metadata as $metadatum) {
+                if ($this->isEmailQueueUnavailable) {
+                    $addresses          = array_keys($metadatum['contacts']);
+                    $errors['failures'] = array_merge($errors['failures'], $addresses);
+                    $this->addFailedContactIds($metadatum['contactIds'] ?? [], $addresses);
+
+                    continue;
+                }
+
                 // Whatever is in the message "to" should be ignored as we will send to the contacts grouped by from addresses
                 // This prevents mailers such as sparkpost from sending duplicates to contacts
                 $this->message->to();
@@ -599,6 +628,7 @@ class MailHelper
 
                 // Merge errors
                 if (isset($this->errors['failures'])) {
+                    $this->addFailedContactIds($metadatum['contactIds'] ?? [], $this->errors['failures']);
                     $errors['failures'] = array_merge($errors['failures'], $this->errors['failures']);
                     unset($this->errors['failures']);
                 }
@@ -623,6 +653,29 @@ class MailHelper
         }
 
         return $flushed;
+    }
+
+    /**
+     * Two contacts can have the same address, so the addresses in the failures of getErrors() do not tell whose message failed.
+     *
+     * @return array<string, int[]> the IDs of the contacts whose message failed in the last flushQueue(), by email address
+     */
+    public function getFailedContactIds(): array
+    {
+        return $this->failedContactIds;
+    }
+
+    /**
+     * @param array<string, int[]> $contactIdsByAddress the contacts of one message
+     * @param string[]             $failedAddresses
+     */
+    private function addFailedContactIds(array $contactIdsByAddress, array $failedAddresses): void
+    {
+        foreach ($contactIdsByAddress as $address => $contactIds) {
+            if (in_array($address, $failedAddresses, true)) {
+                $this->failedContactIds[$address] = array_merge($this->failedContactIds[$address] ?? [], $contactIds);
+            }
+        }
     }
 
     /**
