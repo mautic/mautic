@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\Routing\Router;
 
@@ -60,7 +61,7 @@ final class SAMLSubscriberTest extends TestCase
 
         $this->event->expects($this->once())
             ->method('setResponse')
-            ->with(new RedirectResponse($redirect));
+            ->with(self::callback(static fn (RedirectResponse $response): bool => $redirect === $response->getTargetUrl() && Response::HTTP_FOUND === $response->getStatusCode()));
 
         $subscriber->onKernelRequest($this->event);
     }
