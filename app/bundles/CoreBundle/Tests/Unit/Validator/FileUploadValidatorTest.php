@@ -11,7 +11,8 @@ use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-final class FileUploadValidatorTest extends TestCase
+#[\PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations]
+    final class FileUploadValidatorTest extends TestCase
 {
     #[TestDox('Check that extension is valid')]
     public function testValidExtension(): void
