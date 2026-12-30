@@ -39,9 +39,6 @@ final class PreferenceBuilder
         }
     }
 
-    /**
-     * @param string $channel
-     */
     private function addChannelRule(int|string $channel, array $rule, LeadEventLog $log, int $priority): void
     {
         $channelPreferences = $this->getChannelPreferenceObject($channel, $priority);
@@ -65,8 +62,6 @@ final class PreferenceBuilder
     }
 
     /**
-     * @param string $channel
-     *
      * @return ChannelPreferences
      */
     private function getChannelPreferenceObject(int|string $channel, int $priority)
