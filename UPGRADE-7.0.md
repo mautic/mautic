@@ -62,7 +62,7 @@
 - Removed `Mautic\LeadBundle\Segment\Query\Filter\SegmentReferenceFilterQueryBuilder` as unused.
 
 ### Translations
-- Translation key `mautic.campaign.error.export.file_not_found` was replaced by `mautic.campaign.error.export.file_not_created` in the `flashes` domain. The new message has no `%path%` placeholder, because the details are only logged. Update custom translations and plugins that use the old key.
+- Translation key `mautic.campaign.error.export.file_not_found` in the `flashes` domain is deprecated and will be removed in Mautic 8.0. Use `mautic.campaign.error.export.file_not_created` instead. The new message has no `%path%` placeholder, because the details are only logged.
 
 ### Javascript
 - Removed `Mautic.insertTextInEditor` function. Use `Mautic.insertHtmlInEditor` instead.
