@@ -109,14 +109,40 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
         $this->assertStoredPlainTextIsSentWithTheStoredBody();
     }
 
-    /**
-     * Sends the body as the template endpoint returns it, with the line breaks of a browser's form.
-     */
+    public function testAStoredPlainTextIsSentWhenOnlyTheSpaceBetweenTagsIsRemoved(): void
+    {
+        $message = $this->sendStoredEmail(static fn (string $body): string => str_replace("\n    ", '', $body));
+
+        $this->assertSame('Stored plain text', trim((string) $message->getTextBody()));
+    }
+
+    public function testThePlainTextFollowsAnEditedLineBreakInPreformattedText(): void
+    {
+        $message = $this->sendStoredEmail(static fn (string $body): string => str_replace("Pay 100\nUSD", 'Pay 100 USD', $body));
+
+        $this->assertStringContainsString('<pre>Pay 100 USD</pre>', (string) $message->getHtmlBody());
+        $this->assertStringNotContainsString('Stored plain text', (string) $message->getTextBody());
+        $this->assertMatchesRegularExpression('/Pay\s100\sUSD/u', (string) $message->getTextBody());
+    }
+
     private function assertStoredPlainTextIsSentWithTheStoredBody(): void
+    {
+        $message = $this->sendStoredEmail(static fn (string $body): string => $body);
+
+        $this->assertStringContainsString('Stored body', (string) $message->getHtmlBody());
+        $this->assertSame('Stored plain text', trim((string) $message->getTextBody()));
+    }
+
+    /**
+     * Sends an email that has a stored plain text to a contact. The body goes from the template endpoint through the given edit, with the line breaks of a browser's form.
+     *
+     * @param \Closure(string): string $editBody
+     */
+    private function sendStoredEmail(\Closure $editBody): \Symfony\Component\Mime\Email
     {
         $contact = $this->createContact();
         $email   = $this->createEmail('Newsletter', 'list');
-        $email->setCustomHtml("<html>\n    <body>\n        <p>Stored body</p>\n    </body>\n</html>");
+        $email->setCustomHtml("<html>\n    <body>\n        <p>Stored body</p>\n        <pre>Pay 100\nUSD</pre>\n    </body>\n</html>");
         $email->setPlainText('Stored plain text');
         $this->em->flush();
 
@@ -128,7 +154,7 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
         $form->setValues([
             'lead_quickemail[from]'      => 'sender@example.com',
             'lead_quickemail[subject]'   => 'Changed subject',
-            'lead_quickemail[body]'      => str_replace("\n", "\r\n", (string) $templateContent['body']),
+            'lead_quickemail[body]'      => str_replace("\n", "\r\n", $editBody((string) $templateContent['body'])),
             'lead_quickemail[list]'      => 0,
             'lead_quickemail[templates]' => $email->getId(),
         ]);
@@ -137,8 +163,8 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
 
         $message = $this->getMailerMessage();
         $this->assertInstanceOf(\Symfony\Component\Mime\Email::class, $message);
-        $this->assertStringContainsString('Stored body', (string) $message->getHtmlBody());
-        $this->assertSame('Stored plain text', trim((string) $message->getTextBody()));
+
+        return $message;
     }
 
     public function testTheSegmentEmailStaysPickedAfterAnError(): void
