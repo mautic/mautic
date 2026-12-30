@@ -1490,7 +1490,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
     /**
      * Saves new points together with their history entries, so that a save that failed can be repeated without a second
-     * entry.
+     * entry. Points that the flush writes are rounded as the database rounds them.
      *
      * @param Lead $entity
      * @param bool $flush
@@ -1499,7 +1499,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     {
         if ($flush && $entity->getPointChanges()) {
             if ($this->doesFlushWritePoints($entity)) {
-                $entity->setPoints($entity->getPoints());
+                $entity->setPoints((int) round($entity->getPoints()));
             } else {
                 $this->savePointsWithHistory($entity);
                 $flush = false;
