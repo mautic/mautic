@@ -76,6 +76,9 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
             case 'testUnsubscribeSuccessMessageContainsDirectResubscribeLinkWhenValidationDisabled':
                 $this->configParams['validate_unsubscribe_emails'] = false;
                 break;
+            case 'testErrorOnOneContactWithTheAddressUnsubscribesNone':
+                $this->useCleanupRollback = false;
+                break;
         }
 
         parent::setUp();
@@ -286,20 +289,27 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * The contacts with the address are unsubscribed together, so an error on the second one does not leave only the first one unsubscribed.
+     * The contacts with the address are unsubscribed together, so an error on the last one does not leave the others unsubscribed. The contacts are saved in batches of 20.
      */
-    public function testErrorOnOneContactWithTheAddressUnsubscribesNone(): void
+    #[DataProvider('numbersOfContactsWithTheAddress')]
+    public function testErrorOnOneContactWithTheAddressUnsubscribesNone(int $contactCount): void
     {
-        $this->createLead();
-        $this->createLead();
+        for ($number = 1; $number <= $contactCount; ++$number) {
+            $this->createLead();
+        }
         $this->em->flush();
-        $failingListener = new class() {
+        $failingListener = new class($contactCount) {
             public int $numberOfEntries = 0;
+
+            public function __construct(
+                private readonly int $failingEntryNumber,
+            ) {
+            }
 
             public function prePersist(PrePersistEventArgs $event): void
             {
-                if ($event->getObject() instanceof DoNotContact && 2 === ++$this->numberOfEntries) {
-                    throw new \RuntimeException('The second entry cannot be saved.');
+                if ($event->getObject() instanceof DoNotContact && $this->failingEntryNumber === ++$this->numberOfEntries) {
+                    throw new \RuntimeException('The last entry cannot be saved.');
                 }
             }
         };
@@ -308,8 +318,17 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_POST, '/email/unsubscribe/deleted-stat-hash/john@doe.email/'.$this->getSecretHash('john@doe.email'), ['List-Unsubscribe' => 'One-Click']);
 
         self::assertResponseStatusCodeSame(Response::HTTP_INTERNAL_SERVER_ERROR);
-        $this->assertSame(2, $failingListener->numberOfEntries);
+        $this->assertSame($contactCount, $failingListener->numberOfEntries);
         $this->assertSame(0, $this->em->getRepository(DoNotContact::class)->count([]));
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function numbersOfContactsWithTheAddress(): iterable
+    {
+        yield 'one batch' => [2];
+        yield 'more than one batch' => [21];
     }
 
     public function testUnsubscribeOnlyReachesTheContactOfTheEmail(): void
