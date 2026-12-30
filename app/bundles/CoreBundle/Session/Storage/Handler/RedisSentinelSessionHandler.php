@@ -28,7 +28,7 @@ final class RedisSentinelSessionHandler extends AbstractSessionHandler
 
         $redisOptions['primaryOnly'] = $coreParametersHelper->get('redis_primary_only');
 
-        $this->redis = PRedisConnectionHelper::createClient(PRedisConnectionHelper::getRedisEndpoints($redisConfiguration['url']), $redisOptions);
+        $this->redis = PRedisConnectionHelper::createClient($redisConfiguration['url'], $redisOptions);
     }
 
     protected function doRead(string $sessionId): string
