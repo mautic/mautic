@@ -798,7 +798,8 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $testCustomReplyTo();
     }
 
-    public function testSendActionWithAnEmptyLimitHasNoLimit(): void
+    #[DataProvider('provideLimitsWithoutANumber')]
+    public function testSendActionWithALimitThatIsNotANumber(string|false $limit, ?int $batch, int $expectedSentCount): void
     {
         $segment = $this->createSegment('API segment', 'api-segment');
         $contact = new Lead();
@@ -813,11 +814,31 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $email = $this->createEmail('API email', 'API email', 'list', 'blank', 'Hello', [$segment->getId() => $segment]);
         $this->em->flush();
 
-        $this->client->request(Request::METHOD_POST, "/api/emails/{$email->getId()}/send", ['limit' => '', 'batch' => 10]);
+        $this->client->request(
+            Request::METHOD_POST,
+            "/api/emails/{$email->getId()}/send",
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            json_encode(['limit' => $limit, 'batch' => $batch], JSON_THROW_ON_ERROR)
+        );
 
         $this->assertResponseIsSuccessful();
         $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame(1, $response['sentCount']);
+        $this->assertSame($expectedSentCount, $response['sentCount']);
+    }
+
+    /**
+     * Provides limits without a number and the number of contacts reached: all of them in batches, none in one fetch.
+     *
+     * @return iterable<string, array{string|false, int|null, int}>
+     */
+    public static function provideLimitsWithoutANumber(): iterable
+    {
+        yield 'empty limit, in batches' => ['', 10, 1];
+        yield 'empty limit, in one fetch' => ['', null, 0];
+        yield 'false as limit, in batches' => [false, 10, 1];
+        yield 'false as limit, in one fetch' => [false, null, 0];
     }
 
     public function testGetEmails(): void
