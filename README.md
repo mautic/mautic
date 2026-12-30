@@ -415,6 +415,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/es-77"><img src="https://avatars.githubusercontent.com/u/101662490?v=4&size=100" width="100px" height="100px" alt="Emmanuel Saleem"/><br /><sub><b>Emmanuel Saleem</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=es-77" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/alicodezx"><img src="https://avatars.githubusercontent.com/u/72558541?v=4&size=100" width="100px" height="100px" alt="Ali Muhammad Sachwani"/><br /><sub><b>Ali Muhammad Sachwani</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=alicodezx" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/SirLouen"><img src="https://avatars.githubusercontent.com/u/224787?v=4&size=100" width="100px" height="100px" alt="Manuel Camargo"/><br /><sub><b>Manuel Camargo</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=SirLouen" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/EnableServices"><img src="https://avatars.githubusercontent.com/u/93786596?v=4&size=100" width="100px" height="100px" alt="EnableServices"/><br /><sub><b>EnableServices</b></sub></a><br /><a href="https://github.com/mautic/mautic/commits?author=EnableServices" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
