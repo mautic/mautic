@@ -534,7 +534,7 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         $result = json_decode($this->client->getResponse()->getContent(), true);
         $this->assertCount(3, $result['data']);
         $this->assertSame('test2@example.com', $result['data'][2]['email']);
-        $this->assertSame([1, 1, 2], array_map('intval', array_column($result['data'], 'COUNT unique_hits')));
+        $this->assertSame([1, 1, 2], array_map(intval(...), array_column($result['data'], 'COUNT unique_hits')));
         // The alias stays present with an empty value; assertEmpty would also
         // pass if the key had been dropped from the row entirely.
         $this->assertArrayHasKey('unique_hits', $result['data'][2]);
@@ -557,7 +557,7 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         $result = json_decode($this->client->getResponse()->getContent(), true);
         $this->assertCount(3, $result['data']);
         $this->assertSame('test2@example.com', $result['data'][0]['email']);
-        $this->assertSame([2, 1, 1], array_map('intval', array_column($result['data'], 'COUNT unique_hits')));
+        $this->assertSame([2, 1, 1], array_map(intval(...), array_column($result['data'], 'COUNT unique_hits')));
 
         // Hidden Unique clicks sort: not displayed, still ordered through
         // ReportModel instead of being dropped after the builder rewrite.
@@ -577,7 +577,7 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         $result = json_decode($this->client->getResponse()->getContent(), true);
         $this->assertCount(3, $result['data']);
         $this->assertSame('test2@example.com', $result['data'][2]['email']);
-        $this->assertSame([1, 1, 2], array_map('intval', array_column($result['data'], 'COUNT unique_hits')));
+        $this->assertSame([1, 1, 2], array_map(intval(...), array_column($result['data'], 'COUNT unique_hits')));
     }
 
     public function testGroupedEmailsSentEmailIdSortThroughReportModel(): void
@@ -603,9 +603,9 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         $this->assertSame(['Email 2', 'Email 1'], array_column($result['data'], 'e_name'));
         $this->assertSame(
             [$emails[1]->getId(), $emails[0]->getId()],
-            array_map('intval', array_column($result['data'], 'e_id'))
+            array_map(intval(...), array_column($result['data'], 'e_id'))
         );
-        $this->assertSame([1, 1], array_map('intval', array_column($result['data'], 'COUNT e.id')));
+        $this->assertSame([1, 1], array_map(intval(...), array_column($result['data'], 'COUNT e.id')));
     }
 
     public function testGroupedEmailsSentDateSentSortThroughReportModel(): void
@@ -631,7 +631,7 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
             [$dateSent[1]->format('Y-m-d'), $dateSent[0]->format('Y-m-d')],
             array_column($result['data'], 'date_sent')
         );
-        $this->assertSame([1, 1], array_map('intval', array_column($result['data'], 'COUNT e.id')));
+        $this->assertSame([1, 1], array_map(intval(...), array_column($result['data'], 'COUNT e.id')));
     }
 
     /**
@@ -668,8 +668,8 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         // dates are persisted and flushed explicitly: setting them on the
         // managed entities alone left the original send date in MySQL.
         $dateSent = [
-            (new \DateTime('-2 days'))->setTime(12, 0),
-            (new \DateTime('-1 day'))->setTime(12, 0),
+            new \DateTime('-2 days')->setTime(12, 0),
+            new \DateTime('-1 day')->setTime(12, 0),
         ];
         $stats[0][0]->setDateSent($dateSent[0]);
         $stats[1][0]->setDateSent($dateSent[1]);
