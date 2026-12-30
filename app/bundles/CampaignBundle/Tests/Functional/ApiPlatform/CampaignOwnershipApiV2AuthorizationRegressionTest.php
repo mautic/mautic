@@ -16,43 +16,17 @@ final class CampaignOwnershipApiV2AuthorizationRegressionTest extends OwnershipS
     private const PASSWORD = 'Maut1cR0cks!';
 
     #[DataProvider('provideCampaigns')]
-    public function testOwnScopeCanAddAnEventOnlyToTheOwnCampaign(string $creator, int $expectedStatus, int $expectedEvents): void
+    public function testOwnScopeCanAddAnEventOnlyToTheOwnCampaign(string $campaignName, int $expectedStatus, int $expectedEvents): void
     {
-        $permissions = [
-            'campaign:campaigns' => ['viewown', 'editown', 'create'],
-            'api:access'         => ['full'],
-        ];
-        $users = [
-            'foreign.user' => $this->createUserWithPermissions('foreign.user', 'foreign.user@example.test', self::PASSWORD, $permissions),
-            'own.user'     => $this->createUserWithPermissions('own.user', 'own.user@example.test', self::PASSWORD, $permissions),
-        ];
-
-        $campaign = new Campaign();
-        $campaign->setName('Campaign');
-        $campaign->setCreatedBy($users[$creator]);
-        $this->em->persist($campaign);
-        $this->em->flush();
+        $campaign = $this->createCampaigns()[$campaignName];
         $this->em->clear();
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'own.user']);
-        $this->assertInstanceOf(User::class, $user);
-        $this->loginUser($user);
-        $this->client->setServerParameter('PHP_AUTH_USER', $user->getUserIdentifier());
-        $this->client->setServerParameter('PHP_AUTH_PW', self::PASSWORD);
-
-        $this->client->request(
-            'POST',
-            '/api/v2/events',
-            [],
-            [],
-            ['CONTENT_TYPE' => 'application/ld+json', 'HTTP_ACCEPT' => 'application/ld+json'],
-            json_encode([
-                'name'      => 'Points',
-                'type'      => 'lead.changepoints',
-                'eventType' => 'action',
-                'campaign'  => '/api/v2/campaigns/'.$campaign->getId(),
-            ], JSON_THROW_ON_ERROR)
-        );
+        $this->sendAsOwnUser('POST', '/api/v2/events', [
+            'name'      => 'Points',
+            'type'      => 'lead.changepoints',
+            'eventType' => 'action',
+            'campaign'  => '/api/v2/campaigns/'.$campaign->getId(),
+        ]);
 
         self::assertResponseStatusCodeSame($expectedStatus, (string) $this->client->getResponse()->getContent());
         $this->em->clear();
@@ -64,7 +38,115 @@ final class CampaignOwnershipApiV2AuthorizationRegressionTest extends OwnershipS
      */
     public static function provideCampaigns(): iterable
     {
-        yield 'foreign campaign' => ['foreign.user', Response::HTTP_FORBIDDEN, 0];
-        yield 'own campaign' => ['own.user', Response::HTTP_CREATED, 1];
+        yield 'foreign campaign' => ['foreign', Response::HTTP_FORBIDDEN, 0];
+        yield 'own campaign' => ['own', Response::HTTP_CREATED, 1];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @param string[]             $expectedEvents
+     */
+    #[DataProvider('provideLinkedEvents')]
+    public function testOwnScopeCanLinkAnEventOnlyInsideTheOwnCampaign(array $body, int $expectedStatus, array $expectedEvents): void
+    {
+        $addresses = [];
+        foreach ($this->createCampaigns() as $campaignName => $campaign) {
+            foreach (['first', 'second'] as $eventName) {
+                $event = new Event();
+                $event->setName($eventName);
+                $event->setType('lead.changepoints');
+                $event->setEventType('action');
+                $event->setCampaign($campaign);
+                $this->em->persist($event);
+                $this->em->flush();
+                $addresses[$campaignName.' '.$eventName] = '/api/v2/events/'.$event->getId();
+            }
+            $addresses[$campaignName.' campaign'] = '/api/v2/campaigns/'.$campaign->getId();
+        }
+        $this->em->clear();
+
+        array_walk_recursive($body, static function (string &$value) use ($addresses): void {
+            $value = $addresses[$value] ?? $value;
+        });
+        $this->sendAsOwnUser('PATCH', $addresses['own first'], $body);
+
+        self::assertResponseStatusCodeSame($expectedStatus, (string) $this->client->getResponse()->getContent());
+        $this->em->clear();
+        $this->assertSame($expectedEvents, array_map(
+            static fn (Event $event): string => $event->getCampaign()->getName().' '.$event->getName().($event->getParent() ? ' with parent' : ''),
+            $this->em->getRepository(Event::class)->findBy([], ['id' => 'ASC'])
+        ));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, int, string[]}>
+     */
+    public static function provideLinkedEvents(): iterable
+    {
+        $unchanged = ['foreign first', 'foreign second', 'own first', 'own second'];
+
+        yield 'foreign parent' => [
+            ['parent' => 'foreign first'], Response::HTTP_FORBIDDEN, $unchanged,
+        ];
+        yield 'foreign parent with a new name' => [
+            ['parent' => ['id' => 'foreign first', 'name' => 'renamed']], Response::HTTP_FORBIDDEN, $unchanged,
+        ];
+        yield 'foreign redirect event with a new name' => [
+            ['redirectEvent' => ['id' => 'foreign first', 'name' => 'renamed']], Response::HTTP_FORBIDDEN, $unchanged,
+        ];
+        yield 'own parent moved to the foreign campaign' => [
+            ['parent' => ['id' => 'own second', 'campaign' => 'foreign campaign']], Response::HTTP_FORBIDDEN, $unchanged,
+        ];
+        yield 'own parent with a foreign redirect event' => [
+            ['parent' => ['id' => 'own second', 'redirectEvent' => ['id' => 'foreign first', 'name' => 'renamed']]], Response::HTTP_FORBIDDEN, $unchanged,
+        ];
+        yield 'own parent with a new name' => [
+            ['parent' => ['id' => 'own second', 'name' => 'renamed']], Response::HTTP_OK, ['foreign first', 'foreign second', 'own first with parent', 'own renamed'],
+        ];
+    }
+
+    /**
+     * @return array<string, Campaign>
+     */
+    private function createCampaigns(): array
+    {
+        $campaigns = [];
+        foreach (['foreign', 'own'] as $name) {
+            $user = $this->createUserWithPermissions($name.'.user', $name.'.user@example.test', self::PASSWORD, [
+                'campaign:campaigns' => ['viewown', 'editown', 'create'],
+                'api:access'         => ['full'],
+            ]);
+            $campaigns[$name] = new Campaign();
+            $campaigns[$name]->setName($name);
+            $campaigns[$name]->setCreatedBy($user);
+            $this->em->persist($campaigns[$name]);
+        }
+        $this->em->flush();
+
+        return $campaigns;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private function sendAsOwnUser(string $method, string $uri, array $body): void
+    {
+        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'own.user']);
+        $this->assertInstanceOf(User::class, $user);
+        $this->loginUser($user);
+        $this->client->setServerParameter('PHP_AUTH_USER', $user->getUserIdentifier());
+        $this->client->setServerParameter('PHP_AUTH_PW', self::PASSWORD);
+
+        $this->client->request(
+            $method,
+            $uri,
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'PATCH' === $method ? 'application/merge-patch+json' : 'application/ld+json',
+                'HTTP_ACCEPT'  => 'application/ld+json',
+            ],
+            json_encode($body, JSON_THROW_ON_ERROR)
+        );
     }
 }
