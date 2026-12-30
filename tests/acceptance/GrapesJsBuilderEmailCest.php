@@ -199,8 +199,37 @@ JS, [$example['offset']]);
             $document = new DOMDocument();
             $document->loadHTML($content, LIBXML_NOERROR | LIBXML_NOWARNING);
             $xpath = new DOMXPath($document);
-            $I->assertSame(0, $xpath->query('//*[contains(@style, "font-family")][contains(., "Intro") or contains(., "In") or contains(., "tro")]')->length);
+            $first = $xpath->query('//p[contains(., "First")]');
+            $I->assertSame(1, $first->length);
+            $blocks = $xpath->query('self::p | following-sibling::*[position() <= 2]', $first->item(0));
+            $expected = 2 === $example['offset'] ? ['InFirst', 'Second', 'Thirdtro'] : ['IntroFirst', 'Second', 'Third'];
+            $I->assertSame($expected, array_map(static fn (DOMNode $node): string => trim($node->textContent), iterator_to_array($blocks)));
+            $I->assertSame(0, $xpath->query('//p[contains(., "First") or contains(., "Third")]/descendant-or-self::*[contains(@style, "font-family")][contains(., "Intro") or contains(., "In") or contains(., "tro")]')->length);
             $I->assertSame(1, $xpath->query('//span[contains(@style, "font-family") and contains(., "First")]')->length);
+        }
+    }
+
+    public function pastedMixedPrioritiesStillUseOneFontFamily(AcceptanceTester $I): void
+    {
+        $this->openFontPasteEditor($I);
+        $I->assertTrue($this->pasteCanvasHtml($I, '<p>First</p><h2 style="font-family:Arial !important">Second</h2><p style="font-family:Arial">Third</p>'));
+        $I->waitForJS("return document.querySelector('[contenteditable=\"true\"] > h2')?.textContent === 'Second';", AcceptanceTester::TIMEOUT);
+        $html = (string) $I->executeJS('return window.grapesjsCkeditorData.editor.getData();');
+        $I->switchToIFrame();
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+        $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
+        foreach ([$html, $savedHtml] as $content) {
+            $document = new DOMDocument();
+            $document->loadHTML($content, LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new DOMXPath($document);
+            foreach (['First', 'Second', 'Third'] as $text) {
+                $nodes = $xpath->query('//*[self::p or self::h2][text()="'.$text.'"]');
+                $I->assertSame(1, $nodes->length);
+                $I->assertMatchesRegularExpression('/font-family:\s*Arial/i', $nodes->item(0)->getAttribute('style'));
+            }
+            $I->assertStringContainsString('!important', str_replace(' ', '', $xpath->query('//h2[text()="Second"]')->item(0)->getAttribute('style')));
+            $I->assertStringNotContainsString('!important', str_replace(' ', '', $xpath->query('//p[text()="Third"]')->item(0)->getAttribute('style')));
         }
     }
 
