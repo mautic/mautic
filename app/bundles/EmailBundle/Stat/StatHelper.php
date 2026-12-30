@@ -13,7 +13,7 @@ final class StatHelper
     /**
      * Just store email ID and lead ID to avoid doctrine RAM issues with entities.
      *
-     * @var Reference[]
+     * @var Reference[][] by email address and contact ID, because two contacts can have the same address
      */
     private array $stats = [];
 
@@ -29,7 +29,8 @@ final class StatHelper
         $this->emailStatModel->saveEntity($stat);
 
         // to avoid Doctrine RAM issues, we're just going to hold onto ID references
-        $this->stats[$emailAddress] = new Reference($stat);
+        $reference                                           = new Reference($stat);
+        $this->stats[$emailAddress][$reference->getLeadId()] = $reference;
 
         // clear stat from doctrine memory
         $this->emailStatModel->getRepository()->detachEntity($stat);
@@ -48,17 +49,18 @@ final class StatHelper
     }
 
     /**
+     * @param ?int $contactId Without it, the stat of the last contact with this address is returned
+     *
      * @return Reference
      *
      * @throws StatNotFoundException
      */
-    public function getStat($emailAddress)
+    public function getStat($emailAddress, ?int $contactId = null)
     {
-        if (!isset($this->stats[$emailAddress])) {
-            throw new StatNotFoundException();
-        }
+        $stats = $this->stats[$emailAddress] ?? [];
+        $stat  = null === $contactId ? end($stats) : ($stats[$contactId] ?? false);
 
-        return $this->stats[$emailAddress];
+        return $stat ?: throw new StatNotFoundException();
     }
 
     public function reset(): void
