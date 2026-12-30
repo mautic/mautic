@@ -28,6 +28,8 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
 
     protected $useCleanupRollback = false;
 
+    private const ONE_CONTACT_LOCKED_MESSAGE = '1 contact has events that did not run, because another process keeps the contact locked.';
+
     private Connection $otherConnection;
 
     private Campaign $campaign;
@@ -40,6 +42,8 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
 
         $this->otherConnection = DriverManager::getConnection($this->connection->getParams());
         $this->connection->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
@@ -160,7 +164,7 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         $this->lockContact($this->contacts[1]);
         $commandTester = $this->resumeCampaign();
         $this->assertSame([10, 0, 10], $this->getPoints());
-        $this->assertStringContainsString('1 event did not run, because another process keeps its contact locked.', $commandTester->getDisplay());
+        $this->assertStringContainsString(self::ONE_CONTACT_LOCKED_MESSAGE, $commandTester->getDisplay());
         $this->assertStringNotContainsString('All next events processed.', $commandTester->getDisplay());
         $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
 
@@ -180,7 +184,35 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         $commandTester = $this->resumeCampaign();
 
         $this->assertSame([10, 0, 10], $this->getPoints());
-        $this->assertStringContainsString('1 event did not run, because another process keeps its contact locked.', $commandTester->getDisplay());
+        $this->assertStringContainsString(self::ONE_CONTACT_LOCKED_MESSAGE, $commandTester->getDisplay());
+        $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
+    }
+
+    /**
+     * The last contact gets another try in the same run, although no batch is left after its own.
+     */
+    public function testResumeCommandTriesTheLastContactOfTheLastBatchAgain(): void
+    {
+        $this->createStuckEvents();
+        $this->releaseContactAfterTheFirstBatch();
+
+        $this->lockContact($this->contacts[2]);
+        $commandTester = $this->resumeCampaign();
+
+        $this->assertSame([10, 10, 10], $this->getPoints());
+        $this->assertStringContainsString('All next events processed.', $commandTester->getDisplay());
+        $commandTester->assertCommandIsSuccessful();
+    }
+
+    public function testResumeCommandEndsWhenTheLastContactStaysLocked(): void
+    {
+        $this->createStuckEvents();
+
+        $this->lockContact($this->contacts[2]);
+        $commandTester = $this->resumeCampaign();
+
+        $this->assertSame([10, 10, 0], $this->getPoints());
+        $this->assertStringContainsString(self::ONE_CONTACT_LOCKED_MESSAGE, $commandTester->getDisplay());
         $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
     }
 
@@ -215,6 +247,9 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         $commandTester->assertCommandIsSuccessful();
     }
 
+    /**
+     * Only the first of the two events of the locked contact is tried, so the contacts are counted and not the events.
+     */
     public function testResumeCommandWithOneEventPerBatchGoesOnAfterTheLockedContact(): void
     {
         $this->createStuckEvents(2);
@@ -223,7 +258,7 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         $commandTester = $this->resumeCampaign(['--batch-limit' => 1]);
 
         $this->assertSame([20, 0, 20], $this->getPoints());
-        $this->assertStringContainsString('did not run, because another process keeps', $commandTester->getDisplay());
+        $this->assertStringContainsString(self::ONE_CONTACT_LOCKED_MESSAGE, $commandTester->getDisplay());
         $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
     }
 

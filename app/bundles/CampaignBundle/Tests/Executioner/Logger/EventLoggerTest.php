@@ -152,7 +152,7 @@ final class EventLoggerTest extends TestCase
      * @param class-string<\Throwable> $errorClass
      */
     #[DataProvider('provideErrorsOfAContact')]
-    public function testContactWithoutLogIsTakenOutOfTheGroupOnce(string $errorClass, int $expectedUnsavedLogCount): void
+    public function testContactWithoutLogIsTakenOutOfTheGroupOnce(string $errorClass, int $expectedLockedContactCount): void
     {
         $contacts        = $this->createContacts(3);
         $failingContacts = new ArrayCollection([$contacts[1]]);
@@ -167,13 +167,13 @@ final class EventLoggerTest extends TestCase
         $firstGroup = new ArrayCollection($contacts);
         $eventLogger->generateLogsFromContacts($event, new ActionAccessor([]), $firstGroup, false);
         $this->assertSame([$contacts[0], $contacts[2]], $firstGroup->getValues());
-        $this->assertSame($expectedUnsavedLogCount, $eventLogger->getUnsavedLogCount());
+        $this->assertSame($expectedLockedContactCount, $eventLogger->getLockedContactCount());
 
         $failingContacts->clear();
         $secondGroup = new ArrayCollection($contacts);
         $eventLogger->generateLogsFromContacts($event, new ActionAccessor([]), $secondGroup, false);
         $this->assertSame($contacts, $secondGroup->getValues());
-        $this->assertSame(0, $eventLogger->getUnsavedLogCount());
+        $this->assertSame(0, $eventLogger->getLockedContactCount());
     }
 
     /**
@@ -207,7 +207,7 @@ final class EventLoggerTest extends TestCase
         $this->assertSame([$lockedContact], $nextGroup->getValues());
     }
 
-    public function testUnsavedLogsAreCountedForEachRotation(): void
+    public function testContactIsLockedUntilAllItsLogsAreSaved(): void
     {
         $lockedRotations = new ArrayCollection([1, 2]);
         $this->leadEventLogRepository->method('upsert')->willReturnCallback(function (LeadEventLog $log) use ($lockedRotations): void {
@@ -222,15 +222,32 @@ final class EventLoggerTest extends TestCase
         $eventLogger->queueToPersist($firstLog);
         $eventLogger->queueToPersist($secondLog);
         $eventLogger->persistQueuedLogs();
-        $this->assertSame(2, $eventLogger->getUnsavedLogCount());
+        $this->assertSame(1, $eventLogger->getLockedContactCount());
 
         $lockedRotations->removeElement(2);
         $eventLogger->queueToPersist($secondLog);
         $eventLogger->persistQueuedLogs();
-        $this->assertSame(1, $eventLogger->getUnsavedLogCount());
+        $this->assertSame(1, $eventLogger->getLockedContactCount());
+        $this->assertTrue($eventLogger->hasUnsavedLog(2));
 
-        $eventLogger->resetUnsavedLogCount();
-        $this->assertSame(0, $eventLogger->getUnsavedLogCount());
+        $lockedRotations->clear();
+        $eventLogger->queueToPersist($firstLog);
+        $eventLogger->persistQueuedLogs();
+        $this->assertSame(0, $eventLogger->getLockedContactCount());
+        $this->assertFalse($eventLogger->hasUnsavedLog(2));
+    }
+
+    public function testLockedContactsAreForgottenAfterAReset(): void
+    {
+        $this->leadEventLogRepository->method('upsert')->willThrowException($this->createStub(LockWaitTimeoutException::class));
+        $eventLogger = $this->getLogger();
+        $eventLogger->queueToPersist($this->createLog(2, 1));
+        $eventLogger->queueToPersist($this->createLog(3, 1));
+        $eventLogger->persistQueuedLogs();
+        $this->assertSame(2, $eventLogger->getLockedContactCount());
+
+        $eventLogger->resetUnsavedLogs();
+        $this->assertSame(0, $eventLogger->getLockedContactCount());
     }
 
     public function testBuildLogEntry(): void
