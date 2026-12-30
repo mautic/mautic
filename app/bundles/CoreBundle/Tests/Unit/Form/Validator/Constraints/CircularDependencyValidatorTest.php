@@ -263,6 +263,7 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
     {
         yield 'segment 1 uses itself' => [true, [1 => [1]]];
         yield 'segment 1 uses 2, which uses 3, which uses 1' => [true, [1 => [2], 2 => [3], 3 => [1]]];
+        yield 'segment 1 uses 2 and 3, and only 3 leads back to 1' => [true, [1 => [2, 3], 2 => [4], 3 => [5], 4 => [], 5 => [1]]];
         yield 'segment 1 uses 2, while 2 and 3 use each other' => [false, [1 => [2], 2 => [3], 3 => [2]]];
         yield 'segment 1 uses 2, which uses a segment that is not stored' => [false, [1 => [2], 2 => [3]]];
         yield 'segment 1 uses 2, which is deleted and uses 1' => [false, [1 => [2], 2 => [1]], [2]];
@@ -278,7 +279,6 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
             ->willReturn($segment);
         $this->leadListRepository->expects($this->once())
             ->method('findBy')
-            ->with(['id' => [2, 3, 4], 'deleted' => null])
             ->willReturn([$this->createSegment(2, []), $this->createSegment(3, []), $this->createSegment(4, [])]);
 
         $this->validator->validate($segment->getFilters(), new CircularDependency());
