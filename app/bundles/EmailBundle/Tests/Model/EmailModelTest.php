@@ -1095,6 +1095,9 @@ final class EmailModelTest extends TestCase
         yield 'a space removed from an attribute' => ['<img alt="Big sale">', '<img alt="Bigsale">', true];
         yield 'another element' => ['<p><b>Text</b></p>', '<p><i>Text</i></p>', true];
         yield 'a line break changed in a pre element' => ["<pre>One\nTwo</pre>", '<pre>One Two</pre>', true];
+        yield 'a space added where the style shows it' => ['<p style="white-space:pre">One Two</p>', '<p style="white-space:pre">One  Two</p>', true];
+        yield 'a line break changed where the style shows it' => ["<p style=\"color:red;White-Space: Pre-Line\">One\nTwo</p>", '<p style="color:red;White-Space: Pre-Line">One Two</p>', true];
+        yield 'no line breaks where the style does not show them' => ["<p style=\"white-space:nowrap\">\n  Text\n</p>", '<p style="white-space:nowrap">Text</p>', false];
     }
 
     /**
