@@ -35,7 +35,9 @@ final readonly class ParentAccessProcessor implements ProcessorInterface
         $editPermission = $this->getEditPermission($operation);
 
         if (null !== $editPermission && is_object($data) && !$this->entityManager->getMetadataFactory()->isTransient($data::class)) {
-            foreach ($this->getRecordsToCheck($data) as $record) {
+            $storedRecord = isset($uriVariables['id']) ? $this->entityManager->find($data::class, $uriVariables['id']) : null;
+
+            foreach ($this->getRecordsToCheck($data, $storedRecord) as $record) {
                 $this->checkParents($record, $editPermission);
             }
         }
@@ -52,34 +54,48 @@ final readonly class ParentAccessProcessor implements ProcessorInterface
     }
 
     /**
-     * Get the record, its linked records, and the linked records of each of those.
+     * Get the record and those of its linked records that the request changes or links anew, also when other records are in between.
+     *
+     * A stored link to a record that stays the same needs no rights, so the record can still be changed.
+     *
+     * @param object|null $storedRecord the stored version of the record. It is another object when a PUT builds a new one
      *
      * @return array<int, object>
      */
-    private function getRecordsToCheck(object $record): array
+    private function getRecordsToCheck(object $record, ?object $storedRecord): array
     {
-        $records        = [spl_object_id($record) => $record];
+        $recordsToCheck = [spl_object_id($record) => $record];
+        $visitedRecords = $recordsToCheck;
         $recordsToVisit = [$record];
 
         while ([] !== $recordsToVisit) {
-            foreach ($this->getLinkedRecords(array_pop($recordsToVisit)) as $linkedRecord) {
-                $linkedRecordId = spl_object_id($linkedRecord);
+            $visitedRecord = array_pop($recordsToVisit);
+            $storedValues  = $this->getStoredValues($visitedRecord === $record ? $storedRecord : $visitedRecord);
 
-                if (!isset($records[$linkedRecordId])) {
-                    $records[$linkedRecordId] = $linkedRecord;
-                    $recordsToVisit[]         = $linkedRecord;
+            foreach ($this->getLinkedRecords($visitedRecord) as $associationName => $linkedRecords) {
+                foreach ($linkedRecords as $linkedRecord) {
+                    $linkedRecordId = spl_object_id($linkedRecord);
+
+                    if ($linkedRecord !== ($storedValues[$associationName] ?? null) || $this->isChanged($linkedRecord)) {
+                        $recordsToCheck[$linkedRecordId] = $linkedRecord;
+                    }
+
+                    if (!isset($visitedRecords[$linkedRecordId])) {
+                        $visitedRecords[$linkedRecordId] = $linkedRecord;
+                        $recordsToVisit[]                = $linkedRecord;
+                    }
                 }
             }
         }
 
-        return $records;
+        return $recordsToCheck;
     }
 
     /**
      * Get the items of the changed collections of a record and the records that it links to, such as the parent event of a
      * campaign event. The other collections are not loaded.
      *
-     * @return object[]
+     * @return array<string, object[]> the linked records of each association
      */
     private function getLinkedRecords(object $record): array
     {
@@ -91,14 +107,41 @@ final readonly class ParentAccessProcessor implements ProcessorInterface
 
             if ($value instanceof Collection) {
                 if (!$value instanceof PersistentCollection || $value->isDirty()) {
-                    array_push($linkedRecords, ...$value->getValues());
+                    $linkedRecords[$associationName] = $value->getValues();
                 }
             } elseif (is_object($value)) {
-                $linkedRecords[] = $value;
+                $linkedRecords[$associationName] = [$value];
             }
         }
 
         return $linkedRecords;
+    }
+
+    /**
+     * Check whether a record is new or has other values than the stored ones.
+     */
+    private function isChanged(object $record): bool
+    {
+        $metadata     = $this->entityManager->getClassMetadata($record::class);
+        $storedValues =$this->getStoredValues($record);
+
+        foreach ([...$metadata->getFieldNames(), ...$metadata->getAssociationNames()] as $fieldName) {
+            if ($metadata->getFieldValue($record, $fieldName) !== ($storedValues[$fieldName] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Get the values of a record as they were loaded from the database, none for a record that is not stored.
+     *
+     * @return array<string, mixed>
+     */
+    private function getStoredValues(?object $record): array
+    {
+        return null === $record ? [] : $this->entityManager->getUnitOfWork()->getOriginalEntityData($record);
     }
 
     /**
@@ -113,7 +156,7 @@ final readonly class ParentAccessProcessor implements ProcessorInterface
             return;
         }
 
-        $storedParent = $this->entityManager->getUnitOfWork()->getOriginalEntityData($record)[$parentField] ?? null;
+        $storedParent = $this->getStoredValues($record)[$parentField] ?? null;
 
         foreach ([$storedParent, $metadata->getFieldValue($record, $parentField)] as $parent) {
             if (is_object($parent) && $this->entityManager->contains($parent) && !$this->authorizationChecker->isGranted($editPermission, $parent)) {
