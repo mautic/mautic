@@ -116,7 +116,7 @@ class EventExecutioner
     }
 
     /**
-     * Actions wait for the next run when an earlier error closed the entity manager.
+     * Actions wait for the next run when an earlier error closed the entity manager. Those that another worker has started stay as they are.
      *
      * @throws Dispatcher\Exception\LogNotProcessedException
      * @throws Dispatcher\Exception\LogPassedAndFailedException
@@ -144,7 +144,9 @@ class EventExecutioner
         switch ($event->getEventType()) {
             case Event::TYPE_ACTION:
                 if (!$this->entityManager->isOpen()) {
-                    $this->scheduler->rescheduleForNextRun($logs);
+                    $this->scheduler->rescheduleForNextRun($logs->filter(
+                        fn (LeadEventLog $log): bool => $this->optimisticLockService->acquireLock($log)
+                    ));
 
                     return;
                 }
