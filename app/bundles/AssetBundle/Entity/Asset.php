@@ -12,7 +12,6 @@ use ApiPlatform\Metadata\Put;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
-use Mautic\AssetBundle\Helper\ZipContainerMimeTypeDetector;
 use Mautic\AssetBundle\Validator\Constraints\Upload;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Entity\FormEntity;
@@ -1085,314 +1084,28 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
         return $this->extractMimeType($mimeType);
     }
 
-    /**
-     * @param bool $inspectZipContainer whether a generic zip result may
-     *                                  be resolved by inspecting the zip
-     *                                  container. Callers gate this to
-     *                                  allowed zip-based document
-     *                                  extensions, so a .zip (or other
-     *                                  unallowed-suffix) URL is never
-     *                                  promoted to a document type and
-     *                                  no extra reads are spent on it.
-     */
-    public function getRemoteMimeTypeFromMagicBytes(bool $inspectZipContainer = true): string
+    public function getRemoteMimeTypeFromMagicBytes(): string
     {
         if (!$this->remotePath) {
             return '';
         }
 
-        // One deadline for the whole sequence (sample, optional size
-        // HEAD, container inspection): each transfer is capped at ten
-        // seconds, but without a shared deadline a slow host could
-        // hold a worker for the sum of all of them.
-        $deadline = microtime(true) + 15.0;
+        $ch = $this->buildRemoteCurl();
+        // Zip-based documents (OOXML, ODF, EPUB) start with container
+        // metadata, so a 1 KB sample only shows the zip signature.
+        // 64 KB is enough for magic-bytes detection to identify the
+        // document format itself.
+        curl_setopt($ch, CURLOPT_RANGE, '0-65535');
 
-        // Sample enough of the file for magic-bytes detection to see the
-        // container structure of zip-based documents (OOXML, ODF, EPUB):
-        // a 1 KiB prefix only shows the zip signature. The transfer is
-        // capped at the sample size even if the server ignores the range
-        // request, so a large or endless body cannot consume unbounded
-        // worker time or memory during validation.
-        $sampleSize = 65536;
-        $sample     = $this->fetchRemoteRange(0, $sampleSize, $deadline);
+        $chunk = curl_exec($ch);
 
-        if (null === $sample || '' === $sample['data']) {
+        if (false === $chunk) {
             return '';
         }
 
-        $mimeType = $this->extractMimeType((string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($sample['data']));
+        $mimeType = (string) new \finfo(FILEINFO_MIME_TYPE)->buffer($chunk);
 
-        if (!in_array($mimeType, ['application/zip', 'application/x-zip', 'application/x-zip-compressed'], true)) {
-            return $mimeType;
-        }
-
-        if (!$inspectZipContainer) {
-            return $mimeType;
-        }
-
-        // A generic zip result does not prove the file is a plain zip:
-        // the identifying entries of a real document can sit beyond the
-        // sampled prefix (a spreadsheet may store a large thumbnail
-        // before its workbook entries). Inspect the container structure
-        // with bounded range requests instead of trusting the declared
-        // Content-Type or assuming a larger prefix would be enough.
-        //
-        // Limitation, by design: container inspection needs the server
-        // to honour Range requests and to report the total size. A
-        // server that ignores Range, or sends a chunked body with no
-        // length a HEAD can supply, cannot be inspected within the
-        // transfer cap; such files stay generic zip and are rejected
-        // unless zip itself is allowed (fail closed).
-        $fileSize = $sample['totalSize'];
-
-        if (null === $fileSize && strlen($sample['data']) >= $sampleSize) {
-            $head = $this->getRemoteFileSize($deadline, $sample);
-
-            if (null !== $head && $this->sameRepresentation($sample, $head)) {
-                $fileSize = $head['totalSize'];
-            }
-        }
-
-        if (null !== $fileSize && $fileSize <= strlen($sample['data'])) {
-            // The sample already holds the complete file (a small
-            // document can still detect as generic zip, e.g. one
-            // written with data descriptors): inspect the buffered
-            // bytes, no further requests needed.
-            $buffer = substr($sample['data'], 0, $fileSize);
-
-            return ZipContainerMimeTypeDetector::detect(
-                static fn (int $offset, int $length): ?string => substr($buffer, $offset, $length),
-                $fileSize
-            ) ?? $mimeType;
-        }
-
-        if (null === $fileSize) {
-            if (strlen($sample['data']) < $sampleSize) {
-                // Shorter than the sample cap with no reported size:
-                // the transfer ended at end of file, so this is the
-                // complete file and can be inspected from the buffer.
-                $buffer = $sample['data'];
-
-                return ZipContainerMimeTypeDetector::detect(
-                    static fn (int $offset, int $length): ?string => substr($buffer, $offset, $length),
-                    strlen($buffer)
-                ) ?? $mimeType;
-            }
-
-            return $mimeType;
-        }
-
-        // Every inspection read is bound to the representation the
-        // sample came from: same effective URL (after redirects), an
-        // If-Range validator when the server gave a usable one, and a
-        // consistency check on total size and validators in every
-        // response. A file replaced mid-validation, or a host
-        // answering ranges inconsistently, yields no classification
-        // rather than one assembled from different versions.
-        $representation = $sample;
-        $consistent     = true;
-        $fetchRange     = function (int $offset, int $length) use ($deadline, $fileSize, &$representation, &$consistent): ?string {
-            if (!$consistent) {
-                return null;
-            }
-
-            $range = $this->fetchRemoteRange(
-                $offset,
-                $length,
-                $deadline,
-                $representation['effectiveUrl'],
-                $representation['ifRange']
-            );
-
-            if (null === $range || !$this->sameRepresentation($representation, $range)
-                || (null !== $range['totalSize'] && $range['totalSize'] !== $fileSize)) {
-                $consistent = false;
-
-                return null;
-            }
-
-            return $range['data'];
-        };
-
-        $containerMimeType = ZipContainerMimeTypeDetector::detect($fetchRange, $fileSize);
-
-        return $consistent ? ($containerMimeType ?? $mimeType) : $mimeType;
-    }
-
-    /**
-     * Whether two responses describe the same representation, as far
-     * as their validators can show. A validator present in both must
-     * match; the effective URL must match when both are known.
-     *
-     * @param array{etag: string|null, lastModified: string|null, effectiveUrl: string|null} $first
-     * @param array{etag: string|null, lastModified: string|null, effectiveUrl: string|null} $second
-     */
-    private function sameRepresentation(array $first, array $second): bool
-    {
-        foreach (['etag', 'lastModified', 'effectiveUrl'] as $key) {
-            if (null !== $first[$key] && null !== $second[$key] && $first[$key] !== $second[$key]) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Fetches a bounded byte range of the remote file.
-     *
-     * Returns null when the transfer fails, the server does not honour
-     * the range, or the returned Content-Range does not describe
-     * exactly the bytes received, so a truncated or mislabelled prefix
-     * is never classified as if it were the requested sample. Stopping
-     * at the cap is the one expected transfer error: libcurl reports
-     * it as CURLE_WRITE_ERROR because the write callback refuses
-     * further data.
-     *
-     * @return array{data: string, totalSize: int|null, etag: string|null, lastModified: string|null, effectiveUrl: string|null, ifRange: string|null}|null
-     */
-    private function fetchRemoteRange(int $offset, int $length, ?float $deadline = null, ?string $url = null, ?string $ifRange = null): ?array
-    {
-        $chunk        = '';
-        $totalSize    = null;
-        $contentSize  = null;
-        $rangeStart   = null;
-        $rangeEnd     = null;
-        $etag         = null;
-        $lastModified = null;
-
-        $ch = $this->buildRemoteCurl($url, $deadline);
-        curl_setopt($ch, CURLOPT_RANGE, $offset.'-'.($offset + $length - 1));
-
-        if (null !== $ifRange) {
-            curl_setopt($ch, CURLOPT_HTTPHEADER, ['If-Range: '.$ifRange]);
-        }
-
-        curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($ch, string $header) use (&$totalSize, &$contentSize, &$rangeStart, &$rangeEnd, &$etag, &$lastModified): int {
-            if (str_starts_with($header, 'HTTP/')) {
-                // A redirect starts a new response; only its headers count.
-                $totalSize    = null;
-                $contentSize  = null;
-                $rangeStart   = null;
-                $rangeEnd     = null;
-                $etag         = null;
-                $lastModified = null;
-            } elseif (preg_match('/^Content-Range:\s*bytes\s+(\d+)-(\d+)\/(\d+|\*)/i', $header, $matches)) {
-                $rangeStart = (int) $matches[1];
-                $rangeEnd   = (int) $matches[2];
-                $totalSize  = '*' === $matches[3] ? null : (int) $matches[3];
-            } elseif (preg_match('/^Content-Length:\s*(\d+)/i', $header, $matches)) {
-                $contentSize = (int) $matches[1];
-            } elseif (preg_match('/^ETag:\s*(.+?)\s*$/i', $header, $matches)) {
-                $etag = $matches[1];
-            } elseif (preg_match('/^Last-Modified:\s*(.+?)\s*$/i', $header, $matches)) {
-                $lastModified = $matches[1];
-            }
-
-            return strlen($header);
-        });
-        curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($ch, string $data) use (&$chunk, $length): int {
-            $remaining = $length - strlen($chunk);
-
-            if ($remaining <= 0) {
-                return 0;
-            }
-
-            $chunk .= substr($data, 0, $remaining);
-
-            return strlen($chunk) >= $length ? 0 : strlen($data);
-        });
-
-        $transferOk = curl_exec($ch);
-        $capReached = strlen($chunk) >= $length;
-        $httpCode   = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
-        if (false === $transferOk && !($capReached && CURLE_WRITE_ERROR === curl_errno($ch))) {
-            return null;
-        }
-
-        // 206 means the range was honoured -- but only trust it when
-        // Content-Range says the response starts where we asked and
-        // covers exactly the bytes received. A 200 for a range
-        // starting at 0 is still the requested prefix (the server
-        // ignored the range and the write callback capped it); a 200
-        // for any other offset would be the wrong bytes entirely
-        // (including an If-Range mismatch, where the representation
-        // changed and the server correctly sends the whole new file).
-        if (206 === $httpCode) {
-            if ($rangeStart !== $offset || null === $rangeEnd
-                || $rangeEnd - $rangeStart + 1 !== strlen($chunk)
-                || $rangeEnd > $offset + $length - 1
-                || (null !== $totalSize && $rangeEnd >= $totalSize)) {
-                return null;
-            }
-        } elseif (200 === $httpCode && 0 === $offset) {
-            $totalSize = $contentSize;
-        } else {
-            return null;
-        }
-
-        // Fewer bytes than requested is only complete at end of file.
-        if (strlen($chunk) < $length && null !== $totalSize && $offset + strlen($chunk) < $totalSize) {
-            return null;
-        }
-
-        $effectiveUrl = curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-
-        return [
-            'data'         => $chunk,
-            'totalSize'    => $totalSize,
-            'etag'         => $etag,
-            'lastModified' => $lastModified,
-            'effectiveUrl' => is_string($effectiveUrl) && '' !== $effectiveUrl ? $effectiveUrl : null,
-            // If-Range needs a strong ETag; a weak one (W/...) or a
-            // date is still compared response-to-response above, but
-            // only a strong ETag or a Last-Modified date is sent back.
-            'ifRange'      => null !== $etag && !str_starts_with($etag, 'W/') ? $etag : $lastModified,
-        ];
-    }
-
-    /**
-     * @param array{effectiveUrl: string|null, ifRange: string|null} $sample
-     *
-     * @return array{totalSize: int, etag: string|null, lastModified: string|null, effectiveUrl: string|null}|null
-     */
-    private function getRemoteFileSize(?float $deadline = null, ?array $sample = null): ?array
-    {
-        $etag         = null;
-        $lastModified = null;
-
-        $ch = $this->buildRemoteCurl($sample['effectiveUrl'] ?? null, $deadline);
-        curl_setopt($ch, CURLOPT_HEADER, true);
-        curl_setopt($ch, CURLOPT_NOBODY, true);
-        curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($ch, string $header) use (&$etag, &$lastModified): int {
-            if (str_starts_with($header, 'HTTP/')) {
-                $etag         = null;
-                $lastModified = null;
-            } elseif (preg_match('/^ETag:\s*(.+?)\s*$/i', $header, $matches)) {
-                $etag = $matches[1];
-            } elseif (preg_match('/^Last-Modified:\s*(.+?)\s*$/i', $header, $matches)) {
-                $lastModified = $matches[1];
-            }
-
-            return strlen($header);
-        });
-        curl_exec($ch);
-
-        $httpCode      = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fileSize      = curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD);
-        $effectiveUrl  = curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-
-        if ($httpCode < 200 || $httpCode >= 300 || $fileSize <= 0) {
-            return null;
-        }
-
-        return [
-            'totalSize'    => (int) $fileSize,
-            'etag'         => $etag,
-            'lastModified' => $lastModified,
-            'effectiveUrl' => is_string($effectiveUrl) && '' !== $effectiveUrl ? $effectiveUrl : null,
-        ];
+        return $this->extractMimeType($mimeType);
     }
 
     private function extractMimeType(string $mimeType): string
@@ -1400,23 +1113,13 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
         return trim(explode(';', $mimeType)[0]);
     }
 
-    private function buildRemoteCurl(?string $url = null, ?float $deadline = null): \CurlHandle
+    private function buildRemoteCurl(): \CurlHandle
     {
-        $ch = curl_init($url ?? $this->remotePath);
+        $ch = curl_init($this->remotePath);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
         curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
-
-        // Ten seconds per transfer at most, and never past the shared
-        // validation deadline when one is set.
-        $timeoutMs = 10000;
-
-        if (null !== $deadline) {
-            $timeoutMs = min($timeoutMs, (int) (($deadline - microtime(true)) * 1000));
-        }
-
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, max(1, min(5000, $timeoutMs)));
-        curl_setopt($ch, CURLOPT_TIMEOUT_MS, max(1, $timeoutMs));
 
         return $ch;
     }

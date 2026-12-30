@@ -6,6 +6,7 @@ namespace Mautic\CoreBundle\Tests\Unit\Validator;
 
 use Mautic\CoreBundle\Exception\FileInvalidException;
 use Mautic\CoreBundle\Validator\FileUploadValidator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -117,213 +118,47 @@ final class FileUploadValidatorTest extends TestCase
         $fileUploadValidator->validate($fileSize, $extension, $maxUploadSizeMB, $allowedExtensions, $extensionErrorMsg, $sizeErrorMsg);
     }
 
-    #[TestDox('Generic zip mimetype is rejected for a document extension in the shared check')]
-    public function testGenericZipMimeTypeRejectedForDocumentExtension(): void
+    /**
+     * @param string[] $allowedExtensions
+     */
+    #[DataProvider('remoteMimeTypes')]
+    public function testCheckRemoteMimeTypes(string $headerMimeType, string $magicBytesMimeType, array $allowedExtensions, bool $valid): void
     {
         $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->method('trans')
-            ->willReturn('Invalid mimetype');
+        $translatorMock->method('trans')->willReturn('Invalid mimetype');
 
         $fileUploadValidator = new FileUploadValidator($translatorMock);
 
-        // Local uploads use this shared check: a plain zip renamed to a
-        // document extension must not pass on the extension alone.
-        foreach (['xlsx', 'docx', 'pptx', 'pdf'] as $extension) {
-            try {
-                $fileUploadValidator->checkMimeTypesMatchExtension(['application/zip'], $extension);
-                $this->fail('Expected FileInvalidException for extension '.$extension);
-            } catch (FileInvalidException) {
-                $this->addToAssertionCount(1);
-            }
+        if (!$valid) {
+            $this->expectException(FileInvalidException::class);
         }
 
-        $this->expectException(FileInvalidException::class);
-        $fileUploadValidator->checkMimeType('application/zip', ['xlsx', 'docx', 'pdf']);
-    }
+        $fileUploadValidator->checkRemoteMimeTypes($headerMimeType, $magicBytesMimeType, $allowedExtensions);
 
-    #[TestDox('Remote asset: specific header does not vouch for generic zip content')]
-    public function testRemoteSpecificHeaderGenericMagicBytesRejected(): void
-    {
-        $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->method('trans')
-            ->willReturn('Invalid mimetype');
-
-        $fileUploadValidator = new FileUploadValidator($translatorMock);
-
-        // The Content-Type is only the remote server's declaration: content
-        // that detection can only identify as a plain zip must not pass as
-        // a spreadsheet on the header alone.
-        $this->expectException(FileInvalidException::class);
-        $fileUploadValidator->checkRemoteMimeTypes(
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'application/zip',
-            'xlsx',
-            ['xlsx', 'docx', 'pdf']
-        );
-    }
-
-    #[TestDox('Remote asset: generic zip content is accepted when zip itself is allowed')]
-    public function testRemoteGenericZipContentAcceptedWhenZipAllowed(): void
-    {
-        $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->expects($this->never())
-            ->method('trans');
-
-        $fileUploadValidator = new FileUploadValidator($translatorMock);
-
-        $fileUploadValidator->checkRemoteMimeTypes(
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'application/zip',
-            'xlsx',
-            ['xlsx', 'zip']
-        );
-        $this->addToAssertionCount(1);
-    }
-
-    #[TestDox('Remote asset: content for another format does not vouch for the URL extension')]
-    public function testRemoteContentMustMatchDocumentExtension(): void
-    {
-        $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->method('trans')
-            ->willReturn('Invalid mimetype');
-
-        $fileUploadValidator = new FileUploadValidator($translatorMock);
-
-        $this->expectException(FileInvalidException::class);
-        $fileUploadValidator->checkRemoteMimeTypes('application/pdf', 'application/pdf', 'xlsx', ['xlsx', 'pdf']);
-    }
-
-    #[TestDox('Remote asset: disallowed header is rejected before the body is fetched')]
-    public function testRemoteHeaderMimeTypePreCheck(): void
-    {
-        $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->method('trans')
-            ->willReturn('Invalid mimetype');
-
-        $fileUploadValidator = new FileUploadValidator($translatorMock);
-
-        // A generic zip header for an allowed document extension is
-        // inconclusive and passes the pre-check; the content decides.
-        $fileUploadValidator->checkRemoteHeaderMimeType('application/zip', 'xlsx', ['xlsx', 'pdf']);
-        $this->addToAssertionCount(1);
-
-        // A recognized disallowed header fails immediately, so validation
-        // never requests the response body for it.
-        $this->expectException(FileInvalidException::class);
-        $fileUploadValidator->checkRemoteHeaderMimeType('application/x-msdownload', 'xlsx', ['xlsx', 'pdf']);
-    }
-
-    #[TestDox('Remote asset: generic zip header with specific magic bytes is accepted')]
-    public function testRemoteGenericHeaderSpecificMagicBytes(): void
-    {
-        $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->expects($this->never())
-            ->method('trans');
-
-        $fileUploadValidator = new FileUploadValidator($translatorMock);
-
-        // The server declares application/zip and zip is not an allowed
-        // extension, but the content itself is identified as a spreadsheet.
-        $fileUploadValidator->checkRemoteMimeTypes(
-            'application/zip',
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'xlsx',
-            ['xlsx', 'docx', 'pdf']
-        );
-        $this->addToAssertionCount(1);
-    }
-
-    #[TestDox('Remote asset: generic zip from both signals is rejected')]
-    public function testRemoteGenericZipFromBothSignalsRejected(): void
-    {
-        $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->method('trans')
-            ->willReturn('Invalid mimetype');
-
-        $fileUploadValidator = new FileUploadValidator($translatorMock);
-
-        // The .xlsx URL extension alone does not prove the format.
-        $this->expectException(FileInvalidException::class);
-        $fileUploadValidator->checkRemoteMimeTypes('application/zip', 'application/zip', 'xlsx', ['xlsx', 'docx', 'pdf']);
-    }
-
-    #[TestDox('Remote asset: specific mimetype for another format does not vouch for the file')]
-    public function testRemoteSpecificMimeTypeMustMatchExtension(): void
-    {
-        $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->method('trans')
-            ->willReturn('Invalid mimetype');
-
-        $fileUploadValidator = new FileUploadValidator($translatorMock);
-
-        $this->expectException(FileInvalidException::class);
-        $fileUploadValidator->checkRemoteMimeTypes('application/pdf', 'application/zip', 'xlsx', ['xlsx', 'docx', 'pdf']);
-    }
-
-    #[TestDox('Remote asset: unknown mimetype does not vouch for generic zip content')]
-    public function testRemoteUnknownMimeTypeDoesNotVouchForGenericZip(): void
-    {
-        $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->method('trans')
-            ->willReturn('Invalid mimetype');
-
-        $fileUploadValidator = new FileUploadValidator($translatorMock);
-
-        foreach ([
-            ['application/x-remote-unknown', 'application/zip'],
-            ['application/zip', 'application/x-remote-unknown'],
-        ] as [$headerMimeType, $magicMimeType]) {
-            try {
-                $fileUploadValidator->checkRemoteMimeTypes($headerMimeType, $magicMimeType, 'xlsx', ['xlsx', 'pdf']);
-                $this->fail('Expected FileInvalidException for '.$headerMimeType.' / '.$magicMimeType);
-            } catch (FileInvalidException) {
-                $this->addToAssertionCount(1);
-            }
+        if ($valid) {
+            $this->addToAssertionCount(1);
         }
     }
 
-    #[TestDox('Remote asset: generic zip stays rejected for plain zip and other extensions')]
-    public function testRemoteGenericZipRejectedForOtherExtensions(): void
+    /**
+     * @return iterable<string, array{string, string, string[], bool}>
+     */
+    public static function remoteMimeTypes(): iterable
     {
-        $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->method('trans')
-            ->willReturn('Invalid mimetype');
+        $xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        $xlsm = 'application/vnd.ms-excel.sheet.macroEnabled.12';
 
-        $fileUploadValidator = new FileUploadValidator($translatorMock);
+        // The server declares application/zip, the content is a spreadsheet.
+        yield 'zip header, spreadsheet content' => ['application/zip', $xlsx, ['xlsx', 'pdf'], true];
+        yield 'zip header, spreadsheet content, zip allowed' => ['application/zip', $xlsx, ['zip', 'xlsx'], true];
+        yield 'zip header, macro spreadsheet content' => ['application/zip', $xlsm, ['xlsm'], true];
+        yield 'spreadsheet header and content' => [$xlsx, $xlsx, ['xlsx'], true];
+        yield 'pdf header and content' => ['application/pdf', 'application/pdf', ['pdf'], true];
+        yield 'plain zip, zip allowed' => ['application/zip', 'application/zip', ['zip'], true];
 
-        foreach ([null, 'zip', 'pdf'] as $extension) {
-            try {
-                $fileUploadValidator->checkRemoteMimeTypes('application/zip', 'application/zip', $extension, ['xlsx', 'docx', 'pdf']);
-                $this->fail('Expected FileInvalidException for extension '.var_export($extension, true));
-            } catch (FileInvalidException) {
-                $this->addToAssertionCount(1);
-            }
-        }
-    }
-    #[TestDox('Remote asset: document classification does not vouch for an unallowed suffix')]
-    public function testRemoteDocumentClassificationRejectedForZipSuffix(): void
-    {
-        $translatorMock = $this->createMock(TranslatorInterface::class);
-        $translatorMock->method('trans')
-            ->willReturn('Invalid mimetype');
-
-        $fileUploadValidator = new FileUploadValidator($translatorMock);
-
-        // Even a genuine spreadsheet, declared and detected as one,
-        // must not pass behind a .zip URL when zip is excluded: the
-        // document classification is gated to its own extension.
-        foreach (['zip', null] as $extension) {
-            try {
-                $fileUploadValidator->checkRemoteMimeTypes(
-                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                    $extension,
-                    ['xlsx', 'docx', 'pdf']
-                );
-                $this->fail('Expected FileInvalidException for extension '.var_export($extension, true));
-            } catch (FileInvalidException) {
-                $this->addToAssertionCount(1);
-            }
-        }
+        yield 'plain zip, zip not allowed' => ['application/zip', 'application/zip', ['xlsx', 'pdf'], false];
+        yield 'spreadsheet header, plain zip content' => [$xlsx, 'application/zip', ['xlsx'], false];
+        yield 'zip header, unknown content' => ['application/zip', 'application/x-unknown-thing', ['xlsx'], false];
+        yield 'zip header, php content' => ['application/zip', 'text/php', ['xlsx'], false];
     }
 }

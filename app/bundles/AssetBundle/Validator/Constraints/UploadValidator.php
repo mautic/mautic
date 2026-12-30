@@ -71,47 +71,24 @@ final class UploadValidator extends ConstraintValidator
                 ->addViolation();
         }
 
-        $extension      = $this->parseExtension(parse_url((string) $asset->getRemotePath(), PHP_URL_PATH) ?: null);
         $headerMimeType = $asset->getRemoteMimeTypeFromHeader();
 
-        // An unresolved header (e.g. HEAD returned 404) already fails
-        // validation, so reject before requesting the body for magic bytes.
         if (!$headerMimeType) {
             $this->validateMimeType('');
 
             return;
         }
 
-        // Reject a recognized disallowed header before requesting the body:
-        // only a generic zip header for an allowed zip-based document
-        // extension is inconclusive enough to need magic-bytes detection.
-        try {
-            $this->fileUploadValidator->checkRemoteHeaderMimeType($headerMimeType, $extension, $this->getAllowedExtensions());
-        } catch (FileInvalidException $fileInvalidException) {
-            $this->addViolation($fileInvalidException);
+        $magicBytesMimeType = $asset->getRemoteMimeTypeFromMagicBytes();
 
-            return;
-        }
-
-        $magicMimeType = $asset->getRemoteMimeTypeFromMagicBytes(
-            $this->fileUploadValidator->isAllowedZipBasedDocumentExtension($extension, $this->getAllowedExtensions())
-        );
-
-        // An unresolved mimetype keeps its dedicated violation. Otherwise
-        // both signals are judged together: a generic application/zip
-        // header is inconclusive for zip-based formats (docx/xlsx/pptx, ODF,
-        // EPUB), and the sampled content must identify the file
-        // specifically; a specific header cannot vouch for generic zip
-        // content. See
-        // FileUploadValidator::checkRemoteMimeTypes().
-        if (!$magicMimeType) {
+        if (!$magicBytesMimeType) {
             $this->validateMimeType('');
 
             return;
         }
 
         try {
-            $this->fileUploadValidator->checkRemoteMimeTypes($headerMimeType, $magicMimeType, $extension, $this->getAllowedExtensions());
+            $this->fileUploadValidator->checkRemoteMimeTypes($headerMimeType, $magicBytesMimeType, $this->getAllowedExtensions());
         } catch (FileInvalidException $fileInvalidException) {
             $this->addViolation($fileInvalidException);
         }
