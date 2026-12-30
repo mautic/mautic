@@ -7,6 +7,11 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\OptimisticLockException;
 use Doctrine\ORM\Tools\Pagination\Paginator;
+use Dom\Element;
+use Dom\HTMLDocument;
+use Dom\Node;
+use Dom\Text;
+use Dom\XPath;
 use Mautic\ApiBundle\Model\ApiEntityLockTrait;
 use Mautic\ApiBundle\Model\ApiLockAwareInterface;
 use Mautic\CacheBundle\Cache\CacheProviderInterface;
@@ -95,6 +100,21 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     use BuilderModelTrait;
     use FilterTrait;
     use ApiEntityLockTrait;
+
+    /**
+     * The HTML elements that browsers show in the line of text.
+     */
+    private const array INLINE_ELEMENTS = ['a', 'abbr', 'b', 'bdi', 'bdo', 'big', 'cite', 'code', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'mark', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'tt', 'u', 'var'];
+
+    /**
+     * The values of the CSS display property that show an element in the line of text.
+     */
+    private const array INLINE_DISPLAY_VALUES = ['inline', 'inline-block', 'inline-flex', 'inline-grid', 'inline-table', '-webkit-inline-box', '-webkit-inline-flex', 'contents', 'initial', 'math', 'revert', 'revert-layer', 'ruby', 'ruby-text', 'unset'];
+
+    /**
+     * The other values that browsers know. They split the text before the element from the text after it.
+     */
+    private const array BLOCK_DISPLAY_VALUES = ['block', 'flex', 'flow', 'flow-root', 'grid', 'inherit', 'list-item', 'none', 'table', 'table-caption', 'table-cell', 'table-column', 'table-column-group', 'table-footer-group', 'table-header-group', 'table-row', 'table-row-group', '-webkit-box', '-webkit-flex'];
 
     public static function getName(): string
     {
@@ -1539,57 +1559,101 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * Removes the white space that a reader does not see, because the editor can remove it too. The texts of the pre elements are shown as they are written, so they are returned unchanged beside it. The words are returned too, because the minified HTML has lost the space at the edge of an inline element.
+     * Returns the HTML without the white space in its texts, because the editor can remove the part of it that a reader does not see. The texts of the pre elements, which are shown as they are written, and the words of the HTML are returned beside it. They change with the white space that a reader sees.
      *
      * @return array{string, string[], string[]}
      */
     private function getComparableHtml(string $html): array
     {
-        $html = str_replace("\r", '', $html);
-        preg_match_all('#<pre\b[^>]*>(.*?)</pre>#is', $html, $preElements);
+        $html     = str_replace("\r", '', $html);
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
+        $preTexts = array_map(static fn (Element $preElement): string => (string) $preElement->textContent, iterator_to_array($document->querySelectorAll('pre')));
+        $words    = preg_split('/\s+/', $this->getVisibleText($document), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        return [InputHelper::minifyHTML($html), $preElements[1], $this->getVisibleWords($html)];
+        return [$this->getHtmlWithoutTextSpaces(InputHelper::minifyHTML($html)), $preTexts, $words];
     }
 
     /**
-     * Returns the words of the HTML as a reader sees them. The tag of an inline element does not split a word, unless its style shows it as a block. Every other tag does.
-     *
-     * @return string[]
+     * Returns the HTML without the white space in its texts. The white space in the attributes stays.
      */
-    private function getVisibleWords(string $html): array
+    private function getHtmlWithoutTextSpaces(string $html): string
     {
-        $isBlockByOpenTag      = [];
-        $htmlWithoutInlineTags = (string) preg_replace_callback('#<(/?)(a|abbr|b|bdi|bdo|big|cite|code|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strike|strong|sub|sup|tt|u|var)\b([^>]*)>#i', function (array $tag) use (&$isBlockByOpenTag): string {
-            $name = strtolower($tag[2]);
-            if ('/' === $tag[1]) {
-                $isBlock = isset($isBlockByOpenTag[$name]) && array_pop($isBlockByOpenTag[$name]);
-            } else {
-                $isBlock                   = $this->isShownAsBlock($tag[3]);
-                $isBlockByOpenTag[$name][] = $isBlock;
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
+
+        foreach (new XPath($document)->query('//text()') as $text) {
+            $text->textContent = preg_replace('/\s+/', '', (string) $text->textContent);
+        }
+
+        return $document->saveHtml();
+    }
+
+    /**
+     * Returns the text of a node of the HTML. An inline element does not split a word, unless its style shows it as a block. Every other element does.
+     */
+    private function getVisibleText(Node $node): string
+    {
+        if ($node instanceof Text) {
+            return $node->data;
+        }
+
+        $text = '';
+        foreach ($node->childNodes as $childNode) {
+            $text .= $this->getVisibleText($childNode);
+        }
+
+        if (!$node instanceof Element) {
+            return $text;
+        }
+
+        $isInLine = in_array($node->localName, self::INLINE_ELEMENTS, true) && !$this->isShownAsBlock($node->getAttribute('style') ?? '');
+
+        return $isInLine ? $text : " {$text} ";
+    }
+
+    /**
+     * Checks whether the style attribute of an inline element shows it as a block. A browser uses the last display declaration with a value that it knows, but an important declaration wins over the others.
+     */
+    private function isShownAsBlock(string $style): bool
+    {
+        $styleWithoutTexts    = (string) preg_replace_callback('#/\*.*?\*/|"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'#s', static fn (array $match): string => str_starts_with($match[0], '/*') ? ' ' : '?', $style);
+        $styleWithoutBrackets = (string) preg_replace('/[({\[](?:[^(){}\[\]]|(?R))*[)}\]]/', '?', $styleWithoutTexts);
+        preg_match_all('/(?:^|;)\s*display\s*:\s*([\w-]+(?:\s+[\w-]+)*)\s*(!\s*important)?\s*(?=;|$)/i', $styleWithoutBrackets, $declarations, PREG_SET_ORDER);
+
+        $usedKeywords         = ['inline'];
+        $isUsedValueImportant = false;
+
+        foreach ($declarations as $declaration) {
+            $keywords    = preg_split('/\s+/', strtolower($declaration[1])) ?: [];
+            $isImportant = isset($declaration[2]);
+
+            if ($this->isKnownDisplayValue($keywords) && ($isImportant || !$isUsedValueImportant)) {
+                $usedKeywords         = $keywords;
+                $isUsedValueImportant = $isImportant;
             }
+        }
 
-            return $isBlock ? ' ' : '';
-        }, $html);
-
-        return preg_split('/<[^>]*>|\s+/', $htmlWithoutInlineTags, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        return 1 === count($usedKeywords) ? !in_array($usedKeywords[0], self::INLINE_DISPLAY_VALUES, true) : !in_array('inline', $usedKeywords, true);
     }
 
     /**
-     * Checks whether the style attribute of an inline element shows it as a block. A browser uses the first style attribute and there the last display declaration with a value that it knows, but an important declaration wins over the others.
+     * Checks whether browsers know a value of the CSS display property. They ignore a declaration with any other value.
      *
-     * @param string $attributes all the attributes of the element's tag
+     * A value of several keywords has at most one of each kind, in any order: block or inline, the layout inside the element, and list-item, which only goes with two of the layouts.
+     *
+     * @param string[] $keywords
      */
-    private function isShownAsBlock(string $attributes): bool
+    private function isKnownDisplayValue(array $keywords): bool
     {
-        preg_match_all('/([^\s"\'>\/=]+)(?:\s*=\s*(?|"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+)))?/', $attributes, $matches);
-        $valuesByName = array_combine(array_reverse(array_map(strtolower(...), $matches[1])), array_reverse($matches[2]));
-        $style        = (string) preg_replace('#/\*.*?\*/#s', '', html_entity_decode($valuesByName['style'] ?? '', ENT_QUOTES | ENT_HTML5));
+        if (1 === count($keywords)) {
+            return in_array($keywords[0], [...self::INLINE_DISPLAY_VALUES, ...self::BLOCK_DISPLAY_VALUES], true);
+        }
 
-        preg_match_all('/(?:^|;)\s*display\s*:\s*((?:-(?:webkit|moz|ms)-)?(?:inline|block|contents|none|flex(?:box)?|box|grid|table|list-item|flow|ruby|inherit|initial|unset|revert)\b[\w\s-]*?)\s*(!\s*important)?\s*(?=;|$)/i', $style, $declarations, PREG_SET_ORDER);
-        $importantDeclarations = array_filter($declarations, static fn (array $declaration): bool => isset($declaration[2]));
-        $usedDeclaration       = end($importantDeclarations) ?: end($declarations);
+        $outerKeywords  = array_intersect($keywords, ['block', 'inline']);
+        $listKeywords   = array_intersect($keywords, ['list-item']);
+        $layoutKeywords = array_intersect($keywords, [] === $listKeywords ? ['flex', 'flow', 'flow-root', 'grid', 'math', 'ruby', 'table'] : ['flow', 'flow-root']);
 
-        return $usedDeclaration && 1 !== preg_match('/^(?:-\w+-)?(?:inline|contents|ruby|initial|unset|revert)/i', $usedDeclaration[1]);
+        return max(count($outerKeywords), count($listKeywords), count($layoutKeywords)) < 2
+            && count($outerKeywords) + count($listKeywords) + count($layoutKeywords) === count($keywords);
     }
 
     /**
