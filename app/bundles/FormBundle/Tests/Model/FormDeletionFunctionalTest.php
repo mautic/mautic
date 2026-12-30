@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\FormBundle\Tests\Model;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\DriverManager;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Traits\LoggerTrait;
@@ -11,8 +12,11 @@ use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Model\FormModel;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Console\ConsoleEvents;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\HttpKernel\TerminableInterface;
 
 final class FormDeletionFunctionalTest extends MauticMysqlTestCase
@@ -31,28 +35,33 @@ final class FormDeletionFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * A second connection reads the results table in an open transaction, so the database does not let it be dropped.
+     * A second connection reads the results table in an open transaction, so the database does not let it be dropped. In a batch that is the first form, and the second one is still deleted with its table.
      */
     #[DataProvider('provideWaysToDelete')]
     public function testFormIsDeletedWhenItsResultsTableCannotBeDropped(bool $isBatch): void
     {
-        $form            = $this->createForm();
-        $formId          = (int) $form->getId();
-        $resultsTable    = $this->getResultsTable($form);
+        $form              = $this->createForm();
+        $formId            = (int) $form->getId();
+        $resultsTable      = $this->getResultsTable($form);
+        $otherForms        = $isBatch ? [$this->createForm()] : [];
+        $formIds           = array_map(static fn (Form $formToDelete): int => (int) $formToDelete->getId(), [$form, ...$otherForms]);
+        $otherResultTables = array_map($this->getResultsTable(...), $otherForms);
+        $this->assertSame($otherResultTables, array_filter($otherResultTables, $this->isTableInDatabase(...)));
         $otherConnection = DriverManager::getConnection($this->connection->getParams());
         $otherConnection->beginTransaction();
         $otherConnection->fetchAllAssociative('SELECT * FROM '.$resultsTable);
         $this->connection->executeStatement('SET SESSION lock_wait_timeout = 1');
 
         try {
-            $this->deleteForm($form, $isBatch);
+            $this->deleteForms([$form, ...$otherForms], $isBatch);
         } finally {
             $this->connection->executeStatement('SET SESSION lock_wait_timeout = DEFAULT');
             $otherConnection->rollBack();
         }
 
-        $this->assertFalse($otherConnection->fetchOne('SELECT id FROM '.MAUTIC_TABLE_PREFIX.'forms WHERE id = ?', [$formId]), 'the form is deleted for every connection');
+        $this->assertSame([], $otherConnection->fetchFirstColumn('SELECT id FROM '.MAUTIC_TABLE_PREFIX.'forms WHERE id IN (?)', [$formIds], [ArrayParameterType::INTEGER]), 'the forms are deleted for every connection');
         $this->assertTrue($this->isTableInDatabase($resultsTable));
+        $this->assertSame([], array_filter($otherResultTables, $this->isTableInDatabase(...)));
         $this->assertTrue($this->testHandler->hasErrorThatContains(sprintf('Could not drop the results table of the deleted form %d: ', $formId)));
         $otherConnection->close();
     }
@@ -67,7 +76,7 @@ final class FormDeletionFunctionalTest extends MauticMysqlTestCase
 
         $this->connection->beginTransaction();
         $this->connection->update(MAUTIC_TABLE_PREFIX.'forms', ['name' => 'Changed'], ['id' => $otherFormId]);
-        $this->deleteForm($form, $isBatch);
+        $this->deleteForms([$form], $isBatch);
         $this->connection->rollBack();
         $this->endRequest();
 
@@ -85,12 +94,36 @@ final class FormDeletionFunctionalTest extends MauticMysqlTestCase
         $resultsTable = $this->getResultsTable($form);
 
         $this->connection->beginTransaction();
-        $this->deleteForm($form, $isBatch);
+        $this->deleteForms([$form], $isBatch);
         $this->assertTrue($this->isTableInDatabase($resultsTable));
         $this->connection->commit();
         $this->endRequest();
 
         $this->assertFalse($this->isTableInDatabase($resultsTable));
+    }
+
+    public function testListenersOfSeveralDeletionsAreAddedOnceAndRemovedAtTheEnd(): void
+    {
+        $forms             = [$this->createForm(), $this->createForm()];
+        $numberOfListeners = $this->countListeners();
+
+        $this->connection->beginTransaction();
+        $this->deleteForms($forms, false);
+        $this->assertSame([$numberOfListeners[0] + 1, $numberOfListeners[1] + 1], $this->countListeners());
+        $this->connection->commit();
+        $this->endRequest();
+
+        $this->assertSame($numberOfListeners, $this->countListeners());
+    }
+
+    /**
+     * @return int[] the numbers of listeners for the end of a request and of a command
+     */
+    private function countListeners(): array
+    {
+        $dispatcher = self::getContainer()->get(EventDispatcherInterface::class);
+
+        return [count($dispatcher->getListeners(KernelEvents::TERMINATE)), count($dispatcher->getListeners(ConsoleEvents::TERMINATE))];
     }
 
     private function endRequest(): void
@@ -99,11 +132,21 @@ final class FormDeletionFunctionalTest extends MauticMysqlTestCase
         self::$kernel->terminate(new Request(), new Response());
     }
 
-    private function deleteForm(Form $form, bool $isBatch): void
+    /**
+     * @param Form[] $forms
+     */
+    private function deleteForms(array $forms, bool $isBatch): void
     {
         $formModel = self::getContainer()->get(FormModel::class);
+        if ($isBatch) {
+            $formModel->deleteEntities(array_map(static fn (Form $form): ?int => $form->getId(), $forms));
 
-        $isBatch ? $formModel->deleteEntities([$form->getId()]) : $formModel->deleteEntity($form);
+            return;
+        }
+
+        foreach ($forms as $form) {
+            $formModel->deleteEntity($form);
+        }
     }
 
     private function isTableInDatabase(string $table): bool
