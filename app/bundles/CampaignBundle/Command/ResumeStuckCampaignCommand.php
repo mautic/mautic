@@ -227,6 +227,7 @@ final class ResumeStuckCampaignCommand extends Command
 
     /**
      * Process campaign events in batches. The status is a failure when events did not run because another process keeps their contact locked.
+     * The last contact of a batch is read again, because it can have more events than fit in one batch. When the same events come back, they did not run, so the next batch starts after that contact.
      */
     private function processEvents(int $campaignId, int $batchLimit, ContactLimiter $contactLimiter,
         bool $isDryRun, OutputInterface $output): int
@@ -234,6 +235,7 @@ final class ResumeStuckCampaignCommand extends Command
         $recordsProcessed = 0;
         $recordsAfter     = $this->coreParametersHelper->get('campaigns_resume_stuck_records_after');
         $isLastBatch      = false;
+        $previousEvents   = [];
         $this->eventLogger->resetUnsavedLogCount();
         while ($nextEvents = $this->campaignRepository->findStuckEventsToExecute($campaignId, $batchLimit,
             $contactLimiter->getMinContactId(), $contactLimiter->getMaxContactId(), $recordsAfter)) {
@@ -247,9 +249,16 @@ final class ResumeStuckCampaignCommand extends Command
             $output->writeln('<info>Executing next events...</info>');
             $counter = $this->executeNextEvents($nextEvents, $output);
 
-            $lastContactId = max(array_column($nextEvents, 'contact_id'));
+            $nextMinContactId = (int) max(array_column($nextEvents, 'contact_id'));
+            if ($nextEvents === $previousEvents) {
+                ++$nextMinContactId;
+            }
+            $previousEvents = $nextEvents;
+
             try {
-                $contactLimiter->setBatchMinContactId($lastContactId);
+                if ($nextMinContactId !== $contactLimiter->getMinContactId()) {
+                    $contactLimiter->setBatchMinContactId($nextMinContactId);
+                }
             } catch (NoContactsFoundException) {
                 $output->writeln('<error>No contacts found for the next events.</error>');
 
