@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1c9caaa773703b76e2b7171058eac3e4",
+    "content-hash": "c7cdecdffa9b4bbe5d7a5538ca2048a4",
     "packages": [
         {
             "name": "api-platform/core",
@@ -19504,16 +19504,16 @@
         },
         {
             "name": "symplify/easy-coding-standard",
-            "version": "13.3.26",
+            "version": "13.4.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/ecsphp/ecs.git",
-                "reference": "467111eb0caee0b80167c75a4aef167c11c51b66"
+                "reference": "b5d16699ff65d0ae5928360e92fbcc32a97f27a2"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/ecsphp/ecs/zipball/467111eb0caee0b80167c75a4aef167c11c51b66",
-                "reference": "467111eb0caee0b80167c75a4aef167c11c51b66",
+                "url": "https://api.github.com/repos/ecsphp/ecs/zipball/b5d16699ff65d0ae5928360e92fbcc32a97f27a2",
+                "reference": "b5d16699ff65d0ae5928360e92fbcc32a97f27a2",
                 "shasum": ""
             },
             "require": {
@@ -19546,9 +19546,9 @@
             ],
             "support": {
                 "issues": "https://github.com/ecsphp/ecs/issues",
-                "source": "https://github.com/ecsphp/ecs/tree/13.3.26"
+                "source": "https://github.com/ecsphp/ecs/tree/13.4.0"
             },
-            "time": "2026-12-11T20:52:14+00:00"
+            "time": "2026-12-30T11:55:44+00:00"
         },
         {
             "name": "symplify/phpstan-rules",
