@@ -279,6 +279,10 @@ final class PublicController extends AbstractFormController
             );
 
             $event = new PageDisplayEvent((string) $content, $entity);
+            if ($lead instanceof Lead) {
+                // Read from what is saved for them, which changes nothing about whether they are tracked
+                $event->setTimezone($lead->getTimezone());
+            }
             $this->dispatcher->dispatch($event);
             $content = $event->getContent();
 

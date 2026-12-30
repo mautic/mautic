@@ -35,9 +35,13 @@ final readonly class DateTimeTokenSubscriber
     public function onPageDisplay(PageDisplayEvent $event): void
     {
         $content   = $event->getContent();
-        $contact   = $this->security->isAnonymous() ? $this->contactTracker->getContact() : null;
+        $timezone  = $event->getTimezone();
+        if (null === $timezone && $this->security->isAnonymous()) {
+            $contact  = $this->contactTracker->getContact();
+            $timezone = $contact instanceof Lead ? $contact->getTimezone() : null;
+        }
 
-        $tokenList = $this->dateTokenHelper->getTokens($content, $contact instanceof Lead ? $contact->getTimezone() : null);
+        $tokenList = $this->dateTokenHelper->getTokens($content, $timezone);
         $event->setContent(str_replace(array_keys($tokenList), $tokenList, $content));
     }
 }

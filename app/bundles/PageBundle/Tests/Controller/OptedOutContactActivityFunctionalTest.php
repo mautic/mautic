@@ -254,6 +254,24 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(0, $this->getContainer()->get(HitRepository::class)->count([]), 'and the visit is still not recorded');
     }
 
+    #[DataProvider('trackingChoiceProvider')]
+    public function testLandingPageShowsDatesInTheTimezoneOfTheContact(bool $allowsTracking): void
+    {
+        $contact = $this->createContact($allowsTracking);
+        $contact->addUpdatedField('timezone', 'Asia/Tokyo');
+        $this->getContainer()->get(LeadRepository::class)->saveEntity($contact);
+
+        $this->createPage('no-activity-timezone', 'en', 'Shown in {today|e}');
+        $clickthrough = $this->createClickthrough($contact);
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_GET, '/no-activity-timezone', ['ct' => $clickthrough]);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('Shown in Asia/Tokyo', (string) $this->client->getResponse()->getContent());
+        $this->assertSame($allowsTracking ? 1 : 0, $this->getContainer()->get(HitRepository::class)->count([]));
+    }
+
     /**
      * The browser still holds a device ID of a contact who turned tracking off, and the link names another contact.
      */
