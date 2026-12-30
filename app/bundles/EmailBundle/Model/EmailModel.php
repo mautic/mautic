@@ -1821,7 +1821,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * Unsubscribes the contacts from the email channel. They are saved together, not one by one, so that an error does not leave some of them subscribed.
+     * Unsubscribes the contacts from the email channel. They are saved in one transaction, so that an error does not leave some of them subscribed.
      *
      * @param Lead[] $contacts
      */
@@ -1835,7 +1835,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             $this->setDoNotContactLead($contact, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED, false);
         }
 
-        $this->leadModel->saveEntities($contacts);
+        $this->em->wrapInTransaction(fn () => $this->leadModel->saveEntities($contacts));
     }
 
     /**
