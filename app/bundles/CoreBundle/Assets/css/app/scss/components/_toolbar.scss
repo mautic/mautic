@@ -64,6 +64,11 @@
       max-inline-size: 210px;
       min-inline-size: 210px;
       position: relative;
+
+      // Cover the list below only while open, so the closed control stays under the batch actions bar.
+      &:has(.chosen-with-drop) {
+        z-index: $zindex-dropdown;
+      }
     }
 
     .search-scope-mobile-trigger {
@@ -86,7 +91,7 @@
       max-inline-size: 210px;
       min-inline-size: 210px;
       position: relative;
-      z-index: $zindex-dropdown;
+      z-index: 2;
 
       // Let the open dropdown grow without inheriting toolbar's global `div { height: 48px }`.
       .chosen-drop,
