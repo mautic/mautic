@@ -357,6 +357,7 @@ class EventLogger
             }
         } catch (\Throwable $error) {
             $this->logs->clear();
+            $this->contactsWithoutLog = [];
 
             throw $error;
         }
