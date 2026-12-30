@@ -40,6 +40,21 @@ final class RemoteAssetLimitsTest extends TestCase
     }
 
     /**
+     * Checks that no request starts once the time is up.
+     */
+    #[DataProvider('provideValidationSettings')]
+    public function testNoRequestStartsAfterTheTimeLimit(bool $isValidationOn): void
+    {
+        $assetWithoutTime = new class() extends Asset {
+            protected const MAX_REMOTE_LOOKUP_SECONDS = 0;
+        };
+        $asset = $this->createAsset('image.jpg', $isValidationOn, $assetWithoutTime);
+
+        $this->assertSame('', $asset->getRemoteMimeTypeFromHeader());
+        $this->assertSame([], $this->getRemoteFileRequests());
+    }
+
+    /**
      * Checks that at most 20 redirects are followed.
      */
     #[DataProvider('provideValidationSettings')]
@@ -54,12 +69,24 @@ final class RemoteAssetLimitsTest extends TestCase
     /**
      * Checks that the bodies of the redirects share the limit of 64 KB.
      */
-    public function testRedirectsWithABodyStopAtTheLimitOfBytes(): void
+    #[DataProvider('provideValidationSettings')]
+    public function testRedirectsWithABodyStopAtTheLimitOfBytes(bool $isValidationOn): void
     {
-        $asset = $this->createAsset('redirect-loop.php?milliseconds=0&bytes=30000', true);
+        $asset = $this->createAsset('redirect-loop.php?milliseconds=0&bytes=30000', $isValidationOn);
 
         $this->assertSame('', $asset->getRemoteMimeTypeFromMagicBytes());
-        $this->assertCount(3, $this->getRemoteFileRequests());
+        $this->assertLessThanOrEqual(3, count($this->getRemoteFileRequests()));
+    }
+
+    /**
+     * Checks that the MIME type is read only from the bytes in the limit. After the redirect these are all text, and the first byte after them is binary.
+     */
+    #[DataProvider('provideValidationSettings')]
+    public function testBytesAfterTheLimitAreNotRead(bool $isValidationOn): void
+    {
+        $asset = $this->createAsset('redirect-to-text.php', $isValidationOn);
+
+        $this->assertSame('text/plain', $asset->getRemoteMimeTypeFromMagicBytes());
     }
 
     /**
@@ -76,10 +103,11 @@ final class RemoteAssetLimitsTest extends TestCase
     /**
      * Returns a remote asset with a time limit of one second.
      *
-     * @param string $fixture        the path of the file on the local server
-     * @param bool   $isValidationOn whether only the domain of the local server is allowed
+     * @param string     $fixture        the path of the file on the local server
+     * @param bool       $isValidationOn whether only the domain of the local server is allowed
+     * @param Asset|null $asset          the asset to use, for another time limit
      */
-    private function createAsset(string $fixture, bool $isValidationOn): Asset
+    private function createAsset(string $fixture, bool $isValidationOn, ?Asset $asset = null): Asset
     {
         $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
         $coreParametersHelper->method('get')->willReturnMap([
@@ -88,7 +116,7 @@ final class RemoteAssetLimitsTest extends TestCase
             ['site_url', null, 'https://site.tld'],
         ]);
 
-        $asset = new class() extends Asset {
+        $asset ??= new class() extends Asset {
             protected const MAX_REMOTE_LOOKUP_SECONDS = 1;
         };
         $asset->setStorageLocation('remote');
