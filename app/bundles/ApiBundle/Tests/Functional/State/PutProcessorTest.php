@@ -18,6 +18,8 @@ use Mautic\PageBundle\Entity\Page;
 use Mautic\PointBundle\Entity\Group;
 use Mautic\PointBundle\Entity\Trigger;
 use Mautic\ProjectBundle\Entity\Project;
+use Mautic\UserBundle\Entity\Permission;
+use Mautic\UserBundle\Entity\Role;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Entity\WebhookQueue;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -321,6 +323,49 @@ final class PutProcessorTest extends MauticMysqlTestCase
         $this->assertSame('Translation', $this->em->find(Page::class, $translation->getId())?->getTitle());
     }
 
+    /**
+     * A new name must not delete the permissions of a role. A request that holds permissions still replaces them.
+     *
+     * @param array<string, mixed> $body
+     * @param string[]             $expectedBundles
+     */
+    #[DataProvider('provideRoles')]
+    public function testPutOfARoleKeepsThePermissionsThatItLeavesOut(string $format, array $body, array $expectedBundles): void
+    {
+        $role            = new Role();
+        $emailPermission = $this->createPermission('email', 'emails');
+        $role->setName('Role');
+        $role->setRawPermissions(['email:emails' => ['viewown'], 'page:pages' => ['viewown']]);
+        $role->addPermission($emailPermission);
+        $role->addPermission($this->createPermission('page', 'pages'));
+        $this->saveAndClear($role);
+
+        array_walk_recursive($body, static function (string &$value) use ($emailPermission): void {
+            $value = 'email permission' === $value ? '/api/v2/permissions/'.$emailPermission->getId() : $value;
+        });
+        $this->sendPut('/api/v2/roles/'.$role->getId(), $body, $format);
+
+        $storedRole = $this->em->find(Role::class, $role->getId());
+        $this->assertInstanceOf(Role::class, $storedRole);
+        $this->assertSame('New name', $storedRole->getName());
+        $this->assertSame($expectedBundles, $storedRole->getPermissions()->map(static fn (Permission $permission): string => (string) $permission->getBundle())->getValues());
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, string[]}>
+     */
+    public static function provideRoles(): iterable
+    {
+        $name        = ['name' => 'New name'];
+        $permissions = ['permissions' => ['data' => [['type' => 'Permission', 'id' => 'email permission']]]];
+
+        yield 'JSON-LD without permissions' => ['application/ld+json', $name, ['email', 'page']];
+        yield 'JSON-LD with one permission' => ['application/ld+json', $name + ['permissions' => ['email permission']], ['email']];
+        yield 'JSON-LD with an empty list' => ['application/ld+json', $name + ['permissions' => []], []];
+        yield 'JSON:API without permissions' => ['application/vnd.api+json', ['data' => ['type' => 'Role', 'attributes' => $name]], ['email', 'page']];
+        yield 'JSON:API with one permission' => ['application/vnd.api+json', ['data' => ['type' => 'Role', 'attributes' => $name, 'relationships' => $permissions]], ['email']];
+    }
+
     public function testPutKeepsAValueWhenTheSetterDoesNotTakeNull(): void
     {
         $group = new Group();
@@ -388,6 +433,16 @@ final class PutProcessorTest extends MauticMysqlTestCase
         $message->addChannel($emailChannel);
 
         return $message;
+    }
+
+    private function createPermission(string $bundle, string $name): Permission
+    {
+        $permission = new Permission();
+        $permission->setBundle($bundle);
+        $permission->setName($name);
+        $permission->setBitwise(2);
+
+        return $permission;
     }
 
     private function createSegment(string $name): LeadList
