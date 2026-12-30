@@ -330,6 +330,7 @@ class InactiveExecutioner implements ExecutionerInterface
             );
 
             while ($contacts->count()) {
+                $this->eventDispatcher->dispatch(new JobExtendTimeEvent());
                 $batchMinContactId = max($contacts->getKeys()) + 1;
 
                 $this->progressBar->advance($contacts->count());

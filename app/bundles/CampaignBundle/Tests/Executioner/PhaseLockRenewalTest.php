@@ -88,11 +88,17 @@ final class PhaseLockRenewalTest extends TestCase
                 $executor->expects($this->exactly(3))->method('executeLogs')->willReturnCallback($wait);
                 $executioner = new ScheduledExecutioner($repo, new NullLogger(), $this->createStub(TranslatorInterface::class), $executor, $scheduler, $finder, $this->createStub(ProcessSignalService::class), $this->createStub(EntityManagerInterface::class), $redirect, $this->createStub(LeadRepository::class), $dispatcher);
             } else {
-                $campaign->method('getEventsByType')->willReturn(new ArrayCollection([$event]));
+                $original = $event;
+                if ('redirected' === $phase) {
+                    $original = $this->createStub(Event::class);
+                    $original->method('getId')->willReturn(2);
+                    $executor->expects($this->exactly(3))->method('executeEventsForContacts')->willReturnCallback($wait);
+                }
+                $campaign->method('getEventsByType')->willReturn(new ArrayCollection([$original]));
                 $finder = $this->createStub(InactiveContactFinder::class);
                 $finder->method('getContacts')->willReturnOnConsecutiveCalls(new ArrayCollection([1 => new Lead()]), new ArrayCollection([2 => new Lead()]), new ArrayCollection([3 => new Lead()]), new ArrayCollection());
                 $helper = $this->createMock(InactiveHelper::class);
-                $helper->expects($this->exactly(3))->method('getEarliestInactiveDateTime')->willReturnCallback(static function () use ($wait): \DateTime {
+                $helper->expects('redirected' === $phase ? $this->never() : $this->exactly(3))->method('getEarliestInactiveDateTime')->willReturnCallback(static function () use ($wait): \DateTime {
                     $wait();
 
                     return new \DateTime();
@@ -124,5 +130,6 @@ final class PhaseLockRenewalTest extends TestCase
     {
         yield 'scheduled batches' => ['scheduled'];
         yield 'inactive batches' => ['inactive'];
+        yield 'redirected inactive batches' => ['redirected'];
     }
 }

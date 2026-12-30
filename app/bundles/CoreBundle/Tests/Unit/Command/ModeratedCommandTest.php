@@ -149,6 +149,9 @@ final class ModeratedCommandTest extends TestCase
         if (!function_exists('posix_setrlimit') || !function_exists('pcntl_signal')) {
             $this->markTestSkipped('POSIX resource limits and signal handling are required.');
         }
+        if ($limit >= strlen((string) getmypid())) {
+            $this->markTestSkipped('A partial write requires a PID longer than the positive byte limit.');
+        }
         $directory = sys_get_temp_dir().'/mautic-pid-write-'.bin2hex(random_bytes(6));
         mkdir($directory);
         (new \ReflectionProperty(ModeratedCommand::class, 'runDirectory'))->setValue($this->fakeModeratedCommand, $directory);
