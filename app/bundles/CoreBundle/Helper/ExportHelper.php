@@ -251,34 +251,57 @@ class ExportHelper
 
     /**
      * @param array<string|int, string> $assetList
+     * @param string                    $path      Directory for entity_data.zip. If empty, a uniquely named file is created in the
+     *                                             system temporary directory, and the caller has to delete it.
+     *
+     * @throws \RuntimeException when the ZIP file cannot be created
      */
     public function writeToZipFile(string $jsonOutput, array $assetList, string $path): string
     {
         if ('' === $path) {
-            $tempDir      = sys_get_temp_dir();
-            $jsonFilePath = sprintf('%s/entity_data.json', $tempDir);
-            $zipFilePath  = sprintf('%s/entity_data.zip', $tempDir);
+            // Use a unique name, so that exports running at the same time do not overwrite or delete each other's files.
+            $zipFilePath = sprintf('%s/entity_data_%s.zip', sys_get_temp_dir(), bin2hex(random_bytes(16)));
         } else {
-            $jsonFilePath = sprintf('%s/entity_data.json', $path);
-            $zipFilePath  = sprintf('%s/entity_data.zip', $path);
-        }
-
-        if (file_exists($jsonFilePath)) {
-            unlink($jsonFilePath);
+            $zipFilePath = sprintf('%s/entity_data.zip', $path);
         }
 
         if (file_exists($zipFilePath)) {
             unlink($zipFilePath);
         }
 
-        file_put_contents($jsonFilePath, $jsonOutput);
+        $jsonFilePath = false;
+        $isSaved      = false;
+        $zip          = new \ZipArchive();
 
-        $zip = new \ZipArchive();
-        if (true === $zip->open($zipFilePath, \ZipArchive::CREATE)) {
-            $zip->addFile($jsonFilePath, 'entity_data.json');
+        try {
+            // Other users of the server must not be able to read exports in the system temporary directory.
+            // The ZIP file is created first, because ZipArchive keeps the permissions of an existing file.
+            $isInTemporaryDirectory = '' === $path || rtrim($path, '/') === rtrim(sys_get_temp_dir(), '/');
+            if ($isInTemporaryDirectory && (!@touch($zipFilePath) || !@chmod($zipFilePath, 0600))) {
+                throw new \RuntimeException(sprintf('Could not create "%s".', $zipFilePath));
+            }
+
+            // Add the JSON from a file, because addFromString() would keep a second copy of it in memory.
+            // Only the owner can read files created by tempnam(). It is next to the ZIP file, because PHP may not
+            // be allowed to write to the system temporary directory.
+            $jsonFilePath = @tempnam(dirname($zipFilePath), 'entity_data_');
+            if (false === $jsonFilePath || strlen($jsonOutput) !== @file_put_contents($jsonFilePath, $jsonOutput)) {
+                throw new \RuntimeException(sprintf('Could not write the export data for "%s" to a temporary file.', $zipFilePath));
+            }
+
+            if (true !== $zip->open($zipFilePath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE)) {
+                throw new \RuntimeException(sprintf('Could not create "%s".', $zipFilePath));
+            }
+
+            if (!@$zip->addFile($jsonFilePath, 'entity_data.json')) {
+                throw new \RuntimeException(sprintf('Could not add the export data to "%s".', $zipFilePath));
+            }
+
             foreach ($assetList as $assetPath) {
                 if (file_exists($assetPath)) {
-                    $zip->addFile($assetPath, 'assets/'.basename($assetPath));
+                    if (!@$zip->addFile($assetPath, 'assets/'.basename($assetPath))) {
+                        throw new \RuntimeException(sprintf('Could not add the asset "%s" to "%s".', $assetPath, $zipFilePath));
+                    }
                 } else {
                     // Surface the gap instead of silently shipping an archive without the
                     // file — a missing asset here means the export/share ZIP is incomplete.
@@ -289,8 +312,29 @@ class ExportHelper
                 }
             }
 
-            $zip->close();
-            @unlink($jsonFilePath);
+            if (!@$zip->close()) {
+                throw new \RuntimeException(sprintf('Could not save "%s".', $zipFilePath));
+            }
+
+            $isSaved = true;
+        } catch (\ErrorException $exception) {
+            // In dev mode Mautic turns PHP warnings into exceptions, even with @.
+            throw new \RuntimeException(sprintf('Could not save "%s": %s', $zipFilePath, $exception->getMessage()), 0, $exception);
+        } finally {
+            if (false !== $jsonFilePath && file_exists($jsonFilePath)) {
+                unlink($jsonFilePath);
+            }
+
+            if (!$isSaved) {
+                // Otherwise PHP would still try to save the incomplete ZIP when it destroys the object.
+                if ($zip->numFiles > 0) {
+                    $zip->unchangeAll();
+                }
+
+                if (file_exists($zipFilePath)) {
+                    unlink($zipFilePath);
+                }
+            }
         }
 
         return $zipFilePath;
