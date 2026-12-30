@@ -7,6 +7,8 @@ namespace Mautic\EmailBundle\Tests\Functional\ApiPlatform;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\LeadBundle\Tests\Functional\ApiPlatform\OwnershipScopedApiAuthorizationTestBase;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Response;
 
 final class EmailOwnershipApiV2AuthorizationRegressionTest extends OwnershipScopedApiAuthorizationTestBase
 {
@@ -130,5 +132,56 @@ final class EmailOwnershipApiV2AuthorizationRegressionTest extends OwnershipScop
         foreach ($page1Data['member'] as $email) {
             $this->assertStringStartsWith('Restricted User Email', $email['name']);
         }
+    }
+
+    /**
+     * Test that a request may add a new variant only with the right to create emails.
+     *
+     * @param string[] $permissions
+     */
+    #[DataProvider('provideRightsForANewVariant')]
+    public function testNewVariantNeedsTheCreateRightOnApiV2(array $permissions, int $statusCode, int $variantCount): void
+    {
+        $restrictedUser = $this->createUserWithPermissions(
+            username: 'restricted.user',
+            email: 'restricted.user@example.test',
+            password: 'Maut1cR0cks!',
+            permissions: [
+                'email:emails' => $permissions,
+                'api:access'   => ['full'],
+            ]
+        );
+
+        $email = new Email();
+        $email->setName('Email');
+        $email->setSubject('Subject');
+        $email->setCreatedBy($restrictedUser);
+        $this->em->persist($email);
+        $this->em->flush();
+        $this->em->clear();
+
+        $restrictedUser = $this->em->getRepository(User::class)->findOneBy(['username' => 'restricted.user']);
+        $this->assertInstanceOf(User::class, $restrictedUser);
+        $this->loginUser($restrictedUser);
+        $this->client->setServerParameter('PHP_AUTH_USER', $restrictedUser->getUserIdentifier());
+        $this->client->setServerParameter('PHP_AUTH_PW', 'Maut1cR0cks!');
+
+        $address = '/api/v2/emails/'.$email->getId();
+        $variant = ['name' => 'Variant', 'subject' => 'Subject', 'variantParent' => $address, 'variantSettings' => ['weight' => 20]];
+        $this->client->request('PATCH', $address, [], [], ['CONTENT_TYPE' => 'application/merge-patch+json'], json_encode(['variantChildren' => [$variant]], \JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame($statusCode, (string) $this->client->getResponse()->getContent());
+        $this->assertSame($variantCount, $this->em->getRepository(Email::class)->count(['variantParent' => $email->getId()]));
+    }
+
+    /**
+     * Provide the rights of the user, the expected status and the expected number of variants.
+     *
+     * @return iterable<string, array{string[], int, int}>
+     */
+    public static function provideRightsForANewVariant(): iterable
+    {
+        yield 'without the right to create' => [['viewown', 'editown'], Response::HTTP_FORBIDDEN, 0];
+        yield 'with the right to create' => [['viewown', 'editown', 'create'], Response::HTTP_OK, 1];
     }
 }
