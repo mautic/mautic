@@ -18,7 +18,6 @@ use Mautic\UserBundle\Entity\User;
 use Symfony\Component\Mailer\Event\MessageEvent;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Mailer;
-use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email as Message;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -81,10 +80,10 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
         $this->giveContactsTwoOwners();
         $email = $this->createEmail($segment);
 
-        $emailAddresses = $this->sendUntilMessage(1, $email, $segment);
+        $contactIds = $this->sendUntilMessage(1, $email, $segment);
 
-        $this->assertNotEmpty($emailAddresses);
-        $this->assertEqualsCanonicalizing($emailAddresses, $this->getAddressesWithStat($email));
+        $this->assertNotEmpty($contactIds);
+        $this->assertEqualsCanonicalizing($contactIds, $this->getContactIdsWithStat($email));
     }
 
     /**
@@ -101,10 +100,11 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
         $email = $this->createEmail($segment);
 
-        $emailAddresses = $this->sendUntilMessage(1, $email, $segment);
+        $contactIds = $this->sendUntilMessage(1, $email, $segment);
 
-        $this->assertContains($firstContact->getEmail(), $emailAddresses);
-        $this->assertEqualsCanonicalizing($emailAddresses, $this->getAddressesWithStat($email));
+        $this->assertContains((int) $firstContact->getId(), $contactIds);
+        $this->assertNotContains((int) $secondContact->getId(), $contactIds);
+        $this->assertEqualsCanonicalizing($contactIds, $this->getContactIdsWithStat($email));
     }
 
     public function testContactsOfASenderWhoseMessageFailedStayPending(): void
@@ -114,10 +114,10 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
         $this->giveContactsTwoOwners();
         $email = $this->createEmail($segment, '');
 
-        $emailAddresses = $this->sendUntilMessage(2, $email, $segment);
+        $contactIds = $this->sendUntilMessage(2, $email, $segment);
 
-        $this->assertNotEmpty($emailAddresses);
-        $this->assertEqualsCanonicalizing($emailAddresses, $this->getAddressesWithStat($email));
+        $this->assertNotEmpty($contactIds);
+        $this->assertEqualsCanonicalizing($contactIds, $this->getContactIdsWithStat($email));
     }
 
     public function testMessageOfTheLastSenderKeepsTheBccAddress(): void
@@ -171,15 +171,15 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return string[] the addresses of the message that was being sent
+     * @return int[] the contact IDs of the message that was being sent
      */
     private function sendUntilMessage(int $messageNumber, Email $email, LeadList $segment): array
     {
         $numberOfMessages = 0;
-        $emailAddresses   = [];
-        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_PRE_SEND, static function (EmailSendEvent $event) use (&$numberOfMessages, &$emailAddresses, $messageNumber): void {
+        $contactIds       = [];
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_PRE_SEND, static function (EmailSendEvent $event) use (&$numberOfMessages, &$contactIds, $messageNumber): void {
             if (++$numberOfMessages === $messageNumber) {
-                $emailAddresses = array_map(static fn (Address $address): string => $address->getAddress(), $event->getHelper()->message->getTo());
+                $contactIds = array_map(intval(...), array_column($event->getHelper()->message->getMetadata(), 'leadId'));
 
                 throw new \RuntimeException('The send stops here.');
             }
@@ -187,7 +187,7 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
 
         $this->sendUntilItStops($email, $segment);
 
-        return $emailAddresses;
+        return $contactIds;
     }
 
     private function sendUntilItStops(Email $email, LeadList $segment): void
@@ -252,6 +252,17 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
         $this->em->flush();
 
         return $email;
+    }
+
+    /**
+     * @return int[] the IDs of the contacts that the next send skips, because they count as sent
+     */
+    private function getContactIdsWithStat(Email $email): array
+    {
+        return array_map(intval(...), $this->connection->fetchFirstColumn(
+            sprintf('SELECT lead_id FROM %s WHERE email_id = ?', $this->em->getClassMetadata(Stat::class)->getTableName()),
+            [$email->getId()]
+        ));
     }
 
     /**
