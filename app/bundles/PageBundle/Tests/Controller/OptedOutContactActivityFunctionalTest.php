@@ -169,6 +169,57 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(0, $this->getContainer()->get(LeadDeviceRepository::class)->count(['lead' => $contact]));
     }
 
+    public function testVisitOfALandingPageATrackedLinkLeadsToIsCounted(): void
+    {
+        $contact  = $this->createContact(false);
+        $page     = $this->createPage('no-activity-after-click', 'en', 'The page still opens');
+        $redirect = $this->createRedirect('http://localhost/no-activity-after-click');
+
+        $this->client->followRedirects(false);
+        $this->client->request(
+            Request::METHOD_GET,
+            sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $this->createClickthrough($contact))
+        );
+        $this->assertResponseStatusCodeSame(302);
+
+        // The browser brings the cookie of the click along
+        $this->client->request(Request::METHOD_GET, '/no-activity-after-click');
+        $this->assertResponseIsSuccessful();
+
+        $this->em->clear();
+        $page = $this->getContainer()->get(PageRepository::class)->find($page->getId());
+        $this->assertInstanceOf(Page::class, $page);
+        $this->assertSame(1, $page->getHits(), 'the visit adds to the total of the page');
+        $this->assertSame(0, $page->getUniqueHits(), 'but not to the unique count');
+        $this->assertSame(0, $this->getContainer()->get(HitRepository::class)->count([]), 'and no hit is recorded');
+    }
+
+    #[DataProvider('mailScannerProvider')]
+    public function testVisitOfALandingPageThatFollowsTheClickOfAMailScannerIsNotCounted(array $server): void
+    {
+        $contact  = $this->createContact(false);
+        $page     = $this->createPage('no-activity-after-scanner', 'en', 'The page still opens');
+        $redirect = $this->createRedirect('http://localhost/no-activity-after-scanner');
+
+        $this->client->followRedirects(false);
+        $this->client->request(
+            Request::METHOD_GET,
+            sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $this->createClickthrough($contact, 1, new \DateTime('-1 hour'))),
+            [],
+            [],
+            $server
+        );
+        $this->assertResponseStatusCodeSame(302);
+
+        $this->client->request(Request::METHOD_GET, '/no-activity-after-scanner', [], [], $server);
+        $this->assertResponseIsSuccessful();
+
+        $this->em->clear();
+        $page = $this->getContainer()->get(PageRepository::class)->find($page->getId());
+        $this->assertInstanceOf(Page::class, $page);
+        $this->assertSame(0, $page->getHits());
+    }
+
     public function testVisitOfALandingPageIsNotCountedWithAggregateAnalyticsOff(): void
     {
         $contact = $this->createContact(false);

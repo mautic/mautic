@@ -603,7 +603,12 @@ final class PublicController extends AbstractFormController
         $isTrackingBlocked = $isClickTrackable ? !$isHitTrackable : !$isRequestTrackable;
 
         $response =  $this->redirect($url);
-        $response->headers->setCookie(new Cookie('Blocked-Tracking', (string) $isTrackingBlocked, strtotime('now + 15 seconds')));
+        // After the click of a contact who turned tracking off, the cookie says so: a landing page the link leads to
+        // then still adds the visit to its total. A mail scanner or a request with a privacy signal leaves 1.
+        $blockedTracking = $isTrackingBlocked && $isClickTrackable && $ipLookupHelper->isVisitorUntracked()
+            ? PageModel::BLOCKED_TRACKING_OF_UNTRACKED_CONTACT
+            : (string) $isTrackingBlocked;
+        $response->headers->setCookie(new Cookie('Blocked-Tracking', $blockedTracking, strtotime('now + 15 seconds')));
 
         return $response;
     }
