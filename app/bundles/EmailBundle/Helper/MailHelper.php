@@ -539,7 +539,7 @@ class MailHelper
     /**
      * Send batched mail to mailer.
      *
-     * Each sender has a message of its own, and all of them start with the same BCC addresses.
+     * Each sender has a message of its own, and all of them start with the same CC and BCC addresses.
      *
      * @param array $resetEmailTypes Array of email types to clear after flusing the queue
      *
@@ -553,12 +553,14 @@ class MailHelper
             $errors             = $this->errors;
             $errors['failures'] = [];
             $flushed            = false;
+            $ccAddresses        = $this->message->getCc();
             $bccAddresses       = $this->message->getBcc();
 
             foreach ($this->metadata as $metadatum) {
                 // Whatever is in the message "to" should be ignored as we will send to the contacts grouped by from addresses
                 // This prevents mailers such as sparkpost from sending duplicates to contacts
                 $this->message->to();
+                $this->message->cc(...$ccAddresses);
                 $this->message->bcc(...$bccAddresses);
                 $this->errors = [];
 
