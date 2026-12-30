@@ -2055,7 +2055,7 @@ class MailHelper
         // 3. Set the reply to address from the email "from" setting (or resolved batch "from") if set and global reply-to is not configured.
         if (empty($this->coreParametersHelper->get('mailer_reply_to_email'))) {
             $emailFromAddress = $emailToSend?->getFromAddress();
-            if (null !== $emailFromAddress && !(new AddressDTO($emailFromAddress))->isEmailTokenized()) {
+            if (!empty($emailFromAddress) && !(new AddressDTO($emailFromAddress))->isEmailTokenized()) {
                 $this->setMessageReplyTo($emailFromAddress);
 
                 return;

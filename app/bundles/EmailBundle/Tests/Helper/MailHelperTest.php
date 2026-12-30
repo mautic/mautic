@@ -482,6 +482,46 @@ final class MailHelperTest extends TestCase
         $this->assertEmpty($mailer->getErrors()['failures']);
     }
 
+    public function testQueuedOwnerAsMailerWithEmptyFromAddressDoesNotReusePreviousOwnerReplyTo(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(4))->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'sales@example.com'],
+            ['mailer_from_name', null, 'Sales'],
+            ['mailer_reply_to_email', null, null],
+            ['mailer_address_length_limit', null, 320],
+        ]);
+
+        $this->contactRepository->method('getLeadOwner')
+            ->willReturnOnConsecutiveCalls(
+                ['email' => 'owner1@owner.com', 'first_name' => 'owner 1', 'last_name' => null, 'signature' => 'owner 1'],
+                ['email' => 'owner2@owner.com', 'first_name' => 'owner 2', 'last_name' => null, 'signature' => 'owner 2'],
+            );
+
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithTransport($transport);
+
+        $email = new Email();
+        $email->setUseOwnerAsMailer(true);
+        $email->setFromAddress('');
+        $email->setSubject('Subject');
+        $email->setCustomHtml('content');
+
+        $mailer->setEmail($email);
+        $mailer->enableQueue();
+
+        foreach ($this->contacts as $contact) {
+            $mailer->addTo($contact['email']);
+            $mailer->setLead($contact);
+            $mailer->queue();
+        }
+
+        $this->assertTrue($mailer->flushQueue([]));
+
+        $this->assertSame(['owner1@owner.com', 'sales@example.com', 'owner2@owner.com'], $transport->getFromAddresses());
+        $this->assertSame(['owner1@owner.com', 'sales@example.com', 'owner2@owner.com'], $transport->getReplyToAddresses());
+        $this->assertEmpty($mailer->getErrors()['failures']);
+    }
+
     public function testMailAsOwnerWithEncodedCharactersInName(): void
     {
         $this->coreParametersHelper->expects($this->atLeast(2))->method('get')
