@@ -80,7 +80,7 @@ final readonly class ActionDispatcher
     /**
      * When a listener throws, a later run executes the contacts without a result one by one, so that only the contact with the error fails. This run does not repeat the action, because a part of it may be done already, for example a sent text message.
      *
-     * The only contact without a result fails at once, but not after a database error that closed the entity manager, because that error can belong to a contact who already has a result.
+     * Only a contact who was executed alone fails at once, because in a group the error can belong to a contact who already has a result. After a database error that closed the entity manager, nothing can be saved, so that contact waits too.
      */
     private function dispatchBatchEvent(ActionAccessor $config, PendingEvent $pendingEvent, string $eventName): void
     {
@@ -93,15 +93,13 @@ final readonly class ActionDispatcher
                 $this->logger->warning('CAMPAIGN: Action ID '.$pendingEvent->getEvent()->getId().' stopped before all its contacts had a result - '.$error->getMessage());
             }
 
-            $unprocessedLogs = $this->getUnprocessedLogs($pendingEvent);
-            if (1 === $unprocessedLogs->count() && $this->entityManager->isOpen()) {
-                $this->failWithError($pendingEvent, $unprocessedLogs->first(), $error);
-
-                return;
-            }
-
-            foreach ($unprocessedLogs as $log) {
-                $log->appendToMetadata([self::EXECUTE_ALONE => true]);
+            $canFailAtOnce = 1 === $pendingEvent->getPending()->count() && $this->entityManager->isOpen();
+            foreach ($this->getUnprocessedLogs($pendingEvent) as $log) {
+                if ($canFailAtOnce) {
+                    $this->failWithError($pendingEvent, $log, $error);
+                } else {
+                    $log->appendToMetadata([self::EXECUTE_ALONE => true]);
+                }
             }
 
             return;
