@@ -582,7 +582,8 @@ final class PublicController extends AbstractFormController
         // which the cookie of that earlier click keeps from being looked at any further.
         $followsUntrackedClick = $isClickTrackable && $request->cookies->get('Blocked-Tracking');
         // Nothing was checked for that click yet, so what the email bot check keeps out isn't counted here either
-        $isClickUntracked = !$isClickTrackable || ($followsUntrackedClick && !$pageModel->isClickByEmailBot($clickthrough, $request));
+        $followsUntrackedClickAsVisitor = $followsUntrackedClick && !$pageModel->isClickByEmailBot($clickthrough, $request);
+        $isClickUntracked               = !$isClickTrackable || $followsUntrackedClickAsVisitor;
         if ($isClickUntracked && $isEmailTrackable && [] !== $clickthrough) {
             try {
                 $pageModel->countUntrackedClick($redirect, $clickthrough);
@@ -605,8 +606,9 @@ final class PublicController extends AbstractFormController
         $response =  $this->redirect($url);
         // After the click of a contact who turned tracking off, the cookie says so: a landing page the link leads to
         // then still adds the visit to its total. A mail scanner or a request with a privacy signal leaves 1.
-        // A click that follows such a click within the life of the cookie isn't looked up again, so it keeps the value.
-        $followsCountedClick = PageModel::BLOCKED_TRACKING_COUNT_VISIT === $request->cookies->get('Blocked-Tracking');
+        // A click that follows such a click within the life of the cookie isn't looked up again, so it keeps the value,
+        // unless the email bot check takes it for one a mail scanner made.
+        $followsCountedClick = $followsUntrackedClickAsVisitor && PageModel::BLOCKED_TRACKING_COUNT_VISIT === $request->cookies->get('Blocked-Tracking');
         $blockedTracking     = $isTrackingBlocked && $isClickTrackable && ($ipLookupHelper->isVisitorUntracked() || $followsCountedClick)
             ? PageModel::BLOCKED_TRACKING_COUNT_VISIT
             : (string) $isTrackingBlocked;

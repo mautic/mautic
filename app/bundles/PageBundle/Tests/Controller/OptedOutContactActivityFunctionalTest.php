@@ -22,6 +22,7 @@ use Mautic\PageBundle\Entity\PageRepository;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\RedirectRepository;
 use Mautic\PageBundle\Event\PageHitEvent;
+use Mautic\PageBundle\Model\PageModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -222,6 +223,37 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseStatusCodeSame(302);
 
         $this->client->request(Request::METHOD_GET, '/no-activity-after-scanner', [], [], $server);
+        $this->assertResponseIsSuccessful();
+
+        $this->em->clear();
+        $page = $this->getContainer()->get(PageRepository::class)->find($page->getId());
+        $this->assertInstanceOf(Page::class, $page);
+        $this->assertSame(0, $page->getHits());
+    }
+
+    /**
+     * The contact clicks first. The next click comes with the cookie of the first one, but is a mail scanner's.
+     *
+     * @param array<string, string> $server
+     */
+    #[DataProvider('mailScannerProvider')]
+    public function testVisitOfALandingPageIsNotCountedWhenAMailScannerClicksAfterTheContact(array $server): void
+    {
+        $contact  = $this->createContact(false);
+        $page     = $this->createPage('no-activity-scanner-second', 'en', 'The page still opens');
+        $redirect = $this->createRedirect('http://localhost/no-activity-scanner-second');
+        $uri      = sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $this->createClickthrough($contact, 1, new \DateTime('-1 hour')));
+
+        $this->client->followRedirects(false);
+        $this->client->request(Request::METHOD_GET, $uri, [], [], ['REMOTE_ADDR' => '203.0.113.80']);
+        $this->assertResponseStatusCodeSame(302);
+        $this->assertSame(PageModel::BLOCKED_TRACKING_COUNT_VISIT, $this->client->getCookieJar()->get('Blocked-Tracking')?->getValue());
+
+        $this->client->request(Request::METHOD_GET, $uri, [], [], $server);
+        $this->assertResponseStatusCodeSame(302);
+        $this->assertSame('1', $this->client->getCookieJar()->get('Blocked-Tracking')?->getValue());
+
+        $this->client->request(Request::METHOD_GET, '/no-activity-scanner-second', [], [], $server);
         $this->assertResponseIsSuccessful();
 
         $this->em->clear();
