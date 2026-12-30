@@ -117,6 +117,34 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
     /**
      * @return iterable<string, array{int, int}>
      */
+    public static function provideChangesBackToTheLoadedPoints(): iterable
+    {
+        yield 'the points are set and subtracted, as two actions of a form do' => [15, -10];
+        yield 'the points are set' => [5, 0];
+    }
+
+    /**
+     * The contact was loaded with 5 points and has 15 after the first save.
+     */
+    #[DataProvider('provideChangesBackToTheLoadedPoints')]
+    public function testPointsChangedBackToTheLoadedPointsAreSaved(int $pointsToSet, int $pointsToAdd): void
+    {
+        $contact = $this->createContact();
+        $contact->adjustPoints(10);
+        $this->leadModel->saveEntity($contact);
+        $this->assertPointsAndHistory(15, []);
+
+        $contact->setPoints($pointsToSet);
+        $contact->adjustPoints($pointsToAdd);
+        $this->leadModel->saveEntity($contact);
+
+        $this->assertPointsAndHistory(5, []);
+        $this->assertSame(5, $contact->getPoints());
+    }
+
+    /**
+     * @return iterable<string, array{int, int}>
+     */
     public static function providePointsToDivide(): iterable
     {
         yield 'half a point' => [21, 11];
