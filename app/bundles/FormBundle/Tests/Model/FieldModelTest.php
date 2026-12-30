@@ -79,6 +79,9 @@ final class FieldModelTest extends TestCase
             'not_existed'               => 'not existed',
             'existed_alias_with_space1' => 'existed alias with space',
             'alias_test'                => 'alias test',
+            'f_name'                    => 'Name',
+            'f_name1'                   => 'name',
+            'f_name2'                   => 'f name',
         ];
 
         foreach ($strings as $expected => $string) {
