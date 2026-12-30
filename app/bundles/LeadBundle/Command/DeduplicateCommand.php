@@ -132,11 +132,14 @@ final class DeduplicateCommand extends Command
         $output->writeln('');
         $output->writeln('All processes have finished. The output of each process is below.');
 
+        $failedCount = 0;
+
         foreach ($processQueue->getProcessed() as $process) {
             $output->writeln("<comment>{$process->getCommandLine()}</comment>");
             if (0 === $process->getExitCode()) {
                 $output->writeln("<info>{$process->getOutput()}</info>");
             } else {
+                ++$failedCount;
                 $output->writeln("<error>{$process->getErrorOutput()}</error>");
             }
         }
@@ -146,6 +149,12 @@ final class DeduplicateCommand extends Command
         $event = $stopwatch->stop('deduplicate');
         $output->writeln('');
         $output->writeln("Duration: {$event->getDuration()} ms, Memory: {$event->getMemory()} bytes");
+
+        if ($failedCount > 0) {
+            $output->writeln("<error>{$failedCount} of {$processQueue->getProcessedCount()} processes failed. Some contacts may still be duplicated.</error>");
+
+            return Command::FAILURE;
+        }
 
         return Command::SUCCESS;
     }
