@@ -19,6 +19,7 @@ use Mautic\PointBundle\Entity\Group;
 use Mautic\PointBundle\Entity\Trigger;
 use Mautic\ProjectBundle\Entity\Project;
 use Mautic\WebhookBundle\Entity\Webhook;
+use Mautic\WebhookBundle\Entity\WebhookQueue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -201,6 +202,42 @@ final class PutProcessorTest extends MauticMysqlTestCase
         $this->assertSame('New name', $storedWebhook->getName());
         $this->assertSame('stored-secret', $storedWebhook->getSecret());
         $this->assertSame(['mautic.lead_post_delete'], $storedWebhook->getEvents()->getKeys());
+    }
+
+    /**
+     * The database deletes the queued deliveries of a trigger together with it.
+     */
+    public function testPutKeepsTheQueuedDeliveriesOfATriggerThatTheRequestHolds(): void
+    {
+        $webhook = new Webhook();
+        $webhook->setName('Webhook');
+        $webhook->setWebhookUrl('https://example.com/webhook');
+        $webhook->setSecret('stored-secret');
+        $webhook->addTrigger('mautic.lead_post_save_new');
+        $webhook->addTrigger('mautic.lead_post_delete');
+
+        $deliveries = [];
+        foreach ($webhook->getEvents() as $event) {
+            $delivery = new WebhookQueue();
+            $delivery->setWebhook($webhook);
+            $delivery->setEvent($event);
+            $delivery->setDateAdded(new \DateTime());
+            $delivery->setPayload('{}');
+            $deliveries[$event->getEventType()] = $delivery;
+        }
+        $this->saveAndClear($webhook, ...array_values($deliveries));
+
+        $this->sendPut('/api/v2/webhooks/'.$webhook->getId(), [
+            'name'       => 'Webhook',
+            'webhookUrl' => 'https://example.com/webhook',
+            'triggers'   => ['mautic.lead_post_save_new', 'mautic.lead_post_save_update'],
+        ]);
+
+        $storedWebhook = $this->em->find(Webhook::class, $webhook->getId());
+        $this->assertInstanceOf(Webhook::class, $storedWebhook);
+        $this->assertEqualsCanonicalizing(['mautic.lead_post_save_new', 'mautic.lead_post_save_update'], $storedWebhook->getEvents()->getKeys());
+        $this->assertInstanceOf(WebhookQueue::class, $this->em->find(WebhookQueue::class, $deliveries['mautic.lead_post_save_new']->getId()));
+        $this->assertNotInstanceOf(WebhookQueue::class, $this->em->find(WebhookQueue::class, $deliveries['mautic.lead_post_delete']->getId()));
     }
 
     public function testPutKeepsAValueWhenTheSetterDoesNotTakeNull(): void
