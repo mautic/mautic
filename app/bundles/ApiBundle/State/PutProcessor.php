@@ -11,6 +11,8 @@ use ApiPlatform\State\ProcessorInterface;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Mautic\UserBundle\Entity\Role;
+use Mautic\UserBundle\Model\RoleModel;
 use Mautic\WebhookBundle\Entity\Event;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Symfony\Component\HttpFoundation\Exception\JsonException;
@@ -30,7 +32,7 @@ final readonly class PutProcessor implements ProcessorInterface
 {
     /**
      * Fields that keep their stored values when the request leaves them out. Mautic fills them itself, except the permissions
-     * of a role, whose readable copy in the role stays too.
+     * of a role, whose raw permissions stay too.
      */
     private const FIELDS_KEPT_WHEN_LEFT_OUT = [
         'dateAdded',
@@ -59,6 +61,7 @@ final readonly class PutProcessor implements ProcessorInterface
         private EntityManagerInterface $entityManager,
         private PropertyMetadataFactoryInterface $propertyMetadataFactory,
         private PropertyAccessorInterface $propertyAccessor,
+        private RoleModel $roleModel,
     ) {
     }
 
@@ -81,7 +84,12 @@ final readonly class PutProcessor implements ProcessorInterface
         // The incoming $data contains the new state that should replace the existing entity
         // Following HTTP PUT semantics: completely replace the resource
 
-        $this->replaceEntityData($data, $existingEntity, $operation, $this->getSentFields($context));
+        $sentFields = $this->getSentFields($context);
+        $this->replaceEntityData($data, $existingEntity, $operation, $sentFields);
+
+        if ($existingEntity instanceof Role && [] !== array_intersect(['permissions', 'rawPermissions'], $sentFields)) {
+            $this->roleModel->updateRawPermissions($existingEntity);
+        }
 
         // Persist the changes
         $this->entityManager->persist($existingEntity);
