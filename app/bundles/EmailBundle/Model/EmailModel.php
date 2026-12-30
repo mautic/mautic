@@ -106,6 +106,11 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
 
     private bool $isEmailQueueUnavailable = false;
 
+    /**
+     * @var array<int, string>
+     */
+    private array $pendingContactsOfLastSend = [];
+
     public function __construct(
         protected IpLookupHelper $ipLookupHelper,
         protected ThemeHelperInterface $themeHelper,
@@ -1107,6 +1112,16 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
+     * Gets the failed contacts of the last send who are still pending, because the message queue was unavailable. The other failed contacts, such as those with an invalid address, are not in it.
+     *
+     * @return array<int, string> the email addresses by contact ID
+     */
+    public function getPendingContactsOfLastSend(): array
+    {
+        return $this->pendingContactsOfLastSend;
+    }
+
+    /**
      * Send an email to lead lists.
      *
      * @param array    $lists
@@ -1413,7 +1428,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         $dncAsError          = ArrayHelper::getValue('dnc_as_error', $options, false);
         $errors              = [];
 
-        $this->isEmailQueueUnavailable = false;
+        $this->isEmailQueueUnavailable   = false;
+        $this->pendingContactsOfLastSend = [];
 
         if (empty($channel)) {
             $channel = $options['source'] ?? [];
@@ -1587,7 +1603,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         // Get sent counts to update email stats
         $sentCounts = $this->sendModel->getSentCounts();
 
-        $this->isEmailQueueUnavailable = $this->sendModel->isEmailQueueUnavailable();
+        $this->isEmailQueueUnavailable   = $this->sendModel->isEmailQueueUnavailable();
+        $this->pendingContactsOfLastSend = $this->sendModel->getPendingContacts();
 
         // Reset the model for the next send
         $this->sendModel->reset();

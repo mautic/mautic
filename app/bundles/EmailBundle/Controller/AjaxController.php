@@ -71,9 +71,9 @@ final class AjaxController extends CommonAjaxController
                 [$batchSentCount, $batchFailedCount, $batchFailedRecipients] = $this->emailModel->sendEmailToLists($entity, null, $limit);
 
                 if ($this->emailModel->isEmailQueueUnavailable()) {
-                    // The contacts who did not get the email are still pending
-                    $batchFailedCount      = 0;
-                    $batchFailedRecipients = [];
+                    $pendingContacts       = $this->emailModel->getPendingContactsOfLastSend();
+                    $batchFailedCount -= count($pendingContacts);
+                    $batchFailedRecipients = array_map(static fn (array $emails): array => array_diff_key($emails, $pendingContacts), $batchFailedRecipients);
                     $dataArray['error']    = $this->translator->trans('mautic.email.send.stopped.queue_unavailable');
                 }
 
