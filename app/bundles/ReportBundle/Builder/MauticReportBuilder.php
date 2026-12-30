@@ -257,7 +257,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
                 if (!is_array($o) || empty($o['column']) || !is_string($o['column'])) {
                     continue;
                 }
-                if (in_array($o['column'], $this->entity->getGroupBy() ?: [], true)
+                if (in_array($o['column'], $this->entity->getGroupBy(), true)
                     && !isset($options['columns'][$o['column']])) {
                     // Saved sort on a grouping field that has since been
                     // removed: skip it like the grouping itself below,
@@ -349,7 +349,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
         $listenerSelectColumns    = $event->getSelectColumns();
 
         // Build SELECT clause
-        if (!$listenerSelectColumns) {
+        if ([] === $listenerSelectColumns) {
             foreach ($this->entity->getColumns() as $field) {
                 if (!is_string($field) || !isset($options['columns'][$field]) || !is_array($options['columns'][$field])) {
                     // Not actually displayed (no definition): leave it out of
@@ -374,7 +374,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
                 // touching grouping or the aggregate result. The value is
                 // shown only when the group holds a single distinct one;
                 // with several, the cell is empty instead of picking one.
-                $isGroupedField = in_array($field, $groupByOptions ?: [], true)
+                $isGroupedField = in_array($field, $groupByOptions, true)
                     || isset($groupByColumnsKeys[$field])
                     || (isset($fieldOptions['formula']) && isset($groupByColumnsKeys[$fieldOptions['formula']]))
                     || (isset($fieldOptions['groupByFormula']) && isset($groupByColumnsKeys[$fieldOptions['groupByFormula']]));
@@ -505,7 +505,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
             }
         }
 
-        if ($listenerSelectColumns) {
+        if ([] !== $listenerSelectColumns) {
             // A listener supplied its own SELECT columns, so the displayed
             // fields are the listener's, not the report entity's. Derive them
             // (field name from the key, the expression, or its alias) so the
@@ -555,7 +555,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
                     $definition = [];
                 }
                 $isAggregatorTarget = isset($aggregatorFieldKeys[$listenerField]);
-                $isGroupedField     = in_array($listenerField, $groupByOptions ?: [], true);
+                $isGroupedField     = in_array($listenerField, $groupByOptions, true);
                 $isChannelField     = isset($definition['channelData']) && is_array($definition['channelData']);
                 $hasFormula         = isset($definition['formula']) && is_string($definition['formula']);
                 $definitionAlias    = isset($definition['alias']) && is_string($definition['alias']) ? $definition['alias'] : null;
@@ -660,7 +660,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
         // of the raw column (ONLY_FULL_GROUP_BY / defeated DATE grouping).
         foreach (array_keys($aggregatorFieldKeys) as $aggregatorField) {
             if (!is_string($aggregatorField) || in_array($aggregatorField, $fields, true)
-                || in_array($aggregatorField, $groupByOptions ?: [], true)) {
+                || in_array($aggregatorField, $groupByOptions, true)) {
                 continue;
             }
             $definition = $options['columns'][$aggregatorField] ?? [];
@@ -688,7 +688,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
                 $aggregateSafeSortTargets[SortExpressionHelper::normalize($definition['groupByFormula'])] = $target;
             }
         }
-        foreach ($groupByOptions ?: [] as $groupedField) {
+        foreach ($groupByOptions as $groupedField) {
             if (!is_string($groupedField) || in_array($groupedField, $fields, true)) {
                 continue;
             }
