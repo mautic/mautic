@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Mautic\CoreBundle\DependencyInjection\MauticCoreExtension;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+
 return function (ContainerConfigurator $configurator): void {
     $services = $configurator->services()
         ->defaults()
@@ -81,4 +83,8 @@ return function (ContainerConfigurator $configurator): void {
 
     $services->get(Mautic\EmailBundle\EventListener\WebhookSubscriber::class)
         ->arg('$includeDetails', '%mautic.webhook_email_details%');
+
+    $services->set(Mautic\EmailBundle\State\VariantAccessProcessor::class)
+        ->decorate('api_platform.doctrine.orm.state.persist_processor', null, -10)
+        ->arg('$persistProcessor', service('.inner'));
 };
