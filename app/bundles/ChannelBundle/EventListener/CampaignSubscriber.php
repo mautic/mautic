@@ -85,9 +85,10 @@ final class CampaignSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * A closed entity manager stops the message, so that the contacts without a result wait for the next run instead of failing.
+     * An error in a channel that leaves contacts without a result stops the message, so that they wait for a later run instead of failing. A closed entity manager does the same.
      *
      * @throws EntityManagerClosed
+     * @throws \RuntimeException
      * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException
      * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException
      * @throws \ReflectionException
@@ -132,12 +133,18 @@ final class CampaignSubscriber implements EventSubscriberInterface
                 $this->pseudoEvent->setEventType(Event::TYPE_ACTION)
                     ->setType($messageSettings[$channel]['campaignAction']);
 
+                $numberOfChannelLogs  = $channelLogs->count();
                 $successfullyExecuted = $this->sendChannelMessage($channelLogs, $channel, $this->messageChannels[$id][$channel]);
+                $areLogsLeft          = $channelLogs->count() < $numberOfChannelLogs;
 
                 $this->passExecutedLogs($pendingEvent, $successfullyExecuted, $preferenceBuilder);
 
                 if (!$this->entityManager->isOpen()) {
                     throw EntityManagerClosed::create();
+                }
+
+                if ($areLogsLeft) {
+                    throw new \RuntimeException(sprintf('The channel %s of marketing message ID %s left contacts without a result.', $channel, $id));
                 }
             }
             ++$priority;
