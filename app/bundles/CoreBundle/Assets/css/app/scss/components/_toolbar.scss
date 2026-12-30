@@ -86,7 +86,7 @@
       max-inline-size: 210px;
       min-inline-size: 210px;
       position: relative;
-      z-index: 2;
+      z-index: $zindex-dropdown;
 
       // Let the open dropdown grow without inheriting toolbar's global `div { height: 48px }`.
       .chosen-drop,
