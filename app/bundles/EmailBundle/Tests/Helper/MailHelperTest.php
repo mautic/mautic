@@ -282,7 +282,9 @@ final class MailHelperTest extends TestCase
 
     public function testQueuedOwnerAsMailer(): void
     {
-        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $params   = $this->defaultParams;
+        $params[] = ['mailer_reply_to_email', null, 'support@example.com'];
+        $this->coreParametersHelper->method('get')->willReturnMap($params);
 
         $this->contactRepository->method('getLeadOwner')
             ->willReturnOnConsecutiveCalls(
@@ -319,7 +321,7 @@ final class MailHelperTest extends TestCase
         $this->assertCount(3, $replyToAddresses);
         $this->assertCount(3, $metadatas);
         $this->assertEquals(['owner1@owner.com', 'nobody@nowhere.com', 'owner2@owner.com'], $fromAddresses);
-        $this->assertEquals(['owner1@owner.com', 'nobody@nowhere.com', 'owner2@owner.com'], $replyToAddresses);
+        $this->assertEquals(['owner1@owner.com', 'support@example.com', 'owner2@owner.com'], $replyToAddresses);
 
         foreach ($metadatas as $key => $metadata) {
             $this->assertArrayHasKey($this->contacts[$key]['email'], $metadata);
@@ -383,6 +385,142 @@ final class MailHelperTest extends TestCase
             ['replytooverride@nowhere.com', 'replytooverride@nowhere.com', 'replytooverride@nowhere.com'],
             $transport->getReplyToAddresses()
         );
+    }
+
+    public function testQueuedOwnerAsMailerDoesNotMergeOwnerlessContactsSharingFromAddress(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(4))->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'sales@example.com'],
+            ['mailer_from_name', null, 'Sales'],
+            ['mailer_reply_to_email', null, 'support@example.com'],
+            ['mailer_address_length_limit', null, 320],
+        ]);
+
+        $this->contactRepository->method('getLeadOwner')
+            ->willReturnOnConsecutiveCalls(
+                ['email' => 'sales@example.com', 'first_name' => 'Sales', 'last_name' => null, 'signature' => 'owner 1'],
+                ['email' => 'owner2@owner.com', 'first_name' => 'owner 2', 'last_name' => null, 'signature' => 'owner 2'],
+            );
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithTransport($transport);
+
+        $email = new Email();
+        $email->setUseOwnerAsMailer(true);
+        $email->setSubject('Subject');
+        $email->setCustomHtml('content');
+
+        $mailer->setEmail($email);
+        $mailer->enableQueue();
+
+        foreach ($this->contacts as $contact) {
+            $mailer->addTo($contact['email']);
+            $mailer->setLead($contact);
+            $mailer->queue();
+        }
+
+        $this->assertTrue($mailer->flushQueue([]));
+
+        $this->assertEquals(['sales@example.com', 'sales@example.com', 'owner2@owner.com'], $transport->getFromAddresses());
+        $this->assertEquals(['sales@example.com', 'support@example.com', 'owner2@owner.com'], $transport->getReplyToAddresses());
+
+        $metadatas = $transport->getMetadatas();
+        $this->assertSame(['contact1@somewhere.com', 'contact4@somewhere.com'], array_keys($metadatas[0]));
+        $this->assertSame(['contact2@somewhere.com'], array_keys($metadatas[1]));
+    }
+
+    public function testQueuedOwnerAsMailerWithTokenizedFromUsesResolvedFromAsReplyToWhenReplyToSettingsAreEmpty(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(4))->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'sales@example.com'],
+            ['mailer_from_name', null, 'Sales'],
+            ['mailer_reply_to_email', null, null],
+            ['mailer_address_length_limit', null, 320],
+        ]);
+
+        $this->contactRepository->expects($this->never())->method('getLeadOwner');
+
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithTransport($transport);
+
+        $email = new Email();
+        $email->setUseOwnerAsMailer(true);
+        $email->setFromAddress('{contactfield=other_email}');
+        $email->setFromName('{contactfield=other_name}');
+        $email->setSubject('Subject');
+        $email->setCustomHtml('content');
+
+        $mailer->setEmail($email);
+        $mailer->enableQueue();
+        $mailer->setFrom('{contactfield=other_email}', '{contactfield=other_name}');
+
+        $contacts = [
+            [
+                'id'          => 1,
+                'email'       => 'contact1@somewhere.com',
+                'other_email' => 'sender1@somewhere.com',
+                'other_name'  => 'Sender 1',
+                'owner_id'    => 1,
+            ],
+            [
+                'id'          => 2,
+                'email'       => 'contact2@somewhere.com',
+                'other_email' => 'sender2@somewhere.com',
+                'other_name'  => 'Sender 2',
+                'owner_id'    => 0,
+            ],
+        ];
+
+        foreach ($contacts as $contact) {
+            $mailer->addTo($contact['email']);
+            $mailer->setLead($contact);
+            $mailer->queue();
+        }
+
+        $this->assertTrue($mailer->flushQueue([]));
+
+        $this->assertSame(['sender1@somewhere.com', 'sender2@somewhere.com'], $transport->getFromAddresses());
+        $this->assertSame(['sender1@somewhere.com', 'sender2@somewhere.com'], $transport->getReplyToAddresses());
+        $this->assertEmpty($mailer->getErrors()['failures']);
+    }
+
+    public function testQueuedOwnerAsMailerWithEmptyFromAddressDoesNotReusePreviousOwnerReplyTo(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(4))->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'sales@example.com'],
+            ['mailer_from_name', null, 'Sales'],
+            ['mailer_reply_to_email', null, null],
+            ['mailer_address_length_limit', null, 320],
+        ]);
+
+        $this->contactRepository->method('getLeadOwner')
+            ->willReturnOnConsecutiveCalls(
+                ['email' => 'owner1@owner.com', 'first_name' => 'owner 1', 'last_name' => null, 'signature' => 'owner 1'],
+                ['email' => 'owner2@owner.com', 'first_name' => 'owner 2', 'last_name' => null, 'signature' => 'owner 2'],
+            );
+
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithTransport($transport);
+
+        $email = new Email();
+        $email->setUseOwnerAsMailer(true);
+        $email->setFromAddress('');
+        $email->setSubject('Subject');
+        $email->setCustomHtml('content');
+
+        $mailer->setEmail($email);
+        $mailer->enableQueue();
+
+        foreach ($this->contacts as $contact) {
+            $mailer->addTo($contact['email']);
+            $mailer->setLead($contact);
+            $mailer->queue();
+        }
+
+        $this->assertTrue($mailer->flushQueue([]));
+
+        $this->assertSame(['owner1@owner.com', 'sales@example.com', 'owner2@owner.com'], $transport->getFromAddresses());
+        $this->assertSame(['owner1@owner.com', 'sales@example.com', 'owner2@owner.com'], $transport->getReplyToAddresses());
+        $this->assertEmpty($mailer->getErrors()['failures']);
     }
 
     public function testMailAsOwnerWithEncodedCharactersInName(): void
