@@ -231,6 +231,16 @@ final class ImportModelTest extends StandardImportTestHelper
         $model->expects($this->never())->method('saveEntity');
     }
 
+    /**
+     * The names are compared without their 14 digits of the time, because the test can run into the next second.
+     */
+    public function testFileNamesOfTheSameSecondAreDifferent(): void
+    {
+        $model = $this->initImportModel();
+
+        $this->assertNotSame(substr($model->getUniqueFileName(), 14), substr($model->getUniqueFileName(), 14));
+    }
+
     public function testIsEmptyCsvRow(): void
     {
         $model    = $this->initImportModel();
@@ -323,6 +333,30 @@ final class ImportModelTest extends StandardImportTestHelper
         }
     }
 
+    public function testBackgroundImportStoppedAtItsLimitIsDelayed(): void
+    {
+        $model = $this->initImportModel();
+
+        $import = new Import();
+        $import->setFilePath(self::$largeCsvPath)
+            ->setLineCount(511)
+            ->setHeaders(self::$initialList[0])
+            ->setParserConfig(
+                [
+                    'batchlimit' => 10,
+                    'delimiter'  => ',',
+                    'enclosure'  => '"',
+                    'escape'     => '/',
+                ]
+            );
+
+        $import->start();
+        $model->process($import, new Progress(), 100);
+
+        $this->assertSame(101, $import->getLastLineImported());
+        $this->assertSame(Import::DELAYED, $import->getStatus());
+    }
+
     public function testLimit(): void
     {
         $model = $this->initImportModel();
@@ -362,6 +396,34 @@ final class ImportModelTest extends StandardImportTestHelper
         $this->assertSame(511, $import->getProcessedRows());
 
         $import->end();
+    }
+
+    public function testBrowserImportProcessesOneBatchPerCall(): void
+    {
+        $model = $this->initImportModel();
+
+        $import = new Import();
+        $import->setFilePath(self::$largeCsvPath)
+            ->setLineCount(511)
+            ->setHeaders(self::$initialList[0])
+            ->setParserConfig(
+                [
+                    'batchlimit' => 10,
+                    'delimiter'  => ',',
+                    'enclosure'  => '"',
+                    'escape'     => '/',
+                ]
+            )
+            ->setStatus(Import::MANUAL);
+
+        $progress = new Progress();
+
+        $model->process($import, $progress);
+        $this->assertSame(11, $import->getLastLineImported());
+
+        $model->process($import, $progress);
+        $this->assertSame(21, $import->getLastLineImported());
+        $this->assertSame(Import::MANUAL, $import->getStatus());
     }
 
     public function testItLogsDBErrorIfTheEntityManagerIsClosed(): void
