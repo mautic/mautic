@@ -7,7 +7,10 @@ namespace Mautic\LeadBundle\Tests\Model;
 use Doctrine\ORM\Event\PrePersistEventArgs;
 use Doctrine\ORM\Event\PreRemoveEventArgs;
 use Doctrine\ORM\Events;
+use Mautic\CacheBundle\Cache\CacheProviderInterface;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\LeadBundle\Command\SegmentCountCacheCommand;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
@@ -18,6 +21,7 @@ use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 final class ListModelFunctionalTest extends MauticMysqlTestCase
 {
@@ -246,6 +250,49 @@ final class ListModelFunctionalTest extends MauticMysqlTestCase
         $segmentModel->removeLead($contact, $segment, true);
         $this->assertSame([[$segmentId => 0], [$segmentId => 1]], $countReader->results);
         $this->assertSame([$segmentId => 0], $segmentModel->getSegmentContactCount([$segmentId]));
+    }
+
+    /**
+     * The stored count expires right after a check that it is there, and another request counts the segment just before the member is saved or removed.
+     */
+    #[DataProvider('provideFailingChanges')]
+    public function testCountThatExpiresDuringAChangeIsCountedAgain(bool $isRemoval): void
+    {
+        $cachePool = new ArrayAdapter();
+        $cache     = $this->createStub(CacheProviderInterface::class);
+        /** @var bool $isExpiring */
+        $isExpiring = false;
+        $cache->method('getItem')->willReturnCallback($cachePool->getItem(...));
+        $cache->method('save')->willReturnCallback($cachePool->save(...));
+        $cache->method('deleteItem')->willReturnCallback($cachePool->deleteItem(...));
+        $cache->method('hasItem')->willReturnCallback(static function (string $key) use ($cachePool, &$isExpiring): bool {
+            $isInCache  = $isExpiring || $cachePool->hasItem($key);
+            $isExpiring = false;
+
+            return $isInCache;
+        });
+
+        $segmentModel = self::getContainer()->get(ListModel::class);
+        ReflectionHelper::setValue($segmentModel, 'segmentCountCacheHelper', new SegmentCountCacheHelper($cache, self::getContainer()->get(CoreParametersHelper::class)));
+        $segment      = $this->createSegment();
+        $segmentId    = (int) $segment->getId();
+        $contact      = $this->createContacts(1)[0];
+        if ($isRemoval) {
+            $segmentModel->addLead($contact, $segment, true);
+        }
+        $cachePool->clear();
+
+        $countReader = $this->createMemberListener(static function () use ($segmentModel, $segmentId, &$isExpiring): array {
+            $isExpiring = false;
+
+            return $segmentModel->getSegmentContactCount([$segmentId]);
+        });
+        $this->em->getEventManager()->addEventListener([Events::prePersist, Events::preRemove], $countReader);
+        $isExpiring = true;
+        $isRemoval ? $segmentModel->removeLead($contact, $segment, true) : $segmentModel->addLead($contact, $segment, true);
+
+        $this->assertSame([[$segmentId => $isRemoval ? 1 : 0]], $countReader->results);
+        $this->assertSame([$segmentId => $isRemoval ? 0 : 1], $segmentModel->getSegmentContactCount([$segmentId]));
     }
 
     /**
