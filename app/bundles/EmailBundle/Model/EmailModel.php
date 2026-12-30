@@ -1552,13 +1552,24 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * Returns the words of the HTML as a reader sees them. The tag of an inline element does not split a word, every other tag does.
+     * Returns the words of the HTML as a reader sees them. The tag of an inline element does not split a word, unless its style shows it as a block. Every other tag does.
      *
      * @return string[]
      */
     private function getVisibleWords(string $html): array
     {
-        $htmlWithoutInlineTags = (string) preg_replace('#</?(?:a|abbr|b|bdi|bdo|big|cite|code|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strike|strong|sub|sup|tt|u|var)\b[^>]*>#i', '', $html);
+        $isBlockByOpenTag      = [];
+        $htmlWithoutInlineTags = (string) preg_replace_callback('#<(/?)(a|abbr|b|bdi|bdo|big|cite|code|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strike|strong|sub|sup|tt|u|var)\b([^>]*)>#i', static function (array $tag) use (&$isBlockByOpenTag): string {
+            $name = strtolower($tag[2]);
+            if ('/' === $tag[1]) {
+                $isBlock = isset($isBlockByOpenTag[$name]) && array_pop($isBlockByOpenTag[$name]);
+            } else {
+                $isBlock                   = 1 === preg_match('/\sstyle\s*=.*?(?<![-\w])display\s*:\s*+(?!inline|contents|ruby)/is', $tag[3]);
+                $isBlockByOpenTag[$name][] = $isBlock;
+            }
+
+            return $isBlock ? ' ' : '';
+        }, $html);
 
         return preg_split('/<[^>]*>|\s+/', $htmlWithoutInlineTags, -1, PREG_SPLIT_NO_EMPTY) ?: [];
     }
