@@ -16,9 +16,11 @@ use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository as ContactRepository;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 final class EventLoggerTest extends TestCase
 {
@@ -161,7 +163,9 @@ final class EventLoggerTest extends TestCase
             $this->leadEventLogRepository,
             $this->leadRepository,
             $this->createStub(SummaryModel::class),
-            $this->createStub(CoreParametersHelper::class)
+            $this->createStub(CoreParametersHelper::class),
+            $this->createStub(ContactRepository::class),
+            new NullLogger(),
         );
     }
 }
