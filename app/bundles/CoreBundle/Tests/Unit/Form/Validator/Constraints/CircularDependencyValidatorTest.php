@@ -270,18 +270,26 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Checks that all the segments that one segment uses are read with one query.
+     * Checks that all the segments that one segment uses are read with one query, and that the filters of the last one are checked too.
      */
     public function testUsedSegmentsAreReadTogether(): void
     {
-        $segment = $this->createSegment(1, [['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => [2, 3, 4]]]]);
+        $segments = [
+            1 => $this->createSegment(1, [['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => [2, 3, 4]]]]),
+            2 => $this->createSegment(2, []),
+            3 => $this->createSegment(3, []),
+            4 => $this->createSegment(4, [['type' => 'leadlist', 'operator' => 'in', 'properties' => ['filter' => [1]]]]),
+        ];
         $this->form->method('getData')
-            ->willReturn($segment);
+            ->willReturn($segments[1]);
         $this->leadListRepository->expects($this->once())
             ->method('findBy')
-            ->willReturn([$this->createSegment(2, []), $this->createSegment(3, []), $this->createSegment(4, [])]);
+            ->willReturnCallback(fn (array $criteria): array => $this->findStoredSegments($segments, $criteria));
+        $this->context->expects($this->once())
+            ->method('addViolation')
+            ->with('mautic.core.segment.circular_dependency_exists');
 
-        $this->validator->validate($segment->getFilters(), new CircularDependency());
+        $this->validator->validate($segments[1]->getFilters(), new CircularDependency(message: 'mautic.core.segment.circular_dependency_exists'));
     }
 
     /**
@@ -313,16 +321,29 @@ final class CircularDependencyValidatorTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Makes the repository find the given segments, the deleted ones too unless the criteria leave them out.
+     * Makes the repository find the given segments.
      *
      * @param array<int, LeadList> $segments the segments by ID
      */
     private function setStoredSegments(array $segments): void
     {
         $this->leadListRepository->method('findBy')
-            ->willReturnCallback(static fn (array $criteria): array => array_values(array_filter(
-                array_intersect_key($segments, array_flip($criteria['id'])),
-                static fn (LeadList $segment): bool => !array_key_exists('deleted', $criteria) || $segment->getDeleted() === $criteria['deleted']
-            )));
+            ->willReturnCallback(fn (array $criteria): array => $this->findStoredSegments($segments, $criteria));
+    }
+
+    /**
+     * Returns the segments that fit the criteria, the deleted ones too unless the criteria leave them out.
+     *
+     * @param array<int, LeadList> $segments the segments by ID
+     * @param array<string, mixed> $criteria
+     *
+     * @return LeadList[]
+     */
+    private function findStoredSegments(array $segments, array $criteria): array
+    {
+        return array_values(array_filter(
+            array_intersect_key($segments, array_flip($criteria['id'])),
+            static fn (LeadList $segment): bool => !array_key_exists('deleted', $criteria) || $segment->getDeleted() === $criteria['deleted']
+        ));
     }
 }
