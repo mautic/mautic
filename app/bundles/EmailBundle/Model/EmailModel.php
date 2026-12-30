@@ -1559,12 +1559,12 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     private function getVisibleWords(string $html): array
     {
         $isBlockByOpenTag      = [];
-        $htmlWithoutInlineTags = (string) preg_replace_callback('#<(/?)(a|abbr|b|bdi|bdo|big|cite|code|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strike|strong|sub|sup|tt|u|var)\b([^>]*)>#i', static function (array $tag) use (&$isBlockByOpenTag): string {
+        $htmlWithoutInlineTags = (string) preg_replace_callback('#<(/?)(a|abbr|b|bdi|bdo|big|cite|code|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strike|strong|sub|sup|tt|u|var)\b([^>]*)>#i', function (array $tag) use (&$isBlockByOpenTag): string {
             $name = strtolower($tag[2]);
             if ('/' === $tag[1]) {
                 $isBlock = isset($isBlockByOpenTag[$name]) && array_pop($isBlockByOpenTag[$name]);
             } else {
-                $isBlock                   = 1 === preg_match('/\sstyle\s*=.*?(?<![-\w])display\s*:\s*+(?!inline|contents|ruby)/is', $tag[3]);
+                $isBlock                   = $this->isShownAsBlock($tag[3]);
                 $isBlockByOpenTag[$name][] = $isBlock;
             }
 
@@ -1572,6 +1572,24 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }, $html);
 
         return preg_split('/<[^>]*>|\s+/', $htmlWithoutInlineTags, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    }
+
+    /**
+     * Checks whether the style attribute of an inline element shows it as a block. A browser uses the first style attribute and there the last display declaration with a value that it knows, but an important declaration wins over the others.
+     *
+     * @param string $attributes all the attributes of the element's tag
+     */
+    private function isShownAsBlock(string $attributes): bool
+    {
+        preg_match_all('/([^\s"\'>\/=]+)(?:\s*=\s*(?|"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+)))?/', $attributes, $matches);
+        $valuesByName = array_combine(array_reverse(array_map(strtolower(...), $matches[1])), array_reverse($matches[2]));
+        $style        = (string) preg_replace('#/\*.*?\*/#s', '', html_entity_decode($valuesByName['style'] ?? '', ENT_QUOTES | ENT_HTML5));
+
+        preg_match_all('/(?:^|;)\s*display\s*:\s*((?:-(?:webkit|moz|ms)-)?(?:inline|block|contents|none|flex(?:box)?|box|grid|table|list-item|flow|ruby|inherit|initial|unset|revert)\b[\w\s-]*?)\s*(!\s*important)?\s*(?=;|$)/i', $style, $declarations, PREG_SET_ORDER);
+        $importantDeclarations = array_filter($declarations, static fn (array $declaration): bool => isset($declaration[2]));
+        $usedDeclaration       = end($importantDeclarations) ?: end($declarations);
+
+        return $usedDeclaration && 1 !== preg_match('/^(?:-\w+-)?(?:inline|contents|ruby|initial|unset|revert)/i', $usedDeclaration[1]);
     }
 
     /**
