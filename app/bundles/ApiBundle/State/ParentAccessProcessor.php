@@ -52,37 +52,53 @@ final readonly class ParentAccessProcessor implements ProcessorInterface
     }
 
     /**
-     * Get the record, the items of its changed collections and the records that it links to, such as the parent event of a
-     * campaign event. The same goes for each of those. The other collections are not loaded.
-     *
-     * @param array<int, object> $records
+     * Get the record, its linked records, and the linked records of each of those.
      *
      * @return array<int, object>
      */
-    private function getRecordsToCheck(object $record, array $records = []): array
+    private function getRecordsToCheck(object $record): array
     {
-        $records[spl_object_id($record)] = $record;
+        $records        = [spl_object_id($record) => $record];
+        $recordsToVisit = [$record];
 
-        $metadata = $this->entityManager->getClassMetadata($record::class);
+        while ([] !== $recordsToVisit) {
+            foreach ($this->getLinkedRecords(array_pop($recordsToVisit)) as $linkedRecord) {
+                $linkedRecordId = spl_object_id($linkedRecord);
 
-        foreach ($metadata->getAssociationNames() as $associationName) {
-            $value         = $metadata->getFieldValue($record, $associationName);
-            $linkedRecords = [];
-
-            if ($value instanceof Collection) {
-                $linkedRecords = !$value instanceof PersistentCollection || $value->isDirty() ? $value->getValues() : [];
-            } elseif (is_object($value)) {
-                $linkedRecords = [$value];
-            }
-
-            foreach ($linkedRecords as $linkedRecord) {
-                if (!isset($records[spl_object_id($linkedRecord)])) {
-                    $records = $this->getRecordsToCheck($linkedRecord, $records);
+                if (!isset($records[$linkedRecordId])) {
+                    $records[$linkedRecordId] = $linkedRecord;
+                    $recordsToVisit[]         = $linkedRecord;
                 }
             }
         }
 
         return $records;
+    }
+
+    /**
+     * Get the items of the changed collections of a record and the records that it links to, such as the parent event of a
+     * campaign event. The other collections are not loaded.
+     *
+     * @return object[]
+     */
+    private function getLinkedRecords(object $record): array
+    {
+        $metadata      = $this->entityManager->getClassMetadata($record::class);
+        $linkedRecords = [];
+
+        foreach ($metadata->getAssociationNames() as $associationName) {
+            $value = $metadata->getFieldValue($record, $associationName);
+
+            if ($value instanceof Collection) {
+                if (!$value instanceof PersistentCollection || $value->isDirty()) {
+                    array_push($linkedRecords, ...$value->getValues());
+                }
+            } elseif (is_object($value)) {
+                $linkedRecords[] = $value;
+            }
+        }
+
+        return $linkedRecords;
     }
 
     /**
