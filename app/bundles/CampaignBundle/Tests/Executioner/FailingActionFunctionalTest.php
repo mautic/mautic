@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Tests\Executioner;
 
+use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Exception\NotNullConstraintViolationException;
 use Doctrine\ORM\Exception\EntityManagerClosed;
 use Doctrine\Persistence\ManagerRegistry;
@@ -12,6 +13,8 @@ use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignMember;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\PendingEvent;
+use Mautic\CampaignBundle\EventCollector\EventCollector;
+use Mautic\CampaignBundle\Executioner\EventExecutioner;
 use Mautic\CampaignBundle\Executioner\ScheduledExecutioner;
 use Mautic\CoreBundle\Helper\Serializer;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
@@ -245,6 +248,25 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
         }
 
         $this->assertSame(['before' => 1, 'failing' => 1, 'after' => 0], $this->numberOfCalls);
+    }
+
+    /**
+     * A third worker could run the action again if this one unlocked it.
+     */
+    public function testActionOfAnotherWorkerStaysLockedWhenEntityManagerIsClosed(): void
+    {
+        $this->createCampaignWithContacts('lead.changepoints', true);
+        $logs = $this->em->getRepository(LeadEventLog::class)->findBy(['event' => $this->action->getId()]);
+        $this->connection->executeStatement(
+            'UPDATE '.$this->em->getClassMetadata(LeadEventLog::class)->getTableName().' SET version = 2 WHERE event_id = ? AND lead_id = ?',
+            [$this->action->getId(), $this->contactIds['failing']]
+        );
+        self::getContainer()->get(EventCollector::class)->getEventConfig($this->action);
+        $this->em->close();
+
+        self::getContainer()->get(EventExecutioner::class)->executeLogs($this->action, new ArrayCollection($logs));
+
+        $this->assertSame(['before' => 'due', 'failing' => 'locked', 'after' => 'due'], $this->getSteps());
     }
 
     private function createCampaignWithContacts(string $actionType, bool $isScheduled): void
