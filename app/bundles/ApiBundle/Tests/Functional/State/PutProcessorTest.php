@@ -375,18 +375,44 @@ final class PutProcessorTest extends MauticMysqlTestCase
     }
 
     /**
+     * A PUT writes the raw permissions of a role from its permissions, so its documentation must not offer them as a field to send.
+     */
+    public function testDocumentationOffersNoRawPermissionsForAPut(): void
+    {
+        $this->client->request('GET', '/api/v2/docs', [], [], ['HTTP_ACCEPT' => 'application/vnd.openapi+json']);
+        $this->assertResponseIsSuccessful();
+        $documentation = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        $fieldsByMethod = [];
+        foreach (['post' => '/api/v2/roles', 'put' => '/api/v2/roles/{id}', 'patch' => '/api/v2/roles/{id}'] as $method => $path) {
+            $schema                  = current($documentation['paths'][$path][$method]['requestBody']['content'])['schema'];
+            $fieldsByMethod[$method] = array_keys($documentation['components']['schemas'][basename($schema['$ref'])]['properties']);
+        }
+
+        $fieldsOfAPut = ['name', 'description', 'isAdmin', 'permissions', 'uuid'];
+        $this->assertEqualsCanonicalizing($fieldsOfAPut, $fieldsByMethod['put']);
+        $this->assertEqualsCanonicalizing([...$fieldsOfAPut, 'rawPermissions'], $fieldsByMethod['post']);
+        $this->assertEqualsCanonicalizing([...$fieldsOfAPut, 'rawPermissions'], $fieldsByMethod['patch']);
+        $this->assertStringContainsString('send permissions', (string) $documentation['paths']['/api/v2/roles/{id}']['put']['description']);
+    }
+
+    /**
      * A role can hold a permission of a plugin that is gone. Mautic has no names for its levels, so the raw permissions leave it out.
      */
     public function testPutOfARoleWithThePermissionOfARemovedPlugin(): void
     {
-        $role = new Role();
+        $permissions = [$this->createPermission('removedplugin', 'items'), $this->createPermission('email', 'emails')];
+        $role        = new Role();
         $role->setName('Role');
         $role->setRawPermissions([]);
-        $role->addPermission($this->createPermission('removedplugin', 'items'));
-        $role->addPermission($this->createPermission('email', 'emails'));
+        $role->addPermission($permissions[0]);
+        $role->addPermission($permissions[1]);
         $this->saveAndClear($role);
 
-        $this->sendPut('/api/v2/roles/'.$role->getId(), ['name' => 'New name', 'rawPermissions' => []]);
+        $this->sendPut('/api/v2/roles/'.$role->getId(), [
+            'name'        => 'New name',
+            'permissions' => array_map(static fn (Permission $permission): string => '/api/v2/permissions/'.$permission->getId(), $permissions),
+        ]);
 
         $storedRole = $this->em->find(Role::class, $role->getId());
         $this->assertInstanceOf(Role::class, $storedRole);
