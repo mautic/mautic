@@ -22,6 +22,6 @@ trait RedisAdapterTrait
         $options                = array_key_exists('options', $servers) ? $servers['options'] : [];
         $options['primaryOnly'] = $primaryOnly;
 
-        return PRedisConnectionHelper::createClient(PRedisConnectionHelper::getRedisEndpoints($servers['dsn']), $options);
+        return PRedisConnectionHelper::createClient($servers['dsn'], $options);
     }
 }
