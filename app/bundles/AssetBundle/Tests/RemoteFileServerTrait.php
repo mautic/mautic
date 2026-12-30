@@ -23,7 +23,7 @@ trait RemoteFileServerTrait
             $port = $this->findFreePort($host);
 
             $this->remoteFileServer = new Process([
-                PHP_BINARY, '-S', $host.':'.$port, '-t', __DIR__.'/Fixtures/remote',
+                PHP_BINARY, '-S', $host.':'.$port, '-t', __DIR__.'/Fixtures/remote', __DIR__.'/Fixtures/record-remote-request.php',
             ]);
             $this->remoteFileServer->start();
             $this->remoteFileServerHost = $host.':'.$port;
@@ -45,15 +45,20 @@ trait RemoteFileServerTrait
     }
 
     /**
-     * Returns the requests the local server has answered, for example "HEAD /image.jpg".
+     * Returns the requests that arrived at the local server, answered or not, for example "HEAD /image.jpg".
+     *
+     * The server runs record-remote-request.php for each request before it answers it.
+     * It handles one request at a time, so all earlier ones are recorded once it answers a last one from here.
      *
      * @return string[]
      */
     protected function getRemoteFileRequests(): array
     {
-        preg_match_all('/\[\d{3}\]: (\S+ \S+)/', (string) $this->remoteFileServer?->getErrorOutput(), $matches);
+        $lastPath = '/page.html?isLastRequest=1';
+        $this->assertNotFalse(file_get_contents('http://'.$this->remoteFileServerHost.$lastPath));
+        preg_match_all('/^Request: (\S+ \S+)$/m', (string) $this->remoteFileServer?->getErrorOutput(), $matches);
 
-        return $matches[1];
+        return array_values(array_diff($matches[1], ['GET '.$lastPath]));
     }
 
     #[After]
