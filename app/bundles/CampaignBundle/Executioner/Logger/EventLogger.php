@@ -39,9 +39,9 @@ class EventLogger
     private array $contactsWithoutLog = [];
 
     /**
-     * @var array<string, true> the logs that are not saved because their contact is locked, by the IDs of the contact and the event and the rotation
+     * @var array<string, int> the contact ID of each log that is not saved because its contact is locked, by the IDs of the contact and the event and the rotation
      */
-    private array $unsavedLogKeys = [];
+    private array $contactIdsByUnsavedLog = [];
 
     private array $contactRotations = [];
 
@@ -267,19 +267,27 @@ class EventLogger
     }
 
     /**
-     * Returns how many logs could not be saved since the last reset of the count, because another process kept the row of their contact locked. The events of these logs did not run. A log that a later try saved is not counted.
+     * Returns how many contacts have a log that could not be saved since the last reset, because another process kept the row of the contact locked. The events of these logs did not run. A log that a later try saved does not count.
      */
-    public function getUnsavedLogCount(): int
+    public function getLockedContactCount(): int
     {
-        return count($this->unsavedLogKeys);
+        return count(array_unique($this->contactIdsByUnsavedLog));
     }
 
     /**
-     * Starts the count of the logs that could not be saved from zero.
+     * Checks whether the contact has a log that could not be saved since the last reset, because another process kept its row locked.
      */
-    public function resetUnsavedLogCount(): void
+    public function hasUnsavedLog(int $contactId): bool
     {
-        $this->unsavedLogKeys = [];
+        return in_array($contactId, $this->contactIdsByUnsavedLog, true);
+    }
+
+    /**
+     * Forgets the logs that could not be saved.
+     */
+    public function resetUnsavedLogs(): void
+    {
+        $this->contactIdsByUnsavedLog = [];
     }
 
     public function hydrateContactRotationsForNewLogs(array $contactIds, int $campaignId): void
@@ -327,7 +335,7 @@ class EventLogger
                 } else {
                     $this->contactsWithoutLog[] = $log->getLead();
                 }
-                unset($this->unsavedLogKeys[$this->getLogKey($log)]);
+                unset($this->contactIdsByUnsavedLog[$this->getLogKey($log)]);
             } catch (RetryableException) {
                 $lockedLogs->add($log);
             }
@@ -351,9 +359,10 @@ class EventLogger
         try {
             $lockedLogs = $this->saveLogsUnlessLocked($queuedLogs);
             foreach ($this->saveLogsUnlessLocked($lockedLogs) as $log) {
-                $this->contactsWithoutLog[]                     = $log->getLead();
-                $this->unsavedLogKeys[$this->getLogKey($log)] = true;
-                $this->logger->error(sprintf('CAMPAIGN: The log of contact ID# %d for event ID# %d is not saved, because another process keeps the row of the contact locked', $log->getLead()->getId(), $log->getEvent()->getId()));
+                $contactId                                              = (int) $log->getLead()->getId();
+                $this->contactsWithoutLog[]                             = $log->getLead();
+                $this->contactIdsByUnsavedLog[$this->getLogKey($log)] = $contactId;
+                $this->logger->error(sprintf('CAMPAIGN: The log of contact ID# %d for event ID# %d is not saved, because another process keeps the row of the contact locked', $contactId, $log->getEvent()->getId()));
             }
         } catch (\Throwable $error) {
             $this->logs->clear();

@@ -230,6 +230,7 @@ final class ResumeStuckCampaignCommand extends Command
     /**
      * Process campaign events in batches. The status is a failure when events did not run because another process keeps their contact locked.
      * The last contact of a batch is read again, because it can have more events than fit in one batch. When the same events come back, they did not run, so they get another try. When they come back after that too, the next batch starts after that contact.
+     * A batch that is not full is the last one, unless its last contact was locked, because that contact gets another try too.
      */
     private function processEvents(int $campaignId, int $batchLimit, ContactLimiter $contactLimiter,
         bool $isDryRun, OutputInterface $output): int
@@ -239,7 +240,7 @@ final class ResumeStuckCampaignCommand extends Command
         $isLastBatch      = false;
         $previousEvents   = [];
         $readCount        = 0;
-        $this->eventLogger->resetUnsavedLogCount();
+        $this->eventLogger->resetUnsavedLogs();
         while ($nextEvents = $this->campaignRepository->findStuckEventsToExecute($campaignId, $batchLimit,
             $contactLimiter->getMinContactId(), $contactLimiter->getMaxContactId(), $recordsAfter)) {
             if ($isDryRun) {
@@ -278,7 +279,7 @@ final class ResumeStuckCampaignCommand extends Command
             $this->writeCounts($output, $this->translator, $counter);
             $this->eventDispatcher->dispatch(new JobExtendTimeEvent());
 
-            if (count($nextEvents) < $batchLimit) {
+            if (count($nextEvents) < $batchLimit && !$this->eventLogger->hasUnsavedLog($nextMinContactId)) {
                 $isLastBatch = true;
 
                 break;
@@ -296,9 +297,9 @@ final class ResumeStuckCampaignCommand extends Command
             }
         }
 
-        $skippedEventCount = $this->eventLogger->getUnsavedLogCount();
-        if ($skippedEventCount > 0) {
-            $output->writeln('<error>'.$this->translator->trans('mautic.campaign.resume_stuck.events_skipped', ['%count%' => $skippedEventCount]).'</error>');
+        $lockedContactCount = $this->eventLogger->getLockedContactCount();
+        if ($lockedContactCount > 0) {
+            $output->writeln('<error>'.$this->translator->trans('mautic.campaign.resume_stuck.contacts_locked', ['%count%' => $lockedContactCount]).'</error>');
 
             return Command::FAILURE;
         }
