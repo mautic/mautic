@@ -44,6 +44,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         'testUnsubscribeWithDeletedStatAllowsValidEmailHashPair',
         'testUnsubscribeWithoutTheContactOfTheEmailReachesEveryContactWithTheAddress',
         'testUnsubscribeWithASuffixInTheAddressDoesNotReachTheAddressWithoutIt',
+        'testOpenedLinkWithASuffixInTheAddressUnsubscribesOneContactWithoutIt',
         'testErrorOnOneContactWithTheAddressUnsubscribesNone',
     ];
 
@@ -318,6 +319,23 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         yield 'one-click, the contact was deleted' => [Request::METHOD_POST, ['List-Unsubscribe' => 'One-Click'], true, Response::HTTP_OK];
         yield 'one-click, the stat was deleted' => [Request::METHOD_POST, ['List-Unsubscribe' => 'One-Click'], false, Response::HTTP_NOT_FOUND];
         yield 'link opened, the contact was deleted' => [Request::METHOD_GET, [], true, Response::HTTP_OK];
+    }
+
+    /**
+     * An opened link whose email stat is gone still reaches one contact with the address without the suffix, never all of them.
+     */
+    public function testOpenedLinkWithASuffixInTheAddressUnsubscribesOneContactWithoutIt(): void
+    {
+        $this->createLead();
+        $lastContact = $this->createLead();
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, '/email/unsubscribe/deleted-stat-hash/john+news@doe.email/'.$this->getSecretHash('john+news@doe.email'));
+
+        self::assertResponseIsSuccessful();
+        $entries = $this->em->getRepository(DoNotContact::class)->findAll();
+        $this->assertCount(1, $entries);
+        $this->assertSame($lastContact->getId(), $entries[0]->getLead()?->getId());
     }
 
     /**
