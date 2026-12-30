@@ -125,6 +125,15 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
         $this->assertMatchesRegularExpression('/Pay\s100\sUSD/u', (string) $message->getTextBody());
     }
 
+    public function testThePlainTextFollowsASpaceAddedInsideAnInlineElement(): void
+    {
+        $message = $this->sendStoredEmail(static fn (string $body): string => str_replace('<span>any</span>one', '<span>any </span>one', $body));
+
+        $this->assertStringContainsString('<span>any </span>one', (string) $message->getHtmlBody());
+        $this->assertStringNotContainsString('Stored plain text', (string) $message->getTextBody());
+        $this->assertMatchesRegularExpression('/any\sone/u', (string) $message->getTextBody());
+    }
+
     private function assertStoredPlainTextIsSentWithTheStoredBody(): void
     {
         $message = $this->sendStoredEmail(static fn (string $body): string => $body);
@@ -142,7 +151,7 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
     {
         $contact = $this->createContact();
         $email   = $this->createEmail('Newsletter', 'list');
-        $email->setCustomHtml("<html>\n    <body>\n        <p>Stored body</p>\n        <pre>Pay 100\nUSD</pre>\n    </body>\n</html>");
+        $email->setCustomHtml("<html>\n    <body>\n        <p>Stored body</p>\n        <p>Open to <span>any</span>one</p>\n        <pre>Pay 100\nUSD</pre>\n    </body>\n</html>");
         $email->setPlainText('Stored plain text');
         $this->em->flush();
 
