@@ -8,9 +8,11 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Entity\StatRepository;
+use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -140,6 +142,42 @@ final class SendSegmentEmailToContactTest extends MauticMysqlTestCase
         $this->assertStringContainsString('<span>any </span>one', (string) $message->getHtmlBody());
         $this->assertStringNotContainsString('Stored plain text', (string) $message->getTextBody());
         $this->assertMatchesRegularExpression('/any\sone/u', (string) $message->getTextBody());
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideLinkAttributes(): iterable
+    {
+        yield 'no style' => ['', false];
+        yield 'block' => ['style="color: red; display: block"', true];
+        yield 'block, in upper case and single quotes' => ["STYLE='DISPLAY:BLOCK'", true];
+        yield 'block, without quotes' => ['style=display:block', true];
+        yield 'block, then inline' => ['style="display: block; display: inline"', false];
+        yield 'block, then the default' => ['style="display: block; display: initial"', false];
+        yield 'block, then an unknown value' => ['style="display: block; display: made-up"', true];
+        yield 'important block, then inline' => ['style="display: block !important; display: inline"', true];
+        yield 'important inline, then block' => ['style="display: inline !important; display: block"', false];
+        yield 'block in a comment' => ['style="/* display: block; */ color: red"', false];
+        yield 'block in another attribute' => ['style="color: red" title="display: block"', false];
+        yield 'block in an attribute with a similar name' => ['data-style="display: block"', false];
+        yield 'a style as the text of another attribute' => ['title=" style=display:block"', false];
+        yield 'block in a second style attribute' => ['style="display: inline" style="display: block"', false];
+    }
+
+    /**
+     * A space at the edge of a link splits a word only when the link is shown in the line. A link shown as a block is apart already.
+     */
+    #[DataProvider('provideLinkAttributes')]
+    public function testASpaceAtTheEdgeOfALinkOnlySplitsAWordInTheLine(string $attributes, bool $isShownAsBlock): void
+    {
+        $email = new Email();
+        $email->setCustomHtml("<p>some<a {$attributes}>thing</a></p>");
+        $email->setPlainText('Stored plain text');
+
+        $isOutdated = self::getContainer()->get(EmailModel::class)->isPlainTextOutdated($email, "<p>some<a {$attributes}> thing</a></p>");
+
+        $this->assertSame(!$isShownAsBlock, $isOutdated);
     }
 
     private function assertStoredPlainTextIsSentWithTheStoredBody(): void
