@@ -199,6 +199,34 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
     }
 
     /**
+     * The step is called by its log ID before the date of its retry. It does not run, and nothing is saved or sent to the listeners.
+     */
+    #[TestWith(['-15 seconds'], 'in the same minute')]
+    #[TestWith(['-30 minutes'], 'half an hour before')]
+    public function testRetryThatIsNotDueIsLeftAsItIs(string $timeBeforeRetry): void
+    {
+        $condition = $this->createConditionWithAction();
+        $contact   = $this->createContact(5);
+        $log       = $this->createScheduledLog($condition, $contact);
+        $retryDate = new \DateTime('tomorrow 12:00:45');
+        $log->setTriggerDate($retryDate);
+        $this->em->flush();
+        $this->eventDispatcher->addListener(CampaignEvents::ON_EVENT_SCHEDULED_BATCH, static function (): never {
+            throw new \RuntimeException('Made up exception of a listener');
+        });
+
+        $this->executeLogById($log, 'tomorrow 12:00:45 '.$timeBeforeRetry);
+        $this->assertSame(5, $this->getStoredPoints($contact));
+        $waitingLog = $this->findLog($condition, $contact);
+        $this->assertTrue($waitingLog->getIsScheduled());
+        $this->assertEquals($retryDate, $waitingLog->getTriggerDate());
+
+        $this->executeLogById($log, 'tomorrow 12:00:45');
+        $this->assertSame(5 + self::ADD_POINTS, $this->getStoredPoints($contact));
+        $this->assertFalse($this->findLog($condition, $contact)->getIsScheduled());
+    }
+
+    /**
      * The listener stands for another worker, which finishes the retry before the first one goes on with the other contact.
      */
     #[TestWith([false], 'immediate condition')]
