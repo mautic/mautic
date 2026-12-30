@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\PointsChangeLog;
 use Mautic\LeadBundle\Model\LeadModel;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
 {
@@ -111,6 +112,38 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
 
         $this->assertPointsAndHistory(30, [10]);
         $this->assertSame(30, $contact->getPoints());
+    }
+
+    /**
+     * @return iterable<string, array{int, int}>
+     */
+    public static function providePointsToDivide(): iterable
+    {
+        yield 'half a point' => [21, 11];
+        yield 'half a point below zero' => [-21, -11];
+        yield 'no remainder' => [20, 10];
+    }
+
+    /**
+     * The points are rounded as the database rounds them when it divides the stored points.
+     */
+    #[DataProvider('providePointsToDivide')]
+    public function testPointsDividedAfterTheyWereJustSetAreRounded(int $points, int $expectedPoints): void
+    {
+        $contact = $this->createContact();
+        $contact->setPoints($points);
+        $contact->adjustPoints(2, Lead::POINTS_DIVIDE);
+        $this->leadModel->saveEntity($contact);
+
+        $this->assertPointsAndHistory($expectedPoints, []);
+        $this->assertSame($expectedPoints, $contact->getPoints());
+
+        $contact->setPoints($points);
+        $this->leadModel->saveEntity($contact);
+        $contact->adjustPoints(2, Lead::POINTS_DIVIDE);
+        $this->leadModel->saveEntity($contact);
+
+        $this->assertPointsAndHistory($expectedPoints, []);
     }
 
     /**
