@@ -9,11 +9,13 @@ use Doctrine\ORM\Events;
 use Doctrine\ORM\ORMException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\EmailBundle\Controller\PublicController;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Event\TransportWebhookEvent;
 use Mautic\EmailBundle\Helper\MailHashHelper;
+use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
@@ -343,6 +345,23 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         self::assertResponseIsSuccessful();
         $doNotContactRepository = $this->em->getRepository(DoNotContact::class);
         $this->assertSame(1, $doNotContactRepository->count(['lead' => $contact->getId()]));
+        $this->assertSame(0, $doNotContactRepository->count(['lead' => $contactSameAddress->getId()]));
+    }
+
+    /**
+     * Code that calls the public method with one contact unsubscribes only that contact.
+     */
+    public function testUnsubscribeMessageOfOneContact(): void
+    {
+        $contact            = $this->createLead();
+        $contactSameAddress = $this->createLead();
+        $this->em->flush();
+
+        $message = self::getContainer()->get(PublicController::class)->getUnsubscribeMessageLead('deleted-stat-hash', self::getContainer()->get(EmailModel::class), $contact, 'john@doe.email');
+
+        $this->assertStringContainsString('john@doe.email', (string) $message);
+        $doNotContactRepository = $this->em->getRepository(DoNotContact::class);
+        $this->assertSame(1, $doNotContactRepository->count(['lead' => $contact->getId(), 'channel' => 'email', 'reason' => DoNotContact::UNSUBSCRIBED]));
         $this->assertSame(0, $doNotContactRepository->count(['lead' => $contactSameAddress->getId()]));
     }
 
