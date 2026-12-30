@@ -162,6 +162,8 @@ class MailHelper
      */
     public $metadata = [];
 
+    private string $lastQueuedSender = '';
+
     /**
      * @var string
      */
@@ -488,6 +490,7 @@ class MailHelper
                 }
 
                 $this->metadata[$metadataKey]['contacts'][$email] = $this->buildMetadata($name, $tokens);
+                $this->lastQueuedSender                           = $metadataKey;
             }
 
             // Reset recipients
@@ -614,7 +617,7 @@ class MailHelper
     /**
      * Leaves the contacts of one sender at a time in the queue, so that flushQueue() sends one message. When the loop stops early, the contacts of the other senders go back to the queue.
      *
-     * @return iterable<string[]> the email addresses of the contacts of each sender
+     * @return iterable<string> the email address and name of each sender, as getLastQueuedSender() returns them
      */
     public function splitQueueBySender(): iterable
     {
@@ -625,11 +628,19 @@ class MailHelper
                 unset($remainingMetadata[$sender]);
                 $this->metadata = [$sender => $metadatum];
 
-                yield array_keys($metadatum['contacts']);
+                yield $sender;
             }
         } finally {
             $this->metadata += $remainingMetadata;
         }
+    }
+
+    /**
+     * Returns the email address and name of the sender of the contact that joined the queue last.
+     */
+    public function getLastQueuedSender(): string
+    {
+        return $this->lastQueuedSender;
     }
 
     /**

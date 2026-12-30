@@ -54,8 +54,8 @@ class SendEmailToContact
     {
         // Flushes the batch in case of using API mailers
         if ($this->emailEntityId) {
-            foreach ($this->mailer->splitQueueBySender() as $emailAddresses) {
-                $this->statHelper->saveQueuedStats($emailAddresses);
+            foreach ($this->mailer->splitQueueBySender() as $sender) {
+                $this->statHelper->saveQueuedStats($sender);
                 $this->flushMailerQueue([]);
             }
 
@@ -314,7 +314,7 @@ class SendEmailToContact
         // Store it in the statEntities array so that the stat can be deleted if the transport fails the
         // send for whatever reason after flushing the queue
         if ($this->mailer->inTokenizationMode()) {
-            $this->statHelper->queueStat($stat, $email);
+            $this->statHelper->queueStat($stat, $email, $this->mailer->getLastQueuedSender());
         } else {
             $this->statHelper->storeStat($stat, $email);
         }

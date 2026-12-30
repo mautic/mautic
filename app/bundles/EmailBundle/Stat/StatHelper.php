@@ -20,7 +20,7 @@ final class StatHelper
     private array $deleteUs = [];
 
     /**
-     * @var array<string, Stat[]> the stats of the contacts in the batch, by email address
+     * @var array<string, array<string, Stat[]>> the stats of the contacts in the batch, by sender and email address
      */
     private array $queuedStats = [];
 
@@ -43,19 +43,17 @@ final class StatHelper
     /**
      * Keeps the stat of a contact who joins a batch until saveQueuedStats(), so that the contact does not count as sent when the batch is never sent.
      */
-    public function queueStat(Stat $stat, string $emailAddress): void
+    public function queueStat(Stat $stat, string $emailAddress, string $sender): void
     {
-        $this->queuedStats[$emailAddress][] = $stat;
+        $this->queuedStats[$sender][$emailAddress][] = $stat;
     }
 
     /**
-     * Saves the stats of the contacts with these email addresses. Call it right before their message is sent. After an error it must not be sent, so none of these stats stays saved.
-     *
-     * @param string[] $emailAddresses
+     * Saves the stats of the contacts who get the message of this sender. Call it right before the message is sent. After an error it must not be sent, so none of these stats stays saved.
      */
-    public function saveQueuedStats(array $emailAddresses): void
+    public function saveQueuedStats(string $sender): void
     {
-        $queuedStats = array_intersect_key($this->queuedStats, array_flip($emailAddresses));
+        $queuedStats = $this->queuedStats[$sender] ?? [];
         if ([] === $queuedStats) {
             return;
         }
@@ -80,7 +78,7 @@ final class StatHelper
             $this->stats[$emailAddress] = new Reference(end($statsOfAddress));
         }
 
-        $this->queuedStats = array_diff_key($this->queuedStats, $queuedStats);
+        unset($this->queuedStats[$sender]);
     }
 
     public function deletePending(): void
