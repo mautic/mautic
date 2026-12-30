@@ -59,7 +59,7 @@ final class FormDeletionFunctionalTest extends MauticMysqlTestCase
             $otherConnection->rollBack();
         }
 
-        $this->assertSame([], $otherConnection->fetchFirstColumn('SELECT id FROM '.MAUTIC_TABLE_PREFIX.'forms WHERE id IN (?)', [$formIds], [ArrayParameterType::INTEGER]), 'the forms are deleted for every connection');
+        $this->assertSame([], $otherConnection->fetchFirstColumn(sprintf('SELECT id FROM %s WHERE id IN (?)', $this->getFormTable()),[$formIds], [ArrayParameterType::INTEGER]), 'the forms are deleted for every connection');
         $this->assertTrue($this->isTableInDatabase($resultsTable));
         $this->assertSame([], array_filter($otherResultTables, $this->isTableInDatabase(...)));
         $this->assertTrue($this->testHandler->hasErrorThatContains(sprintf('Could not drop the results table of the deleted form %d: ', $formId)));
@@ -75,14 +75,14 @@ final class FormDeletionFunctionalTest extends MauticMysqlTestCase
         $otherFormId  = $this->createForm()->getId();
 
         $this->connection->beginTransaction();
-        $this->connection->update(MAUTIC_TABLE_PREFIX.'forms', ['name' => 'Changed'], ['id' => $otherFormId]);
+        $this->connection->update($this->getFormTable(),['name' => 'Changed'], ['id' => $otherFormId]);
         $this->deleteForms([$form], $isBatch);
         $this->connection->rollBack();
         $this->endRequest();
 
         $this->assertSame(
             ['Contact us', 'Contact us'],
-            $this->connection->fetchFirstColumn('SELECT name FROM '.MAUTIC_TABLE_PREFIX.'forms WHERE id IN (?, ?)', [$formId, $otherFormId])
+            $this->connection->fetchFirstColumn(sprintf('SELECT name FROM %s WHERE id IN (?, ?)', $this->getFormTable()), [$formId, $otherFormId])
         );
         $this->assertTrue($this->isTableInDatabase($resultsTable));
     }
@@ -152,6 +152,11 @@ final class FormDeletionFunctionalTest extends MauticMysqlTestCase
     private function isTableInDatabase(string $table): bool
     {
         return $this->connection->createSchemaManager()->tablesExist([$table]);
+    }
+
+    private function getFormTable(): string
+    {
+        return $this->em->getClassMetadata(Form::class)->getTableName();
     }
 
     private function getResultsTable(Form $form): string
