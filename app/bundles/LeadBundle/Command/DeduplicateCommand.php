@@ -73,9 +73,9 @@ final class DeduplicateCommand extends Command
         $stopwatch       = new Stopwatch();
 
         if (!$duplicateCount) {
-            $output->writeln('<error>No contacts to deduplicate.</error>');
+            $output->writeln('<info>No contacts to deduplicate.</info>');
 
-            return Command::FAILURE;
+            return Command::SUCCESS;
         }
 
         $stopwatch->start('deduplicate');
