@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\EmailBundle\Tests\Controller;
 
+use Doctrine\ORM\Event\PrePersistEventArgs;
+use Doctrine\ORM\Events;
 use Doctrine\ORM\ORMException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
@@ -17,6 +19,8 @@ use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Event\LeadEvent;
+use Mautic\LeadBundle\LeadEvents;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\PageRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -39,6 +43,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         'testUnsubscribeWithExistingStatRejectsDifferentValidEmailHashPair',
         'testUnsubscribeWithDeletedStatAllowsValidEmailHashPair',
         'testUnsubscribeWithoutTheContactOfTheEmailReachesEveryContactWithTheAddress',
+        'testErrorOnOneContactWithTheAddressUnsubscribesNone',
     ];
 
     protected function setUp(): void
@@ -253,6 +258,10 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $otherContact->setEmail('other@mautic.tld');
         $this->em->persist($otherContact);
         $this->em->flush();
+        $savedContactIds = [];
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(LeadEvents::LEAD_POST_SAVE, static function (LeadEvent $event) use (&$savedContactIds): void {
+            $savedContactIds[] = $event->getLead()->getId();
+        });
 
         $this->client->request($method, '/email/unsubscribe/'.$trackingHash.'/john@doe.email/'.$this->getSecretHash('john@doe.email'), $parameters);
 
@@ -260,6 +269,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $doNotContactRepository = $this->em->getRepository(DoNotContact::class);
         foreach ($contacts as $contact) {
             $this->assertSame(1, $doNotContactRepository->count(['lead' => $contact->getId(), 'channel' => 'email', 'reason' => DoNotContact::UNSUBSCRIBED]));
+            $this->assertContains($contact->getId(), $savedContactIds);
         }
         $this->assertSame(0, $doNotContactRepository->count(['lead' => $otherContact->getId()]));
     }
@@ -273,6 +283,33 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         yield 'one-click, the stat was deleted' => [Request::METHOD_POST, ['List-Unsubscribe' => 'One-Click'], false];
         yield 'link opened, the contact was deleted' => [Request::METHOD_GET, [], true];
         yield 'link opened, the stat was deleted' => [Request::METHOD_GET, [], false];
+    }
+
+    /**
+     * The contacts with the address are unsubscribed together, so an error on the second one does not leave only the first one unsubscribed.
+     */
+    public function testErrorOnOneContactWithTheAddressUnsubscribesNone(): void
+    {
+        $this->createLead();
+        $this->createLead();
+        $this->em->flush();
+        $failingListener = new class() {
+            public int $numberOfEntries = 0;
+
+            public function prePersist(PrePersistEventArgs $event): void
+            {
+                if ($event->getObject() instanceof DoNotContact && 2 === ++$this->numberOfEntries) {
+                    throw new \RuntimeException('The second entry cannot be saved.');
+                }
+            }
+        };
+        $this->em->getEventManager()->addEventListener([Events::prePersist], $failingListener);
+
+        $this->client->request(Request::METHOD_POST, '/email/unsubscribe/deleted-stat-hash/john@doe.email/'.$this->getSecretHash('john@doe.email'), ['List-Unsubscribe' => 'One-Click']);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_INTERNAL_SERVER_ERROR);
+        $this->assertSame(2, $failingListener->numberOfEntries);
+        $this->assertSame(0, $this->em->getRepository(DoNotContact::class)->count([]));
     }
 
     public function testUnsubscribeOnlyReachesTheContactOfTheEmail(): void
