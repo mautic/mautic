@@ -44,6 +44,11 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
     /**
      * @var array<string[]>
      */
+    private array $ccAddresses = [];
+
+    /**
+     * @var array<string[]>
+     */
     private array $bccAddresses = [];
 
     private ?MauticMessage $message = null;
@@ -84,6 +89,7 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
         $this->fromAddresses[]    = !empty($message->getFrom()) ? $message->getFrom()[0]->getAddress() : null;
         $this->fromNames[]        = !empty($message->getFrom()) ? $message->getFrom()[0]->getName() : null;
         $this->replyToAddresses[] = !empty($message->getReplyTo()) ? $message->getReplyTo()[0]->getAddress() : null;
+        $this->ccAddresses[]      = array_map(static fn (Address $address): string => $address->getAddress(), $message->getCc());
         $this->bccAddresses[]     = array_map(static fn (Address $address): string => $address->getAddress(), $message->getBcc());
         $this->message            = $message;
     }
@@ -120,6 +126,14 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
     public function getReplyToAddresses(): array
     {
         return $this->replyToAddresses;
+    }
+
+    /**
+     * @return array<string[]> the CC addresses of each message
+     */
+    public function getCcAddresses(): array
+    {
+        return $this->ccAddresses;
     }
 
     /**

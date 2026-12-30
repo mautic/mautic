@@ -57,7 +57,7 @@ final class SendEmailToContactFunctionalTest extends MauticMysqlTestCase
         self::getContainer()->set('mailer.mailer', new Mailer($batchTransport));
         $segment = $this->createSegmentWithContacts();
         $email   = $this->createEmailWithBccAddresses($segment);
-        $this->changeBccAddressesOfFirstMessage();
+        $this->changeCopyAddressesOfFirstMessage();
 
         self::getContainer()->get(EmailModel::class)->sendEmailToLists($email, [$segment]);
 
@@ -65,7 +65,7 @@ final class SendEmailToContactFunctionalTest extends MauticMysqlTestCase
         $this->assertSame([['listener@example.com'], $configuredAddresses, $configuredAddresses], $batchTransport->getBccAddresses());
     }
 
-    public function testBccAddressesOfAListenerStayWithTheirSender(): void
+    public function testCopyAddressesOfAListenerStayWithTheirSender(): void
     {
         $batchTransport = new BatchTransport(false, 10);
         self::getContainer()->set('mailer.mailer', new Mailer($batchTransport));
@@ -80,26 +80,27 @@ final class SendEmailToContactFunctionalTest extends MauticMysqlTestCase
         $email->setUseOwnerAsMailer(true);
         $this->em->persist($email);
         $this->em->flush();
-        $this->changeBccAddressesOfFirstMessage();
+        $this->changeCopyAddressesOfFirstMessage();
 
         self::getContainer()->get(EmailModel::class)->sendEmailToLists($email, [$segment]);
 
         $this->assertCount(2, $owners);
-        $this->assertSame(array_map(static fn (User $owner): string => $owner->getEmail(), $owners), $batchTransport->getFromAddresses());
+        $this->assertEqualsCanonicalizing(array_map(static fn (User $owner): string => $owner->getEmail(), $owners), $batchTransport->getFromAddresses());
         $this->assertSame([['listener@example.com'], ['copy@example.com', 'archive@example.com']], $batchTransport->getBccAddresses());
+        $this->assertSame([['listener-cc@example.com'], []], $batchTransport->getCcAddresses());
     }
 
     /**
-     * Adds a listener that replaces the BCC addresses of the first message and leaves the next ones as they are.
+     * Adds a listener that replaces the CC and BCC addresses of the first message and leaves the next ones as they are.
      */
-    private function changeBccAddressesOfFirstMessage(): void
+    private function changeCopyAddressesOfFirstMessage(): void
     {
         $isFirstMessage = true;
         self::getContainer()->get(EventDispatcherInterface::class)->addListener(
             EmailEvents::EMAIL_PRE_SEND,
             static function (EmailSendEvent $event) use (&$isFirstMessage): void {
                 if ($isFirstMessage) {
-                    $event->getHelper()?->message->bcc('listener@example.com');
+                    $event->getHelper()?->message->cc('listener-cc@example.com')->bcc('listener@example.com');
                 }
                 $isFirstMessage = false;
             }
