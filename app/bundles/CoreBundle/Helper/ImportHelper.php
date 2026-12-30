@@ -86,15 +86,20 @@ class ImportHelper
     {
         $this->importedFilePaths = [];
         $this->skippedFilePaths  = [];
+        $extractionDir           = $this->createExtractionDir();
 
-        [$entityData, $assetPaths] = $this->extractZipFile($filePath);
-        $this->copyAssetsToUploadDir($this->pathsHelper->getTemporaryPath().'/assets/', $assetPaths);
+        try {
+            [$entityData, $assetPaths] = $this->extractZipFile($filePath, $extractionDir, true);
+            $this->copyAssetsToUploadDir($extractionDir.'/assets/', $assetPaths);
+        } finally {
+            (new Filesystem())->remove($extractionDir);
+        }
 
         return $entityData;
     }
 
     /**
-     * Returns the entity data of an archive for a preview, so nothing in the upload directory changes.
+     * Returns the entity data of an archive for a preview, so nothing in the upload directory changes. Only the JSON file is extracted.
      *
      * @return array<string, mixed>
      *
@@ -102,22 +107,40 @@ class ImportHelper
      */
     public function readZipFileWithoutAssets(string $filePath): array
     {
-        return $this->extractZipFile($filePath)[0];
+        $extractionDir = $this->createExtractionDir();
+
+        try {
+            return $this->extractZipFile($filePath, $extractionDir, false)[0];
+        } finally {
+            (new Filesystem())->remove($extractionDir);
+        }
     }
 
     /**
-     * Checks an archive, extracts it to the temporary directory and returns its entity data and the paths in its "assets" folder.
+     * Creates an empty directory for the files of one archive, so they never replace other files, even when the upload directory is inside the temporary directory.
+     *
+     * The temporary directory is the one of Mautic, because other processes can read the one of the system.
+     *
+     * @throws \RuntimeException If the directory cannot be created
+     */
+    private function createExtractionDir(): string
+    {
+        $extractionDir = $this->pathsHelper->getTemporaryPath().'/import_'.bin2hex(random_bytes(16));
+        (new Filesystem())->mkdir($extractionDir, 0700);
+
+        return $extractionDir;
+    }
+
+    /**
+     * Checks an archive, extracts all its files or only the JSON file, and returns its entity data and the paths in its "assets" folder.
      *
      * @return array{array<string, mixed>, string[]}
      *
      * @throws \RuntimeException If the ZIP file cannot be opened or JSON is invalid
      */
-    private function extractZipFile(string $filePath): array
+    private function extractZipFile(string $filePath, string $extractionDir, bool $hasToExtractAssets): array
     {
-        // Use Mautic setting, instead of sys_get_temp_dir. The latter is considered unsafe, because other processes are able to read from the dir.
-        $tempDir      = $this->pathsHelper->getTemporaryPath();
-        $zip          = new \ZipArchive();
-        $jsonFilePath = null;
+        $zip = new \ZipArchive();
 
         /** @var string[] $allowedAssetExtensions */
         $allowedAssetExtensions = array_merge(
@@ -196,17 +219,31 @@ class ImportHelper
             }
         }
 
+        $assetPaths   = [];
+        $jsonFilename = null;
+        foreach ($fileList as $filename) {
+            $normalizedFilename = $this->normalizePath($filename);
+
+            if (str_starts_with($normalizedFilename, 'assets/')) {
+                $assetPaths[] = substr($normalizedFilename, strlen('assets/'));
+            } elseif ('json' === pathinfo($normalizedFilename, PATHINFO_EXTENSION) && 'composer.json' !== basename($normalizedFilename)) {
+                // composer.json carries package metadata in marketplace resource ZIPs,
+                // never entity data — picking it here would corrupt the import.
+                $jsonFilename = $filename;
+            }
+        }
+
         // Extract files using streaming to prevent zip bomb
         for ($i = 0; $i < $zip->numFiles; ++$i) {
             $filename = $zip->getNameIndex($i);
             $stat     = $zip->statIndex($i);
 
-            if (empty($filename)) {
+            if (empty($filename) || (!$hasToExtractAssets && $filename !== $jsonFilename)) {
                 continue;
             }
 
             $normalizedFilename = $this->normalizePath($filename);
-            $sourcePath         = $tempDir.'/'.$normalizedFilename;
+            $sourcePath         = $extractionDir.'/'.$normalizedFilename;
 
             if (!str_ends_with($filename, '/')) {
                 // Create directory if needed
@@ -275,21 +312,8 @@ class ImportHelper
 
         $zip->close();
 
-        // Process extracted files using stored file list
-        $assetPaths = [];
-        foreach ($fileList as $filename) {
-            $normalizedFilename = $this->normalizePath($filename);
-
-            if (str_starts_with($normalizedFilename, 'assets/')) {
-                $assetPaths[] = substr($normalizedFilename, strlen('assets/'));
-            } elseif ('json' === pathinfo($normalizedFilename, PATHINFO_EXTENSION) && 'composer.json' !== basename($normalizedFilename)) {
-                // composer.json carries package metadata in marketplace resource ZIPs,
-                // never entity data — picking it here would corrupt the import.
-                $jsonFilePath = $tempDir.'/'.$normalizedFilename;
-            }
-        }
-
-        if (!$jsonFilePath || !is_readable($jsonFilePath)) {
+        $jsonFilePath = $extractionDir.'/'.$this->normalizePath((string) $jsonFilename);
+        if (null === $jsonFilename || !is_readable($jsonFilePath)) {
             throw new \RuntimeException('JSON file not found or not readable in ZIP archive.');
         }
 
@@ -300,7 +324,6 @@ class ImportHelper
 
         $jsonData = json_decode($fileContents, true);
         if (JSON_ERROR_NONE !== json_last_error()) {
-            unlink($jsonFilePath);
             throw new \RuntimeException('Invalid JSON: '.json_last_error_msg());
         }
 
