@@ -1821,6 +1821,19 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
+     * Finds the contacts that an opened unsubscribe link reaches when its email stat is gone.
+     *
+     * @param string $emailAddress the address in the link
+     *
+     * @return Lead[] every contact with the address. When there is none, one contact with the address without its + suffix
+     */
+    public function getContactsOfOpenedLink(string $emailAddress): array
+    {
+        return $this->leadRepository->getLeadsByFieldValue('email', $emailAddress)
+            ?: array_slice($this->leadRepository->getContactsByEmailWithoutSuffix($emailAddress), -1);
+    }
+
+    /**
      * Unsubscribes the contacts from the email channel. They are saved in one transaction, so that an error does not leave some of them subscribed.
      *
      * @param Lead[] $contacts

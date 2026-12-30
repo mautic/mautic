@@ -307,7 +307,7 @@ final class PublicController extends CommonFormController
                 // share the same session/device and the contact is known.
                 $successSessionName .= ".{$lead->getId()}";
             } elseif (!$hasStat) {
-                $contacts = $this->getContactsOfOpenedLink($urlEmail);
+                $contacts = $model->getContactsOfOpenedLink($urlEmail);
                 $lead     = null;
                 if ([] !== $contacts) {
                     $lead  = end($contacts);
@@ -1135,19 +1135,6 @@ final class PublicController extends CommonFormController
         $model->unsubscribeStatRecipient($stat);
 
         return new Response($this->translator->trans('mautic.lead.do.not.contact_unsubscribed'));
-    }
-
-    /**
-     * Finds the contacts that an opened link reaches when its email stat is gone.
-     *
-     * @param string $urlEmail the signed email address in the link
-     *
-     * @return Lead[] every contact with the address. When there is none, one contact with the address without its + suffix
-     */
-    private function getContactsOfOpenedLink(string $urlEmail): array
-    {
-        return $this->leadRepository->getLeadsByFieldValue('email', $urlEmail)
-            ?: array_slice($this->leadRepository->getContactsByEmail($urlEmail), -1);
     }
 
     /**
