@@ -1539,16 +1539,28 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * Removes the white space that a reader does not see, because the editor can remove it too. The texts of the pre elements are shown as they are written, so they are returned unchanged beside it.
+     * Removes the white space that a reader does not see, because the editor can remove it too. The texts of the pre elements are shown as they are written, so they are returned unchanged beside it. The words are returned too, because the minified HTML has lost the space at the edge of an inline element.
      *
-     * @return array{string, string[]}
+     * @return array{string, string[], string[]}
      */
     private function getComparableHtml(string $html): array
     {
         $html = str_replace("\r", '', $html);
         preg_match_all('#<pre\b[^>]*>(.*?)</pre>#is', $html, $preElements);
 
-        return [InputHelper::minifyHTML($html), $preElements[1]];
+        return [InputHelper::minifyHTML($html), $preElements[1], $this->getVisibleWords($html)];
+    }
+
+    /**
+     * Returns the words of the HTML as a reader sees them. The tag of an inline element does not split a word, every other tag does.
+     *
+     * @return string[]
+     */
+    private function getVisibleWords(string $html): array
+    {
+        $htmlWithoutInlineTags = (string) preg_replace('#</?(?:a|abbr|b|bdi|bdo|big|cite|code|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strike|strong|sub|sup|tt|u|var)\b[^>]*>#i', '', $html);
+
+        return preg_split('/<[^>]*>|\s+/', $htmlWithoutInlineTags, -1, PREG_SPLIT_NO_EMPTY) ?: [];
     }
 
     /**
