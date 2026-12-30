@@ -1807,7 +1807,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * Unsubscribes the contact of the email stat. When that contact was deleted, it unsubscribes every contact with the address of the stat.
+     * Unsubscribes the contact of the email stat. When that contact was deleted, it unsubscribes every contact with exactly the address of the stat.
      */
     public function unsubscribeStatRecipient(Stat $stat): void
     {
@@ -1817,7 +1817,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             return;
         }
 
-        $this->unsubscribeContacts($this->leadRepository->getContactsByEmail($stat->getEmailAddress()));
+        $this->unsubscribeContacts($this->leadRepository->getLeadsByFieldValue('email', $stat->getEmailAddress()));
     }
 
     /**

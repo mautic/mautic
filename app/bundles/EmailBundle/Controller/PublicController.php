@@ -1096,7 +1096,7 @@ final class PublicController extends CommonFormController
 
     /**
      * Handles an RFC 8058 one-click unsubscribe. When the email stat is gone, the contacts are found by the
-     * signed email address in the link, the same way the unsubscribe page does.
+     * signed email address in the link.
      *
      * @param EmailModel  $model      the email model that adds the Do Not Contact entry
      * @param Stat|null   $stat       the email stat of the link, null when it is gone
@@ -1138,7 +1138,8 @@ final class PublicController extends CommonFormController
     }
 
     /**
-     * Finds the contacts of a signed email address, with the same check as the unsubscribe page.
+     * Finds the contacts of a signed email address, with the same check as the unsubscribe page. An address with a + suffix
+     * does not match the one without it, because the two can belong to different people.
      *
      * @param string|null $urlEmail   the email address in the link
      * @param string|null $secretHash the signature of that address in the link
@@ -1151,7 +1152,7 @@ final class PublicController extends CommonFormController
             return [];
         }
 
-        return $this->leadRepository->getContactsByEmail($urlEmail);
+        return $this->leadRepository->getLeadsByFieldValue('email', $urlEmail);
     }
 
     /**
