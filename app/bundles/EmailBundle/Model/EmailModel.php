@@ -1547,7 +1547,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                         break 2;
                     }
 
-                    $this->sendModel->failEmail($error->getMessage());
+                    $this->sendModel->failEmail();
                 }
 
                 foreach ($contacts as $contact) {
@@ -1583,7 +1583,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                             break 3;
                         }
 
-                        $this->sendModel->failContactWithError($contact, $error->getMessage());
+                        $this->sendModel->failContactWithError($contact);
                     }
                 }
             }

@@ -196,24 +196,24 @@ class SendEmailToContact
     }
 
     /**
-     * Fails all the contacts of an email that could not be prepared.
+     * Fails all the contacts of an email that could not be prepared after an unexpected error.
      */
-    public function failEmail(string $errorMessage): void
+    public function failEmail(): void
     {
-        $this->emailEntityErrors = [$errorMessage];
+        $this->emailEntityErrors = [$this->translator->trans(MailHelper::UNEXPECTED_ERROR)];
         $this->emailEntityId     = null;
     }
 
     /**
      * Fails the contact after an unexpected error, so that the others still get the email.
      */
-    public function failContactWithError(array $contact, string $errorMessage): void
+    public function failContactWithError(array $contact): void
     {
         $this->contact = $contact;
         $this->mailer->removeQueuedRecipients();
 
         try {
-            $this->failContact(false, [$errorMessage]);
+            $this->failContact(false, [$this->translator->trans(MailHelper::UNEXPECTED_ERROR)]);
         } catch (FailedToSendToContactException) {
         }
     }
@@ -303,7 +303,10 @@ class SendEmailToContact
     {
         $failedEmailAddresses = $sendFailures['failures'];
         unset($sendFailures['failures']);
-        $error = implode('; ', $sendFailures);
+        $error = implode('; ', array_map(
+            fn (mixed $message): mixed => MailHelper::UNEXPECTED_ERROR === $message ? $this->translator->trans($message) : $message,
+            $sendFailures
+        ));
 
         $failedContactIds = $this->mailer->getFailedContactIds();
 

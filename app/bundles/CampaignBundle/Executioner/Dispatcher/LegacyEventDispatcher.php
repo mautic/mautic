@@ -19,6 +19,7 @@ use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * @deprecated 2.13.0 to be removed in 3.0; BC support for old listeners
@@ -33,11 +34,12 @@ class LegacyEventDispatcher
         private LoggerInterface $logger,
         private ContactTracker $contactTracker,
         private EntityManagerInterface $entityManager,
+        private TranslatorInterface $translator,
     ) {
     }
 
     /**
-     * An error for one contact fails that contact only. When it closes the entity manager, the contacts after it get no result, because nothing more can be saved.
+     * An error for one contact fails that contact only. It can contain private details, so its message only goes to the log. When it closes the entity manager, the contacts after it get no result, because nothing more can be saved.
      */
     public function dispatchCustomEvent(
         AbstractEventAccessor $config,
@@ -86,7 +88,7 @@ class LegacyEventDispatcher
                     $error->getMessage(),
                 ));
 
-                $result = ['result' => false, 'errors' => $error->getMessage()];
+                $result = ['result' => false, 'errors' => $this->translator->trans('mautic.core.error.unexpected')];
             }
 
             // To know this log has been executed

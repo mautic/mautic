@@ -62,7 +62,12 @@ class MailHelper
 
     public const EMAIL_TYPE_MARKETING     = 'marketing';
 
-    private const DEFAULT_BODY            = [
+    /**
+     * Translation key that stands for an unexpected error, because its message can contain private details and only goes to the log.
+     */
+    public const UNEXPECTED_ERROR         = 'mautic.core.error.unexpected';
+
+    private const DEFAULT_BODY           = [
         'content'     => '',
         'contentType' => 'text/html',
         'charset'     => null,
@@ -610,7 +615,8 @@ class MailHelper
                     }
 
                     $flushed = false;
-                    $this->logError($error->getMessage());
+                    $this->logger->error('[MAIL ERROR] '.$error->getMessage(), ['exception' => $error]);
+                    $this->errors[]           = self::UNEXPECTED_ERROR;
                     $this->errors['failures'] = array_keys($metadatum['contacts']);
                 }
 
