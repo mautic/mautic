@@ -353,18 +353,20 @@ final class MailHelperTest extends TestCase
 
     public function testSplitQueueBySenderSendsOneMessagePerFlush(): void
     {
-        $transport      = new BatchTransport();
-        $mailer         = $this->createMailHelperWithQueuedContacts($transport);
-        $emailAddresses = [];
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithQueuedContacts($transport);
+        $senders   = [];
+        $this->assertSame('owner1@owner.com|owner 1', $mailer->getLastQueuedSender());
 
-        foreach ($mailer->splitQueueBySender() as $emailAddressesOfSender) {
-            $emailAddresses[] = $emailAddressesOfSender;
+        foreach ($mailer->splitQueueBySender() as $sender) {
+            $senders[] = $sender;
             $mailer->flushQueue([]);
 
-            $this->assertSame($emailAddresses, array_map(array_keys(...), $transport->getMetadatas()));
+            $this->assertCount(count($senders), $transport->getMetadatas());
         }
 
-        $this->assertSame([['contact1@somewhere.com', 'contact4@somewhere.com'], ['contact2@somewhere.com'], ['contact3@somewhere.com']], $emailAddresses);
+        $this->assertSame(['owner1@owner.com|owner 1', 'nobody@nowhere.com|No Body', 'owner2@owner.com|owner 2'], $senders);
+        $this->assertSame([['contact1@somewhere.com', 'contact4@somewhere.com'], ['contact2@somewhere.com'], ['contact3@somewhere.com']], array_map(array_keys(...), $transport->getMetadatas()));
         $this->assertSame([], $mailer->metadata);
     }
 
@@ -373,7 +375,7 @@ final class MailHelperTest extends TestCase
         $transport = new BatchTransport();
         $mailer    = $this->createMailHelperWithQueuedContacts($transport);
 
-        foreach ($mailer->splitQueueBySender() as $emailAddresses) {
+        foreach ($mailer->splitQueueBySender() as $sender) {
             $mailer->flushQueue([]);
             break;
         }

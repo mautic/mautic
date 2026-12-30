@@ -87,6 +87,26 @@ final class StoppedSendFunctionalTest extends MauticMysqlTestCase
         $this->assertEqualsCanonicalizing($emailAddresses, $this->getAddressesWithStat($email));
     }
 
+    /**
+     * The second contact has the address of the first one, but gets the message of another sender.
+     */
+    public function testContactOfTheNextSenderStaysPendingWithAnAddressThatIsUsedTwice(): void
+    {
+        self::getContainer()->set('mailer.mailer', new Mailer(new BatchTransport(false, self::CONTACTS + 1)));
+        $segment = $this->createSegmentWithContacts();
+        $this->giveContactsTwoOwners();
+        [$firstContact, $secondContact] = $this->em->getRepository(Lead::class)->findBy([], ['id' => 'ASC'], 2);
+        $secondContact->setEmail($firstContact->getEmail());
+        $this->em->persist($secondContact);
+        $this->em->flush();
+        $email = $this->createEmail($segment);
+
+        $emailAddresses = $this->sendUntilMessage(1, $email, $segment);
+
+        $this->assertContains($firstContact->getEmail(), $emailAddresses);
+        $this->assertEqualsCanonicalizing($emailAddresses, $this->getAddressesWithStat($email));
+    }
+
     public function testContactsOfASenderWhoseMessageFailedStayPending(): void
     {
         self::getContainer()->set('mailer.mailer', new Mailer(new BatchTransport(true)));
