@@ -99,7 +99,7 @@ final class EntityExportCommand extends ModeratedCommand
         if ($input->getOption('json-only')) {
             $output->writeln($jsonOutput);
         } elseif ($input->getOption('zip-file')) {
-            $resolvedPath = '';
+            $resolvedPath = sys_get_temp_dir();
             if ($customPath) {
                 $resolvedPath = $this->resolveAndValidatePath($customPath, $output);
                 if (null === $resolvedPath) {
