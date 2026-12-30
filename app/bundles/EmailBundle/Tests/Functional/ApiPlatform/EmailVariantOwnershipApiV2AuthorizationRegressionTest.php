@@ -67,7 +67,10 @@ final class EmailVariantOwnershipApiV2AuthorizationRegressionTest extends Owners
         yield 'PUT the content of a foreign email' => ['PUT', '{own}', $newEmail];
         yield 'PUT a foreign email into the own variants' => ['PUT', '{own}', ['name' => 'New', 'subject' => 'New', 'variantChildren' => ['{foreign}']]];
         yield 'PUT a foreign email beside a stored foreign variant' => ['PUT', '{own}', ['name' => 'New', 'subject' => 'New', 'variantChildren' => ['{foreignVariant}', '{foreign}']]];
-        yield 'PUT a stored foreign variant into a new variant' => ['PUT', '{own}', ['name' => 'New', 'subject' => 'New', 'variantChildren' => [['name' => 'New', 'subject' => 'New', 'variantChildren' => ['{foreignVariant}']]]]];
+
+        $newVariant = ['name' => 'New', 'subject' => 'New', 'variantParent' => '{own}', 'variantSettings' => ['weight' => 20], 'variantChildren' => ['{foreignVariant}']];
+
+        yield 'PUT a stored foreign variant into a new variant' => ['PUT', '{own}', ['name' => 'New', 'subject' => 'New', 'variantChildren' => [$newVariant]]];
     }
 
     /**
