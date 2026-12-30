@@ -511,11 +511,11 @@ final class PublicController extends AbstractFormController
         // The visitor is only looked up when the click is tracked, since the lookup stores their IP address.
         $isRequestTrackable   = $ipLookupHelper->isRequestTrackable();
         $isClickTrackable     = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
-        $clickthrough         = $this->decodeClickthrough($ct);
-        $isClickthroughBroken = $isClickTrackable && null !== $ct && '' !== $ct && [] === $clickthrough;
+        [$clickthrough, $clickthroughError] = $this->decodeClickthrough($ct);
+        $isClickthroughBroken               = $isClickTrackable && null !== $clickthroughError;
 
         if ($isClickthroughBroken) {
-            $logger->warning('Invalid clickthrough value: '.$this->getClickthroughError($ct), ['redirectId' => $redirectId]);
+            $logger->warning('Invalid clickthrough value: '.$clickthroughError, ['redirectId' => $redirectId]);
             $isClickTrackable = false;
         }
 
@@ -574,37 +574,27 @@ final class PublicController extends AbstractFormController
     }
 
     /**
-     * @return array<string, mixed>
+     * Returns the decoded value and, when a value was sent that gives nothing, the reason. The value and the message of the exception stay out of the reason, because they can hold the IDs of a contact and a message.
+     *
+     * @return array{array<string, mixed>, ?string}
      */
     private function decodeClickthrough(mixed $ct): array
     {
-        if (!is_string($ct) || '' === $ct) {
-            return [];
+        if (null === $ct || '' === $ct) {
+            return [[], null];
         }
 
-        try {
-            return ClickthroughHelper::decodeArrayFromUrl($ct);
-        } catch (InvalidDecodedStringException) {
-            return [];
-        }
-    }
-
-    /**
-     * Says why a clickthrough value gives nothing. The value and the message of the exception stay out, because they can hold the IDs of a contact and a message.
-     */
-    private function getClickthroughError(mixed $ct): string
-    {
         if (!is_string($ct)) {
-            return 'it is a list';
+            return [[], 'it is a list'];
         }
 
         try {
-            ClickthroughHelper::decodeArrayFromUrl($ct);
+            $clickthrough = ClickthroughHelper::decodeArrayFromUrl($ct);
         } catch (InvalidDecodedStringException) {
-            return 'it is not a serialized array';
+            return [[], 'it is not a serialized array'];
         }
 
-        return 'it is empty';
+        return [$clickthrough, [] === $clickthrough ? 'it is empty' : null];
     }
 
     /**
