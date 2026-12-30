@@ -190,17 +190,28 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
     public function testResumeCommandReportsNoEventThatRanInTheNextBatch(): void
     {
         $this->createStuckEvents();
-        self::getContainer()->get(EventDispatcherInterface::class)->addListener(JobExtendTimeEvent::class, function (): void {
-            if ($this->otherConnection->isTransactionActive()) {
-                $this->otherConnection->rollBack();
-            }
-        });
+        $this->releaseContactAfterTheFirstBatch();
 
         $this->lockContact($this->contacts[1]);
         $commandTester = $this->resumeCampaign(['--batch-limit' => 2]);
 
         $this->assertSame([10, 10, 10], $this->getPoints());
         $this->assertStringNotContainsString('did not run', $commandTester->getDisplay());
+        $commandTester->assertCommandIsSuccessful();
+    }
+
+    /**
+     * The first event of the contact runs at its second try, so the second event has to run too.
+     */
+    public function testResumeCommandWithOneEventPerBatchRunsAllEventsOfAReleasedContact(): void
+    {
+        $this->createStuckEvents(2);
+        $this->releaseContactAfterTheFirstBatch();
+
+        $this->lockContact($this->contacts[0]);
+        $commandTester = $this->resumeCampaign(['--batch-limit' => 1]);
+
+        $this->assertSame([20, 20, 20], $this->getPoints());
         $commandTester->assertCommandIsSuccessful();
     }
 
@@ -214,6 +225,15 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         $this->assertSame([20, 0, 20], $this->getPoints());
         $this->assertStringContainsString('did not run, because another process keeps', $commandTester->getDisplay());
         $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
+    }
+
+    private function releaseContactAfterTheFirstBatch(): void
+    {
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(JobExtendTimeEvent::class, function (): void {
+            if ($this->otherConnection->isTransactionActive()) {
+                $this->otherConnection->rollBack();
+            }
+        });
     }
 
     /**
