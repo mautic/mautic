@@ -571,11 +571,11 @@ class ImportModel extends FormModel
     }
 
     /**
-     * Returns a unique name of a CSV file based on time.
+     * Returns a unique name of a CSV file. It has a random part, because two users can open the import page in the same second.
      */
     public function getUniqueFileName(): string
     {
-        return (new DateTimeHelper())->toUtcString('YmdHis').'.csv';
+        return sprintf('%s_%s.csv', (new DateTimeHelper())->toUtcString('YmdHis'), bin2hex(random_bytes(8)));
     }
 
     /**

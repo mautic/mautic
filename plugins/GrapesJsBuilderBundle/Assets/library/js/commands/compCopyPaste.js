@@ -41,11 +41,24 @@ export default class CompCopyPaste {
   }
 
   newCopy(selected) {
-    window.localStorage.setItem(this.storage_key, JSON.stringify(selected));
+    try {
+      window.localStorage.setItem(CompCopyPaste.storage_key, JSON.stringify(selected));
+    } catch {
+      // Storage may be unavailable or full; clear so an older entry is not pasted.
+      this.clearCopy();
+    }
+  }
+
+  clearCopy() {
+    try {
+      window.localStorage.removeItem(CompCopyPaste.storage_key);
+    } catch {
+      // Storage may be unavailable; clearing a stale clipboard is best effort.
+    }
   }
 
   newPaste(selected) {
-    let components = JSON.parse(window.localStorage.getItem(this.storage_key));
+    let components = JSON.parse(window.localStorage.getItem(CompCopyPaste.storage_key));
     if (components) {
       if (selected && selected.attributes.type !== 'wrapper') {
         const index = selected.index();
@@ -106,16 +119,21 @@ export default class CompCopyPaste {
       const selected = this.getStyles([...ed.getSelectedAll()]);
       // In MJML mode, multi-select copy is scoped to sections, wrappers, and heroes;
       // mixed selections are allowed in the canvas, but any other type is silently
-      // dropped here. Other modes (e.g. landing pages, which have no MJML types)
-      // keep the original behaviour of copying any copyable component.
+      // dropped here. A single selection may be any copyable MJML component so text,
+      // images, buttons, and other content blocks can still be copied. Other modes
+      // (e.g. landing pages, which have no MJML types) keep the original behaviour of
+      // copying any copyable component.
       const copyableTypes = new Set(['mj-section', 'mj-wrapper', 'mj-hero']);
-      const isMjmlMode = ContentService.isMjmlMode(ed);
+      const isMjmlMultiSelect = ContentService.isMjmlMode(ed) && selected.length > 1;
       let filteredSelected = selected.filter(
-        (item) => item.attributes.copyable && (!isMjmlMode || copyableTypes.has(item.get('type')))
+        (item) =>
+          item.attributes.copyable && (!isMjmlMultiSelect || copyableTypes.has(item.get('type')))
       );
       if (filteredSelected.length) {
         filteredSelected = this.sortByDocumentOrder(filteredSelected);
         this.newCopy(filteredSelected);
+      } else {
+        this.clearCopy();
       }
     });
 
