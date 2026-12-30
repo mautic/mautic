@@ -240,6 +240,87 @@ final class PutProcessorTest extends MauticMysqlTestCase
         $this->assertNotInstanceOf(WebhookQueue::class, $this->em->find(WebhookQueue::class, $deliveries['mautic.lead_post_delete']->getId()));
     }
 
+    /**
+     * @return iterable<string, array{array<string, string[]>}>
+     */
+    public static function provideChildren(): iterable
+    {
+        yield 'the request leaves them out' => [[]];
+        yield 'the request sends empty lists' => [['translationChildren' => [], 'variantChildren' => []]];
+        yield 'the request sends another email' => [['translationChildren' => ['other'], 'variantChildren' => ['other']]];
+    }
+
+    /**
+     * A translation and a variant name their parent themselves. The response has to show the same children as the database.
+     *
+     * @param array<string, string[]> $children
+     */
+    #[DataProvider('provideChildren')]
+    public function testPutLeavesTheTranslationsAndVariantsOfAnEmail(array $children): void
+    {
+        $emails = [];
+        foreach (['parent', 'translation', 'variant', 'otherParent', 'other'] as $name) {
+            $emails[$name] = new Email();
+            $emails[$name]->setName($name);
+            $emails[$name]->setSubject('Subject');
+        }
+        $emails['translation']->setTranslationParent($emails['parent']);
+        $emails['variant']->setVariantParent($emails['parent']);
+        $emails['other']->setTranslationParent($emails['otherParent']);
+        $emails['other']->setVariantParent($emails['otherParent']);
+        $emails['other']->setVariantSettings(['weight' => 10]);
+        $this->saveAndClear(...array_values($emails));
+
+        $address   = '/api/v2/emails/'.$emails['parent']->getId();
+        $addresses = array_map(static fn (Email $email): string => '/api/v2/emails/'.$email->getId(), $emails);
+        $this->sendPut($address, ['name' => 'New name', 'subject' => 'Subject'] + array_map(
+            static fn (array $names): array => array_map(static fn (string $name): string => $addresses[$name], $names),
+            $children
+        ));
+        $putResponse = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->client->request('GET', $address, [], [], ['HTTP_ACCEPT' => 'application/ld+json']);
+        $getResponse = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        foreach (['translationChildren' => 'translation', 'variantChildren' => 'variant'] as $field => $name) {
+            $this->assertCount(1, $putResponse[$field]);
+            $this->assertSame($getResponse[$field], $putResponse[$field]);
+            $this->assertStringContainsString($addresses[$name].'"', json_encode($putResponse[$field], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+        }
+
+        $this->em->clear();
+        $otherEmail = $this->em->find(Email::class, $emails['other']->getId());
+        $this->assertInstanceOf(Email::class, $otherEmail);
+        $this->assertSame($emails['otherParent']->getId(), $otherEmail->getTranslationParent()?->getId());
+        $this->assertSame($emails['otherParent']->getId(), $otherEmail->getVariantParent()?->getId());
+        $this->assertSame('New name', $this->em->find(Email::class, $emails['parent']->getId())?->getName());
+    }
+
+    /**
+     * A PUT saves only its own record. The response must not show a new title that the translation did not get.
+     */
+    public function testPutShowsTheStoredTitleOfATranslation(): void
+    {
+        $page = new Page();
+        $page->setTitle('Page');
+        $page->setAlias('page');
+        $translation = new Page();
+        $translation->setTitle('Translation');
+        $translation->setAlias('translation');
+        $translation->setTranslationParent($page);
+        $this->saveAndClear($page, $translation);
+
+        $this->sendPut('/api/v2/pages/'.$page->getId(), [
+            'title'               => 'New title',
+            'alias'               => 'page',
+            'translationChildren' => [['@id' => '/api/v2/pages/'.$translation->getId(), 'title' => 'New translation title']],
+        ]);
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('New title', $response['title']);
+        $this->assertSame(['Translation'], array_column($response['translationChildren'], 'title'));
+        $this->assertSame('Translation', $this->em->find(Page::class, $translation->getId())?->getTitle());
+    }
+
     public function testPutKeepsAValueWhenTheSetterDoesNotTakeNull(): void
     {
         $group = new Group();
