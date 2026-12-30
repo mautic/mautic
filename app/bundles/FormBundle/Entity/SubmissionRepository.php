@@ -5,6 +5,7 @@ namespace Mautic\FormBundle\Entity;
 use Doctrine\Common\Collections\Order;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
 use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
@@ -24,7 +25,7 @@ class SubmissionRepository extends CommonRepository
      */
     public function saveEntity($entity, $flush = true): void
     {
-        parent::saveEntity($entity, $flush);
+        $this->saveWithLockedForm($entity, $flush);
 
         // add the results
         $results                  = $entity->getResults();
@@ -45,6 +46,19 @@ class SubmissionRepository extends CommonRepository
 
             $this->_em->getConnection()->insert($this->getResultsTableName($form->getId(), $form->getAlias()), $results);
         }
+    }
+
+    /**
+     * Locks the form before the submission is inserted, because SubmissionSubscriber changes the count of the form in the
+     * same transaction. Without this lock, two submissions of one form that are both inserted wait for each other, and
+     * the database stops one of them with a deadlock.
+     */
+    private function saveWithLockedForm(Submission $submission, bool $flush): void
+    {
+        $this->getEntityManager()->getConnection()->transactional(function () use ($submission, $flush): void {
+            $this->getEntityManager()->lock($submission->getForm(), LockMode::PESSIMISTIC_WRITE);
+            parent::saveEntity($submission, $flush);
+        });
     }
 
     public function getEntities(array $args = [])
