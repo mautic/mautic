@@ -341,14 +341,14 @@ class WebhookModel extends FormModel
                 throw new \ErrorException($webhook->getWebhookUrl().' returned '.$responseStatusCode.' with payload: '.json_encode($payload));
             }
         } catch (\Exception $e) {
-            $message   = $e->getMessage();
-            $isStopped = !$this->disableAutoUnpublish && !$webhook->wasModifiedRecently() && $this->hasReachedFailureLimit($webhook, $logged);
-            if ($isStopped) {
+            $message        = $e->getMessage();
+            $isLimitReached = !$this->disableAutoUnpublish && !$webhook->wasModifiedRecently() && $this->hasReachedFailureLimit($webhook, $logged);
+            if ($isLimitReached && $webhook->getIsPublished()) {
                 $this->killWebhook($webhook);
                 $message .= ' '.$this->translator->trans('mautic.webhook.killed', ['%limit%' => $this->getFailureLimit()]);
             }
 
-            if ($isStopped || $this->isSick($webhook)) {
+            if ($isLimitReached || $this->isSick($webhook)) {
                 $this->markWebhookUnHealthy($webhook, $e->getMessage());
             } else {
                 $this->markWebhookHealthy($webhook);
@@ -411,9 +411,9 @@ class WebhookModel extends FormModel
             return false;
         }
 
-        $failures = $this->logRepository->countFailuresSinceLastSuccess((int) $webhook->getId()) + ($isCurrentFailureLogged ? 0 : 1);
+        $loggedFailureLimit = $isCurrentFailureLogged ? $failureLimit : $failureLimit - 1;
 
-        return $failures >= $failureLimit;
+        return $loggedFailureLimit === $this->logRepository->countFailuresInNewestLogs((int) $webhook->getId(), $loggedFailureLimit);
     }
 
     /**
