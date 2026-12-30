@@ -21,6 +21,7 @@ use Mautic\CoreBundle\Helper\Chart\LineChart;
 use Mautic\CoreBundle\Helper\Chart\PieChart;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
+use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\ThemeHelperInterface;
 use Mautic\CoreBundle\Helper\UserHelper;
@@ -45,6 +46,7 @@ use Mautic\EmailBundle\Event\EmailOpenEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Exception\EmailCouldNotBeSentException;
 use Mautic\EmailBundle\Exception\FailedToSendToContactException;
+use Mautic\EmailBundle\Form\Type\ConfigType;
 use Mautic\EmailBundle\Form\Type\EmailType;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
@@ -1517,6 +1519,36 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
 
         return $singleEmail ? $success : $failedContacts;
+    }
+
+    /**
+     * Tells whether the email has a stored plain text that no longer fits the body, because the body was edited before the send.
+     */
+    public function isPlainTextOutdated(Email $storedEmail, string $body): bool
+    {
+        if (!$storedEmail->getPlainText()) {
+            return false;
+        }
+
+        $storedBody = (string) $storedEmail->getCustomHtml();
+        if ($this->coreParametersHelper->get(ConfigType::MINIFY_EMAIL_HTML)) {
+            $storedBody = InputHelper::minifyHTML($storedBody);
+        }
+
+        return $this->getComparableHtml($storedBody) !== $this->getComparableHtml($body);
+    }
+
+    /**
+     * Removes the white space that a reader does not see, because the editor can remove it too. The texts of the pre elements are shown as they are written, so they are returned unchanged beside it.
+     *
+     * @return array{string, string[]}
+     */
+    private function getComparableHtml(string $html): array
+    {
+        $html = str_replace("\r", '', $html);
+        preg_match_all('#<pre\b[^>]*>(.*?)</pre>#is', $html, $preElements);
+
+        return [InputHelper::minifyHTML($html), $preElements[1]];
     }
 
     /**
