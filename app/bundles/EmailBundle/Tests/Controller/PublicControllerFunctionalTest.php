@@ -326,8 +326,9 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
      */
     public function testOpenedLinkWithASuffixInTheAddressUnsubscribesOneContactWithoutIt(): void
     {
-        $this->createLead();
+        $this->createLead()->setLastActive(new \DateTime('2026-01-02'));
         $lastContact = $this->createLead();
+        $lastContact->setLastActive(new \DateTime('2026-01-01'));
         $this->em->flush();
 
         $this->client->request(Request::METHOD_GET, '/email/unsubscribe/deleted-stat-hash/john+news@doe.email/'.$this->getSecretHash('john+news@doe.email'));
