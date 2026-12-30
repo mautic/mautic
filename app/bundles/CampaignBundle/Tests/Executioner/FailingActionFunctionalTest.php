@@ -48,6 +48,9 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
     protected function setUp(): void
     {
         $this->useCleanupRollback = !str_contains((string) $this->dataName(), 'failed query');
+        if ('testLastContactIsExecutedInALaterRunWithoutRetries' === $this->name()) {
+            $this->configParams['campaign_time_wait_on_event_false'] = 'null';
+        }
 
         parent::setUp();
     }
@@ -119,6 +122,46 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
             'after'   => 'done, next action done',
         ], $this->getSteps());
         $this->assertSame(['before' => $isPassedAtTheEnd ? 2 : 1, 'failing' => 2, 'after' => 1], $this->numberOfCalls);
+    }
+
+    /**
+     * The action did not run for the last contact, because the error came after the results of the others. A later run executes it, also when failed actions are not tried again.
+     */
+    public function testLastContactIsExecutedInALaterRunWithoutRetries(): void
+    {
+        [$type, $eventName] = self::IN_A_GROUP;
+        $this->createCampaignWithContacts($type, false);
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener($eventName, function (PendingEvent $event): void {
+            if ($event->getEvent()->getId() !== $this->action->getId()) {
+                return;
+            }
+
+            foreach ($event->getPending() as $log) {
+                $name = $log->getLead()->getFirstname();
+                if ('after' === $name && 1 < $event->getPending()->count()) {
+                    throw new \RuntimeException('Made up');
+                }
+
+                ++$this->numberOfCalls[$name];
+                $event->pass($log);
+            }
+
+            $event->stopPropagation();
+        }, 9999);
+
+        $this->runCampaign();
+
+        $this->assertSame([
+            'before'  => 'done, next action done',
+            'failing' => 'done, next action done',
+            'after'   => 'waits',
+        ], $this->getSteps());
+
+        $this->endWaitTime();
+        $this->runCampaign();
+
+        $this->assertSame(array_fill_keys(['before', 'failing', 'after'], 'done, next action done'), $this->getSteps());
+        $this->assertSame(['before' => 1, 'failing' => 1, 'after' => 1], $this->numberOfCalls);
     }
 
     /**
