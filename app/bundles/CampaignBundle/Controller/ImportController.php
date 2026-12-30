@@ -373,6 +373,7 @@ final class ImportController extends AbstractFormController
             'viewParameters' => [
                 'importProgress'  => 100,
                 'importSummary'   => $importSummary,
+                'skippedFiles'    => $importHelper->getSkippedFilePaths(),
                 'mauticContent'   => 'campaignImport',
             ],
             'contentTemplate' => '@MauticCampaign/Import/progress.html.twig',
@@ -385,7 +386,7 @@ final class ImportController extends AbstractFormController
     private function analyzeData(ImportHelper $importHelper, string $fullPath): array
     {
         try {
-            $fileData = $importHelper->readZipFile($fullPath);
+            $fileData = $importHelper->readZipFileWithoutAssets($fullPath);
         } catch (\RuntimeException $e) {
             $this->logger->error($e->getMessage());
             $this->removeImportFile($fullPath);

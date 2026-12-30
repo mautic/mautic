@@ -75,6 +75,9 @@ final readonly class ResourceInstaller implements ResourceInstallerInterface
             // Extract through the shared import path so packaged assets (e.g. email
             // builder images) are restored to the media dir before the import events run.
             $fileData = $this->importHelper->readZipFile($zipPath);
+            foreach ($this->importHelper->getSkippedFilePaths() as $skippedFile) {
+                $this->logger->warning('The image '.$skippedFile.' of the resource '.$packageName.' was not installed, because it is not a valid SVG file or is too large.');
+            }
 
             // Wrap in array if not already (EntityImportEvent expects a list of entity groups)
             if (!isset($fileData[0])) {

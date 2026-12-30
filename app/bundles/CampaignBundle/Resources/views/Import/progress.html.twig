@@ -106,6 +106,12 @@
                     {% else %}
                         <h4 class="text-success">{{ 'mautic.campaign.campaign.import.finished'|trans }}</h4>
 
+                        {% for skippedFile in skippedFiles|default([]) %}
+                            <h4 class="text-warning pa-12">
+                                {{ 'mautic.campaign.campaign.import.file_skipped'|trans({'%file%': skippedFile}) }}
+                            </h4>
+                        {% endfor %}
+
                         {% for group in importSummary %}
                             {% if group.update is defined and 'email' in group.update|keys %}
                                 {% set emailName = group.update['email'].names[0] %}

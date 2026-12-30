@@ -44,6 +44,11 @@ class ImportHelper
      */
     private array $importedFilePaths = [];
 
+    /**
+     * @var string[]
+     */
+    private array $skippedFilePaths = [];
+
     public function __construct(
         private readonly PathsHelper $pathsHelper,
         private readonly CoreParametersHelper $coreParametersHelper,
@@ -61,6 +66,18 @@ class ImportHelper
     }
 
     /**
+     * Returns the paths in the "assets" folder of the last archive whose SVG image was not copied, because it is not valid or too large.
+     *
+     * @return string[]
+     */
+    public function getSkippedFilePaths(): array
+    {
+        return $this->skippedFilePaths;
+    }
+
+    /**
+     * Returns the entity data of an archive and copies its assets to the upload directory.
+     *
      * @return array<string, mixed>
      *
      * @throws \RuntimeException If the ZIP file cannot be opened or JSON is invalid
@@ -68,7 +85,35 @@ class ImportHelper
     public function readZipFile(string $filePath): array
     {
         $this->importedFilePaths = [];
+        $this->skippedFilePaths  = [];
 
+        [$entityData, $assetPaths] = $this->extractZipFile($filePath);
+        $this->copyAssetsToUploadDir($this->pathsHelper->getTemporaryPath().'/assets/', $assetPaths);
+
+        return $entityData;
+    }
+
+    /**
+     * Returns the entity data of an archive for a preview, so nothing in the upload directory changes.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws \RuntimeException If the ZIP file cannot be opened or JSON is invalid
+     */
+    public function readZipFileWithoutAssets(string $filePath): array
+    {
+        return $this->extractZipFile($filePath)[0];
+    }
+
+    /**
+     * Checks an archive, extracts it to the temporary directory and returns its entity data and the paths in its "assets" folder.
+     *
+     * @return array{array<string, mixed>, string[]}
+     *
+     * @throws \RuntimeException If the ZIP file cannot be opened or JSON is invalid
+     */
+    private function extractZipFile(string $filePath): array
+    {
         // Use Mautic setting, instead of sys_get_temp_dir. The latter is considered unsafe, because other processes are able to read from the dir.
         $tempDir      = $this->pathsHelper->getTemporaryPath();
         $zip          = new \ZipArchive();
@@ -263,9 +308,7 @@ class ImportHelper
             throw new \RuntimeException('Invalid JSON: the file holds no list of entities.');
         }
 
-        $this->copyAssetsToUploadDir($tempDir.'/assets/', $assetPaths);
-
-        return $jsonData;
+        return [$jsonData, $assetPaths];
     }
 
     /**
@@ -287,7 +330,13 @@ class ImportHelper
                 throw new \RuntimeException(sprintf('Failed to create directory: %s', $dirPath));
             }
 
-            if ($isDirectory || (in_array(strtolower(pathinfo($assetPath, PATHINFO_EXTENSION)), self::SVG_EXTENSIONS, true) && !$this->removeScriptsFromSvg($sourcePath))) {
+            if ($isDirectory) {
+                continue;
+            }
+
+            if (in_array(strtolower(pathinfo($assetPath, PATHINFO_EXTENSION)), self::SVG_EXTENSIONS, true) && !$this->removeScriptsFromSvg($sourcePath)) {
+                $this->skippedFilePaths[] = $assetPath;
+
                 continue;
             }
 

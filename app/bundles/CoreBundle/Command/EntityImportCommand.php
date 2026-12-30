@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\ImportHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -82,6 +83,9 @@ final class EntityImportCommand extends ModeratedCommand
         }
 
         $output->writeln('<info>Campaign data imported successfully.</info>');
+        foreach ($this->importHelper->getSkippedFilePaths() as $skippedFile) {
+            $output->writeln('<comment>The image '.OutputFormatter::escape($skippedFile).' was not imported, because it is not a valid SVG file or is too large.</comment>');
+        }
 
         return self::SUCCESS;
     }
