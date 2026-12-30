@@ -54,7 +54,7 @@ class SendEmailToContact
     {
         // Flushes the batch in case of using API mailers
         if ($this->emailEntityId) {
-            $this->mailer->flushQueue();
+            $this->mailer->flushQueue($this->getRecipientTypesToClear());
             if ($sendFailures = $this->mailer->getErrors()) {
                 // Check to see if failed recipients were stored by the transport
                 if (!empty($sendFailures['failures'])) {
@@ -68,6 +68,18 @@ class SendEmailToContact
         }
 
         return $this;
+    }
+
+    /**
+     * The CC and BCC addresses stay for the next batch of the email. They are only cleared when they fill a batch without any contact, because no contact could join a batch otherwise.
+     *
+     * @return string[]
+     */
+    private function getRecipientTypesToClear(): array
+    {
+        $hasContacts = [] !== $this->mailer->metadata;
+
+        return $hasContacts ? ['To'] : ['To', 'Cc', 'Bcc'];
     }
 
     /**
