@@ -207,6 +207,10 @@ final readonly class ImportContactSubscriber implements EventSubscriberInterface
                 'isRequired'  => true,
             ]);
 
+            if (in_array('company', $matchedFields, true)) {
+                unset($companyRequiredFields['companyname']);
+            }
+
             $companyMissingRequiredFields = array_diff_key($companyRequiredFields, array_flip($matchedFields));
 
             if (count($companyMissingRequiredFields)) {
