@@ -320,7 +320,7 @@ final class PublicController extends CommonFormController
                 if ($hasStat) {
                     $message = $this->getUnsubscribeMessage($idHash, $model, $stat);
                 } elseif ($lead && $lead instanceof Lead) {
-                    $message = $this->getUnsubscribeMessageLead($idHash, $model, $contacts, $urlEmail);
+                    $message = $this->getUnsubscribeMessageForContacts($idHash, $model, $contacts, $urlEmail);
                 }
             } elseif ($lead) {
                 $params = ['idHash' => $idHash, 'urlEmail' => $urlEmail];
@@ -970,19 +970,24 @@ final class PublicController extends CommonFormController
         return $this->leadRepository->getLeadByEmail($email);
     }
 
-    public function getUnsubscribeMessage(string $idHash, EmailModel $model, Stat $stat): string
+    public function getUnsubscribeMessage(string $idHash, $model, $stat): string
     {
         $model->unsubscribeStatRecipient($stat);
 
         return $this->getUnsubscribeText($stat->getEmailAddress(), $idHash);
     }
 
+    public function getUnsubscribeMessageLead(string $idHash, EmailModel $model, Lead $lead, string $urlEmail): string
+    {
+        return $this->getUnsubscribeMessageForContacts($idHash, $model, [$lead], $urlEmail);
+    }
+
     /**
-     * Unsubscribes every contact with the address of the link and returns the text for the page.
+     * Unsubscribes the contacts with the address of the link and returns the text for the page.
      *
      * @param Lead[] $contacts
      */
-    public function getUnsubscribeMessageLead(string $idHash, EmailModel $model, array $contacts, string $urlEmail): string
+    private function getUnsubscribeMessageForContacts(string $idHash, EmailModel $model, array $contacts, string $urlEmail): string
     {
         $model->unsubscribeContacts($contacts);
 
