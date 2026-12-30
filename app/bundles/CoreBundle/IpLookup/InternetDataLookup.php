@@ -8,7 +8,16 @@ final class InternetDataLookup extends AbstractRemoteDataLookup
 {
     public function getAttribution(): string
     {
-        return '<a href="https://internetdata.io/" target="_blank">InternetData</a> needs a free API key from <a href="https://app.internetdata.io/" target="_blank">app.internetdata.io</a>. See its <a href="https://internetdata.io/terms" target="_blank">terms</a> and <a href="https://internetdata.io/privacy" target="_blank">privacy policy</a>.';
+        return 'mautic.core.ip_lookup.internetdata.attribution';
+    }
+
+    /**
+     * A free key answers the country without a city, so a saved country is enough. Otherwise every
+     * visit from the same address would spend another lookup of the key's quota.
+     */
+    public function hasSufficientDetails(array $details): bool
+    {
+        return !empty($details['country']) || parent::hasSufficientDetails($details);
     }
 
     protected function shouldPerformLookup(): bool
@@ -20,6 +29,14 @@ final class InternetDataLookup extends AbstractRemoteDataLookup
         }
 
         return true;
+    }
+
+    protected function lookup(): void
+    {
+        // The service instance is reused, so a failed lookup must not keep the previous address's details
+        $this->setDetails([]);
+
+        parent::lookup();
     }
 
     protected function getUrl(): string
@@ -39,22 +56,56 @@ final class InternetDataLookup extends AbstractRemoteDataLookup
     {
         $data = json_decode((string) $response, true);
 
-        if (!is_array($data)) {
-            return;
+        if (is_array($data)) {
+            $this->setDetails($data);
         }
+    }
 
-        $location = is_array($data['location'] ?? null) ? $data['location'] : [];
+    /**
+     * @param array<mixed> $data a decoded answer, or an empty array to clear every detail
+     */
+    private function setDetails(array $data): void
+    {
+        $location = $this->section($data, 'location');
 
-        $this->country   = $location['country_name'] ?? '';
-        $this->region    = $location['region'] ?? '';
-        $this->city      = $location['city'] ?? '';
-        $this->zipcode   = $location['postal_code'] ?? '';
-        $this->latitude  = $location['latitude'] ?? '';
-        $this->longitude = $location['longitude'] ?? '';
-        $this->timezone  = $location['timezone'] ?? '';
+        $this->country   = $this->text($location, 'country_name');
+        $this->region    = $this->text($location, 'region');
+        $this->city      = $this->text($location, 'city');
+        $this->zipcode   = $this->text($location, 'postal_code');
+        $this->latitude  = $this->coordinate($location, 'latitude');
+        $this->longitude = $this->coordinate($location, 'longitude');
+        $this->timezone  = $this->text($location, 'timezone');
 
-        // The network that announces the address, and the company that uses it, which only a key's full answers carry
-        $this->isp          = $data['asn']['name'] ?? '';
-        $this->organization = $data['company']['name'] ?? '';
+        // The network that announces the address, and the company that uses it, which only a paid plan's key answers
+        $this->isp          = $this->text($this->section($data, 'asn'), 'name');
+        $this->organization = $this->text($this->section($data, 'company'), 'name');
+    }
+
+    /**
+     * @param array<mixed> $data
+     *
+     * @return array<mixed>
+     */
+    private function section(array $data, string $key): array
+    {
+        return is_array($data[$key] ?? null) ? $data[$key] : [];
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    private function text(array $data, string $key): string
+    {
+        return is_string($data[$key] ?? null) ? $data[$key] : '';
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    private function coordinate(array $data, string $key): string|float
+    {
+        $value = $data[$key] ?? null;
+
+        return is_int($value) || is_float($value) ? (float) $value : '';
     }
 }
