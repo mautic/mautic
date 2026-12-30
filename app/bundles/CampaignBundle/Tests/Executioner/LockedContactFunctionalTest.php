@@ -204,19 +204,35 @@ final class LockedContactFunctionalTest extends MauticMysqlTestCase
         $commandTester->assertCommandIsSuccessful();
     }
 
+    public function testResumeCommandWithOneEventPerBatchGoesOnAfterTheLockedContact(): void
+    {
+        $this->createStuckEvents(2);
+
+        $this->lockContact($this->contacts[1]);
+        $commandTester = $this->resumeCampaign(['--batch-limit' => 1]);
+
+        $this->assertSame([20, 0, 20], $this->getPoints());
+        $this->assertStringContainsString('did not run, because another process keeps', $commandTester->getDisplay());
+        $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
+    }
+
     /**
-     * Creates two events of which all contacts did only the first one.
+     * Creates an event that all contacts did, and events after it that no contact did.
      */
-    private function createStuckEvents(): void
+    private function createStuckEvents(int $numberOfNextEvents = 1): void
     {
         $firstEvent = $this->createPointsEvent(1, 'immediate');
-        $nextEvent  = $this->createPointsEvent(2, 'immediate');
-        $nextEvent->setParent($firstEvent);
-        $nextEvent->setDateLinked(new \DateTime('-1 day'));
+        $nextEvents = [];
+        for ($i = 0; $i < $numberOfNextEvents; ++$i) {
+            $nextEvent = $this->createPointsEvent(2 + $i, 'immediate');
+            $nextEvent->setParent($firstEvent);
+            $nextEvent->setDateLinked(new \DateTime('-1 day'));
+            $nextEvents[] = $nextEvent;
+        }
         foreach ($this->contacts as $contact) {
             $this->createCampaignLeadEventLog($contact, $firstEvent, $this->campaign)->setDateTriggered(new \DateTime());
         }
-        $this->saveEvents($firstEvent, $nextEvent);
+        $this->saveEvents($firstEvent, ...$nextEvents);
     }
 
     private function saveEvents(Event ...$events): void
