@@ -28,6 +28,11 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 class EventScheduler
 {
+    /**
+     * The note that the date of a retry gets in the log.
+     */
+    private const RETRY_NOTE = 'Retry of a failed event';
+
     public function __construct(
         #[Autowire(service: 'monolog.logger.mautic')]
         private readonly LoggerInterface $logger,
@@ -101,7 +106,7 @@ class EventScheduler
      */
     public function rescheduleLogs(ArrayCollection $logs, \DateTimeInterface $toBeExecutedOn): void
     {
-        $this->saveTriggerDate($logs, $toBeExecutedOn);
+        $this->saveTriggerDate($logs, $toBeExecutedOn, 'Bulk rescheduling of events');
 
         $event  = $logs->first()->getEvent();
         $config = $this->collector->getEventConfig($event);
@@ -121,7 +126,7 @@ class EventScheduler
         $rescheduledLogs = new ArrayCollection();
         foreach ($logs as $key => $log) {
             try {
-                $this->saveTriggerDate(new ArrayCollection([$key => $log]), \DateTime::createFromInterface($this->getRescheduleDate($log)));
+                $this->saveTriggerDate(new ArrayCollection([$key => $log]), \DateTime::createFromInterface($this->getRescheduleDate($log)), self::RETRY_NOTE);
                 $this->optimisticLockService->resetVersion($log);
                 $rescheduledLogs->set($key, $log);
             } catch (IntervalNotConfiguredException) {
@@ -140,10 +145,10 @@ class EventScheduler
     /**
      * @param ArrayCollection|LeadEventLog[] $logs
      */
-    private function saveTriggerDate(ArrayCollection $logs, \DateTimeInterface $toBeExecutedOn): void
+    private function saveTriggerDate(ArrayCollection $logs, \DateTimeInterface $toBeExecutedOn, string $note): void
     {
         foreach ($logs as $log) {
-            $log->setTriggerDate($toBeExecutedOn, 'Bulk rescheduling of events');
+            $log->setTriggerDate($toBeExecutedOn, $note);
             $log->setDateQueued(null);
         }
 
@@ -258,17 +263,14 @@ class EventScheduler
     }
 
     /**
-     * Checks whether the step waits for a retry. The date of a retry is later than the one that the settings of the step give.
-     *
-     * @throws NotSchedulableException
+     * Checks whether the event waits for a retry that is not due yet. The note of its last date change tells a retry apart from an event that got a later date in another way, for example when the campaign was unpublished.
      */
     public function isWaitingForRetry(LeadEventLog $log, \DateTime $currentDateTime): bool
     {
-        $scheduledDateTime = $log->getTriggerDate();
+        $dateChanges    = $log->getMetadata()['triggerDateLog'] ?? [];
+        $lastDateChange = array_pop($dateChanges);
 
-        return null !== $scheduledDateTime
-            && $scheduledDateTime > $currentDateTime
-            && $scheduledDateTime > $this->validateExecutionDateTime($log, $currentDateTime);
+        return self::RETRY_NOTE === ($lastDateChange['note'] ?? null) && $log->getTriggerDate() > $currentDateTime;
     }
 
     /**
