@@ -9,9 +9,12 @@ use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Enum\RepublishBehavior;
 use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
 use Mautic\CampaignBundle\Event\ScheduledBatchEvent;
 use Mautic\CampaignBundle\Executioner\EventExecutioner;
+use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
+use Mautic\CoreBundle\Entity\AuditLog;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Traits\LoggerTrait;
@@ -201,27 +204,70 @@ final class EventExecutionerLockTest extends MauticMysqlTestCase
     /**
      * The step is called by its log ID before the date of its retry. It does not run, and nothing is saved or sent to the listeners.
      */
-    #[TestWith(['-15 seconds'], 'in the same minute')]
-    #[TestWith(['-30 minutes'], 'half an hour before')]
-    public function testRetryThatIsNotDueIsLeftAsItIs(string $timeBeforeRetry): void
+    #[TestWith(['-15 seconds', false], 'in the same minute')]
+    #[TestWith(['-30 minutes', false], 'half an hour before')]
+    #[TestWith(['-15 seconds', true], 'in the same minute, on the date of the condition')]
+    #[TestWith(['-30 minutes', true], 'half an hour before, on the date of the condition')]
+    public function testRetryThatIsNotDueIsLeftAsItIs(string $timeBeforeRetry, bool $isOnDateOfCondition): void
     {
         $condition = $this->createConditionWithAction();
         $contact   = $this->createContact(5);
         $log       = $this->createScheduledLog($condition, $contact);
-        $retryDate = new \DateTime('tomorrow 12:00:45');
-        $log->setTriggerDate($retryDate);
         $this->em->flush();
+        $log->setRescheduleInterval((new \DateTime())->diff(new \DateTime('tomorrow 12:00:45')));
+        self::getContainer()->get(EventScheduler::class)->rescheduleFailures(new ArrayCollection([$log]));
+        $retryDate = $this->findLog($condition, $contact)->getTriggerDate();
+        if ($isOnDateOfCondition) {
+            $condition->setTriggerMode(Event::TRIGGER_MODE_DATE);
+            $condition->setTriggerDate($retryDate);
+            $this->em->persist($condition);
+            $this->em->flush();
+        }
         $this->eventDispatcher->addListener(CampaignEvents::ON_EVENT_SCHEDULED_BATCH, static function (): never {
             throw new \RuntimeException('Made up exception of a listener');
         });
 
-        $this->executeLogById($log, 'tomorrow 12:00:45 '.$timeBeforeRetry);
+        $this->executeLogById($log, $retryDate->format(\DATE_ATOM).' '.$timeBeforeRetry);
         $this->assertSame(5, $this->getStoredPoints($contact));
         $waitingLog = $this->findLog($condition, $contact);
         $this->assertTrue($waitingLog->getIsScheduled());
         $this->assertEquals($retryDate, $waitingLog->getTriggerDate());
 
-        $this->executeLogById($log, 'tomorrow 12:00:45');
+        $this->executeLogById($log, $retryDate->format(\DATE_ATOM));
+        $this->assertSame(5 + self::ADD_POINTS, $this->getStoredPoints($contact));
+        $this->assertFalse($this->findLog($condition, $contact)->getIsScheduled());
+    }
+
+    /**
+     * An earlier pause of the campaign gave the event a date that is later than its interval. That is no retry, so the event follows the rules of the campaign again after it is republished.
+     */
+    public function testEventWithALaterDateThanItsIntervalIsNotTakenForARetry(): void
+    {
+        $condition = $this->createConditionWithAction();
+        $condition->setTriggerMode(Event::TRIGGER_MODE_INTERVAL);
+        $condition->setTriggerInterval(1);
+        $condition->setTriggerIntervalUnit('d');
+        $condition->getCampaign()->setIsPublished(true);
+        $condition->getCampaign()->setRepublishBehavior(RepublishBehavior::RESTART_ON_PUBLISH->value);
+        $contact = $this->createContact(5);
+        $log     = $this->createScheduledLog($condition, $contact);
+        $log->setTriggerDate(new \DateTime('+10 days'), 'Campaign republish behavior: restart_on_publish');
+        $this->em->flush();
+        $republishing = new AuditLog();
+        $republishing->setBundle('campaign');
+        $republishing->setObject('campaign');
+        $republishing->setObjectId($condition->getCampaign()->getId());
+        $republishing->setAction('update');
+        $republishing->setUserName('admin');
+        $republishing->setUserId(1);
+        $republishing->setIpAddress('127.0.0.1');
+        $republishing->setDateAdded(new \DateTime('-2 days'));
+        $republishing->setDetails(['isPublished' => [false, true]]);
+        $this->em->persist($republishing);
+        $this->em->flush();
+
+        $this->executeLogById($log, 'now');
+
         $this->assertSame(5 + self::ADD_POINTS, $this->getStoredPoints($contact));
         $this->assertFalse($this->findLog($condition, $contact)->getIsScheduled());
     }
