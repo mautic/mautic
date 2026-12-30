@@ -11,6 +11,8 @@ use ApiPlatform\State\ProcessorInterface;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Mautic\WebhookBundle\Entity\Event;
+use Mautic\WebhookBundle\Entity\Webhook;
 use Symfony\Component\HttpFoundation\Exception\JsonException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -157,6 +159,10 @@ final readonly class PutProcessor implements ProcessorInterface
     private function replaceValue(ClassMetadata $metadata, object $targetEntity, string $fieldName, mixed $value): void
     {
         if ($value instanceof Collection && $metadata->isAssociationInverseSide($fieldName)) {
+            if ($targetEntity instanceof Webhook && 'events' === $fieldName) {
+                $value = $this->keepStoredTriggers($value, $targetEntity);
+            }
+
             $this->linkToEntity($value, $metadata->getAssociationMappedByTargetField($fieldName), $targetEntity);
         }
 
@@ -171,6 +177,23 @@ final readonly class PutProcessor implements ProcessorInterface
                 throw $exception;
             }
         }
+    }
+
+    /**
+     * Use the stored triggers for the types that the request sends again, because deleting a trigger also deletes its queued deliveries.
+     *
+     * @param Collection<array-key, Event> $events
+     *
+     * @return Collection<array-key, Event>
+     */
+    private function keepStoredTriggers(Collection $events, Webhook $webhook): Collection
+    {
+        $storedEvents = [];
+        foreach ($webhook->getEvents() as $storedEvent) {
+            $storedEvents[$storedEvent->getEventType()] = $storedEvent;
+        }
+
+        return $events->map(static fn (Event $event): Event => $storedEvents[$event->getEventType()] ?? $event);
     }
 
     /**
