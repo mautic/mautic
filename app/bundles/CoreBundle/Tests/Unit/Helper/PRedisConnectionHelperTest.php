@@ -7,11 +7,13 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper;
 use Mautic\CoreBundle\Helper\PRedisConnectionHelper;
 use Mautic\CoreBundle\Predis\Command\Unlink;
 use Mautic\CoreBundle\Predis\Replication\MasterOnlyStrategy;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Predis\Cluster\ClusterStrategy;
 use Predis\Command\Processor\KeyPrefixProcessor;
 use Predis\Connection\Cluster\PredisCluster;
 use Predis\Connection\Cluster\RedisCluster;
+use Predis\Connection\NodeConnectionInterface;
 use Predis\Connection\Replication\SentinelReplication;
 
 final class PRedisConnectionHelperTest extends TestCase
@@ -103,5 +105,54 @@ final class PRedisConnectionHelperTest extends TestCase
         $sentinelReplication = ($options->aggregate)(['tcp://1.1.1.1'], $options);
         $this->assertInstanceOf(SentinelReplication::class, $sentinelReplication);
         $this->assertInstanceOf(MasterOnlyStrategy::class, $sentinelReplication->getReplicationStrategy());
+    }
+
+    #[DataProvider('providePrimaryOnly')]
+    public function testSentinelClientReadsFromReplicasOnlyWhenAllowed(bool $isPrimaryOnly): void
+    {
+        $client = PRedisConnectionHelper::createClient(['tcp://1.1.1.1'], ['replication' => 'sentinel', 'primaryOnly' => $isPrimaryOnly]);
+
+        $connection = $client->getConnection();
+        $this->assertInstanceOf(SentinelReplication::class, $connection);
+        $this->assertSame(!$isPrimaryOnly, $connection->getReplicationStrategy()->isReadOperation($client->createCommand('GET', ['key'])));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function providePrimaryOnly(): iterable
+    {
+        yield 'primary only' => [true];
+        yield 'primary and replicas' => [false];
+    }
+
+    public function testClientTakesAResolvedAddress(): void
+    {
+        $client = PRedisConnectionHelper::createClient(PRedisConnectionHelper::getRedisEndpoints('redis://127.0.0.1:6380'), []);
+
+        $connection = $client->getConnection();
+        $this->assertInstanceOf(NodeConnectionInterface::class, $connection);
+        $this->assertSame('127.0.0.1:6380', (string) $connection);
+    }
+
+    /**
+     * @param array<string, int|string> $parameters
+     */
+    #[DataProvider('provideSingleParameter')]
+    public function testClientTakesASingleParameter(array $parameters, string $expectedAddress): void
+    {
+        $connection = PRedisConnectionHelper::createClient($parameters, [])->getConnection();
+
+        $this->assertInstanceOf(NodeConnectionInterface::class, $connection);
+        $this->assertSame($expectedAddress, (string) $connection);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, int|string>, string}>
+     */
+    public static function provideSingleParameter(): iterable
+    {
+        yield 'only a port' => [['port' => 6380], '127.0.0.1:6380'];
+        yield 'only a host' => [['host' => 'my-redis'], 'my-redis:6379'];
     }
 }
