@@ -611,10 +611,16 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
      */
     private function dropResultsTables(array $tableNames): void
     {
+        if ([] === $tableNames) {
+            return;
+        }
+
         if ($this->em->getConnection()->isTransactionActive()) {
+            if ([] === $this->waitingResultsTables) {
+                $this->dispatcher->addListener(KernelEvents::TERMINATE, $this->dropWaitingResultsTables(...));
+                $this->dispatcher->addListener(ConsoleEvents::TERMINATE, $this->dropWaitingResultsTables(...));
+            }
             $this->waitingResultsTables += $tableNames;
-            $this->dispatcher->addListener(KernelEvents::TERMINATE, $this->dropWaitingResultsTables(...));
-            $this->dispatcher->addListener(ConsoleEvents::TERMINATE, $this->dropWaitingResultsTables(...));
 
             return;
         }
@@ -634,12 +640,14 @@ class FormModel extends CommonFormModel implements GlobalSearchInterface
      */
     private function dropWaitingResultsTables(): void
     {
-        if ([] === $this->waitingResultsTables || $this->em->getConnection()->isTransactionActive()) {
+        if ($this->em->getConnection()->isTransactionActive()) {
             return;
         }
 
         $tableNames                 = $this->waitingResultsTables;
         $this->waitingResultsTables = [];
+        $this->dispatcher->removeListener(KernelEvents::TERMINATE, $this->dropWaitingResultsTables(...));
+        $this->dispatcher->removeListener(ConsoleEvents::TERMINATE, $this->dropWaitingResultsTables(...));
 
         try {
             $existingFormIds = $this->em->getConnection()->fetchFirstColumn(
