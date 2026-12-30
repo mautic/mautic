@@ -1559,7 +1559,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
-     * Returns the HTML without the white space in its texts, because the editor can remove the part of it that a reader does not see. The texts of the pre elements, which are shown as they are written, and the words of the HTML are returned beside it. They change with the white space that a reader sees.
+     * Returns the HTML without the white space in its texts, because the editor can remove the part of it that a reader does not see. The texts of the pre elements and of those with such a style, which are shown as they are written, and the words of the HTML are returned beside it. They change with the white space that a reader sees.
      *
      * @return array{string, string[], string[]}
      */
@@ -1567,7 +1567,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     {
         $html     = str_replace("\r", '', $html);
         $document = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
-        $preTexts = array_map(static fn (Element $preElement): string => (string) $preElement->textContent, iterator_to_array($document->querySelectorAll('pre')));
+        $preTexts = array_map(static fn (Element $preElement): string => (string) $preElement->textContent, iterator_to_array($document->querySelectorAll('pre, [style*="white-space:pre" i], [style*="white-space: pre" i]')));
         $words    = preg_split('/\s+/', $this->getVisibleText($document), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
         return [$this->getHtmlWithoutTextSpaces(InputHelper::minifyHTML($html)), $preTexts, $words];
