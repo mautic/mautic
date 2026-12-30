@@ -87,7 +87,7 @@ final readonly class PutProcessor implements ProcessorInterface
         $sentFields = $this->getSentFields($context);
         $this->replaceEntityData($data, $existingEntity, $operation, $sentFields);
 
-        if ($existingEntity instanceof Role && [] !== array_intersect(['permissions', 'rawPermissions'], $sentFields)) {
+        if ($existingEntity instanceof Role && in_array('permissions', $sentFields, true)) {
             $this->roleModel->updateRawPermissions($existingEntity);
         }
 

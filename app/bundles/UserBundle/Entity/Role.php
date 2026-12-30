@@ -11,6 +11,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\OpenApi\Model\Operation;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
@@ -28,7 +29,11 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         new GetCollection(security: "is_granted('user:roles:viewown')"),
         new Post(security: "is_granted('user:roles:create')"),
         new Get(security: "is_granted('user:roles:viewown', object)"),
-        new Put(security: "is_granted('user:roles:editown', object)"),
+        new Put(
+            openapi: new Operation(description: 'Replaces the Role resource. Mautic writes rawPermissions from the permissions of the role, so send permissions to change them.'),
+            denormalizationContext: ['groups' => ['role:write']],
+            security: "is_granted('user:roles:editown', object)",
+        ),
         new Patch(security: "is_granted('user:roles:editother', object)"),
         new Delete(security: "is_granted('user:roles:deleteown', object)"),
     ],
@@ -38,7 +43,7 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'api_included'            => ['permissions'],
     ],
     denormalizationContext: [
-        'groups'                  => ['role:write'],
+        'groups'                  => ['role:write', 'rawPermissions:write'],
         'swagger_definition_name' => 'Write',
     ]
 )]
@@ -81,7 +86,7 @@ class Role extends FormEntity implements CacheInvalidateInterface, UuidInterface
     /**
      * @var array
      */
-    #[Groups(['role:read', 'role:write'])]
+    #[Groups(['role:read', 'rawPermissions:write'])]
     private $rawPermissions;
 
     /**
