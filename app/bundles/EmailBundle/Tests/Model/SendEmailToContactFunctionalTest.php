@@ -12,6 +12,7 @@ use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Mailer\Mailer;
@@ -54,21 +55,55 @@ final class SendEmailToContactFunctionalTest extends MauticMysqlTestCase
     {
         $batchTransport = new BatchTransport(false, 4);
         self::getContainer()->set('mailer.mailer', new Mailer($batchTransport));
-        $segment          = $this->createSegmentWithContacts();
-        $email            = $this->createEmailWithBccAddresses($segment);
-        $isFirstBatch     = true;
-        $changeFirstBatch = static function (EmailSendEvent $event) use (&$isFirstBatch): void {
-            if ($isFirstBatch) {
-                $event->getHelper()?->message->bcc('listener@example.com');
-            }
-            $isFirstBatch = false;
-        };
-        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::EMAIL_PRE_SEND, $changeFirstBatch);
+        $segment = $this->createSegmentWithContacts();
+        $email   = $this->createEmailWithBccAddresses($segment);
+        $this->changeBccAddressesOfFirstMessage();
 
         self::getContainer()->get(EmailModel::class)->sendEmailToLists($email, [$segment]);
 
         $configuredAddresses = ['copy@example.com', 'archive@example.com'];
         $this->assertSame([['listener@example.com'], $configuredAddresses, $configuredAddresses], $batchTransport->getBccAddresses());
+    }
+
+    public function testBccAddressesOfAListenerStayWithTheirSender(): void
+    {
+        $batchTransport = new BatchTransport(false, 10);
+        self::getContainer()->set('mailer.mailer', new Mailer($batchTransport));
+        $segment = $this->createSegment('segment', []);
+        $owners  = $this->em->getRepository(User::class)->findBy(['username' => ['admin', 'sales']], ['id' => 'ASC']);
+        foreach ($owners as $owner) {
+            $contact = $this->createLead('Contact', $owner->getUserIdentifier(), "contact-of-{$owner->getUserIdentifier()}@example.com");
+            $contact->setOwner($owner);
+            $this->createListLead($segment, $contact);
+        }
+        $email = $this->createEmailWithBccAddresses($segment);
+        $email->setUseOwnerAsMailer(true);
+        $this->em->persist($email);
+        $this->em->flush();
+        $this->changeBccAddressesOfFirstMessage();
+
+        self::getContainer()->get(EmailModel::class)->sendEmailToLists($email, [$segment]);
+
+        $this->assertCount(2, $owners);
+        $this->assertSame(array_map(static fn (User $owner): string => $owner->getEmail(), $owners), $batchTransport->getFromAddresses());
+        $this->assertSame([['listener@example.com'], ['copy@example.com', 'archive@example.com']], $batchTransport->getBccAddresses());
+    }
+
+    /**
+     * Adds a listener that replaces the BCC addresses of the first message and leaves the next ones as they are.
+     */
+    private function changeBccAddressesOfFirstMessage(): void
+    {
+        $isFirstMessage = true;
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(
+            EmailEvents::EMAIL_PRE_SEND,
+            static function (EmailSendEvent $event) use (&$isFirstMessage): void {
+                if ($isFirstMessage) {
+                    $event->getHelper()?->message->bcc('listener@example.com');
+                }
+                $isFirstMessage = false;
+            }
+        );
     }
 
     private function createSegmentWithContacts(): LeadList
