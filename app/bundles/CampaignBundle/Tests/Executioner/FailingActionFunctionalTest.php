@@ -27,6 +27,8 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
 
     private const IN_A_GROUP = ['lead.updatelead', LeadEvents::ON_CAMPAIGN_BATCH_ACTION];
 
+    private const STEP_OF_FAILING_CONTACT = 'retried later: An unexpected error occurred. The details are in the server log.';
+
     /**
      * @var array<string, int>
      */
@@ -51,36 +53,72 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return iterable<string, array{array{string, string}, \Throwable, bool, bool}>
+     * @return iterable<string, array{\Throwable, bool}>
      */
     public static function provideErrors(): iterable
     {
-        yield 'exception, one by one' => [self::ONE_BY_ONE, new \RuntimeException('Made up'), true, false];
-        yield 'PHP error, one by one, without delay' => [self::ONE_BY_ONE, new \TypeError('Made up'), false, false];
-        yield 'exception, in a group' => [self::IN_A_GROUP, new \RuntimeException('Made up'), true, false];
-        yield 'PHP error, in a group, without delay' => [self::IN_A_GROUP, new \TypeError('Made up'), false, false];
-        yield 'exception, in a group that passes at the end' => [self::IN_A_GROUP, new \RuntimeException('Made up'), true, true];
+        yield 'exception' => [new \RuntimeException('Made up'), true];
+        yield 'PHP error, without delay' => [new \TypeError('Made up'), false];
     }
 
-    /**
-     * @param array{string, string} $actionType
-     */
     #[DataProvider('provideErrors')]
-    public function testErrorFailsOnlyItsContact(array $actionType, \Throwable $error, bool $isScheduled, bool $isPassedAtTheEnd): void
+    public function testErrorFailsOnlyItsContact(\Throwable $error, bool $isScheduled): void
     {
-        [$type, $eventName] = $actionType;
+        [$type, $eventName] = self::ONE_BY_ONE;
         $this->createCampaignWithContacts($type, $isScheduled);
-        $this->failForOneContact($eventName, $error, false, $isPassedAtTheEnd);
+        $this->failForOneContact($eventName, $error, false, false);
 
         $this->runCampaign();
 
         $this->assertSame([
             'before'  => 'done, next action done',
-            'failing' => 'retried later: Made up',
+            'failing' => self::STEP_OF_FAILING_CONTACT,
             'after'   => 'done, next action done',
         ], $this->getSteps());
-        $this->assertSame($isPassedAtTheEnd ? 2 : 1, $this->numberOfCalls['before']);
-        $this->assertSame(1, $this->numberOfCalls['after']);
+        $this->assertSame(['before' => 1, 'failing' => 1, 'after' => 1], $this->numberOfCalls);
+    }
+
+    /**
+     * @return iterable<string, array{\Throwable, bool, bool}>
+     */
+    public static function provideErrorsInAGroup(): iterable
+    {
+        foreach (self::provideErrors() as $variant => [$error, $isScheduled]) {
+            yield $variant => [$error, $isScheduled, false];
+            yield $variant.', in a group that passes at the end' => [$error, $isScheduled, true];
+        }
+    }
+
+    /**
+     * A part of the action may be done already for the contacts without a result, so the run that found the error does not repeat it, and neither does the next one.
+     */
+    #[DataProvider('provideErrorsInAGroup')]
+    public function testErrorInAGroupFailsOnlyItsContactInALaterRun(\Throwable $error, bool $isScheduled, bool $isPassedAtTheEnd): void
+    {
+        [$type, $eventName] = self::IN_A_GROUP;
+        $this->createCampaignWithContacts($type, $isScheduled);
+        $this->failForOneContact($eventName, $error, false, $isPassedAtTheEnd);
+
+        for ($runNumber = 1; $runNumber <= 2; ++$runNumber) {
+            $this->runCampaign();
+
+            $this->assertSame([
+                'before'  => $isPassedAtTheEnd ? 'waits' : 'done, next action done',
+                'failing' => 'waits',
+                'after'   => 'waits',
+            ], $this->getSteps());
+            $this->assertSame(['before' => 1, 'failing' => 1, 'after' => 0], $this->numberOfCalls);
+        }
+
+        $this->endWaitTime();
+        $this->runCampaign();
+
+        $this->assertSame([
+            'before'  => 'done, next action done',
+            'failing' => self::STEP_OF_FAILING_CONTACT,
+            'after'   => 'done, next action done',
+        ], $this->getSteps());
+        $this->assertSame(['before' => $isPassedAtTheEnd ? 2 : 1, 'failing' => 2, 'after' => 1], $this->numberOfCalls);
     }
 
     /**
@@ -88,7 +126,7 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
      */
     public static function provideActionTypes(): iterable
     {
-        $failingIsFound = ['before' => 'done, next action due', 'failing' => 'retried later: Made up', 'after' => 'due'];
+        $failingIsFound = ['before' => 'done, next action due', 'failing' => self::STEP_OF_FAILING_CONTACT, 'after' => 'due'];
         $groupIsLeft    = ['before' => 'due', 'failing' => 'due', 'after' => 'due'];
         $restIsLeft     = ['before' => 'done, next action due', 'failing' => 'due', 'after' => 'due'];
 
@@ -126,7 +164,7 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame([
             'before'  => 'done, next action done',
-            'failing' => 'retried later: Made up',
+            'failing' => self::STEP_OF_FAILING_CONTACT,
             'after'   => 'done, next action done',
         ], $this->getSteps());
         $this->assertSame($expectedNumberOfCalls, $this->numberOfCalls);
@@ -277,6 +315,14 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
         $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $this->campaign->getId()]);
     }
 
+    private function endWaitTime(): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE '.$this->em->getClassMetadata(LeadEventLog::class)->getTableName().' SET trigger_date = ? WHERE is_scheduled = 1',
+            ['2020-01-01 00:00:00']
+        );
+    }
+
     /**
      * @return array<string, string>
      */
@@ -296,13 +342,15 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
             'SELECT version, is_scheduled, metadata, trigger_date > UTC_TIMESTAMP() AS is_later FROM '.$this->em->getClassMetadata(LeadEventLog::class)->getTableName().' WHERE event_id = ? AND lead_id = ?',
             [$actionId, $contactId]
         );
+        $reason = $row ? Serializer::decode($row['metadata'])['reason'] ?? null : null;
 
         return match (true) {
             false === $row              => null,
             !$row['is_scheduled']       => 'done',
             1 !== (int) $row['version'] => 'locked',
-            (bool) $row['is_later']     => 'retried later: '.(Serializer::decode($row['metadata'])['reason'] ?? 'no reason'),
-            default                     => 'due',
+            !$row['is_later']           => 'due',
+            null === $reason            => 'waits',
+            default                     => 'retried later: '.$reason,
         };
     }
 }

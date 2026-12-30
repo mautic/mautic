@@ -24,6 +24,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class LegacyEventDispatcherTest extends TestCase
 {
@@ -452,7 +453,8 @@ final class LegacyEventDispatcherTest extends TestCase
             $this->scheduler,
             new NullLogger(),
             $this->contactTracker,
-            $this->createConfiguredStub(EntityManagerInterface::class, ['isOpen' => true])
+            $this->createConfiguredStub(EntityManagerInterface::class, ['isOpen' => true]),
+            $this->createStub(TranslatorInterface::class)
         );
     }
 

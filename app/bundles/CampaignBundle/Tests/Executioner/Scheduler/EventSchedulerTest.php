@@ -22,6 +22,7 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Services\PeakInteractionTimer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -299,6 +300,51 @@ final class EventSchedulerTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($this->scheduler->shouldSchedule($executionDate, $simulatedNow));
         $this->assertSame('2018-08-31 13:00:15', $executionDate->format('Y-m-d H:i:s'));
         $this->assertSame('America/New_York', $executionDate->getTimezone()->getName());
+    }
+
+    /**
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function provideWaitTimes(): iterable
+    {
+        yield 'half an hour' => ['PT30M', 1800];
+        yield 'no wait time' => [null, 60];
+        yield 'invalid wait time' => ['30 minutes', 60];
+    }
+
+    #[DataProvider('provideWaitTimes')]
+    public function testLogsAreDueAfterTheWaitTimeOfAFailedAction(?string $configuredWaitTime, int $expectedSeconds): void
+    {
+        $event = new Event();
+        $event->setCampaign(new Campaign());
+        $logs = new ArrayCollection([new LeadEventLog(), new LeadEventLog()]);
+        foreach ($logs as $log) {
+            $log->setEvent($event);
+            $log->setLead(new Lead());
+        }
+        $this->eventCollector->method('getEventConfig')->willReturn(new ActionAccessor([]));
+        $optimisticLockService = $this->createMock(OptimisticLockServiceInterface::class);
+        $optimisticLockService->expects($this->exactly(2))->method('resetVersion');
+        $scheduler = new EventScheduler(
+            $this->logger,
+            $this->createStub(EventLogger::class),
+            $this->intervalScheduler,
+            $this->dateTimeScheduler,
+            $this->optimizedScheduler,
+            $this->eventCollector,
+            $this->dispatcher,
+            $this->createConfiguredStub(CoreParametersHelper::class, ['get' => $configuredWaitTime]),
+            $optimisticLockService,
+            $this->createStub(PublishStateService::class)
+        );
+        $start = time();
+
+        $scheduler->rescheduleAfterWaitTime($logs);
+
+        foreach ($logs as $log) {
+            $this->assertGreaterThanOrEqual($start + $expectedSeconds, $log->getTriggerDate()->getTimestamp());
+            $this->assertLessThanOrEqual(time() + $expectedSeconds, $log->getTriggerDate()->getTimestamp());
+        }
     }
 
     public function testRescheduleFailuresWithRescheduleDateSet(): void

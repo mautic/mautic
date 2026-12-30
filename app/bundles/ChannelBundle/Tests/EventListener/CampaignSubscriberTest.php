@@ -96,7 +96,8 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
             $scheduler,
             new NullLogger(),
             $this->createStub(ContactTracker::class),
-            $entityManager
+            $entityManager,
+            $this->createStub(Translator::class)
         );
 
         $eventDispatcher = new ActionDispatcher(
@@ -104,7 +105,8 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
             new NullLogger(),
             $scheduler,
             $legacyDispatcher,
-            $entityManager
+            $entityManager,
+            $this->createStub(Translator::class)
         );
 
         $eventCollector = $this->createMock(EventCollector::class);

@@ -22,6 +22,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
 {
@@ -290,7 +291,8 @@ final class ActionDispatcherTest extends \PHPUnit\Framework\TestCase
             new NullLogger(),
             $this->scheduler,
             $this->legacyDispatcher,
-            $this->createConfiguredStub(EntityManagerInterface::class, ['isOpen' => true])
+            $this->createConfiguredStub(EntityManagerInterface::class, ['isOpen' => true]),
+            $this->createStub(TranslatorInterface::class)
         );
     }
 }

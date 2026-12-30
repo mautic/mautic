@@ -391,7 +391,7 @@ final class CampaignSubscriberActionEmailToContactFunctionalTest extends MauticM
         foreach (self::getContainer()->get(LeadEventLogRepository::class)->findBy(['isScheduled' => true], ['lead' => 'ASC']) as $log) {
             $retryReasons[$log->getLead()->getId()] = $log->getMetadata()['reason'];
         }
-        $this->assertSame(array_fill_keys($retriedContactIds, 'Made up'), $retryReasons);
+        $this->assertSame(array_fill_keys($retriedContactIds, 'An unexpected error occurred. The details are in the server log.'), $retryReasons);
         $this->assertCount(count($contactNames) - count($retriedContactIds), $this->em->getRepository(Stat::class)->findAll());
     }
 

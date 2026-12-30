@@ -677,7 +677,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
         $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
 
-        $this->assertSame([$checkedContactIds[1] => 'Made up'], $errors);
+        $this->assertSame([$checkedContactIds[1] => MailHelper::UNEXPECTED_ERROR], $errors);
     }
 
     public function testErrorInTranslationIsReturnedForItsContacts(): void
@@ -690,7 +690,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
         $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
 
-        $this->assertSame([2 => 'Made up'], $errors);
+        $this->assertSame([2 => MailHelper::UNEXPECTED_ERROR], $errors);
     }
 
     public function testSendStopsWhenErrorInEmailClosesEntityManager(): void
@@ -723,7 +723,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
         $errors = $this->emailModel->sendEmail($email, $contacts, ['return_errors' => true, 'continue_on_error' => true]);
 
-        $this->assertSame([1 => 'Made up'], $errors);
+        $this->assertSame([1 => MailHelper::UNEXPECTED_ERROR], $errors);
     }
 
     public function testErrorsAreReturnedWhenStatsCannotBeDeleted(): void
@@ -826,6 +826,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $emailInMailer = null;
         $contactId     = null;
         $this->entityManager->method('isOpen')->willReturn($isEntityManagerOpen);
+        $this->translator->method('trans')->willReturnArgument(0);
         $this->companyRepository->method('getCompaniesForContacts')->willReturn([]);
         $this->companyModel->method('getRepository')->willReturn($this->companyRepository);
         $this->mailHelper->method('addTo')->willReturn(true);

@@ -51,6 +51,36 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $this->runCampaign($campaign);
 
+        $this->assertOnlyBeaHasNoEmail();
+    }
+
+    /**
+     * The contacts whose channel gave no result wait like after a failed action. Then each of them gets the message alone.
+     */
+    public function testLaterRunFindsTheContactWithAnErrorInTheChannel(): void
+    {
+        $campaign = $this->createCampaignWithMarketingMessage(['Anna', 'Bea', 'Carl']);
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(EmailEvents::ON_CAMPAIGN_BATCH_ACTION, static function (PendingEvent $event): void {
+            foreach ($event->getPending() as $log) {
+                if ('Bea' === $log->getLead()->getFirstname()) {
+                    throw new \RuntimeException('Made up');
+                }
+            }
+        }, 9999);
+
+        for ($runNumber = 1; $runNumber <= 2; ++$runNumber) {
+            $this->runCampaign($campaign);
+            $this->assertSame(['Anna' => 'retried later', 'Bea' => 'retried later', 'Carl' => 'retried later'], $this->getStates());
+        }
+
+        $this->connection->executeStatement('UPDATE '.$this->em->getClassMetadata(LeadEventLog::class)->getTableName().' SET trigger_date = ?', ['2020-01-01 00:00:00']);
+        $this->runCampaign($campaign);
+
+        $this->assertOnlyBeaHasNoEmail();
+    }
+
+    private function assertOnlyBeaHasNoEmail(): void
+    {
         $this->assertSame(['Anna' => 'sent', 'Bea' => 'retried later', 'Carl' => 'sent'], $this->getStates());
         $this->assertSame(['Anna', 'Carl'], array_map(
             static fn (Stat $stat): string => $stat->getLead()->getFirstname(),

@@ -344,7 +344,7 @@ final class MailHelperTest extends TestCase
 
         $mailHelper->setShouldReturnErrors($shouldReturnErrors);
         $this->assertFalse($mailHelper->flushQueue());
-        $this->assertSame(['failures' => [$this->contacts[0]['email']], 0 => 'Made up'], $mailHelper->getErrors());
+        $this->assertSame(['failures' => [$this->contacts[0]['email']], 0 => MailHelper::UNEXPECTED_ERROR], $mailHelper->getErrors());
     }
 
     public function testFailedContactIdTellsWhichContactWithTheSameAddressFailed(): void
