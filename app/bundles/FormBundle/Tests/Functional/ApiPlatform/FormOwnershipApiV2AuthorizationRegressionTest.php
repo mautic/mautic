@@ -18,6 +18,10 @@ final class FormOwnershipApiV2AuthorizationRegressionTest extends OwnershipScope
 
     private const OWN_SCOPE = ['viewown', 'editown', 'create'];
 
+    private const VIEW_OTHER_SCOPE = ['viewown', 'viewother', 'editown', 'create'];
+
+    private const FULL_SCOPE = ['viewown', 'viewother', 'editown', 'editother', 'create'];
+
     /**
      * @param array<string, string> $body
      */
@@ -30,6 +34,36 @@ final class FormOwnershipApiV2AuthorizationRegressionTest extends OwnershipScope
 
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN, (string) $this->client->getResponse()->getContent());
         $this->assertSame(0, $this->countFieldsAndActions($foreignForm));
+    }
+
+    /**
+     * Only the right to edit the form counts, not the right to view it.
+     *
+     * @param array<string, string> $body
+     */
+    #[DataProvider('provideFieldsAndActions')]
+    public function testViewOtherScopeCannotAddToAForeignForm(string $uri, array $body): void
+    {
+        $foreignForm = $this->createFormsAndLogin(self::VIEW_OTHER_SCOPE)['foreign.user'];
+
+        $this->sendPost($uri, $body, $foreignForm);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN, (string) $this->client->getResponse()->getContent());
+        $this->assertSame(0, $this->countFieldsAndActions($foreignForm));
+    }
+
+    /**
+     * @param array<string, string> $body
+     */
+    #[DataProvider('provideFieldsAndActions')]
+    public function testFullScopeCanAddToAForeignForm(string $uri, array $body): void
+    {
+        $foreignForm = $this->createFormsAndLogin(self::FULL_SCOPE)['foreign.user'];
+
+        $this->sendPost($uri, $body, $foreignForm);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_CREATED, (string) $this->client->getResponse()->getContent());
+        $this->assertSame(1, $this->countFieldsAndActions($foreignForm));
     }
 
     /**
@@ -56,9 +90,11 @@ final class FormOwnershipApiV2AuthorizationRegressionTest extends OwnershipScope
     }
 
     /**
+     * @param string[] $permissions
+     *
      * @return array<string, Form>
      */
-    private function createFormsAndLogin(): array
+    private function createFormsAndLogin(array $permissions = self::OWN_SCOPE): array
     {
         $forms = [];
 
@@ -67,7 +103,7 @@ final class FormOwnershipApiV2AuthorizationRegressionTest extends OwnershipScope
             $form->setName($username);
             $form->setAlias($username);
             $form->setCreatedBy($this->createUserWithPermissions($username, $username.'@example.test', self::PASSWORD, [
-                'form:forms' => self::OWN_SCOPE,
+                'form:forms' => $permissions,
                 'api:access' => ['full'],
             ]));
             $this->em->persist($form);
