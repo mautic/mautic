@@ -35,12 +35,7 @@ final class ReadablePluginBundle extends \Symfony\Component\HttpKernel\Bundle\Bu
 PHP
         );
         require_once $this->applicationDir.'/plugins/ReadablePluginBundle/ReadablePluginBundle.php';
-        mkdir($this->applicationDir.'/plugins/.unreadable', 0000);
         $this->testDirectoryCreated = true;
-
-        if (is_readable($this->applicationDir.'/plugins/.unreadable')) {
-            $this->markTestSkipped('The test process can read mode-000 directories.');
-        }
     }
 
     protected function tearDown(): void
@@ -49,8 +44,6 @@ PHP
             return;
         }
 
-        chmod($this->applicationDir.'/plugins/.unreadable', 0700);
-        rmdir($this->applicationDir.'/plugins/.unreadable');
         unlink($this->applicationDir.'/plugins/ReadablePluginBundle/ReadablePluginBundle.php');
         rmdir($this->applicationDir.'/plugins/ReadablePluginBundle');
         rmdir($this->applicationDir.'/plugins');
@@ -64,6 +57,14 @@ PHP
     #[RunInSeparateProcess]
     public function testUnreadablePluginDirectoryDoesNotPreventBundleRegistration(): void
     {
+        $unreadableDir = $this->applicationDir.'/plugins/.unreadable';
+        mkdir($unreadableDir, 0000);
+
+        if (is_readable($unreadableDir)) {
+            rmdir($unreadableDir);
+            $this->markTestSkipped('The test process can read mode-000 directories.');
+        }
+
         $logFile = tempnam(sys_get_temp_dir(), 'mautic_app_kernel_log_');
         $this->assertNotFalse($logFile);
         ini_set('log_errors', '1');
@@ -92,6 +93,7 @@ PHP
             $this->assertStringContainsString('.unreadable', (string) file_get_contents($logFile));
         } finally {
             unlink($logFile);
+            rmdir($unreadableDir);
         }
     }
 
