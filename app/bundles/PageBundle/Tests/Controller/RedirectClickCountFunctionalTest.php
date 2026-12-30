@@ -251,6 +251,26 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
         );
     }
 
+    /**
+     * @param string|string[] $clickthrough
+     */
+    #[DataProvider('brokenClickthroughProvider')]
+    public function testDownloadOfAKnownVisitorAfterAClickWithABrokenClickthroughIsNotLinked(string|array $clickthrough): void
+    {
+        [$redirect, $contact] = $this->createLink();
+        $redirect->setUrl('https://localhost/asset/'.$this->createTrackedAsset()->getSlug());
+        $this->em->persist($redirect);
+        $this->em->flush();
+        $this->click($redirect, $contact, []);
+        $this->assertInstanceOf(BrowserKitCookie::class, $this->client->getCookieJar()->get('mautic_device_id'), 'the visitor is known now');
+
+        $this->client->request(Request::METHOD_GET, '/r/'.$redirect->getRedirectId(), ['ct' => $clickthrough]);
+        $this->client->followRedirect();
+
+        $this->assertResponseRedirects('https://example.com/guide.pdf');
+        $this->assertSame(0, $this->em->getRepository(Download::class)->count([]));
+    }
+
     public function testDownloadAfterAClickIsLinkedToTheContact(): void
     {
         [$redirect, $contact] = $this->createLink();
@@ -274,6 +294,7 @@ final class RedirectClickCountFunctionalTest extends MauticMysqlTestCase
     {
         yield 'fragment' => ['#chapter', '?ct=not-a-clickthrough#chapter'];
         yield 'query and fragment' => ['?lang=en#chapter', '?lang=en&ct=not-a-clickthrough#chapter'];
+        yield 'query that ends with question marks' => ['?label=what??', '?label=what%3F%3F&ct=not-a-clickthrough'];
     }
 
     #[DataProvider('assetUrlEndProvider')]
