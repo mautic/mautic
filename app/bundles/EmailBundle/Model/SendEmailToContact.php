@@ -39,6 +39,11 @@ class SendEmailToContact
 
     private array $contact = [];
 
+    /**
+     * Whether contacts fit in a batch beside the BCC addresses of the email. A full batch without any contact shows that they do not.
+     */
+    private bool $hasRoomForBcc = true;
+
     public function __construct(
         private readonly MailHelper $mailer,
         private readonly StatHelper $statHelper,
@@ -54,7 +59,11 @@ class SendEmailToContact
     {
         // Flushes the batch in case of using API mailers
         if ($this->emailEntityId) {
-            $this->mailer->flushQueue($this->getRecipientTypesToClear());
+            if ([] === $this->mailer->metadata) {
+                $this->hasRoomForBcc = false;
+            }
+
+            $this->mailer->flushQueue();
             if ($sendFailures = $this->mailer->getErrors()) {
                 // Check to see if failed recipients were stored by the transport
                 if (!empty($sendFailures['failures'])) {
@@ -65,21 +74,11 @@ class SendEmailToContact
 
         if ($resetMailer) {
             $this->mailer->reset(true);
+        } elseif ($this->emailEntityId && $this->hasRoomForBcc) {
+            $this->mailer->addBccOfEmail();
         }
 
         return $this;
-    }
-
-    /**
-     * The CC and BCC addresses stay for the next batch of the email. They are only cleared when they fill a batch without any contact, because no contact could join a batch otherwise.
-     *
-     * @return string[]
-     */
-    private function getRecipientTypesToClear(): array
-    {
-        $hasContacts = [] !== $this->mailer->metadata;
-
-        return $hasContacts ? ['To'] : ['To', 'Cc', 'Bcc'];
     }
 
     /**
@@ -110,6 +109,7 @@ class SendEmailToContact
 
         // Enable the queue if applicable to the transport
         $this->mailer->enableQueue();
+        $this->hasRoomForBcc = true;
 
         if ($this->mailer->setEmail($email, true, $assetAttachments)) {
             $this->mailer->setSource($channel);

@@ -1079,6 +1079,22 @@ class MailHelper
     }
 
     /**
+     * Adds the BCC addresses from the settings of the email.
+     */
+    public function addBccOfEmail(): void
+    {
+        $bccAddress = $this->email?->getBccAddress();
+        if (empty($bccAddress)) {
+            return;
+        }
+
+        $addresses = array_fill_keys(array_map(trim(...), explode(',', $bccAddress)), null);
+        foreach ($addresses as $bccAddress => $name) {
+            $this->addBcc($bccAddress, $name);
+        }
+    }
+
+    /**
      * @param int    $toBeAdded
      * @param string $type
      *
@@ -1266,13 +1282,7 @@ class MailHelper
         $this->setSubject($subject);
 
         if ($allowBcc) {
-            $bccAddress = $email->getBccAddress();
-            if (!empty($bccAddress)) {
-                $addresses = array_fill_keys(array_map(trim(...), explode(',', $bccAddress)), null);
-                foreach ($addresses as $bccAddress => $name) {
-                    $this->addBcc($bccAddress, $name);
-                }
-            }
+            $this->addBccOfEmail();
         }
 
         if ($plainText = $email->getPlainText()) {
