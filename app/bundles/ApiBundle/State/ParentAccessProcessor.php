@@ -17,7 +17,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * Checks that the user may edit every parent whose children a request changes.
  *
  * The security of an operation checks only the record in the address of the request. The body can name a different parent
- * for that record, or children that belong to another parent. It decorates PutProcessor, so it runs for POST, PUT and PATCH.
+ * for that record, or other records that belong to another parent. It decorates PutProcessor, so it runs for POST, PUT and PATCH.
  *
  * The parent of a record is the association marked with isOwnershipParent() in its mapping.
  */
@@ -35,7 +35,7 @@ final readonly class ParentAccessProcessor implements ProcessorInterface
         $editPermission = $this->getEditPermission($operation);
 
         if (null !== $editPermission && is_object($data) && !$this->entityManager->getMetadataFactory()->isTransient($data::class)) {
-            foreach ([$data, ...$this->getChangedItems($data)] as $record) {
+            foreach ($this->getRecordsToCheck($data) as $record) {
                 $this->checkParents($record, $editPermission);
             }
         }
@@ -52,24 +52,37 @@ final readonly class ParentAccessProcessor implements ProcessorInterface
     }
 
     /**
-     * Get the items of the collections that the request changed. The other collections are not loaded.
+     * Get the record, the items of its changed collections and the records that it links to, such as the parent event of a
+     * campaign event. The same goes for each of those. The other collections are not loaded.
      *
-     * @return object[]
+     * @param array<int, object> $records
+     *
+     * @return array<int, object>
      */
-    private function getChangedItems(object $entity): array
+    private function getRecordsToCheck(object $record, array $records = []): array
     {
-        $metadata = $this->entityManager->getClassMetadata($entity::class);
-        $items    = [];
+        $records[spl_object_id($record)] = $record;
+
+        $metadata = $this->entityManager->getClassMetadata($record::class);
 
         foreach ($metadata->getAssociationNames() as $associationName) {
-            $collection = $metadata->getFieldValue($entity, $associationName);
+            $value         = $metadata->getFieldValue($record, $associationName);
+            $linkedRecords = [];
 
-            if ($collection instanceof Collection && (!$collection instanceof PersistentCollection || $collection->isDirty())) {
-                $items = [...$items, ...$collection->getValues()];
+            if ($value instanceof Collection) {
+                $linkedRecords = !$value instanceof PersistentCollection || $value->isDirty() ? $value->getValues() : [];
+            } elseif (is_object($value)) {
+                $linkedRecords = [$value];
+            }
+
+            foreach ($linkedRecords as $linkedRecord) {
+                if (!isset($records[spl_object_id($linkedRecord)])) {
+                    $records = $this->getRecordsToCheck($linkedRecord, $records);
+                }
             }
         }
 
-        return $items;
+        return $records;
     }
 
     /**
