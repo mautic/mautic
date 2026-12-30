@@ -154,24 +154,14 @@ final class EventLoggerTest extends TestCase
     #[DataProvider('provideErrorsOfAContact')]
     public function testContactWithoutLogIsTakenOutOfTheGroupOnce(string $errorClass, int $expectedUnsavedLogCount): void
     {
-        $contacts = array_map(static function (int $contactId): Lead {
-            $contact = new Lead();
-            $contact->setId($contactId);
-
-            return $contact;
-        }, [1, 2, 3]);
+        $contacts        = $this->createContacts(3);
         $failingContacts = new ArrayCollection([$contacts[1]]);
-        $this->ipLookupHelper->method('getIpAddress')->willReturn(new IpAddress());
         $this->leadEventLogRepository->method('upsert')->willReturnCallback(function (LeadEventLog $log) use ($failingContacts, $errorClass): void {
             if ($failingContacts->contains($log->getLead())) {
                 throw $this->createStub($errorClass);
             }
         });
-        $campaign = $this->createStub(Campaign::class);
-        $campaign->method('getId')->willReturn(1);
-        $event = new Event();
-        $event->setCampaign($campaign);
-        $event->setEventType(Event::TYPE_ACTION);
+        $event       = $this->createActionEvent();
         $eventLogger = $this->getLogger();
 
         $firstGroup = new ArrayCollection($contacts);
@@ -184,6 +174,37 @@ final class EventLoggerTest extends TestCase
         $eventLogger->generateLogsFromContacts($event, new ActionAccessor([]), $secondGroup, false);
         $this->assertSame($contacts, $secondGroup->getValues());
         $this->assertSame(0, $eventLogger->getUnsavedLogCount());
+    }
+
+    /**
+     * The logs are saved in groups of 20, so the locked contact is already left out when the log of the last contact fails.
+     */
+    public function testContactLeftOutBeforeAnErrorStaysInTheNextGroup(): void
+    {
+        $contacts      = $this->createContacts(21);
+        $lockedContact = $contacts[0];
+        $errors        = new \SplObjectStorage();
+        $errors->attach($lockedContact, $this->createStub(LockWaitTimeoutException::class));
+        $errors->attach($contacts[20], new \RuntimeException('The database is gone.'));
+        $this->leadEventLogRepository->method('upsert')->willReturnCallback(static function (LeadEventLog $log) use ($errors): void {
+            if ($errors->contains($log->getLead())) {
+                throw $errors[$log->getLead()];
+            }
+        });
+        $event       = $this->createActionEvent();
+        $eventLogger = $this->getLogger();
+
+        try {
+            $eventLogger->generateLogsFromContacts($event, new ActionAccessor([]), new ArrayCollection($contacts), false);
+            $this->fail('The error of the last contact must be thrown.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('The database is gone.', $error->getMessage());
+        }
+
+        $errors->detach($lockedContact);
+        $nextGroup = new ArrayCollection([$lockedContact]);
+        $eventLogger->generateLogsFromContacts($event, new ActionAccessor([]), $nextGroup, false);
+        $this->assertSame([$lockedContact], $nextGroup->getValues());
     }
 
     public function testUnsavedLogsAreCountedForEachRotation(): void
@@ -308,6 +329,31 @@ final class EventLoggerTest extends TestCase
         }
 
         return array_values($eventLogger->persistQueuedLogs()->map(fn (LeadEventLog $log): int => $log->getLead()->getId())->toArray());
+    }
+
+    /**
+     * @return Lead[]
+     */
+    private function createContacts(int $contactCount): array
+    {
+        return array_map(static function (int $contactId): Lead {
+            $contact = new Lead();
+            $contact->setId($contactId);
+
+            return $contact;
+        }, range(1, $contactCount));
+    }
+
+    private function createActionEvent(): Event
+    {
+        $this->ipLookupHelper->method('getIpAddress')->willReturn(new IpAddress());
+        $campaign = $this->createStub(Campaign::class);
+        $campaign->method('getId')->willReturn(1);
+        $event = new Event();
+        $event->setCampaign($campaign);
+        $event->setEventType(Event::TYPE_ACTION);
+
+        return $event;
     }
 
     /**
