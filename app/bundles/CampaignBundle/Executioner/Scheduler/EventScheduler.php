@@ -119,11 +119,34 @@ class EventScheduler
      */
     public function rescheduleForNextRun(ArrayCollection $logs): void
     {
+        $this->rescheduleAndUnlock($logs, new \DateTime());
+    }
+
+    /**
+     * Makes the logs due after the wait time of a failed action, or after one minute when none is configured, and unlocks them.
+     */
+    public function rescheduleAfterWaitTime(ArrayCollection $logs): void
+    {
         if ($logs->isEmpty()) {
             return;
         }
 
-        $this->rescheduleLogs($logs, new \DateTime());
+        try {
+            $dueDate = $this->getRescheduleDate($logs->first());
+        } catch (IntervalNotConfiguredException) {
+            $dueDate = new \DateTime('+1 minute');
+        }
+
+        $this->rescheduleAndUnlock($logs, $dueDate);
+    }
+
+    private function rescheduleAndUnlock(ArrayCollection $logs, \DateTimeInterface $dueDate): void
+    {
+        if ($logs->isEmpty()) {
+            return;
+        }
+
+        $this->rescheduleLogs($logs, $dueDate);
 
         foreach ($logs as $log) {
             $this->optimisticLockService->resetVersion($log);

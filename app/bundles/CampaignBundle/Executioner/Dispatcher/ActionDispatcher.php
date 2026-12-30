@@ -18,11 +18,12 @@ use Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedExc
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class ActionDispatcher
 {
     /**
-     * Metadata key of a log that the next run executes without the other contacts, to find the one with the error.
+     * Metadata key of a log that a later run executes without the other contacts, to find the one with the error.
      */
     private const EXECUTE_ALONE = 'executeAlone';
 
@@ -32,6 +33,7 @@ final readonly class ActionDispatcher
         private EventScheduler $scheduler,
         private LegacyEventDispatcher $legacyDispatcher,
         private EntityManagerInterface $entityManager,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -48,7 +50,7 @@ final readonly class ActionDispatcher
         // this if statement can be removed when legacy dispatcher is removed
         if ($customEvent = $config->getBatchEventName()) {
             $this->dispatchBatchEvent($config, $pendingEvent, $customEvent);
-            $this->leaveUnprocessedLogsToNextRun($logs, $pendingEvent);
+            $this->leaveUnprocessedLogsToLaterRun($logs, $pendingEvent);
 
             $success = $pendingEvent->getSuccessful();
             $failed  = $pendingEvent->getFailures();
@@ -70,15 +72,15 @@ final readonly class ActionDispatcher
         // Execute BC eventName or callback. Or support case where the listener has been converted to batchEventName but still wants to execute
         // eventName for BC support for plugins that could be listening to it's own custom event.
         $this->legacyDispatcher->dispatchCustomEvent($config, $logs, $customEvent, $pendingEvent);
-        $this->leaveUnprocessedLogsToNextRun($logs, $pendingEvent);
+        $this->leaveUnprocessedLogsToLaterRun($logs, $pendingEvent);
 
         return $pendingEvent;
     }
 
     /**
-     * When a listener throws, the contacts without a result are tried again one by one, so that only the contact with the error fails.
+     * When a listener throws, a later run executes the contacts without a result one by one, so that only the contact with the error fails. This run does not repeat the action, because a part of it may be done already, for example a sent text message.
      *
-     * A database error closes the entity manager and nobody else can be executed. Then the next run executes them one by one, also when only one contact is left, because the error can belong to a contact who already has a result.
+     * The only contact without a result fails at once, but not after a database error that closed the entity manager, because that error can belong to a contact who already has a result.
      */
     private function dispatchBatchEvent(ActionAccessor $config, PendingEvent $pendingEvent, string $eventName): void
     {
@@ -97,6 +99,12 @@ final readonly class ActionDispatcher
 
                 return;
             }
+
+            foreach ($unprocessedLogs as $log) {
+                $log->appendToMetadata([self::EXECUTE_ALONE => true]);
+            }
+
+            return;
         }
 
         foreach ($this->getUnprocessedLogs($pendingEvent) as $log) {
@@ -132,10 +140,18 @@ final readonly class ActionDispatcher
     private function hasLogToExecuteAlone(PendingEvent $pendingEvent): bool
     {
         return $pendingEvent->getPending()->exists(
-            static fn (int|string $key, LeadEventLog $log): bool => !empty($log->getMetadata()[self::EXECUTE_ALONE])
+            fn (int|string $key, LeadEventLog $log): bool => $this->mustBeExecutedAlone($log)
         );
     }
 
+    private function mustBeExecutedAlone(LeadEventLog $log): bool
+    {
+        return !empty($log->getMetadata()[self::EXECUTE_ALONE]);
+    }
+
+    /**
+     * The error can contain private details, so its message only goes to the log.
+     */
     private function failWithError(PendingEvent $pendingEvent, LeadEventLog $log, \Throwable $error): void
     {
         $this->logger->error(sprintf(
@@ -145,20 +161,22 @@ final readonly class ActionDispatcher
             $error->getMessage(),
         ));
 
-        $pendingEvent->fail($log, $error->getMessage());
+        $pendingEvent->fail($log, $this->translator->trans('mautic.core.error.unexpected'));
     }
 
     /**
-     * Nothing more can be executed once the entity manager is closed, so the contacts without a result wait for the next run.
+     * Once the entity manager is closed, nothing more can be executed and all the contacts without a result wait for the next run. Otherwise only those who must be executed alone wait, as long as after a failed action.
      */
-    private function leaveUnprocessedLogsToNextRun(ArrayCollection $logs, PendingEvent $pendingEvent): void
+    private function leaveUnprocessedLogsToLaterRun(ArrayCollection $logs, PendingEvent $pendingEvent): void
     {
-        if ($this->entityManager->isOpen()) {
-            return;
-        }
-
         $unprocessedLogs = $this->getUnprocessedLogs($pendingEvent);
-        $this->scheduler->rescheduleForNextRun($unprocessedLogs);
+
+        if ($this->entityManager->isOpen()) {
+            $unprocessedLogs = $unprocessedLogs->filter($this->mustBeExecutedAlone(...));
+            $this->scheduler->rescheduleAfterWaitTime($unprocessedLogs);
+        } else {
+            $this->scheduler->rescheduleForNextRun($unprocessedLogs);
+        }
 
         foreach ($unprocessedLogs as $log) {
             $logs->removeElement($log);
