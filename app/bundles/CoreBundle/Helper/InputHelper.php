@@ -4,8 +4,10 @@ namespace Mautic\CoreBundle\Helper;
 
 use GuzzleHttp\Psr7\Query;
 use Joomla\Filter\InputFilter;
+use Symfony\Component\Console\Exception\InvalidOptionException;
+use Symfony\Component\Console\Input\InputInterface;
 
-class InputHelper
+final class InputHelper
 {
     /**
      * String filter.
@@ -37,15 +39,9 @@ class InputHelper
         };
     }
 
-    /**
-     * @param bool $html
-     * @param bool $strict
-     *
-     * @return InputFilter
-     */
-    private static function getFilter($html = false, $strict = false)
+    private static function getFilter(bool $html = false, bool $strict = false): ?InputFilter
     {
-        if (empty(self::$htmlFilter)) {
+        if (!self::$htmlFilter instanceof InputFilter) {
             // Most of Mautic's HTML uses include full HTML documents so use blacklist method
             self::$htmlFilter               = new InputFilter([], [], 1, 1);
             self::$htmlFilter->blockedTags  = [
@@ -98,9 +94,11 @@ class InputHelper
     /**
      * Wrapper to InputHelper.
      *
+     * @param mixed[] $arguments
+     *
      * @return mixed
      */
-    public static function __callStatic($name, $arguments)
+    public static function __callStatic(string $name, array $arguments)
     {
         return self::getFilter()->clean($arguments[0], $name);
     }
@@ -145,9 +143,11 @@ class InputHelper
             }
 
             return $value;
-        } elseif (null === $value) {
+        }
+        if (null === $value) {
             return $value;
-        } elseif (is_string($mask) && method_exists(self::class, $mask)) {
+        }
+        if (is_string($mask) && method_exists(self::class, $mask)) {
             return self::$mask($value, $urldecode);
         }
 
@@ -159,9 +159,9 @@ class InputHelper
      *
      * @param bool|false $urldecode
      *
-     * @return mixed|string
+     * @return false|string|mixed[]
      */
-    public static function clean($value, $urldecode = false)
+    public static function clean(mixed $value, $urldecode = false): array|string|false
     {
         if (is_array($value)) {
             foreach ($value as &$v) {
@@ -169,7 +169,8 @@ class InputHelper
             }
 
             return $value;
-        } elseif ($urldecode) {
+        }
+        if ($urldecode) {
             $value = urldecode($value);
         }
 
@@ -205,12 +206,9 @@ class InputHelper
         }
 
         $delimiter = '~';
-        if (false && in_array($delimiter, $allowedCharacters)) {
-            $delimiter = '#';
-        }
 
-        if (!empty($allowedCharacters)) {
-            $regex = $delimiter.'[^0-9a-z'.preg_quote(implode('', $allowedCharacters)).']+'.$delimiter.'i';
+        if ([] !== $allowedCharacters) {
+            $regex = $delimiter.'[^0-9a-z'.preg_quote(implode('', $allowedCharacters), $delimiter).']+'.$delimiter.'i';
         } else {
             $regex = $delimiter.'[^0-9a-z]+'.$delimiter.'i';
         }
@@ -221,13 +219,8 @@ class InputHelper
     /**
      * Returns a satnitized string which can be used in a file system.
      * Attaches the file extension if provided.
-     *
-     * @param string $value
-     * @param string $extension
-     *
-     * @return string
      */
-    public static function filename($value, $extension = null)
+    public static function filename(string $value, ?string $extension = null): string
     {
         $value = str_replace(' ', '_', $value);
 
@@ -265,10 +258,8 @@ class InputHelper
      * @param mixed              $defaultProtocol
      * @param array<string>      $removeQuery
      * @param bool|false         $ignoreFragment
-     *
-     * @return mixed|string
      */
-    public static function url($value, $urldecode = false, $allowedProtocols = null, $defaultProtocol = null, $removeQuery = [], $ignoreFragment = false)
+    public static function url(?string $value, $urldecode = false, $allowedProtocols = null, $defaultProtocol = null, $removeQuery = [], $ignoreFragment = false): string|false
     {
         if ($urldecode) {
             $value = urldecode($value);
@@ -318,7 +309,7 @@ class InputHelper
             // should be caught by FILTER_VALIDATE_URL if the host has invalid characters
             (!empty($parts['host']) ? $parts['host'] : '').
             // type cast to int
-            (!empty($parts['port']) ? ':'.(int) $parts['port'] : '').
+            (!empty($parts['port']) ? ':'.$parts['port'] : '').
             // strip tags that could be embedded in a path
             (!empty($parts['path']) ? strip_tags($parts['path']) : '').
             // cleaned through the parse_str (urldecode) and http_build_query (urlencode) above
@@ -347,11 +338,9 @@ class InputHelper
     /**
      * Returns a clean array.
      *
-     * @param bool|false $urldecode
-     *
-     * @return array|mixed|string
+     * @return mixed[]
      */
-    public static function cleanArray($value, $urldecode = false)
+    public static function cleanArray($value, bool $urldecode = false): array
     {
         $value = self::clean($value, $urldecode);
 
@@ -424,12 +413,9 @@ class InputHelper
 
             $value = self::getFilter(true)->clean($value, $hasUnicode ? 'raw' : 'html');
 
-            // After cleaning encode the value
-            $value = $hasUnicode ? rawurldecode($value) : $value;
-
             // Was a doctype found?
             if ($doctypeFound && false === $hasUnicode) {
-                $value = "$doctype[0]$value";
+                $value = "{$doctype[0]}{$value}";
             }
 
             if ($cdataCount) {
@@ -598,8 +584,49 @@ class InputHelper
      */
     public static function stripTags(string $input, array $allowedTags = []): string
     {
-        $allowed = implode('', array_map(fn ($tag) => "<$tag>", $allowedTags));
+        $allowed = implode('', array_map(fn (string $tag): string => "<{$tag}>", $allowedTags));
 
         return strip_tags($input, $allowed);
+    }
+
+    /**
+     * Returns the value of a command option as a positive integer, or null if the option has no value.
+     *
+     * @throws InvalidOptionException If the value is not a positive integer
+     */
+    public static function positiveIntegerOption(InputInterface $input, string $name): ?int
+    {
+        $value = $input->getOption($name);
+
+        return null === $value ? null : self::toPositiveInteger($value, $name);
+    }
+
+    /**
+     * Returns the values of a command option with InputOption::VALUE_IS_ARRAY as positive integers.
+     *
+     * @return int[]
+     *
+     * @throws InvalidOptionException If a value is not a positive integer
+     */
+    public static function positiveIntegerArrayOption(InputInterface $input, string $name): array
+    {
+        return array_map(
+            static fn (mixed $value): int => self::toPositiveInteger($value, $name),
+            array_values((array) $input->getOption($name))
+        );
+    }
+
+    /**
+     * @throws InvalidOptionException
+     */
+    private static function toPositiveInteger(mixed $value, string $optionName): int
+    {
+        $number = is_int($value) || is_string($value) ? trim((string) $value) : '';
+
+        if (!ctype_digit($number) || 0 === (int) $number) {
+            throw new InvalidOptionException(sprintf('The "--%s" option must be a positive integer, "%s" given.', $optionName, is_scalar($value) ? $value : get_debug_type($value)));
+        }
+
+        return (int) $number;
     }
 }

@@ -10,22 +10,18 @@ use MauticPlugin\MauticFocusBundle\Helper\TokenHelper;
 use MauticPlugin\MauticFocusBundle\Model\FocusModel;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 
-class TokenHelperTest extends TestCase
+final class TokenHelperTest extends TestCase
 {
     /**
-     * @var FocusModel|MockObject
+     * @var MockObject&FocusModel
      */
     private MockObject $model;
 
     /**
-     * @var MockObject|RouterInterface
-     */
-    private MockObject $router;
-
-    /**
-     * @var CorePermissions|MockObject
+     * @var MockObject&CorePermissions
      */
     private MockObject $security;
 
@@ -36,42 +32,124 @@ class TokenHelperTest extends TestCase
         parent::setUp();
 
         $this->model    = $this->createMock(FocusModel::class);
-        $this->router   = $this->createMock(RouterInterface::class);
         $this->security = $this->createMock(CorePermissions::class);
 
-        $this->helper = new TokenHelper($this->model, $this->router, $this->security);
+        $this->helper = new TokenHelper($this->model, $this->createStub(RouterInterface::class), $this->security);
     }
 
     public function testFindFocusTokensNotFound(): void
     {
         $content = 'content';
 
-        self::assertSame([], $this->helper->findFocusTokens($content));
+        $this->assertSame([], $this->helper->findFocusTokens($content));
     }
 
     public function testFindFocusTokensFound(): void
     {
         $content = 'content {focus=1}';
 
-        self::assertSame(['{focus=1}' => ''], $this->helper->findFocusTokens($content));
+        $this->assertSame(['{focus=1}' => ''], $this->helper->findFocusTokens($content));
     }
 
     public function testFindFocusTokensFoundAddScriptByFocusPublishedStatus(): void
     {
         $focusItemId = 1;
-        $content     = "content {focus=$focusItemId}";
+        $content     = "content {focus={$focusItemId}}";
 
         $focusItem = new Focus();
         $focusItem->setIsPublished(true);
 
-        $this->model->expects(self::once())
+        $this->model->expects($this->once())
             ->method('getEntity')
             ->with($focusItemId)
             ->willReturn($focusItem);
 
-        self::assertSame(
+        $this->assertSame(['{focus=1}' => '<script src="" type="text/javascript" charset="utf-8" async="async"></script>'], $this->helper->findFocusTokens($content));
+    }
+
+    public function testTokenUsesTheFocusScript(): void
+    {
+        $focusItem = new Focus();
+        $focusItem->setIsPublished(true);
+
+        $this->model->expects($this->once())
+            ->method('getEntity')
+            ->with(1)
+            ->willReturn($focusItem);
+
+        $router = $this->createMock(RouterInterface::class);
+        $router->expects($this->once())
+            ->method('generate')
+            ->with(
+                'mautic_focus_generate',
+                ['id' => 1],
+                UrlGeneratorInterface::ABSOLUTE_URL,
+            )
+            ->willReturn('https://example.test/focus/1.js');
+
+        $helper = new TokenHelper($this->model, $router, $this->security);
+
+        $this->assertSame(
+            ['{focus=1}' => '<script src="https://example.test/focus/1.js" type="text/javascript" charset="utf-8" async="async"></script>'],
+            $helper->findFocusTokens('content {focus=1}'),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidTokenProvider(): iterable
+    {
+        yield 'zero' => ['{focus=0}'];
+        yield 'negative' => ['{focus=-1}'];
+        yield 'non-decimal' => ['{focus=1.5}'];
+        yield 'not a number' => ['{focus=invalid}'];
+        yield 'with a mode' => ['{focus=12|display}'];
+        yield 'missing ID' => ['{focus=}'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidTokenProvider')]
+    public function testInvalidTokenResolvesToEmptyWithoutLoadingFocusItem(string $token): void
+    {
+        $this->model->expects($this->never())
+            ->method('getEntity');
+
+        $this->assertSame([$token => ''], $this->helper->findFocusTokens('content '.$token));
+    }
+
+    public function testUnclosedTokenDoesNotSwallowTheContentAfterIt(): void
+    {
+        $this->model->expects($this->once())
+            ->method('getEntity')
+            ->with(1)
+            ->willReturn(null);
+
+        $this->assertSame(
+            ['{focus=1}' => ''],
+            $this->helper->findFocusTokens("Intro {focus=oops\n<p>Page content</p>\n{focus=1}"),
+        );
+    }
+
+    public function testPublicRegexStillCapturesTheTokenValue(): void
+    {
+        // Plugins that use the constant read the ID from the first capture group
+        $this->assertSame(1, preg_match(TokenHelper::REGEX, 'Before {focus=5} after', $matches));
+        $this->assertSame('5', $matches[1]);
+    }
+
+    public function testDuplicateTokensAreResolvedOnce(): void
+    {
+        $focusItem = new Focus();
+        $focusItem->setIsPublished(true);
+
+        $this->model->expects($this->once())
+            ->method('getEntity')
+            ->with(1)
+            ->willReturn($focusItem);
+
+        $this->assertSame(
             ['{focus=1}' => '<script src="" type="text/javascript" charset="utf-8" async="async"></script>'],
-            $this->helper->findFocusTokens($content)
+            $this->helper->findFocusTokens('{focus=1} {focus=1}'),
         );
     }
 
@@ -79,18 +157,18 @@ class TokenHelperTest extends TestCase
     {
         $focusItemId = 1;
         $createdById = 2;
-        $content     = "content {focus=$focusItemId}";
+        $content     = "content {focus={$focusItemId}}";
 
         $focusItem = new Focus();
         $focusItem->setIsPublished(false);
         $focusItem->setCreatedBy($createdById);
 
-        $this->model->expects(self::once())
+        $this->model->expects($this->once())
             ->method('getEntity')
             ->with($focusItemId)
             ->willReturn($focusItem);
 
-        $this->security->expects(self::once())
+        $this->security->expects($this->once())
             ->method('hasEntityAccess')
             ->with(
                 'focus:items:viewown',
@@ -99,9 +177,23 @@ class TokenHelperTest extends TestCase
             )
             ->willReturn(true);
 
-        self::assertSame(
-            ['{focus=1}' => '<script src="" type="text/javascript" charset="utf-8" async="async"></script>'],
-            $this->helper->findFocusTokens($content)
-        );
+        $this->assertSame(['{focus=1}' => '<script src="" type="text/javascript" charset="utf-8" async="async"></script>'], $this->helper->findFocusTokens($content));
+    }
+
+    public function testUnpublishedUnauthorizedFocusItemResolvesToEmpty(): void
+    {
+        $focusItem = new Focus();
+        $focusItem->setIsPublished(false);
+        $focusItem->setCreatedBy(2);
+
+        $this->model->expects($this->once())
+            ->method('getEntity')
+            ->with(1)
+            ->willReturn($focusItem);
+        $this->security->expects($this->once())
+            ->method('hasEntityAccess')
+            ->willReturn(false);
+
+        $this->assertSame(['{focus=1}' => ''], $this->helper->findFocusTokens('{focus=1}'));
     }
 }

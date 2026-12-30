@@ -7,26 +7,30 @@ namespace Mautic\CampaignBundle\Tests\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\LeadBundle\Entity\LeadList;
+use Symfony\Component\DomCrawler\Crawler;
 
-class SourceControllerTest extends MauticMysqlTestCase
+final class SourceControllerTest extends MauticMysqlTestCase
 {
     private const ACCESS_DENIED      = 'You do not have access to the requested area\/action';
+
     private const NEW_FORMS_URL      = '/s/campaigns/sources/new/1?sourceType=forms';
+
     private const DELETE_FORMS_URL   = '/s/campaigns/sources/delete/1?sourceType=forms';
+
     private const NEW_LISTS_URL      = '/s/campaigns/sources/new/1?sourceType=lists';
 
     public function testNewActionWithInvalidSourceType(): void
     {
         $this->client->xmlHttpRequest('GET', '/s/campaigns/sources/new/1?sourceType=invalid');
         $response = $this->client->getResponse();
-        $this->assertStringContainsString(self::ACCESS_DENIED, $response->getContent());
+        $this->assertStringContainsString(self::ACCESS_DENIED, (string) $response->getContent());
     }
 
     public function testNewActionWithNonAjaxRequest(): void
     {
         $this->client->request('GET', self::NEW_FORMS_URL);
         $response = $this->client->getResponse();
-        $this->assertStringContainsString(self::ACCESS_DENIED, $response->getContent());
+        $this->assertStringContainsString(self::ACCESS_DENIED, (string) $response->getContent());
     }
 
     public function testNewActionFormCancelled(): void
@@ -120,8 +124,8 @@ class SourceControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful($responseContent);
 
         $html = json_decode($responseContent, true)['newContent'];
-        $this->assertStringContainsString("<option value=\"{$form1->getId()}\">test ({$form1->getId()})</option>", $html);
-        $this->assertStringContainsString("<option value=\"{$form2->getId()}\">test ({$form2->getId()})</option>", $html);
+        $this->assertStringContainsString("<option value=\"{$form1->getId()}\">test ({$form1->getId()})</option>", (string) $html);
+        $this->assertStringContainsString("<option value=\"{$form2->getId()}\">test ({$form2->getId()})</option>", (string) $html);
     }
 
     public function testListSourceFormUsesNumericSegmentIds(): void
@@ -140,11 +144,11 @@ class SourceControllerTest extends MauticMysqlTestCase
         $this->assertArrayHasKey('newContent', $json);
         $this->assertStringContainsString(
             sprintf('<option value="%d">%s (%d)</option>', $segment->getId(), $segment->getName(), $segment->getId()),
-            $json['newContent']
+            (string) $json['newContent']
         );
         $this->assertStringNotContainsString(
             sprintf('<option value="%s">%s (%s)</option>', $segment->getAlias(), $segment->getName(), $segment->getAlias()),
-            $json['newContent']
+            (string) $json['newContent']
         );
     }
 
@@ -152,16 +156,17 @@ class SourceControllerTest extends MauticMysqlTestCase
     {
         $segment = $this->createSegment('Page URL Segment', 'list-one');
 
-        $formData = [
-            'campaign_leadsource' => [
-                'sourceType' => 'lists',
-                'lists'      => [(string) $segment->getId()],
-            ],
-            'submit' => '1',
-        ];
+        $this->client->xmlHttpRequest('GET', self::NEW_LISTS_URL);
+        $responseData = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $crawler      = new Crawler($responseData['newContent'], $this->client->getInternalRequest()->getUri());
+        $form         = $crawler->filterXPath('//form[@name="campaign_leadsource"]')->form();
+        $form->setValues([
+            'campaign_leadsource[sourceType]' => 'lists',
+            'campaign_leadsource[lists]'      => [(string) $segment->getId()],
+        ]);
 
         $this->setCsrfHeader();
-        $this->client->xmlHttpRequest('POST', self::NEW_LISTS_URL, $formData);
+        $this->client->xmlHttpRequest($form->getMethod(), $form->getUri(), $form->getPhpValues());
         $response = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
 
@@ -172,6 +177,7 @@ class SourceControllerTest extends MauticMysqlTestCase
 
         $this->assertJsonResponseEquals('success', 1, $json);
         $this->assertArrayHasKey('modifiedSources', $json);
+        $this->assertStringContainsString('data-toggle="ajax-delete"', (string) $json['sourceHtml']);
         $this->assertSame(
             ['lists' => [$segment->getId() => true]],
             $json['modifiedSources']

@@ -11,8 +11,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 class WebhookKillNotificator
 {
     public function __construct(
-        private WebhookNotificationSender $sender,
-        private TranslatorInterface $translator,
+        private readonly WebhookNotificationSender $sender,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -26,7 +26,7 @@ class WebhookKillNotificator
         $details = [
             'reason'              => $reason,
             'webhook'             => $webhook,
-            'failing_since'       => $webhook->getUnHealthySince()->format(DateTimeHelper::FORMAT_DB),
+            'failing_since'       => ($webhook->getUnHealthySince() ?? new \DateTimeImmutable())->format(DateTimeHelper::FORMAT_DB),
             'signature_from_name' => $this->sender->getFromNameForSignature(),
         ];
 

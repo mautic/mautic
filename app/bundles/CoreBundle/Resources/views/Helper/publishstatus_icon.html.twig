@@ -34,18 +34,22 @@
   {%- set icon = 'ri-toggle-line text-danger' %}
   {%- set text = 'mautic.core.form.inactive'|trans %}
 {%- elseif status is same as 'expired' %}
-    {%- set icon = 'ri-checkbox-circle-line text-info' %}
-    {%- set text = 'mautic.core.form.expired_to'|trans({'%date%': dateToFull(item.publishDown)}) %}
+  {%- set icon = 'ri-checkbox-circle-line text-info' %}
+  {%- set text = 'mautic.core.form.expired_to'|trans({'%date%': dateToFull(item.publishDown)}) %}
 {%- elseif status is same as 'pending' %}
-    {%- set icon = 'ri-donut-chart-line text-info' %}
-    {%- set text = 'mautic.core.form.pending.start_at'|trans({'%date%': dateToFull(item.publishUp)}) %}
+  {%- set icon = 'ri-donut-chart-line text-info' %}
+  {%- set text = 'mautic.core.form.pending.start_at'|trans({'%date%': dateToFull(item.publishUp)}) %}
+{%- elseif status is same as 'ready_to_send' %}
+  {%- set icon = 'ri-toggle-fill text-success' %}
+  {%- set text = 'mautic.core.form.ready_to_send'|trans %}
 {%- elseif status is same as 'sending' %}
-    {%- set icon = 'ri-send-plane-line text-info' %}
-    {%- set text = 'mautic.core.form.sending'|trans %}
+  {%- set icon = 'ri-send-plane-line text-info' %}
+  {%- set text = 'mautic.core.form.sending'|trans %}
 {%- elseif status is same as 'sent' %}
-    {%- set icon = 'ri-checkbox-circle-line text-info' %}
-    {%- set text = 'mautic.core.form.sent'|trans %}
+  {%- set icon = 'ri-checkbox-circle-line text-info' %}
+  {%- set text = 'mautic.core.form.sent'|trans %}
 {%- endif %}
+
 {%- if true is same as status %}
   {%- set icon = 'ri-toggle-fill text-success' %}
   {%- set text = 'mautic.core.form.public'|trans %}
@@ -70,7 +74,8 @@
 {%- set defaultAttributes = {
           'data-container': 'body',
           'data-placement': 'right',
-          'data-toggle': 'tooltip',
+          'data-bs-placement': 'right',
+          'data-bs-toggle': 'tooltip',
           'data-status': status,
 } %}
 

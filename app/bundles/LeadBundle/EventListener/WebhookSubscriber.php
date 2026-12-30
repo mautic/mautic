@@ -2,6 +2,7 @@
 
 namespace Mautic\LeadBundle\EventListener;
 
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\ChannelSubscriptionChange;
 use Mautic\LeadBundle\Event\CompanyEvent;
 use Mautic\LeadBundle\Event\LeadChangeCompanyEvent;
@@ -15,11 +16,12 @@ use Mautic\WebhookBundle\Model\WebhookModel;
 use Mautic\WebhookBundle\WebhookEvents;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
-class WebhookSubscriber implements EventSubscriberInterface
+final readonly class WebhookSubscriber implements EventSubscriberInterface
 {
     public function __construct(
         private WebhookModel $webhookModel,
         private LeadModel $leadModel,
+        private LeadRepository $leadRepository,
     ) {
     }
 
@@ -281,6 +283,12 @@ class WebhookSubscriber implements EventSubscriberInterface
                 $detachContactReference = true;
             }
 
+            if (null === $contact) {
+                $detachContactReference = false;
+
+                continue;
+            }
+
             $this->webhookModel->queueWebhooksByType(
                 LeadEvents::LEAD_LIST_CHANGE,
                 [
@@ -292,7 +300,7 @@ class WebhookSubscriber implements EventSubscriberInterface
 
             if ($detachContactReference) {
                 $detachContactReference = false;
-                $this->leadModel->getRepository()->detachEntity($contact);
+                $this->leadRepository->detachEntity($contact);
             }
         }
     }

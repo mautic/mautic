@@ -6,25 +6,24 @@ namespace Mautic\WebhookBundle\Tests\Functional\Model;
 
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
+use Mautic\CoreBundle\Entity\NotificationRepository;
+use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\User;
 use Mautic\WebhookBundle\Entity\Event;
 use Mautic\WebhookBundle\Entity\Log;
 use Mautic\WebhookBundle\Entity\Webhook;
 use Mautic\WebhookBundle\Model\WebhookModel;
-use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
 {
-    /**
-     * @var WebhookModel
-     */
-    private $webhookModel;
+    use ClientMockTrait;
 
-    /**
-     * @var MockHandler
-     */
-    private $clientMockHandler;
+    private WebhookModel $webhookModel;
+
+    private MockHandler $clientMockHandler;
 
     protected function setUp(): void
     {
@@ -32,14 +31,14 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $this->configParams['disable_auto_unpublish'] = 'testDisableAutoUnpublishIsEnabled' === $this->name();
         parent::setUp();
 
-        $this->webhookModel                = self::$kernel->getContainer()->get('mautic.webhook.model.webhook');
+        $this->webhookModel                = self::$kernel->getContainer()->get(WebhookModel::class);
         $this->clientMockHandler           = new MockHandler();
     }
 
     /**
      * @param array<int> $logStatusCodes
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('dataFailureWithPreviousLogs')]
+    #[DataProvider('dataFailureWithPreviousLogs')]
     public function testFailureWithPreviousLogs(array $logStatusCodes, bool $expectedIsPublished, int $expectedNumberOfLogs): void
     {
         $this->clientMockHandler->append(new Response(401));
@@ -52,7 +51,7 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->processWebhook($webhook);
 
-        Assert::assertSame($expectedIsPublished, $webhook->getIsPublished());
+        $this->assertSame($expectedIsPublished, $webhook->getIsPublished());
         $this->assertNumberOfLogs($expectedNumberOfLogs);
     }
 
@@ -77,7 +76,7 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->processWebhook($webhook);
 
-        Assert::assertFalse($webhook->getIsPublished());
+        $this->assertFalse($webhook->getIsPublished());
         $this->assertNumberOfLogs(2);
     }
 
@@ -90,7 +89,7 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->processWebhook($webhook);
 
-        Assert::assertTrue($webhook->getIsPublished());
+        $this->assertTrue($webhook->getIsPublished());
         $this->assertNumberOfLogs(2);
     }
 
@@ -103,7 +102,7 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->processWebhook($webhook);
 
-        Assert::assertFalse($webhook->getIsPublished());
+        $this->assertFalse($webhook->getIsPublished());
         $this->assertNumberOfLogs(2);
     }
 
@@ -115,8 +114,44 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
         $this->em->flush();
         $this->processWebhook($webhook);
 
-        Assert::assertTrue($webhook->getIsPublished());
+        $this->assertTrue($webhook->getIsPublished());
         $this->assertNumberOfLogs(2);
+    }
+
+    /**
+     * A webhook that was never marked unhealthy is stopped and its owner is notified once, whether its endpoint answers 410 or keeps failing.
+     *
+     * @param array<int> $logStatusCodes
+     */
+    #[DataProvider('dataStopOfAWebhookNeverMarkedUnhealthy')]
+    public function testWebhookNeverMarkedUnhealthyIsStoppedAndItsOwnerNotified(int $statusCode, array $logStatusCodes): void
+    {
+        $this->getClientMockHandler()->append(new Response($statusCode));
+        $webhook = $this->createWebhook();
+        $webhook->setWebhookUrl('https://8.8.8.8');
+        foreach ($logStatusCodes as $logStatusCode) {
+            $this->createWebhookLog($webhook, $logStatusCode);
+        }
+
+        $this->em->flush();
+        $this->processWebhook($webhook);
+
+        $this->assertFalse($webhook->getIsPublished());
+        $this->assertSame(
+            [self::getContainer()->get(TranslatorInterface::class)->trans('mautic.webhook.stopped')],
+            array_column(self::getContainer()->get(NotificationRepository::class)->getNotifications($webhook->getCreatedBy()), 'header')
+        );
+    }
+
+    /**
+     * Returns the status code the endpoint answers and the status codes already logged, for each way a webhook is stopped.
+     *
+     * @return iterable<string, array{int, array<int>}>
+     */
+    public static function dataStopOfAWebhookNeverMarkedUnhealthy(): iterable
+    {
+        yield 'endpoint gone after a successful call' => [410, [200]];
+        yield 'endpoint failing again' => [500, [500]];
     }
 
     private function createWebhook(): Webhook
@@ -163,6 +198,6 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
 
     private function assertNumberOfLogs(int $expectedNumberOfLogs): void
     {
-        Assert::assertSame($expectedNumberOfLogs, $this->em->getRepository(Log::class)->count([]));
+        $this->assertSame($expectedNumberOfLogs, $this->em->getRepository(Log::class)->count([]));
     }
 }

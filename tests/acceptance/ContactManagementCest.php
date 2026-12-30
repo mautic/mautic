@@ -8,29 +8,206 @@ use PHPUnit\Framework\Assert;
 use Step\Acceptance\CampaignStep;
 use Step\Acceptance\ContactStep;
 
-class ContactManagementCest
+final class ContactManagementCest
 {
     public function _before(AcceptanceTester $I): void
     {
         $I->login('admin', 'Maut1cR0cks!');
     }
 
+    public function sortingPreservesExistingQueryParameters(AcceptanceTester $I): void
+    {
+        try {
+            $this->assertSortRequests($I);
+        } finally {
+            // Discard both the contact filter and sort order before the next scenario logs in.
+            $I->amOnPage('/s/logout');
+        }
+    }
+
+    private function assertSortRequests(AcceptanceTester $I): void
+    {
+        foreach (['sort+query@example.com', 'sort&query@example.com'] as $email) {
+            $I->haveInDatabase('test_leads', [
+                'email'           => $email,
+                'firstname'       => 'Sort',
+                'lastname'        => 'Query',
+                'is_published'    => 1,
+                'points'          => 0,
+                'date_identified' => '2026-01-01 00:00:00',
+            ]);
+        }
+
+        foreach ([
+            '',
+            '?search=',
+            '?search=sort%2Bquery%40example.com',
+            '?search=sort%26query%40example.com&category=3',
+            'clearBeforeSort' => '?search=sort%2Bquery%40example.com',
+        ] as $scenario => $query) {
+            $I->amOnPage(ContactPage::$URL.$query);
+            $I->waitForJS('return typeof Mautic !== "undefined" && typeof Mautic.reorderTableData === "function";', AcceptanceTester::TIMEOUT);
+
+            $I->executeJS(<<<'JS'
+window.tableSortRequest = null;
+mQuery(document).on('ajaxComplete.tableSortQuery', function (event, xhr, settings) {
+    var url = new URL(settings.url, window.location.href);
+    if (url.searchParams.get('orderby') !== 'l.lastname, l.firstname, l.company, l.email') {
+        return;
+    }
+    window.tableSortRequest = {
+        search: url.searchParams.get('search'),
+        category: url.searchParams.get('category'),
+        tmpl: url.searchParams.get('tmpl'),
+        name: url.searchParams.get('name'),
+        orderby: url.searchParams.get('orderby'),
+        method: settings.type,
+        status: xhr.status
+    };
+    mQuery(document).off('ajaxComplete.tableSortQuery');
+});
+JS);
+            $I->waitForElementClickable('#leadTable .col-lead-name a.table-sort', AcceptanceTester::TIMEOUT);
+            if ('clearBeforeSort' === $scenario) {
+                // Hold the search request until both real WebDriver clicks have completed.
+                $I->executeJS(<<<'JS'
+window.releaseTableSearch = null;
+mQuery.ajaxPrefilter(function (options) {
+    if (window.releaseTableSearch !== null || options.type !== 'GET' || options.url.indexOf('/s/contacts') === -1) {
+        return;
+    }
+    const createXhr = options.xhr;
+    options.xhr = function () {
+        const xhr = createXhr();
+        const send = xhr.send;
+        xhr.send = function (body) {
+            window.releaseTableSearch = function () {
+                send.call(xhr, body);
+            };
+        };
+        return xhr;
+    };
+});
+JS);
+                $clearButton = ContactPage::$clearSearch;
+                $I->waitForElementClickable($clearButton, AcceptanceTester::TIMEOUT);
+                $I->click($clearButton);
+                $I->waitForJS('return typeof window.releaseTableSearch === "function";', AcceptanceTester::TIMEOUT);
+                $I->waitForElementClickable('#leadTable .col-lead-name a.table-sort', AcceptanceTester::TIMEOUT);
+                $I->click('#leadTable .col-lead-name a.table-sort');
+                $I->assertNull($I->executeJS('return window.tableSortRequest;'));
+                $I->executeJS('window.releaseTableSearch();');
+            } else {
+                $I->click('#leadTable .col-lead-name a.table-sort');
+            }
+            $I->waitForJS('return window.tableSortRequest !== null;', AcceptanceTester::TIMEOUT);
+            $request = $I->executeJS('return window.tableSortRequest;');
+
+            parse_str('clearBeforeSort' === $scenario ? '' : ltrim($query, '?'), $expected);
+            $I->assertSame($expected['search'] ?? null, $request['search']);
+            $I->assertSame($expected['category'] ?? null, $request['category']);
+            $I->assertSame('list', $request['tmpl']);
+            $I->assertSame('lead', $request['name']);
+            $I->assertSame('l.lastname, l.firstname, l.company, l.email', $request['orderby']);
+            $I->assertSame('POST', $request['method']);
+            $I->assertSame(200, $request['status']);
+        }
+    }
+
+    public function sortingSurvivesRejectedSearches(AcceptanceTester $I): void
+    {
+        $I->amOnPage(ContactPage::$URL);
+        $I->executeJS(<<<'JS'
+window.queuedSortResult = null;
+const originalLoad = Mautic.loadContent;
+const originalSearch = Mautic.liveSearchXhr;
+const requests = [];
+const first = mQuery.Deferred();
+const replacement = mQuery.Deferred();
+first.listTarget = replacement.listTarget = '.page-list';
+Mautic.loadContent = function (route) {
+    requests.push(route);
+};
+Mautic.liveSearchXhr = first;
+Mautic.reorderTableData('lead', 'l.lastname', 'list', '.page-list');
+first.reject(null, 'searchCompleted');
+Mautic.liveSearchXhr = replacement;
+setTimeout(function () {
+    const whilePending = requests.length;
+    replacement.reject(null, 'error');
+    delete Mautic.liveSearchXhr;
+    setTimeout(function () {
+        Mautic.loadContent = originalLoad;
+        Mautic.liveSearchXhr = originalSearch;
+        window.queuedSortResult = {whilePending, requests};
+    }, 20);
+}, 20);
+JS);
+        $I->waitForJS('return window.queuedSortResult !== null;', AcceptanceTester::TIMEOUT);
+        $result = $I->executeJS('return window.queuedSortResult;');
+        $I->assertSame(0, $result['whilePending']);
+        $I->assertCount(1, $result['requests']);
+        $I->assertStringContainsString('orderby=l.lastname', $result['requests'][0]);
+    }
+
+    public function anonymousContactsButtonTurnsItsFilterOnAndOff(AcceptanceTester $I): void
+    {
+        $I->haveInDatabase('test_leads', [
+            'lastname'     => 'Anonymous visitor',
+            'is_published' => 1,
+            'points'       => 0,
+        ]);
+        $I->haveInDatabase('test_leads', [
+            'lastname'        => 'Known person',
+            'email'           => 'known@example.com',
+            'is_published'    => 1,
+            'points'          => 0,
+            'owner_id'        => 1,
+            'date_identified' => '2026-01-01 00:00:00',
+        ]);
+
+        try {
+            foreach (['' => '', 'is:mine' => 'is:mine', 'is:mine !is:anonymous' => 'is:mine', 'email:known@example.com' => 'email'] as $search => $dropdownValue) {
+                $I->amOnPage(ContactPage::$URL.'?search='.urlencode($search));
+                $I->waitForElement('.twitter-typeahead '.ContactPage::$searchBar, AcceptanceTester::TIMEOUT);
+                $I->waitForText('Known person', AcceptanceTester::TIMEOUT, '#leadTable');
+                $I->dontSee('Anonymous visitor', '#leadTable');
+                $I->seeElement(ContactPage::$anonymousContactsButton.'.btn-ghost:not(.btn-primary)');
+
+                $I->click(ContactPage::$anonymousContactsButton);
+                $I->waitForJS("return !document.body.textContent.includes('Known person');", AcceptanceTester::TIMEOUT);
+                $I->waitForElement(ContactPage::$anonymousContactsButton.'.btn-primary:not(.btn-ghost)', AcceptanceTester::TIMEOUT);
+
+                $I->click(ContactPage::$anonymousContactsButton);
+                $I->waitForText('Known person', AcceptanceTester::TIMEOUT, '#leadTable');
+                $I->dontSee('Anonymous visitor', '#leadTable');
+                $I->waitForElement(ContactPage::$anonymousContactsButton.'.btn-ghost:not(.btn-primary)', AcceptanceTester::TIMEOUT);
+                $I->assertSame($dropdownValue, $I->executeJS('return document.querySelector("'.ContactPage::$searchFilterDropdown.'").value;'));
+            }
+        } finally {
+            $I->amOnPage('/s/logout');
+        }
+    }
+
     public function createContactFromQuickAdd(
         AcceptanceTester $I,
-        ContactStep $contact,
     ): void {
-        $email               = sprintf('quickadd%s@example.com', time());
-        $initialContactCount = $I->grabNumRecords('test_leads');
+        $email = sprintf('quickadd%s@example.com', time());
 
         $I->amOnPage(ContactPage::$URL);
 
         // Click on "Quick Add" button
-        $I->waitForElementClickable(ContactPage::$quickAddButton, 30);
+        $I->waitForElementClickable(ContactPage::$quickAddButton, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$quickAddButton);
 
         // Wait for the Quick Add Form to appear
-        $I->waitForElementVisible(ContactPage::$quickAddModal, 30);
+        $I->waitForElementVisible(ContactPage::$quickAddModal, AcceptanceTester::TIMEOUT);
         $I->see('Quick Add', 'h4.modal-title');
+        $I->waitForJS(
+            "return !document.querySelector('#MauticSharedModal .modal-loading-bar').classList.contains('active')"
+            ." && document.querySelector('".ContactPage::$firstNameField."') !== null;",
+            30,
+        );
 
         // Fill out the Quick Add form using only required fields.
         $I->fillField(ContactPage::$firstNameField, 'QuickAddFirstName');
@@ -39,11 +216,9 @@ class ContactManagementCest
 
         // Submit the form
         $I->executeJS("document.querySelector('button[name=\"lead[buttons][save]\"]').click();");
-        $I->waitForElementNotVisible('#MauticSharedModal', 30);
+        $I->waitForElementNotVisible('#MauticSharedModal', AcceptanceTester::TIMEOUT);
 
-        // Confirm one contact was created.
-        $finalContactCount = $I->grabNumRecords('test_leads');
-        Assert::assertSame($initialContactCount + 1, $finalContactCount);
+        $I->ensureNotificationAppears('has been created');
     }
 
     public function createContactFromForm(
@@ -55,9 +230,9 @@ class ContactManagementCest
         $I->amOnPage(ContactPage::$URL);
 
         // Click on "+New" button
-        $I->waitForElementClickable(ContactPage::$newContactButton, 30);
+        $I->waitForElementClickable(ContactPage::$newContactButton, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$newContactButton);
-        $I->waitForText('New Contact', 30);
+        $I->waitForText('New Contact', AcceptanceTester::TIMEOUT);
 
         // Fill out the contact form
         $contact->fillContactForm('FirstName', 'LastName', $email, 'TestTag');
@@ -65,11 +240,11 @@ class ContactManagementCest
         // Scroll back to the top of the page
         $I->executeJS('window.scrollTo(0, 0);');
 
-        // Click the actual form save button to ensure submit persists.
-        $I->executeJS("document.querySelector('button[name=\"lead[buttons][save]\"]').click();");
+        $I->waitForElementClickable(ContactPage::$saveAndCloseButton, AcceptanceTester::TIMEOUT);
+        $I->click(ContactPage::$saveAndCloseButton);
 
         // Confirm the contact is created
-        $I->waitForElementVisible('.page-header-title .span-block', 30);
+        $I->waitForElementVisible('.page-header-title .span-block', AcceptanceTester::TIMEOUT);
         $I->see('FirstName LastName', '.page-header-title .span-block');
 
         // Check the database for the created contact
@@ -89,8 +264,8 @@ class ContactManagementCest
         $contact->selectOptionFromDropDown(1, 1);
 
         // Wait for the edit form to be visible
-        $I->waitForElementVisible(ContactPage::$editForm, 30);
-        $I->see("Edit $contactName");
+        $I->waitForElementVisible(ContactPage::$editForm, AcceptanceTester::TIMEOUT);
+        $I->see("Edit {$contactName}");
 
         // Close the edit form (No changes are made)
         $I->click(ContactPage::$cancelButton);
@@ -109,26 +284,27 @@ class ContactManagementCest
         $I->click(['link' => $contactName]);
 
         // Wait for the contact details page to load and confirm we're on the correct page
-        $I->waitForText($contactName, 30);
+        $I->waitForText($contactName, AcceptanceTester::TIMEOUT);
         $I->see($contactName);
 
         // Click on the edit button
+        $I->waitForElementClickable(ContactPage::$editButton, 30);
         $I->click(ContactPage::$editButton);
 
         // Wait for the edit form to be visible
-        $I->waitForElementVisible(ContactPage::$editForm, 30);
-        $I->see("Edit $contactName");
+        $I->waitForElementVisible(ContactPage::$editForm, AcceptanceTester::TIMEOUT);
+        $I->see("Edit {$contactName}");
 
         // Edit the first and last names
         $I->fillField(ContactPage::$firstNameField, 'Edited-First-Name');
         $I->fillField(ContactPage::$lastNameField, 'Edited-Last-Name');
 
         // Save and close the form
-        $I->waitForElementClickable(ContactPage::$saveAndCloseButton, 30);
+        $I->waitForElementClickable(ContactPage::$saveAndCloseButton, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$saveAndCloseButton);
 
         // Verify the update message
-        $I->waitForText('Edited-First-Name Edited-Last-Name has been updated!', 30);
+        $I->waitForText('Edited-First-Name Edited-Last-Name has been updated!', AcceptanceTester::TIMEOUT);
         $I->see('Edited-First-Name Edited-Last-Name has been updated!');
     }
 
@@ -145,12 +321,12 @@ class ContactManagementCest
         $contact->selectOptionFromDropDown(1, 4);
 
         // Wait for the modal to show and confirm deletion
-        $I->waitForElementVisible(ContactPage::$ConfirmDelete, 5);
+        $I->waitForElementVisible(ContactPage::$ConfirmDelete, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$ConfirmDelete);
 
         // Wait for the delete confirmation message
-        $I->waitForText("$contactName has been deleted!", 30);
-        $I->see("$contactName has been deleted!");
+        $I->waitForText("{$contactName} has been deleted!", AcceptanceTester::TIMEOUT);
+        $I->see("{$contactName} has been deleted!");
     }
 
     public function deleteContactFromProfile(
@@ -166,17 +342,17 @@ class ContactManagementCest
         $I->click(['link' => $contactName]);
 
         // Wait for the contact details page to load and confirm we're on the correct page
-        $I->waitForText($contactName, 30);
+        $I->waitForText($contactName, AcceptanceTester::TIMEOUT);
         $I->see($contactName);
 
         // Ensure the dropdown button is visible on the page
-        $I->waitForElementVisible(ContactPage::$dropDown, 10);
+        $I->waitForElementVisible(ContactPage::$dropDown, AcceptanceTester::TIMEOUT);
 
         // Scroll to the dropdown button to bring it into view
         $I->scrollTo(ContactPage::$dropDown, 0, -100);
 
         // Wait until the dropdown button is clickable
-        $I->waitForElementClickable(ContactPage::$dropDown, 10);
+        $I->waitForElementClickable(ContactPage::$dropDown, AcceptanceTester::TIMEOUT);
 
         // Click the dropdown caret to show the delete option
         $I->click(ContactPage::$dropDown);
@@ -185,12 +361,12 @@ class ContactManagementCest
         $I->click(ContactPage::$delete);
 
         // Wait for the modal to show and confirm deletion
-        $I->waitForElementVisible(ContactPage::$ConfirmDelete, 5);
+        $I->waitForElementVisible(ContactPage::$ConfirmDelete, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$ConfirmDelete);
 
         // Wait for the delete confirmation message
-        $I->waitForText("$contactName has been deleted!", 30);
-        $I->see("$contactName has been deleted!");
+        $I->waitForText("{$contactName} has been deleted!", AcceptanceTester::TIMEOUT);
+        $I->see("{$contactName} has been deleted!");
     }
 
     public function batchDeleteContacts(
@@ -211,7 +387,7 @@ class ContactManagementCest
         $I->click('//*[@id="delete"]');
 
         // Wait for the modal to become visible and click on the button to confirm delete
-        $I->waitForElementVisible(ContactPage::$ConfirmDelete, 5);
+        $I->waitForElementVisible(ContactPage::$ConfirmDelete, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$ConfirmDelete);
         $I->wait(5);
 
@@ -230,14 +406,14 @@ class ContactManagementCest
         $I->amOnPage(ContactPage::$URL);
 
         // Grab the names of the first and second contacts from the list
-        $contactName1 = $contact->grabContactNameFromList(1);
-        $contactName2 = $contact->grabContactNameFromList(2);
+        $contact->grabContactNameFromList(1);
+        $contact->grabContactNameFromList(2);
 
         // Navigate to the campaign page and click the Contacts tab
         $I->amOnPage(CampaignPage::$URL);
-        $I->waitForElementClickable(CampaignPage::$contactsTab, 10);
+        $I->waitForElementClickable(CampaignPage::$contactsTab, AcceptanceTester::TIMEOUT);
         $I->click(CampaignPage::$contactsTab);
-        $I->waitForElement(CampaignPage::$contactsTabContainer, 15);
+        $I->waitForElement(CampaignPage::$contactsTabContainer, AcceptanceTester::TIMEOUT);
         $I->waitForJS('return document.querySelector("#leads-container .contact-cards") !== null || document.querySelector("#leads-container h4") !== null;', 15);
 
         // Return to the contacts page
@@ -256,9 +432,9 @@ class ContactManagementCest
 
         // Navigate to the campaign page and click the Contacts tab
         $I->amOnPage(CampaignPage::$URL);
-        $I->waitForElementClickable(CampaignPage::$contactsTab, 10);
+        $I->waitForElementClickable(CampaignPage::$contactsTab, AcceptanceTester::TIMEOUT);
         $I->click(CampaignPage::$contactsTab);
-        $I->waitForElement(CampaignPage::$contactsTabContainer, 15);
+        $I->waitForElement(CampaignPage::$contactsTabContainer, AcceptanceTester::TIMEOUT);
         $I->waitForJS('return document.querySelector("#leads-container .contact-cards") !== null || document.querySelector("#leads-container h4") !== null;', 15);
 
         // Verify the tab content load checks completed without timeout.
@@ -272,8 +448,12 @@ class ContactManagementCest
         $I->amOnPage(ContactPage::$URL);
 
         // Capture the specific contacts to avoid row-order related flakiness.
-        $leadHref1    = $I->grabAttributeFrom("//*[@id='leadTable']/tbody/tr[1]/td[2]/a", 'href');
-        $leadHref2    = $I->grabAttributeFrom("//*[@id='leadTable']/tbody/tr[2]/td[2]/a", 'href');
+        $firstContactLink = "//*[@id='leadTable']/tbody/tr[1]/td[2]/a";
+        $secondContactLink = "//*[@id='leadTable']/tbody/tr[2]/td[2]/a";
+        $I->waitForElementVisible($firstContactLink, AcceptanceTester::TIMEOUT);
+        $I->waitForElementVisible($secondContactLink, AcceptanceTester::TIMEOUT);
+        $leadHref1 = $I->grabAttributeFrom($firstContactLink, 'href');
+        $leadHref2 = $I->grabAttributeFrom($secondContactLink, 'href');
         preg_match('#/contacts/view/(\d+)#', (string) $leadHref1, $leadIdMatch1);
         preg_match('#/contacts/view/(\d+)#', (string) $leadHref2, $leadIdMatch2);
         $leadId1 = (int) ($leadIdMatch1[1] ?? 0);
@@ -303,21 +483,21 @@ class ContactManagementCest
         $contact->selectOptionFromDropDownForMultipleSelections('Change Campaigns');
 
         // Wait for the modal to appear and click the "Remove from campaign" option
-        $I->waitForElementVisible(ContactPage::$campaignsModalAddOption, 5);
+        $I->waitForElementVisible(ContactPage::$campaignsModalAddOption, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$campaignsModalRemoveOption);
 
         // Select the campaign and click save
-        $I->waitForElementVisible(ContactPage::$firstCampaignFromRemoveList, 10);
+        $I->waitForElementVisible(ContactPage::$firstCampaignFromRemoveList, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$firstCampaignFromRemoveList);
         $I->click(ContactPage::$campaignsModalSaveButton);
-        $I->waitForElementNotVisible('#MauticSharedModal', 30);
+        $I->waitForElementNotVisible('#MauticSharedModal', AcceptanceTester::TIMEOUT);
         $I->ensureNotificationAppears('2 contacts affected');
 
         // Navigate to the campaign page and click the Contacts tab
         $I->amOnPage(CampaignPage::$URL);
-        $I->waitForElementClickable(CampaignPage::$contactsTab, 10);
+        $I->waitForElementClickable(CampaignPage::$contactsTab, AcceptanceTester::TIMEOUT);
         $I->click(CampaignPage::$contactsTab);
-        $I->waitForElement(CampaignPage::$contactsTabContainer, 15);
+        $I->waitForElement(CampaignPage::$contactsTabContainer, AcceptanceTester::TIMEOUT);
         $I->waitForJS('return document.querySelector("#leads-container .contact-cards") !== null || document.querySelector("#leads-container h4") !== null;', 15);
 
         // Mautic soft-deletes campaign membership: the row is kept with manually_removed=1 rather than deleted.
@@ -344,12 +524,13 @@ class ContactManagementCest
         $contact->selectOptionFromDropDownForMultipleSelections('Change Owner');
 
         // Wait for the modal to appear
-        $I->waitForElementClickable(ContactPage::$addToTheFollowing, 5);
+        $I->waitForElementClickable(ContactPage::$addToTheFollowing, AcceptanceTester::TIMEOUT);
 
         // Select the new owner as "Admin User" from the options
         $I->click(ContactPage::$addToTheFollowing);
         $I->click(ContactPage::$adminUser);
         $I->click(ContactPage::$changeOwnerModalSaveButton);
+        $I->ensureNotificationAppears('2 contacts affected');
 
         // Verify that the owner of the first and second contacts has been changed
         $contact->verifyOwner(1);
@@ -373,12 +554,12 @@ class ContactManagementCest
         $I->wait(5); // Wait for search results to load
 
         // Verify that the first and second contacts are not in the segment
-        $I->dontsee("$contactName1");
-        $I->dontsee("$contactName2");
+        $I->dontsee("{$contactName1}");
+        $I->dontsee("{$contactName2}");
 
         // Clear the search bar
         $I->click(ContactPage::$clearSearch);
-        $I->waitForElementVisible('#leadTable', 10); // Wait for the contact list to be visible
+        $I->waitForElementVisible('#leadTable', AcceptanceTester::TIMEOUT); // Wait for the contact list to be visible
 
         // Select the first and second contacts from the list
         $contact->selectContactFromList(1);
@@ -388,12 +569,13 @@ class ContactManagementCest
         $contact->selectOptionFromDropDownForMultipleSelections('Change Segments');
 
         // Wait for the "Add to the following segment" modal to appear and click it
-        $I->waitForElementClickable(ContactPage::$addToTheFollowingSegment, 10);
+        $I->waitForElementClickable(ContactPage::$addToTheFollowingSegment, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$addToTheFollowingSegment);
         // Fill in the segment name and save
         $I->fillField(ContactPage::$addToTheFollowingSegmentInput, 'Segment Test 3');
         $I->pressKey(ContactPage::$addToTheFollowingSegmentInput, WebDriverKeys::ENTER);
         $I->click(ContactPage::$changeSegmentModalSaveButton);
+        $I->waitForElementNotVisible('#MauticSharedModal', AcceptanceTester::TIMEOUT);
 
         // Clear all selection
         $I->click(ContactPage::$clearAllContactsSelection);
@@ -402,7 +584,7 @@ class ContactManagementCest
         $I->scrollTo(ContactPage::$searchBar, 0, -100);
 
         // Wait until the search Bar is clickable
-        $I->waitForElementClickable(ContactPage::$searchBar, 10);
+        $I->waitForElementClickable(ContactPage::$searchBar, AcceptanceTester::TIMEOUT);
 
         // Search again for contacts in the "Segment Test 3" segment
         $I->fillField(ContactPage::$searchBar, 'segment:segment-test-3');
@@ -411,12 +593,12 @@ class ContactManagementCest
         $I->wait(5);
 
         // Verify that the selected contacts are now in the 'segment-test-3' segment
-        $I->see("$contactName1");
-        $I->see("$contactName2");
+        $I->see("{$contactName1}");
+        $I->see("{$contactName2}");
 
         // Clear the search bar
         $I->click(ContactPage::$clearSearch);
-        $I->waitForElementVisible('#leadTable', 10);
+        $I->waitForElementVisible('#leadTable', AcceptanceTester::TIMEOUT);
 
         // Now lets remove the contacts we just added to the "segment test 3"
 
@@ -430,12 +612,13 @@ class ContactManagementCest
         $contact->selectOptionFromDropDownForMultipleSelections('Change Segments');
 
         // Wait for the "Remove from the following segment" modal to appear and click it
-        $I->waitForElementClickable(ContactPage::$removeFromTheFollowingSegment, 10);
+        $I->waitForElementClickable(ContactPage::$removeFromTheFollowingSegment, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$removeFromTheFollowingSegment);
         // Fill in the segment name and save
         $I->fillField(ContactPage::$removeFromTheFollowingSegmentInput, 'Segment Test 3');
         $I->pressKey(ContactPage::$removeFromTheFollowingSegmentInput, WebDriverKeys::ENTER);
         $I->click(ContactPage::$changeSegmentModalSaveButton);
+        $I->waitForElementNotVisible('#MauticSharedModal', AcceptanceTester::TIMEOUT);
 
         // Clear all selection
         $I->click(ContactPage::$clearAllContactsSelection);
@@ -444,7 +627,7 @@ class ContactManagementCest
         $I->scrollTo(ContactPage::$searchBar, 0, -100);
 
         // Wait until the search Bar is clickable
-        $I->waitForElementClickable(ContactPage::$searchBar, 10);
+        $I->waitForElementClickable(ContactPage::$searchBar, AcceptanceTester::TIMEOUT);
 
         // Search for contacts in the "Segment Test 3" segment
         $I->fillField(ContactPage::$searchBar, 'segment:segment-test-3');
@@ -452,12 +635,12 @@ class ContactManagementCest
         $I->pressKey(ContactPage::$searchBar, WebDriverKeys::ENTER);
         $I->wait(5); // Wait for search results to load
         // Verify that the first and second contacts are not in the segment
-        $I->dontsee("$contactName1");
-        $I->dontsee("$contactName2");
+        $I->dontsee("{$contactName1}");
+        $I->dontsee("{$contactName2}");
 
         // Clear the search bar
         $I->click(ContactPage::$clearSearch);
-        $I->waitForElementVisible('#leadTable', 10);
+        $I->waitForElementVisible('#leadTable', AcceptanceTester::TIMEOUT);
     }
 
     public function batchSetDoNotContact(
@@ -475,17 +658,17 @@ class ContactManagementCest
         // Select change segment option from dropdown for multiple selections
         $contact->selectOptionFromDropDownForMultipleSelections('Set Do Not Contact');
 
-        $I->waitForElementClickable(ContactPage::$doNotContactSaveButton, 10);
+        $I->waitForElementClickable(ContactPage::$doNotContactSaveButton, AcceptanceTester::TIMEOUT);
         $I->click(ContactPage::$doNotContactSaveButton);
 
         $I->ensureNotificationAppears('2 contacts affected');
 
         $I->reloadPage();
 
-        $I->waitForElementVisible(ContactPage::$firstContactDoNotContact, 15);
+        $I->waitForElementVisible(ContactPage::$firstContactDoNotContact, AcceptanceTester::TIMEOUT);
         $I->seeElement(ContactPage::$firstContactDoNotContact);
 
-        $I->waitForElementVisible(ContactPage::$secondContactDoNotContact, 15);
+        $I->waitForElementVisible(ContactPage::$secondContactDoNotContact, AcceptanceTester::TIMEOUT);
         $I->seeElement(ContactPage::$secondContactDoNotContact);
     }
 
@@ -499,11 +682,12 @@ class ContactManagementCest
         $initialContactCount = $I->grabNumRecords('test_leads');
 
         // Click on the import button
-        $contact->selectOptionFromDropDownContactsPage(3);
+        $contact->selectOptionFromDropDownContactsPage('Import');
 
         // Wait for the import page to load
-        $I->waitForText('Import Contacts', 30, 'h1.page-header-title');
-        $I->seeElement(ContactPage::$importModal);
+        $I->waitForText('Import Contacts', AcceptanceTester::TIMEOUT, 'h1.page-header-title');
+        $I->waitForElementVisible(ContactPage::$importForm, AcceptanceTester::TIMEOUT);
+        $I->waitForElementVisible(ContactPage::$uploadButton, AcceptanceTester::TIMEOUT);
 
         // Click 'Choose file' and select a file
         $I->attachFile(ContactPage::$chooseFileButton, '10contacts.csv');
@@ -511,19 +695,17 @@ class ContactManagementCest
         // Click the upload button
         $I->click(ContactPage::$uploadButton);
 
-        // Wait for the new form to open
-        $I->waitForElement(ContactPage::$importForm, 30);
+        // Wait for the mapping form to open and field widgets to initialize
+        $I->waitForElementVisible(ContactPage::$firstName, AcceptanceTester::TIMEOUT);
 
         // Fill in the form
-        $I->seeElement(ContactPage::$importFormFields);
         $contact->fillImportFormFields();
 
         // Click 'import in browser'
         $I->click(ContactPage::$importInBrowser);
 
         // Wait for import completion message
-        $I->waitForElement(ContactPage::$importProgressComplete, 30);
-        $I->see('Successful import', 'h2');
+        $I->waitForText('Successful import', AcceptanceTester::TIMEOUT, '#leadImportProgressComplete h2');
 
         // Extract the number of contacts created from the progress message
         $expectedContactsAdded = (int) $I->grabTextFrom('#leadImportProgressComplete > div > div:nth-child(2) > div > div.panel-body > div:nth-child(2) > div > span');

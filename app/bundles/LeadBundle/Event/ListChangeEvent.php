@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Event;
 
 use Mautic\LeadBundle\Entity\Lead;
@@ -8,21 +10,21 @@ use Symfony\Contracts\EventDispatcher\Event;
 
 class ListChangeEvent extends Event
 {
-    private Lead $lead;
+    private ?Lead $lead = null;
 
     /**
-     * @var Lead[]|null
+     * @var array<Lead|array<string, mixed>>|null
      */
     private ?array $leads = null;
 
     /**
-     * @param Lead[]|Lead $leads
+     * @param array<Lead|array<string, mixed>>|Lead $leads contacts as entities, or as rows with an "id" key as a segment rebuild sends them
      */
     public function __construct(
         Lead|array $leads,
-        private LeadList $list,
-        private bool $added = true,
-        private ?\DateTime $date = null,
+        private readonly LeadList $list,
+        private readonly bool $added = true,
+        private readonly ?\DateTime $date = null,
     ) {
         if (is_array($leads)) {
             $this->leads = $leads;
@@ -33,18 +35,13 @@ class ListChangeEvent extends Event
 
     /**
      * Returns the Lead entity.
-     *
-     * @return Lead
      */
-    public function getLead()
+    public function getLead(): ?Lead
     {
         return $this->lead;
     }
 
-    /**
-     * @return LeadList
-     */
-    public function getList()
+    public function getList(): LeadList
     {
         return $this->list;
     }
@@ -52,9 +49,9 @@ class ListChangeEvent extends Event
     /**
      * Returns batch array of leads.
      *
-     * @return array|null
+     * @return array<Lead|array<string, mixed>>|null
      */
-    public function getLeads()
+    public function getLeads(): ?array
     {
         return $this->leads;
     }

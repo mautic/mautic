@@ -12,7 +12,7 @@ use Mautic\PointBundle\Model\PointModel;
 use Mautic\PointBundle\PointEvents;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
-class PointSubscriber implements EventSubscriberInterface
+final readonly class PointSubscriber implements EventSubscriberInterface
 {
     public function __construct(
         private PointModel $pointModel,
@@ -60,9 +60,10 @@ class PointSubscriber implements EventSubscriberInterface
         if ($event->getPage()) {
             // Mautic Landing Page was hit
             $this->pointModel->triggerAction('page.hit', $event->getHit(), null, $event->getLead());
-        } else {
-            // Mautic Tracking Pixel was hit
-            $this->pointModel->triggerAction('url.hit', $event->getHit(), null, $event->getLead());
         }
+
+        // Also runs for a Mautic landing page. A dwell-time action can be awarded by the hit that
+        // closes the configured URL, which is often a different page.
+        $this->pointModel->triggerAction('url.hit', $event->getHit(), null, $event->getLead());
     }
 }

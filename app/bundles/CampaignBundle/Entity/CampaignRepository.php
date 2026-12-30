@@ -2,10 +2,13 @@
 
 namespace Mautic\CampaignBundle\Entity;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Cache\QueryCacheProfile;
 use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\Query\Expr;
+use Doctrine\ORM\QueryBuilder;
 use Mautic\CampaignBundle\Entity\Result\CountResult;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CoreBundle\Entity\CommonRepository;
@@ -85,7 +88,7 @@ class CampaignRepository extends CommonRepository
         }
 
         $q->leftJoin('c.lists', 'll')
-            ->where($this->getPublishedByDateExpression($q));
+            ->where($this->getPublishedByDateOrmExpression($q));
 
         if (!$viewOther) {
             $q->andWhere($q->expr()->eq('c.createdBy', ':id'))
@@ -130,11 +133,13 @@ class CampaignRepository extends CommonRepository
             ->from(MAUTIC_TABLE_PREFIX.'campaigns', 'c');
 
         $q->join('c', MAUTIC_TABLE_PREFIX.'campaign_leadlist_xref', 'll', 'c.id = ll.campaign_id')
-            ->where($this->getPublishedByDateExpression($q));
+            ->where($this->getPublishedByDateDbalExpression($q));
 
         $q->andWhere(
-            $q->expr()->in('ll.leadlist_id', $leadLists)
+            $q->expr()->in('ll.leadlist_id', ':leadLists')
         );
+
+        $q->setParameter('leadLists', $leadLists, ArrayParameterType::INTEGER);
 
         $results = $q->executeQuery()->fetchAllAssociative();
 
@@ -252,7 +257,7 @@ class CampaignRepository extends CommonRepository
     }
 
     /**
-     * @param \Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
+     * @param QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
      */
     protected function addCatchAllWhereClause($q, $filter): array
     {
@@ -263,7 +268,7 @@ class CampaignRepository extends CommonRepository
     }
 
     /**
-     * @param \Doctrine\ORM\QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
+     * @param QueryBuilder|\Doctrine\DBAL\Query\QueryBuilder $q
      */
     protected function addSearchCommandWhereClause($q, $filter): array
     {
@@ -272,28 +277,47 @@ class CampaignRepository extends CommonRepository
             return [$expr, $parameters];
         }
 
-        $unique  = $this->generateRandomParameterName();
+        $unique          = $this->generateRandomParameterName();
+        $forceParameters = [];
+        $applyNot        = true;
+        $alias           = $this->getTableAlias();
 
         switch ($filter->command) {
             case $this->translator->trans('mautic.campaign.campaign.searchcommand.isexpired'):
             case $this->translator->trans('mautic.campaign.campaign.searchcommand.isexpired', [], null, 'en_US'):
-                $expr = $q->expr()->and(
-                    $q->expr()->eq('c.isPublished', ":$unique"),
+                $conditions = [
+                    $q->expr()->eq('c.isPublished', ":{$unique}"),
                     $q->expr()->isNotNull('c.publishDown'),
-                    $q->expr()->neq('c.publishDown', $q->expr()->literal('')),
-                    $q->expr()->lt('c.publishDown', 'CURRENT_TIMESTAMP()')
-                );
+                    $q->expr()->lt('c.publishDown', 'CURRENT_TIMESTAMP()'),
+                ];
+                $expr = $q instanceof QueryBuilder ? $q->expr()->andX(...$conditions) : $q->expr()->and(...$conditions);
                 $forceParameters = [$unique => true];
                 break;
             case $this->translator->trans('mautic.campaign.campaign.searchcommand.ispending'):
             case $this->translator->trans('mautic.campaign.campaign.searchcommand.ispending', [], null, 'en_US'):
-                $expr = $q->expr()->and(
-                    $q->expr()->eq('c.isPublished', ":$unique"),
+                $conditions = [
+                    $q->expr()->eq('c.isPublished', ":{$unique}"),
                     $q->expr()->isNotNull('c.publishUp'),
-                    $q->expr()->neq('c.publishUp', $q->expr()->literal('')),
-                    $q->expr()->gt('c.publishUp', 'CURRENT_TIMESTAMP()')
-                );
+                    $q->expr()->gt('c.publishUp', 'CURRENT_TIMESTAMP()'),
+                ];
+                $expr = $q instanceof QueryBuilder ? $q->expr()->andX(...$conditions) : $q->expr()->and(...$conditions);
                 $forceParameters = [$unique => true];
+                break;
+            case $this->translator->trans('mautic.campaign.campaign.searchcommand.source.segment'):
+            case $this->translator->trans('mautic.campaign.campaign.searchcommand.source.segment', [], null, 'en_US'):
+                $expr = $q instanceof QueryBuilder
+                    ? sprintf('%s.lists %s', $alias, $filter->not ? 'IS EMPTY' : 'IS NOT EMPTY')
+                    : sprintf('%1$sEXISTS(SELECT 1 FROM %2$scampaign_leadlist_xref cl WHERE cl.campaign_id = %3$s.id)', $filter->not ? 'NOT ' : '', MAUTIC_TABLE_PREFIX, $alias);
+                $applyNot   = false;
+                $parameters = [];
+                break;
+            case $this->translator->trans('mautic.campaign.campaign.searchcommand.source.form'):
+            case $this->translator->trans('mautic.campaign.campaign.searchcommand.source.form', [], null, 'en_US'):
+                $expr = $q instanceof QueryBuilder
+                    ? sprintf('%s.forms %s', $alias, $filter->not ? 'IS EMPTY' : 'IS NOT EMPTY')
+                    : sprintf('%1$sEXISTS(SELECT 1 FROM %2$scampaign_form_xref cf WHERE cf.campaign_id = %3$s.id)', $filter->not ? 'NOT ' : '', MAUTIC_TABLE_PREFIX, $alias);
+                $applyNot   = false;
+                $parameters = [];
                 break;
             case $this->translator->trans('mautic.project.searchcommand.name'):
             case $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'):
@@ -307,11 +331,11 @@ class CampaignRepository extends CommonRepository
                 );
         }
 
-        if ($expr && $filter->not) {
+        if ($expr && $applyNot && $filter->not) {
             $expr = $q->expr()->not($expr);
         }
 
-        if (!empty($forceParameters)) {
+        if ([] !== $forceParameters) {
             $parameters = $forceParameters;
         }
 
@@ -326,6 +350,8 @@ class CampaignRepository extends CommonRepository
         return array_merge([
             'mautic.campaign.campaign.searchcommand.isexpired',
             'mautic.campaign.campaign.searchcommand.ispending',
+            'mautic.campaign.campaign.searchcommand.source.segment',
+            'mautic.campaign.campaign.searchcommand.source.form',
             'mautic.project.searchcommand.name',
         ], $this->getStandardSearchCommands());
     }
@@ -346,7 +372,7 @@ class CampaignRepository extends CommonRepository
             ->groupBy('c.id, c.name')
             ->setMaxResults($limit);
 
-        $expr = $this->getPublishedByDateExpression($q, 'c');
+        $expr = $this->getPublishedByDateDbalExpression($q, 'c');
         $q->where($expr);
 
         return $q->executeQuery()->fetchAllAssociative();
@@ -369,21 +395,18 @@ class CampaignRepository extends CommonRepository
         $this->updateQueryFromContactLimiter('cl', $q, $limiter, true);
 
         if (count($pendingEvents) > 0) {
-            $sq = $this->getEntityManager()->getConnection()->createQueryBuilder();
-            $sq->select('null')
-                ->from(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'e')
-                ->where(
-                    $sq->expr()->and(
-                        $sq->expr()->eq('cl.lead_id', 'e.lead_id'),
-                        $sq->expr()->eq('e.rotation', 'cl.rotation'),
-                        $sq->expr()->in('e.event_id', $pendingEvents)
-                    )
-                );
-            $this->updateQueryFromContactLimiter('e', $sq, $limiter, true);
-
-            $q->andWhere(
-                sprintf('NOT EXISTS (%s)', $sq->getSQL())
-            );
+            $q->leftJoin(
+                'cl',
+                MAUTIC_TABLE_PREFIX.'campaign_lead_event_log',
+                'e',
+                $q->expr()->and(
+                    $q->expr()->eq('cl.lead_id', 'e.lead_id'),
+                    $q->expr()->eq('e.rotation', 'cl.rotation'),
+                    $q->expr()->in('e.event_id', ':pendingEvents')
+                )
+            )
+                ->andWhere($q->expr()->isNull('e.lead_id'))
+                ->setParameter('pendingEvents', $pendingEvents, ArrayParameterType::INTEGER);
         }
 
         $result = $q->executeQuery()->fetchAssociative();
@@ -526,7 +549,7 @@ class CampaignRepository extends CommonRepository
     /**
      * Returns true if the campaign has at least one lead.
      */
-    public function hasCampaignLeads(int $campaignId): bool
+    public function hasCampaignLeads(int $campaignId, int $cacheTTL = 0): bool
     {
         $q = $this->getReplicaConnection()->createQueryBuilder();
 
@@ -542,11 +565,11 @@ class CampaignRepository extends CommonRepository
             ->setMaxResults(1);
 
         if ($this->getReplicaConnection()->getConfiguration()->getResultCache()) {
-            $results = $this->getReplicaConnection()->executeCacheQuery(
+            $results  = $this->getReplicaConnection()->executeCacheQuery(
                 $q->getSQL(),
                 $q->getParameters(),
                 $q->getParameterTypes(),
-                new QueryCacheProfile(600)
+                new QueryCacheProfile($cacheTTL)
             )->fetchAllAssociative();
         } else {
             $results = $q->executeQuery()->fetchAllAssociative();
@@ -606,10 +629,9 @@ class CampaignRepository extends CommonRepository
     }
 
     /**
-     * @param int   $segmentId
-     * @param array $campaignIds
+     * @param int[] $campaignIds
      */
-    public function getCampaignsSegmentShare($segmentId, $campaignIds = []): array
+    public function getCampaignsSegmentShare(int $segmentId, array $campaignIds = []): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('c.id, c.name, ROUND(IFNULL(COUNT(DISTINCT t.lead_id)/COUNT(DISTINCT cl.lead_id)*100, 0),1) segmentCampaignShare');
@@ -623,8 +645,9 @@ class CampaignRepository extends CommonRepository
             );
         $q->groupBy('c.id');
 
-        if (!empty($campaignIds)) {
-            $q->where($q->expr()->in('c.id', $campaignIds));
+        if ([] !== $campaignIds) {
+            $q->where($q->expr()->in('c.id', ':campaignIds'));
+            $q->setParameter('campaignIds', $campaignIds, ArrayParameterType::INTEGER);
         }
 
         return $q->executeQuery()->fetchAllAssociative();
@@ -663,7 +686,7 @@ class CampaignRepository extends CommonRepository
             ->setParameter('id', $id)
             ->andWhere('e.channelId IS NOT NULL')
             ->getQuery()
-            ->setHydrationMode(\Doctrine\ORM\Query::HYDRATE_ARRAY)
+            ->setHydrationMode(Query::HYDRATE_ARRAY)
             ->getResult();
 
         $return = [];
@@ -699,6 +722,113 @@ class CampaignRepository extends CommonRepository
     }
 
     /**
+     * Find next events for contacts in campaign that haven't been executed yet
+     * based on parent event execution and decision paths.
+     *
+     * @return array<mixed>
+     */
+    public function findStuckEventsToExecute(int $campaignId, int $limit = 100, ?int $minLeadId = 0,
+        ?int $maxLeadId = 0, ?string $recordsAfter = null): array
+    {
+        $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $query->select(
+            'log.lead_id AS contact_id',
+            'ce.id AS next_event_id',
+            'ce.name AS next_event_name',
+            'ce.type AS next_event_type',
+            'ce.event_type AS next_event_event_type',
+            'ce.event_order AS event_order',
+            'parent.id AS parent_event_id',
+            'DATE_FORMAT(log.date_triggered, \'%Y-%m-%d %H:%i\') AS last_executed_date'
+        )
+            ->from(MAUTIC_TABLE_PREFIX.'campaign_leads', 'clr')
+            // Ensure the contact is still active in the campaign and get the latest rotation
+            ->innerJoin(
+                'clr',
+                MAUTIC_TABLE_PREFIX.'campaign_lead_event_log',
+                'log',
+                'clr.lead_id = log.lead_id AND clr.campaign_id = :campaign_id AND clr.manually_removed = 0
+                 AND clr.rotation = log.rotation'
+            )
+            ->innerJoin(
+                'log',
+                MAUTIC_TABLE_PREFIX.'campaign_events',
+                'parent',
+                'log.campaign_id = :campaign_id AND log.event_id = parent.id AND parent.deleted IS NULL'
+            )
+            // Join to get the next event (child event) in the campaign also ignore scheduled events
+            ->innerJoin(
+                'parent',
+                MAUTIC_TABLE_PREFIX.'campaign_events',
+                'ce',
+                "ce.campaign_id = :campaign_id AND ce.parent_id = parent.id AND ce.deleted IS NULL AND
+                 ce.event_type != 'decision' AND log.is_scheduled = 0 AND ce.date_linked <= log.date_triggered"
+            )
+            // Check the executed events for the current rotation
+            ->leftJoin(
+                'ce',
+                MAUTIC_TABLE_PREFIX.'campaign_lead_event_log',
+                'executed',
+                'executed.lead_id = log.lead_id AND executed.campaign_id = :campaign_id
+                AND ((executed.event_id = ce.id AND executed.version > 1) OR executed.is_scheduled = 1)
+                AND executed.rotation = log.rotation '
+            )
+            ->andWhere('executed.event_id IS NULL')
+            ->andWhere(
+                $query->expr()->or(
+                    $query->expr()->and(
+                        // For condition/decision parents, version > 1 means evaluation completed.
+                        // version = 1 means the job was killed after the DB INSERT but before evaluation —
+                        // children must NOT be picked up; the condition/decision itself must be re-executed.
+                        $query->expr()->in('parent.event_type', ["'condition'", "'decision'"]),
+                        $query->expr()->gt('log.version', 1),
+                        $query->expr()->or(
+                            // "No" path taken
+                            $query->expr()->and(
+                                $query->expr()->eq('ce.decision_path', $query->expr()->literal('no')),
+                                $query->expr()->eq('log.non_action_path_taken', 1)
+                            ),
+                            // "Yes" path or default path taken
+                            $query->expr()->and(
+                                $query->expr()->or(
+                                    $query->expr()->eq('ce.decision_path', $query->expr()->literal('yes')),
+                                    $query->expr()->isNull('ce.decision_path')
+                                ),
+                                $query->expr()->eq('log.non_action_path_taken', 0)
+                            )
+                        )
+                    ),
+                    // For action events, always proceed
+                    $query->expr()->eq('parent.event_type', $query->expr()->literal('action'))
+                )
+            );
+
+        if ($minLeadId > 0) {
+            $query->andWhere('clr.lead_id >= :minLeadId')
+                ->setParameter('minLeadId', $minLeadId);
+        }
+        if ($maxLeadId > 0) {
+            $query->andWhere('clr.lead_id <= :maxLeadId')
+                ->setParameter('maxLeadId', $maxLeadId);
+        }
+        if ($recordsAfter) {
+            $query->andWhere('clr.date_added >= :minDateForUnStuck')
+                ->setParameter('minDateForUnStuck', $recordsAfter);
+        }
+
+        $query->orderBy('log.lead_id', 'ASC')
+            ->addOrderBy('log.date_triggered', 'DESC')
+            ->addOrderBy('ce.event_order', 'ASC')
+            ->setMaxResults($limit);
+
+        $query->setParameter('campaign_id', $campaignId);
+
+        $result = $query->executeQuery();
+
+        return $result->fetchAllAssociative();
+    }
+
+    /**
      * @return array<string, mixed>
      *
      * @throws Exception
@@ -713,5 +843,39 @@ class CampaignRepository extends CommonRepository
             )->fetchAssociative();
 
         return $result ?: [];
+    }
+
+    /**
+     * Get campaigns that have events stuck in the queue.
+     *
+     * @return array<mixed>
+     */
+    public function getCampaignsToUnStuckEvents(string $recordsAfter): array
+    {
+        $innerQuery = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $innerQuery->select('1')
+            ->from(MAUTIC_TABLE_PREFIX.'campaign_leads', 'clr')
+            ->where(
+                $innerQuery->expr()->and(
+                    $innerQuery->expr()->eq('clr.campaign_id', 'c.id'),
+                    $innerQuery->expr()->eq('clr.manually_removed', '0'),
+                    $innerQuery->expr()->gte('clr.date_added', ':minDateForUnStuck')
+                )
+            );
+
+        $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $query->select(
+            'c.id AS id',
+            'c.name AS name'
+        )
+            ->from(MAUTIC_TABLE_PREFIX.'campaigns', 'c')
+            ->where('c.deleted IS NULL')
+            ->andWhere($this->getPublishedByDateDbalExpression($query))
+            ->andWhere(
+                sprintf('EXISTS (%s)', $innerQuery->getSQL())
+            )
+            ->setParameter('minDateForUnStuck', $recordsAfter);
+
+        return $query->executeQuery()->fetchAllAssociative();
     }
 }

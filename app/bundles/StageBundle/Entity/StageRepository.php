@@ -3,6 +3,7 @@
 namespace Mautic\StageBundle\Entity;
 
 use Mautic\CoreBundle\Entity\CommonRepository;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 
 /**
@@ -18,6 +19,17 @@ class StageRepository extends CommonRepository
             ->createQueryBuilder($this->getTableAlias())
             ->leftJoin($this->getTableAlias().'.category', 'c');
 
+        if (!empty($args['withContactCount'])) {
+            // Use a subquery so the main stage list query stays safe for pagination and sorting.
+            $sq = $this->_em->createQueryBuilder()
+                ->select('count(l.id)')
+                ->from(Lead::class, 'l')
+                ->where('l.stage = s');
+
+            $q->addSelect('('.$sq->getDql().') as contactCount');
+            unset($args['withContactCount']);
+        }
+
         $args['qb'] = $q;
 
         return parent::getEntities($args);
@@ -26,6 +38,40 @@ class StageRepository extends CommonRepository
     public function getTableAlias(): string
     {
         return 's';
+    }
+
+    /**
+     * @return array<int, array{0: Stage, contactCount: int}>
+     */
+    public function getPublishedWithContactCounts(\DateTimeInterface $now): array
+    {
+        $sq = $this->_em->createQueryBuilder()
+            ->select('count(l.id)')
+            ->from(Lead::class, 'l')
+            ->where('l.stage = s');
+
+        $q = $this->createQueryBuilder('s')
+            ->select('s', '('.$sq->getDql().') as contactCount')
+            ->orderBy('s.weight', 'ASC');
+
+        $expr = $this->getPublishedByDateOrmExpression($q, null, false);
+        $q->setParameter('now', $now);
+
+        $q->where($expr);
+
+        return $q->getQuery()->getResult();
+    }
+
+    /**
+     * @return array<int, array{id: int, name: string, weight: int}>
+     */
+    public function getStageWeights(): array
+    {
+        return $this->createQueryBuilder('s')
+            ->select('s.id, s.name, s.weight')
+            ->orderBy('s.weight', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
     }
 
     /**
@@ -42,7 +88,7 @@ class StageRepository extends CommonRepository
             ->setParameter('type', $type);
 
         // make sure the published up and down dates are good
-        $expr = $this->getPublishedByDateExpression($q);
+        $expr = $this->getPublishedByDateOrmExpression($q);
 
         $q->where($expr);
 
@@ -112,22 +158,15 @@ class StageRepository extends CommonRepository
     /**
      * Get a list of lists.
      *
-     * @param bool   $user
-     * @param string $id
+     * @param bool|object $user
+     * @param string      $id
      *
-     * @return array
+     * @return array<int, array<string, mixed>>
      */
-    public function getStages($user = false, $id = '')
+    public function getStages($user = false, $id = ''): array
     {
-        static $stages = [];
-
         if (is_object($user)) {
             $user = $user->getId();
-        }
-
-        $key = (int) $user.$id;
-        if (isset($stages[$key])) {
-            return $stages[$key];
         }
 
         $q = $this->_em->createQueryBuilder()
@@ -150,11 +189,7 @@ class StageRepository extends CommonRepository
 
         $q->orderBy('s.name');
 
-        $results = $q->getQuery()->getArrayResult();
-
-        $stages[$key] = $results;
-
-        return $results;
+        return $q->getQuery()->getArrayResult();
     }
 
     /**

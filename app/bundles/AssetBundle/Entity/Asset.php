@@ -12,28 +12,29 @@ use ApiPlatform\Metadata\Put;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\ApiBundle\Serializer\Driver\ApiMetadataDriver;
+use Mautic\AssetBundle\ApiPlatform\AssetProcessor;
+use Mautic\AssetBundle\Validator\Constraints\Upload;
+use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 use Mautic\CoreBundle\Entity\FormEntity;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
 use Mautic\CoreBundle\Helper\FileHelper;
-use Mautic\CoreBundle\Loader\ParameterLoader;
 use Mautic\CoreBundle\Validator\SafeRemoteUrl;
 use Mautic\ProjectBundle\Entity\ProjectTrait;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Filesystem\Path;
 use Symfony\Component\HttpFoundation\File\Exception\FileNotFoundException;
 use Symfony\Component\HttpFoundation\File\File;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Constraints\Sequentially;
-use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Component\Validator\Mapping\ClassMetadata;
 
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('asset:assets:viewown')"),
-        new Post(security: "is_granted('asset:assets:create')"),
+        new Post(security: "is_granted('asset:assets:create')", processor: AssetProcessor::class),
         new Get(security: "is_granted('asset:assets:viewown', object)"),
         new Put(security: "is_granted('asset:assets:editown', object)"),
         new Patch(security: "is_granted('asset:assets:editother', object)"),
@@ -56,6 +57,8 @@ class Asset extends FormEntity implements UuidInterface
     use ProjectTrait;
 
     public const ENTITY_NAME = 'asset';
+
+    public const TABLE_NAME = 'assets';
 
     /**
      * @var int|null
@@ -91,6 +94,10 @@ class Asset extends FormEntity implements UuidInterface
      * @var string|null
      */
     #[Groups(['asset:read', 'asset:write', 'download:read', 'email:read'])]
+    #[Sequentially([
+        new Assert\Url(message: 'mautic.asset.validation.error.url'),
+        new SafeRemoteUrl(),
+    ])]
     private $remotePath;
 
     /**
@@ -100,7 +107,7 @@ class Asset extends FormEntity implements UuidInterface
     private $originalFileName;
 
     /**
-     * @var File
+     * @var File|null
      */
     private $file;
 
@@ -111,6 +118,8 @@ class Asset extends FormEntity implements UuidInterface
 
     /**
      * Holds max size of uploaded file.
+     *
+     * @var float
      */
     private $maxSize;
 
@@ -176,8 +185,8 @@ class Asset extends FormEntity implements UuidInterface
     private $revision = 1;
 
     /**
-     * @var \Mautic\CategoryBundle\Entity\Category|null
-     **/
+     * @var Category|null
+     */
     #[Groups(['asset:read', 'asset:write', 'download:read', 'email:read'])]
     private $category;
 
@@ -211,6 +220,12 @@ class Asset extends FormEntity implements UuidInterface
     #[Groups(['asset:read', 'asset:write', 'download:read', 'email:read'])]
     private $disallow = true;
 
+    /**
+     * Whether a download is linked to the contact who downloads it. New assets start from the global setting.
+     */
+    #[Groups(['asset:read', 'asset:write'])]
+    private bool $trackDownloads = true;
+
     public function __construct()
     {
         $this->initializeProjects();
@@ -220,7 +235,7 @@ class Asset extends FormEntity implements UuidInterface
     {
         $builder = new ClassMetadataBuilder($metadata);
 
-        $builder->setTable('assets')
+        $builder->setTable(self::TABLE_NAME)
             ->setCustomRepositoryClass(AssetRepository::class)
             ->addIndex(['alias'], 'asset_alias_search');
 
@@ -284,8 +299,18 @@ class Asset extends FormEntity implements UuidInterface
             ->nullable()
             ->build();
 
+        $builder->createField('trackDownloads', Types::BOOLEAN)
+            ->columnName('track_downloads')
+            ->option('default', true)
+            ->build();
+
         static::addUuidField($builder);
         self::addProjectsField($builder, 'asset_projects_xref', 'asset_id');
+    }
+
+    public static function loadValidatorMetadata(ClassMetadata $metadata): void
+    {
+        $metadata->addConstraint(new Upload());
     }
 
     /**
@@ -317,6 +342,7 @@ class Asset extends FormEntity implements UuidInterface
                     'downloadUrl',
                     'storageLocation',
                     'disallow',
+                    'trackDownloads',
                 ]
             )
             ->build();
@@ -335,8 +361,6 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get id.
-     *
      * @return int|null
      */
     public function getId()
@@ -344,15 +368,12 @@ class Asset extends FormEntity implements UuidInterface
         return $this->id;
     }
 
-    /**
-     * Sets file.
-     */
     public function setFile(?File $file = null): void
     {
         $this->file = $file;
 
         // check if we have an old asset path
-        if (isset($this->path)) {
+        if (null !== $this->path) {
             // store the old name to delete after the update
             $this->temp = $this->path;
             $this->path = null;
@@ -360,9 +381,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get file.
-     *
-     * @return UploadedFile
+     * @return File|null
      */
     public function getFile()
     {
@@ -379,13 +398,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set title.
-     *
      * @param string $title
-     *
-     * @return Asset
      */
-    public function setTitle($title)
+    public function setTitle($title): static
     {
         $this->isChanged('title', $title);
         $this->title = $title;
@@ -394,9 +409,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get title.
-     *
-     * @return string
+     * @return ?string
      */
     public function getTitle()
     {
@@ -404,7 +417,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * @return mixed
+     * @return string|null
      */
     public function getExtension()
     {
@@ -420,7 +433,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * @return mixed
+     * @return string|null
      */
     public function getMime()
     {
@@ -436,13 +449,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set originalFileName.
-     *
      * @param string $originalFileName
-     *
-     * @return Asset
      */
-    public function setOriginalFileName($originalFileName)
+    public function setOriginalFileName($originalFileName): static
     {
         $this->isChanged('originalFileName', $originalFileName);
         $this->originalFileName = $originalFileName;
@@ -451,9 +460,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get originalFileName.
-     *
-     * @return string
+     * @return string|null
      */
     public function getOriginalFileName()
     {
@@ -461,13 +468,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set storage location.
-     *
      * @param string $storageLocation
-     *
-     * @return Asset
      */
-    public function setStorageLocation($storageLocation)
+    public function setStorageLocation($storageLocation): static
     {
         $this->isChanged('storageLocation', $storageLocation);
         $this->storageLocation = $storageLocation;
@@ -476,9 +479,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get storage location.
-     *
-     * @return string
+     * @return string|null
      */
     public function getStorageLocation()
     {
@@ -490,13 +491,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set path.
-     *
-     * @param string $path
-     *
-     * @return Asset
+     * @param ?string $path
      */
-    public function setPath($path)
+    public function setPath($path): self
     {
         $this->isChanged('path', $path);
         $this->path = $path;
@@ -505,9 +502,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get path.
-     *
-     * @return string
+     * @return ?string
      */
     public function getPath()
     {
@@ -515,13 +510,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set remote path.
-     *
-     * @param string $remotePath
-     *
-     * @return Asset
+     * @param ?string $remotePath
      */
-    public function setRemotePath($remotePath)
+    public function setRemotePath($remotePath): self
     {
         $this->isChanged('remotePath', $remotePath);
         $this->remotePath = $remotePath;
@@ -530,18 +521,13 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get remote path.
-     *
-     * @return string
+     * @return ?string
      */
     public function getRemotePath()
     {
         return $this->remotePath;
     }
 
-    /**
-     * Set alias.
-     */
     public function setAlias(?string $alias): self
     {
         $this->isChanged('alias', $alias);
@@ -550,22 +536,15 @@ class Asset extends FormEntity implements UuidInterface
         return $this;
     }
 
-    /**
-     * Get alias.
-     */
     public function getAlias(): ?string
     {
         return $this->alias;
     }
 
     /**
-     * Set publishUp.
-     *
      * @param \DateTime $publishUp
-     *
-     * @return Asset
      */
-    public function setPublishUp($publishUp)
+    public function setPublishUp($publishUp): static
     {
         $this->isChanged('publishUp', $publishUp);
         $this->publishUp = $publishUp;
@@ -574,9 +553,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get publishUp.
-     *
-     * @return \DateTimeInterface
+     * @return \DateTimeInterface|null
      */
     public function getPublishUp()
     {
@@ -584,13 +561,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set publishDown.
-     *
      * @param \DateTimeInterface $publishDown
-     *
-     * @return Asset
      */
-    public function setPublishDown($publishDown)
+    public function setPublishDown($publishDown): static
     {
         $this->isChanged('publishDown', $publishDown);
         $this->publishDown = $publishDown;
@@ -599,9 +572,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get publishDown.
-     *
-     * @return \DateTimeInterface
+     * @return \DateTimeInterface|null
      */
     public function getPublishDown()
     {
@@ -609,13 +580,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set downloadCount.
-     *
      * @param int $downloadCount
-     *
-     * @return Asset
      */
-    public function setDownloadCount($downloadCount)
+    public function setDownloadCount($downloadCount): static
     {
         $this->downloadCount = $downloadCount;
 
@@ -623,8 +590,6 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get downloadCount.
-     *
      * @return int
      */
     public function getDownloadCount()
@@ -633,13 +598,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set revision.
-     *
      * @param int $revision
-     *
-     * @return Asset
      */
-    public function setRevision($revision)
+    public function setRevision($revision): static
     {
         $this->revision = $revision;
 
@@ -647,8 +608,6 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get revision.
-     *
      * @return int
      */
     public function getRevision()
@@ -657,13 +616,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set language.
-     *
      * @param string $language
-     *
-     * @return Asset
      */
-    public function setLanguage($language)
+    public function setLanguage($language): static
     {
         $this->isChanged('language', $language);
         $this->language = $language;
@@ -672,8 +627,6 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get language.
-     *
      * @return string
      */
     public function getLanguage()
@@ -681,12 +634,7 @@ class Asset extends FormEntity implements UuidInterface
         return $this->language;
     }
 
-    /**
-     * Set category.
-     *
-     * @return Asset
-     */
-    public function setCategory(?\Mautic\CategoryBundle\Entity\Category $category = null)
+    public function setCategory(?Category $category = null): static
     {
         $this->isChanged('category', $category);
         $this->category = $category;
@@ -695,9 +643,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get category.
-     *
-     * @return \Mautic\CategoryBundle\Entity\Category
+     * @return Category|null
      */
     public function getCategory()
     {
@@ -705,13 +651,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set uniqueDownloadCount.
-     *
      * @param int $uniqueDownloadCount
-     *
-     * @return Asset
      */
-    public function setUniqueDownloadCount($uniqueDownloadCount)
+    public function setUniqueDownloadCount($uniqueDownloadCount): static
     {
         $this->uniqueDownloadCount = $uniqueDownloadCount;
 
@@ -719,8 +661,6 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Get uniqueDownloadCount.
-     *
      * @return int
      */
     public function getUniqueDownloadCount()
@@ -730,12 +670,12 @@ class Asset extends FormEntity implements UuidInterface
 
     public function setFileNameFromRemote(): void
     {
-        $fileName = basename($this->getRemotePath());
+        $fileName = basename($this->remotePath);
 
         $this->setOriginalFileName($fileName);
 
         // set the asset title as original file name if title is missing
-        if (null === $this->getTitle()) {
+        if (null === $this->title) {
             $this->setTitle($fileName);
         }
     }
@@ -744,7 +684,7 @@ class Asset extends FormEntity implements UuidInterface
     {
         if (null !== $this->getFile()) {
             // set the asset title as original file name if title is missing
-            if (null === $this->getTitle()) {
+            if (null === $this->title) {
                 $this->setTitle($this->file->getClientOriginalName());
             }
 
@@ -756,7 +696,7 @@ class Asset extends FormEntity implements UuidInterface
                 $extension = pathinfo($this->originalFileName, PATHINFO_EXTENSION);
             }
             $this->path = $filename.'.'.$extension;
-        } elseif ($this->isRemote() && null !== $this->getRemotePath()) {
+        } elseif ($this->isRemote() && null !== $this->remotePath) {
             $this->setFileNameFromRemote();
         }
     }
@@ -781,7 +721,7 @@ class Asset extends FormEntity implements UuidInterface
         $this->setFileInfoFromFile();
 
         // check if we have an old asset
-        if (isset($this->temp) && file_exists($filePath)) {
+        if (null !== $this->temp && file_exists($filePath)) {
             // delete the old asset
             unlink($filePath);
             // clear the temp asset path
@@ -835,21 +775,29 @@ class Asset extends FormEntity implements UuidInterface
     /**
      * Returns absolute path to the file.
      *
-     * @return string
+     * Local assets must stay within the upload dir, so a path resolving outside it is refused.
      */
-    public function getAbsolutePath()
+    public function getAbsolutePath(): ?string
     {
-        return null === $this->path
-            ? null
-            : $this->getUploadDir().'/'.$this->path;
+        if (null === $this->path || '' === $this->path || str_contains($this->path, "\0")) {
+            return null;
+        }
+
+        $uploadDir    = Path::canonicalize($this->getUploadDir());
+        $absolutePath = Path::canonicalize($uploadDir.'/'.$this->path);
+
+        // isBasePath() accepts the upload dir itself, which is never an asset.
+        if ($absolutePath === $uploadDir || !Path::isBasePath($uploadDir, $absolutePath)) {
+            return null;
+        }
+
+        return $absolutePath;
     }
 
     /**
      * Returns absolute path to temporary file.
-     *
-     * @return string
      */
-    public function getAbsoluteTempPath()
+    public function getAbsoluteTempPath(): ?string
     {
         return null === $this->tempId || null === $this->tempName
             ? null
@@ -858,10 +806,8 @@ class Asset extends FormEntity implements UuidInterface
 
     /**
      * Returns absolute path to temporary file.
-     *
-     * @return string
      */
-    public function getAbsoluteTempDir()
+    public function getAbsoluteTempDir(): ?string
     {
         return null === $this->tempId
             ? null
@@ -883,13 +829,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set uploadDir.
-     *
      * @param string $uploadDir
-     *
-     * @return Asset
      */
-    public function setUploadDir($uploadDir)
+    public function setUploadDir($uploadDir): static
     {
         $this->uploadDir = $uploadDir;
 
@@ -900,7 +842,7 @@ class Asset extends FormEntity implements UuidInterface
      * Returns maximal uploadable size in bytes.
      * If not set, 6000000 is default.
      *
-     * @return string
+     * @return float
      */
     protected function getMaxSize()
     {
@@ -912,13 +854,9 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * Set max size.
-     *
-     * @param string $maxSize
-     *
-     * @return Asset
+     * @param float $maxSize
      */
-    public function setMaxSize($maxSize)
+    public function setMaxSize($maxSize): static
     {
         $this->maxSize = $maxSize;
 
@@ -937,7 +875,7 @@ class Asset extends FormEntity implements UuidInterface
         }
 
         if ($this->isRemote()) {
-            return pathinfo(parse_url($this->getRemotePath(), PHP_URL_PATH), PATHINFO_EXTENSION);
+            return pathinfo(parse_url($this->remotePath, PHP_URL_PATH), PATHINFO_EXTENSION);
         }
 
         if (null === $this->loadFile()) {
@@ -952,17 +890,14 @@ class Asset extends FormEntity implements UuidInterface
      *
      * @return array<string, float|string|false|null>|string
      */
-    public function getFileInfo()
+    public function getFileInfo(): array|string
     {
         $fileInfo = [];
 
         if ($this->isRemote()) {
-            $ch = curl_init($this->getRemotePath());
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+            $ch = $this->buildRemoteCurl();
             curl_setopt($ch, CURLOPT_HEADER, true);
             curl_setopt($ch, CURLOPT_NOBODY, true);
-            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
             curl_exec($ch);
 
             // build an array of handy info
@@ -985,29 +920,19 @@ class Asset extends FormEntity implements UuidInterface
         return $fileInfo;
     }
 
-    /**
-     * Returns file mime type.
-     *
-     * @return string
-     */
-    public function getFileMimeType()
+    public function getFileMimeType(): ?string
     {
         if ($this->isRemote()) {
-            $ch = curl_init($this->getRemotePath());
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-            curl_setopt($ch, CURLOPT_HEADER, true);
-            curl_setopt($ch, CURLOPT_NOBODY, true);
-            curl_exec($ch);
-
-            return curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+            return $this->getRemoteMimeTypeFromHeader();
         }
 
-        if (null === $this->loadFile()) {
+        $file = $this->loadFile();
+
+        if (null === $file) {
             return '';
         }
 
-        return $this->loadFile()->getMimeType();
+        return $file->getMimeType();
     }
 
     /**
@@ -1048,11 +973,7 @@ class Asset extends FormEntity implements UuidInterface
 
         $imageTypes = ['jpg', 'jpeg', 'png', 'gif'];
 
-        if (in_array($fileType, $imageTypes)) {
-            return true;
-        }
-
-        return false;
+        return in_array($fileType, $imageTypes);
     }
 
     /**
@@ -1138,10 +1059,8 @@ class Asset extends FormEntity implements UuidInterface
 
     /**
      * Load the file object from it's path.
-     *
-     * @return File|null
      */
-    public function loadFile($temp = false)
+    public function loadFile($temp = false): ?File
     {
         if ($temp) {
             $path = $this->getAbsoluteTempPath();
@@ -1168,8 +1087,8 @@ class Asset extends FormEntity implements UuidInterface
     public function getFileContents(): string|bool
     {
         $path = $this->getFilePath();
-        if (!file_exists($path)) {
-            throw new FileNotFoundException(sprintf('Asset file not found at path: "%s"', $path));
+        if (null === $path || !file_exists($path)) {
+            throw new FileNotFoundException(sprintf('Asset file not found at path: "%s"', (string) $path));
         }
 
         return file_get_contents($path);
@@ -1182,11 +1101,11 @@ class Asset extends FormEntity implements UuidInterface
      */
     public function getFilePath()
     {
-        return $this->isRemote() ? $this->getRemotePath() : $this->getAbsolutePath();
+        return $this->isRemote() ? $this->remotePath : $this->getAbsolutePath();
     }
 
     /**
-     * @return mixed
+     * @return string|null
      */
     public function getDescription()
     {
@@ -1201,95 +1120,12 @@ class Asset extends FormEntity implements UuidInterface
         $this->description = $description;
     }
 
-    public static function loadValidatorMetadata(ClassMetadata $metadata): void
-    {
-        // Add a constraint to manage the file upload data
-        $metadata->addConstraint(new Assert\Callback([self::class, 'validateFile']));
-        $metadata->addPropertyConstraint('remotePath', new Sequentially([
-            new Assert\Url(message: 'mautic.asset.validation.error.url'),
-            new SafeRemoteUrl(),
-        ]));
-    }
-
-    /**
-     * Validator to ensure proper data for the file fields.
-     *
-     * @param Asset                     $object  Entity object to validate
-     * @param ExecutionContextInterface $context Context object
-     */
-    public static function validateFile($object, ExecutionContextInterface $context): void
-    {
-        if ($object->isLocal()) {
-            $tempName = $object->getTempName();
-            $path     = $object->getPath();
-
-            // If the object is stored locally, we should have file data
-            if ($object->isNew() && null === $tempName && null === $path) {
-                $context->buildViolation('mautic.asset.asset.error.missing.file')
-                    ->atPath('tempName')
-                    ->setTranslationDomain('validators')
-                    ->addViolation();
-            }
-
-            if (null === $object->getTitle()) {
-                $context->buildViolation('mautic.asset.asset.error.missing.title')
-                    ->atPath('title')
-                    ->setTranslationDomain('validators')
-                    ->addViolation();
-            }
-            $parameters        = (new ParameterLoader())->getParameterBag();
-            $extensionsAllowed = $parameters->get('allowed_extensions');
-            $mimeTypesMap      = $parameters->get('allowed_mimetypes');
-            $mimeTypesAllowed  = array_intersect_key($mimeTypesMap, array_flip($extensionsAllowed));
-
-            $fileMimeType        = $object->getFileMimeType();
-            $fileExtension       = strtolower($object->getExtension() ?? '');
-            $lowercaseMimeTypes  = array_change_key_case($mimeTypesAllowed, CASE_LOWER);
-            $lowercaseMimeValues = array_map('strtolower', $mimeTypesAllowed);
-
-            if (!empty($fileMimeType) && array_key_exists($fileExtension, $lowercaseMimeTypes) && !in_array(strtolower($fileMimeType), $lowercaseMimeValues, true)) {
-                $context->buildViolation('mautic.asset.asset.error.invalid.mimetype', [
-                    '%fileMimetype%'=> $object->getFileMimeType(),
-                    '%mimetypes%'   => implode(', ', $mimeTypesAllowed),
-                ])->atPath('file')
-                    ->setTranslationDomain('validators')
-                    ->addViolation();
-            }
-
-            $fileType = $object->getExtension();
-            if (null !== $fileType && !in_array(strtolower($fileType), array_map('strtolower', $extensionsAllowed), true)) {
-                $context->buildViolation('mautic.asset.asset.error.file.extension', [
-                    '%fileExtension%'=> $object->getExtension(),
-                    '%extensions%'   => implode(', ', $extensionsAllowed),
-                ])->atPath('file')
-                    ->setTranslationDomain('validators')
-                    ->addViolation();
-            }
-
-            // Unset any remote file data
-            $object->setRemotePath(null);
-        } elseif ($object->isRemote()) {
-            // If the object is stored remotely, we should have a remote path
-            if (null === $object->getRemotePath()) {
-                $context->buildViolation('mautic.asset.asset.error.missing.remote.path')
-                    ->atPath('remotePath')
-                    ->setTranslationDomain('validators')
-                    ->addViolation();
-            }
-
-            // Unset any local file data
-            $object->setPath(null);
-        }
-    }
-
     /**
      * Set temporary ID.
      *
      * @param string $tempId
-     *
-     * @return Asset
      */
-    public function setTempId($tempId)
+    public function setTempId($tempId): static
     {
         $this->tempId = $tempId;
 
@@ -1310,10 +1146,8 @@ class Asset extends FormEntity implements UuidInterface
      * Set temporary file name.
      *
      * @param string $tempName
-     *
-     * @return Asset
      */
-    public function setTempName($tempName)
+    public function setTempName($tempName): static
     {
         $this->tempName = $tempName;
 
@@ -1323,7 +1157,7 @@ class Asset extends FormEntity implements UuidInterface
     /**
      * Get temporary file name.
      *
-     * @return string
+     * @return ?string
      */
     public function getTempName()
     {
@@ -1342,12 +1176,9 @@ class Asset extends FormEntity implements UuidInterface
         if (empty($this->size) || $forceUpdate) {
             // Try to fetch it
             if ($this->isRemote()) {
-                $ch = curl_init($this->getRemotePath());
-                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+                $ch = $this->buildRemoteCurl();
                 curl_setopt($ch, CURLOPT_HEADER, true);
                 curl_setopt($ch, CURLOPT_NOBODY, true);
-                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
 
                 curl_exec($ch);
 
@@ -1366,10 +1197,8 @@ class Asset extends FormEntity implements UuidInterface
 
     /**
      * @param mixed $size
-     *
-     * @return Asset
      */
-    public function setSize($size)
+    public function setSize($size): static
     {
         $this->size = $size;
 
@@ -1386,7 +1215,7 @@ class Asset extends FormEntity implements UuidInterface
     {
         $value = ini_get($setting);
 
-        if (-1 == $value || 0 === $value) {
+        if ('-1' === $value || '0' === $value) {
             return PHP_INT_MAX;
         }
 
@@ -1420,13 +1249,13 @@ class Asset extends FormEntity implements UuidInterface
     {
         $unit = strtoupper($unit);
 
-        if ((!$unit && $size >= 1 << 30) || 'GB' == $unit || 'G' == $unit) {
+        if ((!$unit && $size >= 1 << 30) || 'GB' === $unit || 'G' === $unit) {
             return [$size / (1 << 30), 'GB'];
         }
-        if ((!$unit && $size >= 1 << 20) || 'MB' == $unit || 'M' == $unit) {
+        if ((!$unit && $size >= 1 << 20) || 'MB' === $unit || 'M' === $unit) {
             return [$size / (1 << 20), 'MB'];
         }
-        if ((!$unit && $size >= 1 << 10) || 'KB' == $unit || 'K' == $unit) {
+        if ((!$unit && $size >= 1 << 10) || 'KB' === $unit || 'K' === $unit) {
             return [$size / (1 << 10), 'KB'];
         }
 
@@ -1444,10 +1273,8 @@ class Asset extends FormEntity implements UuidInterface
 
     /**
      * @param string|null $downloadUrl
-     *
-     * @return Asset
      */
-    public function setDownloadUrl($downloadUrl)
+    public function setDownloadUrl($downloadUrl): static
     {
         $this->downloadUrl = $downloadUrl;
 
@@ -1465,7 +1292,7 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
-     * @return bool
+     * @return bool|null
      */
     public function getDisallow()
     {
@@ -1478,6 +1305,19 @@ class Asset extends FormEntity implements UuidInterface
     public function setDisallow($disallow): void
     {
         $this->disallow = $disallow;
+    }
+
+    public function getTrackDownloads(): bool
+    {
+        return $this->trackDownloads;
+    }
+
+    public function setTrackDownloads(bool $trackDownloads): self
+    {
+        $this->isChanged('trackDownloads', $trackDownloads);
+        $this->trackDownloads = $trackDownloads;
+
+        return $this;
     }
 
     /**
@@ -1495,5 +1335,64 @@ class Asset extends FormEntity implements UuidInterface
         }
 
         return $this->uuid ?: $this->id.':'.$this->alias;
+    }
+
+    public function getRemoteMimeTypeFromHeader(): string
+    {
+        if (!$this->remotePath) {
+            return '';
+        }
+
+        $ch = $this->buildRemoteCurl();
+        curl_setopt($ch, CURLOPT_HEADER, true);
+        curl_setopt($ch, CURLOPT_NOBODY, true);
+        curl_exec($ch);
+
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+        if ($httpCode < 200 || $httpCode >= 300) {
+            return '';
+        }
+
+        $contentTypes = explode(',', (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE));
+        $mimeType     = end($contentTypes);
+
+        return $this->extractMimeType($mimeType);
+    }
+
+    public function getRemoteMimeTypeFromMagicBytes(): string
+    {
+        if (!$this->remotePath) {
+            return '';
+        }
+
+        $ch = $this->buildRemoteCurl();
+        curl_setopt($ch, CURLOPT_RANGE, '0-1023');
+
+        $chunk = curl_exec($ch);
+
+        if (false === $chunk) {
+            return '';
+        }
+
+        $mimeType = (string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($chunk);
+
+        return $this->extractMimeType($mimeType);
+    }
+
+    private function extractMimeType(string $mimeType): string
+    {
+        return trim(explode(';', $mimeType)[0]);
+    }
+
+    private function buildRemoteCurl(): \CurlHandle
+    {
+        $ch = curl_init($this->remotePath);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+
+        return $ch;
     }
 }

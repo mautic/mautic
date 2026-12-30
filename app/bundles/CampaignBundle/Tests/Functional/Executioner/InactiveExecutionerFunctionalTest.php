@@ -10,6 +10,8 @@ use Mautic\CampaignBundle\Entity\Lead as CampaignLead;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CampaignBundle\Executioner\InactiveExecutioner;
+use Mautic\CampaignBundle\Executioner\Result\Counter;
+use Mautic\CampaignBundle\Executioner\TestInactiveExecutioner;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -26,8 +28,8 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->inactiveExecutioner = self::getContainer()->get('mautic.campaign.executioner.inactive');
-        \assert($this->inactiveExecutioner instanceof InactiveExecutioner);
+        $this->inactiveExecutioner = self::getContainer()->get(TestInactiveExecutioner::class);
+        $this->assertInstanceOf(InactiveExecutioner::class, $this->inactiveExecutioner);
     }
 
     public function testDecisionRedirectionToAlreadyExecutedAction(): void
@@ -211,8 +213,9 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
 
         // Assertions - verify basic redirection to condition works
         $this->assertGreaterThan(0, count($redirectConditionLogs), 'Expected redirect condition to be executed');
-        $this->assertEquals(0, count($originalNegativeActionLogs),
+        $this->assertCount(0, $originalNegativeActionLogs,
             'Original decision negative action should NOT be executed');
+        $this->assertInstanceOf(Counter::class, $counter);
 
         // Verify execution counters
         $this->assertGreaterThan(0, $counter->getTotalEvaluated(), 'Expected contacts to be evaluated');
@@ -395,8 +398,80 @@ final class InactiveExecutionerFunctionalTest extends MauticMysqlTestCase
             'campaign' => $campaign,
             'lead'     => $contact,
         ]);
-        \assert($campaignLeadAfter instanceof CampaignLead);
+        $this->assertInstanceOf(CampaignLead::class, $campaignLeadAfter);
         $this->assertSame(2, $campaignLeadAfter->getRotation(), 'campaign_leads.rotation increments once per redirect');
+    }
+
+    public function testDeletedDecisionRedirectRefreshesRotationAfterAnotherDecisionWasProcessed(): void
+    {
+        $campaign     = $this->createCampaign();
+        $contact      = $this->createContact();
+        $campaignLead = $this->createCampaignLead($campaign, $contact);
+
+        $parentEvent = $this->createActionEvent($campaign, 'Parent Event');
+
+        // Processing this decision first primes EventLogger's rotation cache for this campaign.
+        $previousDecision = $this->createDecisionEvent($campaign, 'Previous Decision');
+        $previousDecision->setParent($parentEvent);
+        $previousNegativeAction = $this->createActionEvent($campaign, 'Previous Negative Action', $previousDecision, 'no');
+        $previousDecision->addChild($previousNegativeAction);
+
+        $deletedDecision = $this->createDecisionEvent($campaign, 'Deleted Decision');
+        $deletedDecision->setParent($parentEvent);
+        $deletedNegativeAction = $this->createActionEvent($campaign, 'Deleted Negative Action', $deletedDecision, 'no');
+        $deletedDecision->addChild($deletedNegativeAction);
+
+        $redirectAction = $this->createActionEvent($campaign, 'Redirect Action');
+        $deletedDecision->setDeleted(new \DateTime());
+        $deletedDecision->setRedirectEvent($redirectAction);
+
+        $parentEventLog = $this->createEventLog($campaign, $parentEvent, $contact);
+
+        $this->em->persist($campaign);
+        $this->em->persist($contact);
+        $this->em->persist($campaignLead);
+        $this->em->persist($parentEvent);
+        $this->em->persist($previousDecision);
+        $this->em->persist($previousNegativeAction);
+        $this->em->persist($deletedDecision);
+        $this->em->persist($deletedNegativeAction);
+        $this->em->persist($redirectAction);
+        $this->em->persist($parentEventLog);
+        $this->em->flush();
+
+        defined('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED') || define('MAUTIC_CAMPAIGN_SYSTEM_TRIGGERED', 1);
+
+        $this->inactiveExecutioner->validate($previousDecision->getId(), new ContactLimiter(100, 0, 0, 0, [$contact->getId()]), new BufferedOutput());
+        $this->em->clear();
+
+        $this->inactiveExecutioner->validate($deletedDecision->getId(), new ContactLimiter(100, 0, 0, 0, [$contact->getId()]), new BufferedOutput());
+        $this->em->clear();
+
+        $campaignLeadAfterFirstRun = $this->em->getRepository(CampaignLead::class)->findOneBy([
+            'campaign' => $campaign,
+            'lead'     => $contact,
+        ]);
+        $this->assertInstanceOf(CampaignLead::class, $campaignLeadAfterFirstRun);
+
+        $decisionLogsAfterFirstRun = $this->em->getRepository(LeadEventLog::class)->findBy([
+            'event' => $deletedDecision,
+            'lead'  => $contact,
+        ]);
+        $this->assertCount(1, $decisionLogsAfterFirstRun);
+        $this->assertSame(
+            $campaignLeadAfterFirstRun->getRotation(),
+            $decisionLogsAfterFirstRun[0]->getRotation(),
+            'Deleted decision log must use the rotation created by its redirect'
+        );
+
+        $this->inactiveExecutioner->validate($deletedDecision->getId(), new ContactLimiter(100, 0, 0, 0, [$contact->getId()]), new BufferedOutput());
+        $this->em->clear();
+
+        $decisionLogsAfterSecondRun = $this->em->getRepository(LeadEventLog::class)->findBy([
+            'event' => $deletedDecision,
+            'lead'  => $contact,
+        ]);
+        $this->assertCount(1, $decisionLogsAfterSecondRun, 'The deleted decision must not be reprocessed on the next trigger');
     }
 
     private function createCampaign(): Campaign

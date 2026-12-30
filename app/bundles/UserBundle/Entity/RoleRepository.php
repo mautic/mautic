@@ -2,6 +2,7 @@
 
 namespace Mautic\UserBundle\Entity;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Event\GlobalSearchEvent;
@@ -31,6 +32,16 @@ class RoleRepository extends CommonRepository
         $args['qb'] = $q;
 
         return parent::getEntities($args);
+    }
+
+    /**
+     * Get roles as entities for user audit activity rendering.
+     *
+     * @return Role[]
+     */
+    public function getEntitiesForRecentActivity(): array
+    {
+        return parent::getEntities(['ignore_paginator' => true]);
     }
 
     /**
@@ -118,7 +129,7 @@ class RoleRepository extends CommonRepository
 
         if ($returnParameter) {
             $string     = ($filter->strict) ? $filter->string : "%{$filter->string}%";
-            $parameters = ["$unique" => $string];
+            $parameters = ["{$unique}" => $string];
         }
 
         return [
@@ -146,8 +157,9 @@ class RoleRepository extends CommonRepository
         }
 
         $q->where(
-            $q->expr()->in('u.role_id', $roleIds)
+            $q->expr()->in('u.role_id', ':ids')
         )
+            ->setParameter('ids', $roleIds, ArrayParameterType::INTEGER)
             ->groupBy('u.role_id');
 
         $result = $q->executeQuery()->fetchAllAssociative();

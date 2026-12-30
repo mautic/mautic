@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 
@@ -26,15 +27,60 @@ class DoNotContactRepository extends CommonRepository
     }
 
     /**
+     * Keeps one DNC record per channel, prioritizing self-unsubscribes, then the newest record.
+     * Ties within the same priority and timestamp favor the winning contact.
+     */
+    public function updateLead(int|string $fromLeadId, int|string $toLeadId): void
+    {
+        $table      = MAUTIC_TABLE_PREFIX.'lead_donotcontact';
+        $connection = $this->getEntityManager()->getConnection();
+        $entries    = $connection->fetchAllAssociative(
+            "SELECT id, channel FROM {$table}
+            WHERE lead_id IN (?, ?)
+            ORDER BY (reason = ?) DESC, date_added DESC, (lead_id = ?) DESC, id DESC
+            FOR UPDATE",
+            [$fromLeadId, $toLeadId, DoNotContact::UNSUBSCRIBED, $toLeadId]
+        );
+
+        $keptIds      = [];
+        $discardedIds = [];
+        foreach ($entries as $entry) {
+            $channel = $entry['channel'];
+            if (isset($keptIds[$channel])) {
+                $discardedIds[] = $entry['id'];
+
+                continue;
+            }
+
+            $keptIds[$channel] = $entry['id'];
+        }
+
+        // The loser's discarded entries will be removed when the contact is deleted.
+        if ([] !== $discardedIds) {
+            $connection->executeStatement(
+                "DELETE FROM {$table} WHERE lead_id = ? AND id IN (?)",
+                [$toLeadId, $discardedIds],
+                [ParameterType::INTEGER, ArrayParameterType::INTEGER]
+            );
+        }
+
+        if ([] !== $keptIds) {
+            $connection->executeStatement(
+                "UPDATE {$table} SET lead_id = ? WHERE lead_id = ? AND id IN (?)",
+                [$toLeadId, $fromLeadId, array_values($keptIds)],
+                [ParameterType::INTEGER, ParameterType::INTEGER, ArrayParameterType::INTEGER]
+            );
+        }
+    }
+
+    /**
      * @param string|null                         $channel
      * @param array<int,int|string>|int|null      $ids
      * @param int|null                            $reason
      * @param array<int,int|string>|int|true|null $listId
      * @param bool                                $combined
-     *
-     * @return array|int
      */
-    public function getCount($channel = null, $ids = null, $reason = null, $listId = null, ?ChartQuery $chartQuery = null, $combined = false)
+    public function getCount($channel = null, $ids = null, $reason = null, $listId = null, ?ChartQuery $chartQuery = null, $combined = false): array|int
     {
         $q = $this->_em->getConnection()->createQueryBuilder();
 
@@ -46,8 +92,9 @@ class DoNotContactRepository extends CommonRepository
                 $ids = [(int) $ids];
             }
             $q->where(
-                $q->expr()->in('dnc.channel_id', $ids)
-            );
+                $q->expr()->in('dnc.channel_id', ':channelIds')
+            )
+            ->setParameter('channelIds', $ids, ArrayParameterType::INTEGER);
         }
 
         if ($channel) {
@@ -62,7 +109,7 @@ class DoNotContactRepository extends CommonRepository
 
         if ($listId) {
             if (!$combined) {
-                $q->innerJoin('dnc', MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'cs', 'cs.lead_id = dnc.lead_id');
+                $q->innerJoin('dnc', MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'cs', 'cs.lead_id = dnc.lead_id AND cs.manually_removed = 0');
 
                 if (true === $listId) {
                     $q->addSelect('cs.leadlist_id')
@@ -72,7 +119,7 @@ class DoNotContactRepository extends CommonRepository
                         $q->expr()->in('cs.leadlist_id', ':segmentIds')
                     );
 
-                    $q->setParameter('segmentIds', $listId, ArrayParameterType::INTEGER);
+                    $q->setParameter('segmentIds', array_map(intval(...), $listId), ArrayParameterType::INTEGER);
 
                     $q->addSelect('cs.leadlist_id')
                         ->groupBy('cs.leadlist_id');
@@ -86,9 +133,10 @@ class DoNotContactRepository extends CommonRepository
                     ->from(MAUTIC_TABLE_PREFIX.'lead_lists_leads', 'list')
                     ->andWhere(
                         $q->expr()->in('list.leadlist_id', ':segmentIds')
-                    );
+                    )
+                    ->andWhere('list.manually_removed = 0');
 
-                $q->setParameter('segmentIds', $listId, ArrayParameterType::INTEGER);
+                $q->setParameter('segmentIds', array_map(intval(...), $listId), ArrayParameterType::INTEGER);
 
                 $q->innerJoin('dnc', sprintf('(%s)', $subQ->getSQL()), 'cs', 'cs.lead_id = dnc.lead_id');
             }
@@ -110,7 +158,7 @@ class DoNotContactRepository extends CommonRepository
             return $byList;
         }
 
-        return (isset($results[0])) ? $results[0]['dnc_count'] : 0;
+        return (isset($results[0])) ? (int) $results[0]['dnc_count'] : 0;
     }
 
     /**
@@ -145,7 +193,7 @@ class DoNotContactRepository extends CommonRepository
     public function getChannelList($channel, ?array $contacts = null): array
     {
         // If no contacts are sent then stop querying for all of the DNC records as it leads to the out of memory error.
-        if (is_array($contacts) && empty($contacts)) {
+        if ([] === $contacts) {
             return [];
         }
 
@@ -163,8 +211,9 @@ class DoNotContactRepository extends CommonRepository
 
         if ($contacts) {
             $q->andWhere(
-                $q->expr()->in('l.id', $contacts)
-            );
+                $q->expr()->in('l.id', ':ids')
+            )
+                ->setParameter('ids', $contacts, ArrayParameterType::INTEGER);
         }
 
         $results = $q->executeQuery()->fetchAllAssociative();

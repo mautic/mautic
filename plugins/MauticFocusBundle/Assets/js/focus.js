@@ -236,7 +236,7 @@ Mautic.launchFocusBuilder = function (forceFetch) {
         mQuery('.preview-body').html('');
 
         // Clear any previous error state
-        mQuery('.website-placeholder').removeClass('has-error').find('.help-block').html('');
+        mQuery('.website-placeholder').removeClass('has-error').find('.form-text').html('');
 
         // Disable droppers
         mQuery('.btn-dropper').addClass('disabled');
@@ -283,6 +283,30 @@ Mautic.setFocusDefaultColors = function () {
     mQuery('#focus_properties_colors_text').minicolors('value', (mQuery('#focus_style').val() == 'bar') ? 'ffffff' : '000000');
     mQuery('#focus_properties_colors_button').minicolors('value', 'fdb933');
     mQuery('#focus_properties_colors_button_text').minicolors('value', 'ffffff');
+};
+
+/**
+ * Inserts the Focus item selected in a campaign event into the edit and preview URLs.
+ *
+ * @param {Object} options Options holding the windowUrl to open
+ * @returns {Object|undefined} The updated options
+ */
+Mautic.standardFocusUrl = function(options) {
+    if (!options) {
+        return;
+    }
+
+    const url = options.windowUrl;
+    if (url) {
+        const editFocusKey    = '/focus/edit/focusId';
+        const previewFocusKey = '/focus/preview/focusId';
+        if (url.indexOf(editFocusKey) > -1 ||
+            url.indexOf(previewFocusKey) > -1) {
+            options.windowUrl = url.replace('focusId', mQuery('#campaignevent_properties_focus').val());
+        }
+    }
+
+    return options;
 };
 
 Mautic.toggleBarCollapse = function () {

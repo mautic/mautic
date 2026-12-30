@@ -12,7 +12,7 @@ use Symfony\Component\Form\DataTransformerInterface;
 /**
  * @implements DataTransformerInterface<string, array>
  */
-class DsnTransformer implements DataTransformerInterface
+final readonly class DsnTransformer implements DataTransformerInterface
 {
     private const PASSWORD_MASK = '🔒';
 
@@ -44,7 +44,7 @@ class DsnTransformer implements DataTransformerInterface
             'user'     => $dsn->getUser(),
             'password' => $dsn->getPassword() ? self::PASSWORD_MASK : null,
             'port'     => $dsn->getPort(),
-            'path'     => $dsn->getPath(),
+            'path'     => $dsn->getEncodedPath(),
             'options'  => $dsn->getOptions(),
         ];
     }
@@ -67,9 +67,10 @@ class DsnTransformer implements DataTransformerInterface
             $value['user'],
             $value['password'],
             $value['port'] ? (int) $value['port'] : null,
-            $value['path'],
+            null,
             $value['options'],
         );
+        $dsn = $dsn->setEncodedPath($value['path']);
 
         if (self::PASSWORD_MASK === $dsn->getPassword()) {
             $previousDsn = Dsn::fromString($this->coreParametersHelper->get($this->configKey));

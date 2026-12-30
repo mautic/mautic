@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Tests\Entity;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Query\Expression\ExpressionBuilder;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\DBAL\Result;
@@ -11,9 +14,11 @@ use Doctrine\ORM\QueryBuilder as OrmQueryBuilder;
 use Mautic\CoreBundle\Test\Doctrine\RepositoryConfiguratorTrait;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadFieldRepository;
+use Mautic\LeadBundle\Model\FieldModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class LeadFieldRepositoryTest extends TestCase
 {
@@ -113,7 +118,7 @@ final class LeadFieldRepositoryTest extends TestCase
     ): void {
         $exprCompare->expects($this->exactly(null !== $value ? 2 : 1))
             ->method('eq')
-            ->willReturnCallback(function (...$parameters) use ($fieldAlias, $value) {
+            ->willReturnCallback(function (...$parameters) use ($fieldAlias, $value): void {
                 static $invocationCount = 0;
                 ++$invocationCount;
 
@@ -144,7 +149,7 @@ final class LeadFieldRepositoryTest extends TestCase
         $parameterCount = null !== $value ? 2 : 1;
         $builderCompare->expects($this->exactly($parameterCount))
             ->method('setParameter')
-            ->willReturnCallback(function (...$parameters) use ($contactId, $value, $builderCompare) {
+            ->willReturnCallback(function (...$parameters) use ($contactId, $value, $builderCompare): MockObject {
                 static $invocationCount = 0;
                 ++$invocationCount;
 
@@ -220,7 +225,7 @@ final class LeadFieldRepositoryTest extends TestCase
 
         $matcher = $this->exactly(2);
         $mocks['exprCompare']->expects($matcher)
-            ->method('eq')->willReturnCallback(function (...$parameters) use ($matcher) {
+            ->method('eq')->willReturnCallback(function (...$parameters) use ($matcher): void {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame('l.id', $parameters[0]);
                     $this->assertSame(':lead', $parameters[1]);
@@ -233,7 +238,7 @@ final class LeadFieldRepositoryTest extends TestCase
 
         $matcher = $this->exactly(2);
         $mocks['builderCompare']->expects($matcher)
-            ->method('leftJoin')->willReturnCallback(function (...$parameters) use ($matcher) {
+            ->method('leftJoin')->willReturnCallback(function (...$parameters) use ($matcher): void {
                 if (1 === $matcher->numberOfInvocations()) {
                     $this->assertSame('l', $parameters[0]);
                     $this->assertSame(MAUTIC_TABLE_PREFIX.'companies_leads', $parameters[1]);
@@ -323,52 +328,113 @@ final class LeadFieldRepositoryTest extends TestCase
         $this->entityManager->method('createQueryBuilder')
             ->willReturn($queryBuilder);
 
-        $queryBuilder->expects(self::once())
+        $queryBuilder->expects($this->once())
             ->method('select')
             ->willReturnSelf();
 
-        $queryBuilder->expects(self::once())
+        $queryBuilder->expects($this->once())
             ->method('from')
             ->willReturnSelf();
 
         $expr = $this->createMock(Query\Expr::class);
-        $queryBuilder->expects(self::once())
+        $queryBuilder->expects($this->once())
             ->method('expr')
             ->willReturn($expr);
 
-        $comparison = $this->createMock(Query\Expr\Comparison::class);
-        $expr->expects(self::once())
+        $comparison = $this->createStub(Query\Expr\Comparison::class);
+        $expr->expects($this->once())
             ->method('eq')
             ->willReturn($comparison);
 
-        $queryBuilder->expects(self::once())
+        $queryBuilder->expects($this->once())
             ->method('where')
             ->with($comparison)
             ->willReturnSelf();
 
-        $queryBuilder->expects(self::once())
+        $queryBuilder->expects($this->once())
             ->method('orderBy')
             ->willReturnSelf();
 
-        $queryBuilder->expects(self::once())
+        $queryBuilder->expects($this->once())
             ->method('setMaxResults')
             ->with(1)
             ->willReturnSelf();
 
         $query = $this->createMock(AbstractQuery::class);
-        $queryBuilder->expects(self::once())
+        $queryBuilder->expects($this->once())
             ->method('getQuery')
             ->willReturn($query);
 
-        $leadField = $this->createMock(LeadField::class);
-        $query->expects(self::once())
+        $leadField = $this->createStub(LeadField::class);
+        $query->expects($this->once())
             ->method('getOneOrNullResult')
             ->willReturn($leadField);
 
-        self::assertSame(
-            $leadField,
-            $this->repository->getFieldThatIsMissingColumn()
-        );
+        $this->assertSame($leadField, $this->repository->getFieldThatIsMissingColumn());
+    }
+
+    public function testSearchCommandsGenerateSystemAndCustomExpressions(): void
+    {
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn (string $id): string => $id);
+        $this->repository->autowireCommonRepository($translator);
+
+        $method = new \ReflectionMethod(LeadFieldRepository::class, 'addSearchCommandWhereClause');
+
+        $filter = (object) [
+            'command' => 'mautic.lead.field.searchcommand.issystemdefault',
+            'string'  => '',
+            'strict'  => true,
+            'not'     => false,
+        ];
+
+        $expectedAliases = array_values(array_unique(array_merge(
+            array_keys(FieldModel::$coreFields),
+            array_keys(FieldModel::$coreCompanyFields)
+        )));
+
+        $systemQueryBuilder = new QueryBuilder($this->connection);
+        [$systemExpr, $systemParameters] = $method->invoke($this->repository, $systemQueryBuilder, $filter);
+        $systemQueryBuilder->where($systemExpr);
+
+        $this->assertSame([], $systemParameters);
+        $this->assertStringContainsString('f.alias IN', $systemQueryBuilder->getSQL());
+        $this->assertEqualsCanonicalizing($expectedAliases, array_values($systemQueryBuilder->getParameters())[0]);
+        $this->assertSame(ArrayParameterType::STRING, array_values($systemQueryBuilder->getParameterTypes())[0]);
+
+        $customFilter          = clone $filter;
+        $customFilter->command = 'mautic.lead.field.searchcommand.isusercreated';
+        $customQueryBuilder    = new QueryBuilder($this->connection);
+        [$customExpr, $customParameters] = $method->invoke($this->repository, $customQueryBuilder, $customFilter);
+        $customQueryBuilder->where($customExpr);
+
+        $this->assertSame([], $customParameters);
+        $this->assertStringContainsString('NOT', $customQueryBuilder->getSQL());
+        $this->assertEqualsCanonicalizing($expectedAliases, array_values($customQueryBuilder->getParameters())[0]);
+    }
+
+    public function testSearchCommandsNegateSystemDefaultExpressionForOrm(): void
+    {
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn (string $id): string => $id);
+        $this->repository->autowireCommonRepository($translator);
+
+        $method = new \ReflectionMethod(LeadFieldRepository::class, 'addSearchCommandWhereClause');
+
+        $filter = (object) [
+            'command' => 'mautic.lead.field.searchcommand.issystemdefault',
+            'string'  => '',
+            'strict'  => true,
+            'not'     => true,
+        ];
+
+        $this->entityManager->method('getExpressionBuilder')->willReturn(new Query\Expr());
+        $ormQueryBuilder     = new OrmQueryBuilder($this->entityManager);
+        [$expr, $parameters] = $method->invoke($this->repository, $ormQueryBuilder, $filter);
+
+        $this->assertSame([], $parameters);
+        $this->assertStringStartsWith('NOT(', (string) $expr);
+        $this->assertCount(1, $ormQueryBuilder->getParameters());
     }
 
     private function createQueryMock(): MockObject

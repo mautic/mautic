@@ -14,10 +14,12 @@ use Mautic\PointBundle\Entity\Point;
 use Mautic\PointBundle\Entity\Trigger;
 use Mautic\PointBundle\Entity\TriggerEvent;
 use Mautic\ReportBundle\Entity\Report;
+use Symfony\Component\DomCrawler\Crawler;
 
 final class EmailDependenciesFunctionalTest extends MauticMysqlTestCase
 {
     private FixtureHelper $campaignFixturesHelper;
+
     private EmailFixturesHelper $emailFixturesHelper;
 
     protected function setUp(): void
@@ -71,8 +73,8 @@ final class EmailDependenciesFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $jsonResponse   = json_decode($clientResponse->getContent(), true);
 
-        $searchIds = join(',', [$segmentRead->getId(), $segmentSent->getId()]);
-        $this->assertStringContainsString("/s/segments?search=ids:{$searchIds}", $jsonResponse['usagesHtml']);
+        $searchIds = implode(',', [$segmentRead->getId(), $segmentSent->getId()]);
+        $this->assertCount(1, (new Crawler((string) $jsonResponse['usagesHtml']))->filter("a[href=\"/s/segments?search=ids:{$searchIds}\"]"));
     }
 
     public function testEmailUsageInCampaigns(): void
@@ -86,8 +88,8 @@ final class EmailDependenciesFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $jsonResponse   = json_decode($clientResponse->getContent(), true);
 
-        $searchIds = join(',', [$campaign->getId()]);
-        $this->assertStringContainsString("/s/campaigns?search=ids:{$searchIds}", $jsonResponse['usagesHtml']);
+        $searchIds = implode(',', [$campaign->getId()]);
+        $this->assertCount(1, (new Crawler((string) $jsonResponse['usagesHtml']))->filter("a[href=\"/s/campaigns?search=ids:{$searchIds}\"]"));
     }
 
     public function testEmailUsageWithoutDuplicates(): void
@@ -104,7 +106,7 @@ final class EmailDependenciesFunctionalTest extends MauticMysqlTestCase
         $jsonResponse   = json_decode($clientResponse->getContent(), true);
 
         $formId = $formWithEmailSend->getId();
-        $this->assertStringNotContainsString("/s/forms?search=ids:{$formId},{$formId}", $jsonResponse['usagesHtml']);
+        $this->assertCount(0, (new Crawler((string) $jsonResponse['usagesHtml']))->filter("a[href=\"/s/forms?search=ids:{$formId},{$formId}\"]"));
     }
 
     public function testEmailUsageInForms(): void
@@ -122,8 +124,8 @@ final class EmailDependenciesFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $jsonResponse   = json_decode($clientResponse->getContent(), true);
 
-        $searchIds = join(',', [$formWithEmailSend->getId(), $formWithEmailSendToUser->getId()]);
-        $this->assertStringContainsString("/s/forms?search=ids:{$searchIds}", $jsonResponse['usagesHtml']);
+        $searchIds = implode(',', [$formWithEmailSend->getId(), $formWithEmailSendToUser->getId()]);
+        $this->assertCount(1, (new Crawler((string) $jsonResponse['usagesHtml']))->filter("a[href=\"/s/forms?search=ids:{$searchIds}\"]"));
     }
 
     public function testEmailUsageInPointActions(): void
@@ -138,8 +140,8 @@ final class EmailDependenciesFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $jsonResponse   = json_decode($clientResponse->getContent(), true);
 
-        $searchIds = join(',', [$pointActionIsSent->getId(), $pointActionIsOpen->getId()]);
-        $this->assertStringContainsString("/s/points?search=ids:{$searchIds}", $jsonResponse['usagesHtml']);
+        $searchIds = implode(',', [$pointActionIsSent->getId(), $pointActionIsOpen->getId()]);
+        $this->assertCount(1, (new Crawler((string) $jsonResponse['usagesHtml']))->filter("a[href=\"/s/points?search=ids:{$searchIds}\"]"));
     }
 
     public function testEmailUsageInPointTriggers(): void
@@ -153,8 +155,8 @@ final class EmailDependenciesFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $jsonResponse   = json_decode($clientResponse->getContent(), true);
 
-        $searchIds = join(',', [$pointActionIsSent->getId()]);
-        $this->assertStringContainsString("/s/points/triggers?search=ids:{$searchIds}", $jsonResponse['usagesHtml']);
+        $searchIds = implode(',', [$pointActionIsSent->getId()]);
+        $this->assertCount(1, (new Crawler((string) $jsonResponse['usagesHtml']))->filter("a[href=\"/s/points/triggers?search=ids:{$searchIds}\"]"));
     }
 
     public function testEmailUsageInReports(): void
@@ -169,8 +171,8 @@ final class EmailDependenciesFunctionalTest extends MauticMysqlTestCase
         $clientResponse = $this->client->getResponse();
         $jsonResponse   = json_decode($clientResponse->getContent(), true);
 
-        $searchIds = join(',', [$emailReport->getId(), $emailStatsReport->getId()]);
-        $this->assertStringContainsString("/s/reports?search=ids:{$searchIds}", $jsonResponse['usagesHtml']);
+        $searchIds = implode(',', [$emailReport->getId(), $emailStatsReport->getId()]);
+        $this->assertCount(1, (new Crawler((string) $jsonResponse['usagesHtml']))->filter("a[href=\"/s/reports?search=ids:{$searchIds}\"]"));
     }
 
     private function createEmailReport(int $emailId): Report

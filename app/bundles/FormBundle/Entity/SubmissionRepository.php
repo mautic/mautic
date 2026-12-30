@@ -3,6 +3,8 @@
 namespace Mautic\FormBundle\Entity;
 
 use Doctrine\Common\Collections\Order;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
 use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
@@ -16,6 +18,10 @@ class SubmissionRepository extends CommonRepository
 {
     use TimelineTrait;
 
+    /**
+     * @param Submission $entity
+     * @param bool       $flush
+     */
     public function saveEntity($entity, $flush = true): void
     {
         parent::saveEntity($entity, $flush);
@@ -46,13 +52,10 @@ class SubmissionRepository extends CommonRepository
         $form = $args['form'];
 
         // DBAL
-        if (!isset($args['viewOnlyFields'])) {
-            $args['viewOnlyFields'] = ['button', 'freetext', 'freehtml', 'pagebreak', 'captcha'];
+        $viewOnlyFields = $args['viewOnlyFields'] ?? [];
+        if (empty($viewOnlyFields)) {
+            $viewOnlyFields = ['button', 'freetext', 'freehtml', 'pagebreak', 'captcha'];
         }
-        $viewOnlyFields = array_map(
-            fn ($value): string => '"'.$value.'"',
-            $args['viewOnlyFields']
-        );
 
         // Get the list of custom fields
         $fq = $this->_em->getConnection()->createQueryBuilder();
@@ -60,11 +63,13 @@ class SubmissionRepository extends CommonRepository
             ->from(MAUTIC_TABLE_PREFIX.'form_fields', 'f')
             ->where('f.form_id = '.$form->getId())
             ->andWhere(
-                $fq->expr()->notIn('f.type', $viewOnlyFields),
+                $fq->expr()->notIn('f.type', ':types'),
                 $fq->expr()->eq('f.save_result', ':saveResult')
             )
             ->orderBy('f.field_order, f.id', 'ASC')
-            ->setParameter('saveResult', true);
+            ->setParameter('saveResult', true)
+            ->setParameter('types', $viewOnlyFields, ArrayParameterType::STRING);
+
         $results = $fq->executeQuery()->fetchAllAssociative();
 
         $fields = [];
@@ -95,9 +100,9 @@ class SubmissionRepository extends CommonRepository
 
         $databasePlatform = $this->_em->getConnection()->getDatabasePlatform();
         // Quote reserved keywords in field aliases
-        $fieldAliases = array_map(fn ($alias) => $databasePlatform->quoteIdentifier($alias), $fieldAliases);
+        $fieldAliases = array_map($databasePlatform->quoteIdentifier(...), $fieldAliases);
 
-        $fieldAliasSql = (!empty($fieldAliases)) ? ', r.'.implode(',r.', $fieldAliases) : '';
+        $fieldAliasSql = ([] !== $fieldAliases) ? ', r.'.implode(',r.', $fieldAliases) : '';
         $dq->select('r.submission_id, s.date_submitted as dateSubmitted, s.lead_id as leadId, s.referer, i.ip_address as ipAddress'.$fieldAliasSql);
         $results = $dq->executeQuery()->fetchAllAssociative();
 
@@ -253,8 +258,8 @@ class SubmissionRepository extends CommonRepository
             $date2      = $this->generateRandomParameterName();
             $parameters = [$date1 => $date.' 00:00:00', $date2 => $date.' 23:59:59'];
             $expr       = $q->expr()->and(
-                $q->expr()->gte('s.date_submitted', ":$date1"),
-                $q->expr()->lte('s.date_submitted', ":$date2")
+                $q->expr()->gte('s.date_submitted', ":{$date1}"),
+                $q->expr()->lte('s.date_submitted', ":{$date2}")
             );
 
             return [$expr, $parameters];
@@ -359,7 +364,8 @@ class SubmissionRepository extends CommonRepository
             ->join('s', MAUTIC_TABLE_PREFIX.'pages', 'p', 's.page_id = p.id');
 
         if (is_array($pageId)) {
-            $q->where($q->expr()->in('s.page_id', $pageId))
+            $q->where($q->expr()->in('s.page_id', ':pageIds'))
+                ->setParameter('pageIds', array_map(intval(...), $pageId), ArrayParameterType::INTEGER)
                 ->groupBy('s.page_id, p.title, p.variant_hits');
         } else {
             $q->where($q->expr()->eq('s.page_id', ':page'))
@@ -391,7 +397,8 @@ class SubmissionRepository extends CommonRepository
             ->join('h', MAUTIC_TABLE_PREFIX.'emails', 'e', 'h.email_id = e.id');
 
         if (is_array($emailId)) {
-            $q->where($q->expr()->in('e.id', $emailId))
+            $q->where($q->expr()->in('e.id', ':ids'))
+                ->setParameter('ids', array_map(intval(...), $emailId), ArrayParameterType::INTEGER)
                 ->groupBy('e.id, e.subject, e.variant_sent_count');
         } else {
             $q->where($q->expr()->eq('e.id', ':id'))
@@ -430,9 +437,10 @@ class SubmissionRepository extends CommonRepository
             ->where(
                 $q->expr()->and(
                     $q->expr()->eq('s.form_id', (int) $formId),
-                    $q->expr()->in('s.id', $ids)
+                    $q->expr()->in('s.id', ':ids')
                 )
-            );
+            )
+            ->setParameter('ids', $ids, ArrayParameterType::INTEGER);
 
         $validIds = [];
         $results  = $q->executeQuery()->fetchAllAssociative();
@@ -465,7 +473,7 @@ class SubmissionRepository extends CommonRepository
                 break;
             case 'startsWith':
                 $operatorExpr    = 'like';
-                $value           = $value.'%';
+                $value .= '%';
                 break;
             case 'endsWith':
                 $operatorExpr   = 'like';
@@ -492,8 +500,8 @@ class SubmissionRepository extends CommonRepository
             ->setParameter('form', (int) $form);
 
         match ($type) {
-            'boolean', 'number' => $q->andWhere($q->expr()->$operatorExpr('r.'.$field, $value)),
-            default => $q->andWhere($q->expr()->$operatorExpr('r.'.$field, ':value'))
+            'boolean', 'number' => $q->andWhere($q->expr()->{$operatorExpr}('r.'.$field, $value)),
+            default => $q->andWhere($q->expr()->{$operatorExpr}('r.'.$field, ':value'))
                 ->setParameter('value', $value),
         };
 
@@ -530,5 +538,237 @@ class SubmissionRepository extends CommonRepository
     public function getTableAlias(): string
     {
         return 'fs';
+    }
+
+    /**
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function deleteFormResultsTableRecord(Submission $submission): void
+    {
+        $formId     = $submission->getForm()->getId();
+        $formAlias  = $submission->getForm()->getAlias();
+
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->delete($this->getResultsTableName($formId, $formAlias))
+            ->where('submission_id = :submissionId')
+            ->setParameter('submissionId', $submission->getId());
+
+        $qb->executeStatement();
+    }
+
+    /**
+     * @param array<int,string> $submissionIds
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function batchDeleteFormResultsTableRecord(array $submissionIds): void
+    {
+        if ([] !== $submissionIds) {
+            $entity = $this->getEntity((int) $submissionIds[0]);
+            $form   = $entity->getForm();
+
+            $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
+            $qb->delete($this->getResultsTableName($form->getId(), $form->getAlias()))
+               ->where($qb->expr()->in('submission_id', $submissionIds));
+
+            $qb->executeStatement();
+        }
+    }
+
+    public function getOrphanSubmissionRecords(string $tableName, int $maxResults): DbalQueryBuilder
+    {
+        $submissionTable =  MAUTIC_TABLE_PREFIX.'form_submissions';
+
+        return $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->select('fr.submission_id')
+            ->from($tableName, 'fr')
+            ->leftJoin('fr', $submissionTable, 'fs', 'fs.id = fr.submission_id')
+            ->where('fs.id is null')
+            ->setMaxResults($maxResults);
+    }
+
+    /**
+     * @param array<int,string> $inValidSubmissionIds
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function deleteOrphanSubmissionRecords(string $tableName, array $inValidSubmissionIds): void
+    {
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
+
+        $qb->delete($tableName)
+            ->where($qb->expr()->in('submission_id', $inValidSubmissionIds))
+            ->executeStatement();
+    }
+
+    public function recordDeletedContact(int $contactId): void
+    {
+        $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->update(MAUTIC_TABLE_PREFIX.'form_submissions')
+            ->set('deleted_lead_id', ':contactId')
+            ->where('lead_id = :contactId')
+            ->setParameter('contactId', $contactId)
+            ->executeStatement();
+    }
+
+    /**
+     * @param int[] $excludedFormIds
+     *
+     * @return array<int, int> Form ID => number of submissions
+     */
+    public function countSubmissionsOfDeletedContactsByForm(?int $formId = null, array $excludedFormIds = []): array
+    {
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->select('fs.form_id', 'COUNT(fs.id) AS submission_count')
+            ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 'fs')
+            ->groupBy('fs.form_id')
+            ->orderBy('fs.form_id', 'ASC');
+
+        $this->whereSubmissionOfDeletedContact($qb, 'fs');
+
+        if (null !== $formId) {
+            $qb->andWhere('fs.form_id = :formId')
+                ->setParameter('formId', $formId);
+        }
+
+        if ([] !== $excludedFormIds) {
+            $qb->andWhere('fs.form_id NOT IN (:excludedFormIds)')
+                ->setParameter('excludedFormIds', $excludedFormIds, ArrayParameterType::INTEGER);
+        }
+
+        $counts = [];
+
+        foreach ($qb->executeQuery()->fetchAllAssociative() as $row) {
+            $counts[(int) $row['form_id']] = (int) $row['submission_count'];
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @return int[]
+     */
+    public function getSubmissionIdsOfDeletedContacts(int $formId, int $limit, int $afterSubmissionId = 0): array
+    {
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->select('fs.id')
+            ->from(MAUTIC_TABLE_PREFIX.'form_submissions', 'fs')
+            ->where('fs.form_id = :formId')
+            ->andWhere('fs.id > :afterSubmissionId')
+            ->setParameter('formId', $formId)
+            ->setParameter('afterSubmissionId', $afterSubmissionId)
+            ->orderBy('fs.id', 'ASC')
+            ->setMaxResults($limit);
+
+        $this->whereSubmissionOfDeletedContact($qb, 'fs');
+
+        return array_map(intval(...), $qb->executeQuery()->fetchFirstColumn());
+    }
+
+    /**
+     * @return string[]
+     */
+    public function getExistingResultsTableNames(): array
+    {
+        $tableNamePrefix = MAUTIC_TABLE_PREFIX.'form_results_';
+
+        return array_values(array_filter(
+            $this->getEntityManager()->getConnection()->createSchemaManager()->listTableNames(),
+            static fn (string $tableName): bool => str_starts_with($tableName, $tableNamePrefix)
+        ));
+    }
+
+    /**
+     * @param string[] $fieldAliases  Aliases of fields of type "file"
+     * @param int[]    $submissionIds
+     *
+     * @return array<int, array<string, string>> Submission ID => [field alias => file name]
+     */
+    public function getUploadedFileNames(Form $form, array $fieldAliases, array $submissionIds): array
+    {
+        if ([] === $fieldAliases || [] === $submissionIds) {
+            return [];
+        }
+
+        $connection       = $this->getEntityManager()->getConnection();
+        $databasePlatform = $connection->getDatabasePlatform();
+        $columns          = array_map(static fn (string $alias): string => 'r.'.$databasePlatform->quoteIdentifier($alias), $fieldAliases);
+
+        $rows = $connection->createQueryBuilder()
+            ->select('r.submission_id', ...$columns)
+            ->from($this->getResultsTableName($form->getId(), $form->getAlias()), 'r')
+            ->where('r.submission_id IN (:submissionIds)')
+            ->setParameter('submissionIds', $submissionIds, ArrayParameterType::INTEGER)
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $fileNames = [];
+
+        foreach ($rows as $row) {
+            foreach ($fieldAliases as $alias) {
+                if (is_string($row[$alias] ?? null) && '' !== $row[$alias]) {
+                    $fileNames[(int) $row['submission_id']][$alias] = $row[$alias];
+                }
+            }
+        }
+
+        return $fileNames;
+    }
+
+    /**
+     * @param int[] $submissionIds
+     */
+    public function deleteSubmissionsOfDeletedContacts(Form $form, array $submissionIds, bool $resultsTableExists): int
+    {
+        if ([] === $submissionIds) {
+            return 0;
+        }
+
+        $resultsTableName = $this->getResultsTableName($form->getId(), $form->getAlias());
+
+        return (int) $this->getEntityManager()->getConnection()->transactional(
+            function (Connection $connection) use ($form, $resultsTableName, $resultsTableExists, $submissionIds): int {
+                if ($resultsTableExists) {
+                    $connection->createQueryBuilder()
+                        ->delete($resultsTableName)
+                        ->where('submission_id IN (:submissionIds)')
+                        ->setParameter('submissionIds', $submissionIds, ArrayParameterType::INTEGER)
+                        ->executeStatement();
+                }
+
+                $qb = $connection->createQueryBuilder()
+                    ->delete(MAUTIC_TABLE_PREFIX.'form_submissions')
+                    ->where('id IN (:submissionIds)')
+                    ->setParameter('submissionIds', $submissionIds, ArrayParameterType::INTEGER);
+
+                $this->whereSubmissionOfDeletedContact($qb, MAUTIC_TABLE_PREFIX.'form_submissions');
+
+                $deleted = (int) $qb->executeStatement();
+
+                if ($deleted > 0) {
+                    // The SQL deletion skips SubmissionSubscriber::postRemove(), so the count for the submission limit is decreased in the same transaction
+                    $connection->createQueryBuilder()
+                        ->update(MAUTIC_TABLE_PREFIX.'forms')
+                        ->set('submission_count', 'CASE WHEN submission_count > :deleted THEN submission_count - :deleted ELSE 0 END')
+                        ->where('id = :formId')
+                        ->setParameter('deleted', $deleted)
+                        ->setParameter('formId', $form->getId())
+                        ->executeStatement();
+                }
+
+                return $deleted;
+            }
+        );
+    }
+
+    /**
+     * LeadSubscriber::onLeadPreDelete() records the contact in deleted_lead_id before the foreign key sets lead_id to NULL.
+     * Submissions without this record are never deleted: they never had a contact, or their contact was deleted
+     * before Mautic recorded deleted contacts, or without the contact model (for example by mautic:maintenance:cleanup).
+     */
+    private function whereSubmissionOfDeletedContact(DbalQueryBuilder $qb, string $submissionTable): void
+    {
+        $qb->andWhere($submissionTable.'.lead_id IS NULL')
+            ->andWhere($submissionTable.'.deleted_lead_id IS NOT NULL');
     }
 }

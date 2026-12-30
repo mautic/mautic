@@ -11,7 +11,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class ButtonSubscriber implements EventSubscriberInterface
+final readonly class ButtonSubscriber implements EventSubscriberInterface
 {
     public function __construct(
         private IntegrationHelper $helper,
@@ -37,7 +37,9 @@ class ButtonSubscriber implements EventSubscriberInterface
             return;
         }
 
-        if (str_starts_with($event->getRoute(), 'mautic_contact_')) {
+        // This plugin also supports 7.x core releases without getRouteName().
+        $route = $event->getRoute() ?? '';
+        if (str_starts_with($route, 'mautic_contact_')) {
             $event->addButton(
                 [
                     'attr' => [
@@ -89,7 +91,7 @@ class ButtonSubscriber implements EventSubscriberInterface
                     );
             }
         } else {
-            if (str_starts_with($event->getRoute(), 'mautic_company_')) {
+            if (str_starts_with($route, 'mautic_company_')) {
                 $event->addButton(
                     [
                         'attr' => [

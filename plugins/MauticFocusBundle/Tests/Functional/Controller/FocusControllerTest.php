@@ -7,9 +7,9 @@ namespace MauticPlugin\MauticFocusBundle\Tests\Functional\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\ProjectBundle\Entity\Project;
 use MauticPlugin\MauticFocusBundle\Entity\Focus;
-use PHPUnit\Framework\Assert;
+use Symfony\Component\DomCrawler\Crawler;
 
-class FocusControllerTest extends MauticMysqlTestCase
+final class FocusControllerTest extends MauticMysqlTestCase
 {
     public function testFocusWithProject(): void
     {
@@ -35,6 +35,25 @@ class FocusControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $savedFocus = $this->em->find(Focus::class, $focus->getId());
-        Assert::assertSame($project->getId(), $savedFocus->getProjects()->first()->getId());
+        $this->assertInstanceOf(Focus::class, $savedFocus);
+        $this->assertSame($project->getId(), $savedFocus->getProjects()->first()->getId());
+    }
+
+    public function testFocusIndexRendersStyleQuickFilterGroup(): void
+    {
+        $this->client->request('GET', '/s/focus');
+
+        $this->assertResponseIsSuccessful();
+        $quickFilters = $this->getQuickFiltersCrawler();
+        $this->assertCount(4, $quickFilters->filter('[data-conflict-group="mautic.focus.quick_filters.style"]'));
+        $this->assertCount(1, $quickFilters->filter('[data-filter="style:bar"]'));
+        $this->assertCount(1, $quickFilters->filter('[data-filter="style:modal"]'));
+        $this->assertCount(1, $quickFilters->filter('[data-filter="style:notification"]'));
+        $this->assertCount(1, $quickFilters->filter('[data-filter="style:fullpage"]'));
+    }
+
+    private function getQuickFiltersCrawler(): Crawler
+    {
+        return new Crawler($this->client->getCrawler()->filter('[data-quick-filter]')->attr('data-bs-content'));
     }
 }

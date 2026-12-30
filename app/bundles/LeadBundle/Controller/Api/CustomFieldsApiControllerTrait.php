@@ -9,13 +9,14 @@ use Mautic\LeadBundle\Entity\CustomFieldEntityInterface;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Model\FieldModel;
-use Symfony\Component\Form\Form;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\Attribute\Required;
 
 trait CustomFieldsApiControllerTrait
 {
-    private ?RequestStack $requestStack = null;
+    private RequestStack $requestStack;
 
     /**
      * @var mixed[]
@@ -105,7 +106,7 @@ trait CustomFieldsApiControllerTrait
                 if (!isset($fieldDefinition['properties'])) {
                     $fieldDefinition['properties'] = [];
                 }
-                $properties = is_string($fieldDefinition['properties']) ? unserialize($fieldDefinition['properties']) : $fieldDefinition['properties'];
+                $properties = is_string($fieldDefinition['properties']) ? \Mautic\CoreBundle\Helper\Serializer::decode($fieldDefinition['properties']) : $fieldDefinition['properties'];
 
                 $fields[$group][$field]['value']           = empty($properties['scale']) ? (int) $fields[$group][$field]['value']
                     : (float) $fields[$group][$field]['value'];
@@ -164,15 +165,18 @@ trait CustomFieldsApiControllerTrait
     }
 
     /**
-     * @param Lead|Company $entity
-     * @param Form         $form
-     * @param mixed[]      $parameters
-     * @param bool         $isPostOrPatch
+     * @param Lead|Company         $entity
+     * @param FormInterface<mixed> $form
+     * @param mixed[]              $parameters
+     * @param bool                 $isPostOrPatch
      *
      * @return bool|void
      */
     protected function setCustomFieldValues($entity, $form, $parameters, $isPostOrPatch = false)
     {
+        // The form loop below adds every field, so record which keys the client sent.
+        $parameterKeysBeforeForm = array_keys($parameters);
+
         // set the custom field values
         // pull the data from the form in order to apply the form's formatting
         foreach ($form as $f) {
@@ -185,17 +189,23 @@ trait CustomFieldsApiControllerTrait
                 unset($parameters['points']);
             }
 
-            // When merging a contact because of a unique identifier match in POST /api/contacts//new or PATCH /api/contacts//edit all 0 values must be unset because
-            // we have to assume 0 was not meant to overwrite an existing value. Other empty values will be caught by LeadModel::setFieldValues
+            // A 0 the form filled in for an unsent field must not overwrite a stored value.
+            // A 0 the client sent is kept. Other empty values are handled by LeadModel::setFieldValues.
             $parameters = array_filter(
                 $parameters,
-                function ($value): bool {
+                function ($value, $key) use ($parameterKeysBeforeForm): bool {
+                    // Except company: a zero company would remove or replace the contact's primary company.
+                    if (in_array($key, $parameterKeysBeforeForm, true) && 'company' !== $key) {
+                        return true;
+                    }
+
                     if (is_numeric($value)) {
-                        return 0 !== (int) $value;
+                        return 0.0 !== (float) $value;
                     }
 
                     return true;
-                }
+                },
+                ARRAY_FILTER_USE_BOTH
             );
         }
 
@@ -208,9 +218,10 @@ trait CustomFieldsApiControllerTrait
         $this->model->setFieldValues($entity, $parameters, $overwriteWithBlank);
     }
 
-    #[\Symfony\Contracts\Service\Attribute\Required]
-    public function setRequestStack(RequestStack $requestStack): void
-    {
+    #[Required]
+    public function setRequestStack(
+        RequestStack $requestStack,
+    ): void {
         $this->requestStack = $requestStack;
     }
 }

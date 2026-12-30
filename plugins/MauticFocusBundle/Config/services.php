@@ -13,6 +13,7 @@ return function (ContainerConfigurator $configurator): void {
         ->public();
 
     $excludes = [
+        'Enum',
     ];
 
     $services->load('MauticPlugin\\MauticFocusBundle\\', '../')
@@ -20,6 +21,8 @@ return function (ContainerConfigurator $configurator): void {
 
     $services->load('MauticPlugin\\MauticFocusBundle\\Entity\\', '../Entity/*Repository.php')
         ->tag(Doctrine\Bundle\DoctrineBundle\DependencyInjection\Compiler\ServiceRepositoryCompilerPass::REPOSITORY_SERVICE_TAG);
+    $services->set('mautic.focus.helper.token', MauticPlugin\MauticFocusBundle\Helper\TokenHelper::class);
+    $services->alias(MauticPlugin\MauticFocusBundle\Helper\TokenHelper::class, 'mautic.focus.helper.token');
 
     $services->alias('mautic.focus.model.focus', MauticPlugin\MauticFocusBundle\Model\FocusModel::class);
 };

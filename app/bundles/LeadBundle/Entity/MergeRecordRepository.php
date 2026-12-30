@@ -10,12 +10,24 @@ use Mautic\CoreBundle\Entity\CommonRepository;
 class MergeRecordRepository extends CommonRepository
 {
     /**
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public function wrapInTransaction(callable $callback): mixed
+    {
+        return $this->getEntityManager()->wrapInTransaction($callback);
+    }
+
+    /**
      * @return Lead|null
      */
     public function findMergedContact($id)
     {
-        /** @var MergeRecord $record */
-        if ($record = $this->findOneBy(['mergedId' => (int) $id], ['dateAdded' => 'desc'])) {
+        $record = $this->findOneBy(['mergedId' => (int) $id], ['dateAdded' => 'desc']);
+        if ($record instanceof MergeRecord) {
             $contact = $record->getContact();
 
             // Clear these records from the EM so that subsequent fetches don't return deleted entities

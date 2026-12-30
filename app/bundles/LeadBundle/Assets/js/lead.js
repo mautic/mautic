@@ -116,21 +116,18 @@ Mautic.leadOnLoad = function (container, response) {
     if (mQuery('.lead-avatar-panel').length) {
         mQuery('.lead-avatar-panel .avatar-collapser a.arrow').on('click', function() {
             setTimeout(function() {
-                var status = (mQuery('#lead-avatar-block').hasClass('in') ? 'expanded' : 'collapsed');
-                Cookies.set('mautic_lead_avatar_panel', status, {expires: 30});
+                var status = (mQuery('#lead-avatar-block').hasClass('show') ? 'expanded' : 'collapsed');
+                document.cookie = 'mautic_lead_avatar_panel=' + status + '; path=/; max-age=' + (30 * 24 * 60 * 60) + '; SameSite=Strict';
             }, 500);
         });
     }
 
     if (mQuery('#anonymousLeadButton').length) {
-        var searchValue = mQuery('#list-search').typeahead('val').toLowerCase();
+        var searchValue = Mautic.getContactListSearch().toLowerCase();
         var string      = mQuery('#anonymousLeadButton').data('anonymous').toLowerCase();
 
-        if (searchValue.indexOf(string) >= 0 && searchValue.indexOf('!' + string) == -1) {
-            mQuery('#anonymousLeadButton').addClass('btn-primary');
-        } else {
-            mQuery('#anonymousLeadButton').removeClass('btn-primary');
-        }
+        const active = searchValue.indexOf(string) >= 0 && searchValue.indexOf('!' + string) == -1;
+        mQuery('#anonymousLeadButton').toggleClass('btn-primary', active).toggleClass('btn-ghost', !active);
     }
 
     var leadMap = [];
@@ -139,7 +136,7 @@ Mautic.leadOnLoad = function (container, response) {
         leadMap = Mautic.initMap('#place-container', 'markers');
     });
 
-    mQuery('a[data-toggle="tab"]').not('a#load-lead-map').on('shown.bs.tab', function (e) {
+    mQuery('a[data-bs-toggle="tab"]').not('a#load-lead-map').on('shown.bs.tab', function (e) {
         if (leadMap.length) {
             leadMap.destroyMap();
             leadMap = undefined;
@@ -149,16 +146,16 @@ Mautic.leadOnLoad = function (container, response) {
     Mautic.initUniqueIdentifierFields();
 
     if (mQuery(container + ' .panel-companies').length) {
-        mQuery(container + ' .panel-companies .ri-check-line').tooltip({html: true});
+        mQuery(container + ' .panel-companies .ri-check-line').each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {html: true}));
     }
 
-    // Adding behavior to be able to create new tags by pressing the `Escape` key
+    // Adding behavior to be able to create new tags by pressing the `Enter` or `Escape` key
     // when the search field is active (ie: the tag name we are typing is a substring of an existing tag)
     mQuery('#lead_tags_chosen input').keyup(function(el) {
-        const newTag = mQuery('#lead_tags_chosen input').val();
-        if (el.key === "Escape" && newTag !== '') {
+        const newTag = mQuery('#lead_tags_chosen input').val().trim();
+        if ((el.key === "Escape" || el.key === "Enter") && newTag !== '') {
             const selectElement = mQuery('#lead_tags').get();
-            const selectedValues = mQuery('#lead_tags').val();
+            const selectedValues = mQuery('#lead_tags').val() || [];
             const payload = [...selectedValues, newTag];
 
             Mautic.activateLabelLoadingIndicator(mQuery(selectElement).attr('id'));
@@ -300,18 +297,6 @@ Mautic.leadlistOnLoad = function(container, response) {
         });
     }
 
-    mQuery('#campaign-share-tab').hover(function () {
-        if (Mautic.shareTableLoaded != true) {
-            Mautic.loadAjaxColumn('campaign-share-stat', 'lead:getCampaignShareStats', 'afterStatsLoad');
-            Mautic.shareTableLoaded = true;
-        }
-    })
-
-    Mautic.afterStatsLoad = function () {
-        Mautic.sortTableByColumn('#campaign-share-table', '.campaign-share-stat', true)
-    }
-
-
     if (mQuery(container + ' #list-search').length) {
         Mautic.activateSearchAutocomplete('list-search', 'lead.list');
     }
@@ -363,20 +348,6 @@ Mautic.leadlistOnLoad = function(container, response) {
 
                 Mautic.reorderSegmentFilters();
             }
-        });
-    }
-
-    // segment contact filters
-    var segmentContactForm = mQuery('#segment-contact-filters');
-
-    if (segmentContactForm.length) {
-        segmentContactForm.on('change', function() {
-            segmentContactForm.submit();
-        }).on('keyup', function() {
-            segmentContactForm.delay(200).submit();
-        }).on('submit', function(e) {
-            e.preventDefault();
-            Mautic.refreshSegmentContacts(segmentContactForm);
         });
     }
 
@@ -506,16 +477,16 @@ Mautic.reorderSegmentFilters = function() {
             $element.attr('id', prefix + '_filters_'+counter+'_'+suffix);
 
             // Destroy the chosen and recreate
-            if ($element.is('select') && suffix === 'properties_filter') {
+            if ($element.is('select') && suffix.includes("_filter")) {
                 Mautic.destroyChosen($element);
                 Mautic.activateChosenSelect($element);
             }
 
             Mautic.segmentFilter().showCopyBasedOnGlue($filter);
 
-            if (mQuery(this).is(':radio') && id.includes("_dateTypeMode_")) {
-                if (mQuery(this).closest('label').hasClass('active')) {
-                    mQuery(this).click();
+            if ($element.is(':radio') && id.includes("_dateTypeMode_")) {
+                if ($element.closest('label').hasClass('active')) {
+                    $element.click();
                 }
             }
         });
@@ -531,9 +502,9 @@ Mautic.reorderSegmentFilters = function() {
     $firstPanel.find(panelClass).addClass('hide');
     $firstPanel.find('.copy-filter-group').removeClass('hide');
 
-    const $tooltips = $filters.find("*[data-toggle='tooltip']");
+    const $tooltips = $filters.find("*[data-bs-toggle='tooltip']");
     $tooltips.each(function() {
-        mQuery(this).tooltip({html: true, container: 'body'});
+        mQuery(this).each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {html: true, container: 'body'}));
     });
 };
 
@@ -730,6 +701,10 @@ Mautic.segmentFilter = function() {
         return $filter.prev().length === 0;
     }
 
+    const _disposeTooltips = function($container) {
+        $container.find("*[data-bs-toggle='tooltip']").each((index, element) => bootstrap.Tooltip.getInstance(element)?.dispose());
+    };
+
     const _attachRemoveEvents = function($filter) {
         $filter.find('a.remove-selected').each(function (index, el) {
             mQuery(el).on('click', function () {
@@ -738,7 +713,7 @@ Mautic.segmentFilter = function() {
                     'fast',
                     function () {
                         // Remove existing tooltip
-                        mQuery('*[role="tooltip"]').tooltip('destroy');
+                        _disposeTooltips(mQuery(this));
                         mQuery(this).remove();
                         Mautic.reorderSegmentFilters();
                     }
@@ -778,7 +753,7 @@ Mautic.segmentFilter = function() {
     }
 
     const _cloneFilter = function($origin) {
-        $origin.find('.properties-form .choice-wrapper select').chosen('destroy');
+        $origin.find('.properties-form select').chosen('destroy');
         _setSelectedOptions($origin);
         const $clone = $origin.clone(false);
 
@@ -858,7 +833,7 @@ Mautic.updateLeadFieldProperties = function(selectedVal, onload) {
         selectedVal = 'select';
     }
 
-    mQuery('#leadfield_properties [data-toggle="tooltip"]').tooltip('destroy');
+    mQuery('#leadfield_properties [data-bs-toggle="tooltip"]').each((index, element) => bootstrap.Tooltip.getInstance(element)?.dispose());
 
     if (mQuery('#field-templates .' + selectedVal).length) {
         mQuery('#leadfield_properties').html(
@@ -906,7 +881,7 @@ Mautic.updateLeadFieldProperties = function(selectedVal, onload) {
             }, 500);
         });
 
-        mQuery('#leadfield_properties [data-toggle="tooltip"]').tooltip();
+        mQuery('#leadfield_properties [data-bs-toggle="tooltip"]').each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element));
     } else if (!mQuery('#leadfield_properties .' + selectedVal).length) {
         mQuery('#leadfield_properties').html('');
     }
@@ -993,14 +968,14 @@ Mautic.updateLeadFieldBooleanLabels = function(el, label) {
 
 Mautic.updateLeadFieldOrderChoiceList = function () {
     formData = {
-        'object': mQuery('#leadfield_object').val(),
+        'object': mQuery('#leadfield_object input:checked').val(),
         'group': mQuery('#leadfield_group').val()
     };
     Mautic.ajaxActionRequest('lead:updateLeadFieldOrderChoiceList', formData, function(response) {
         if (response) {
             mQuery('#leadfield_order_container').html(response);
             Mautic.activateChosenSelect('#leadfield_order');
-            mQuery('label[for=leadfield_order]').tooltip({html: true});
+            mQuery('label[for=leadfield_order]').each((index, element) => bootstrap.Tooltip.getOrCreateInstance(element, {html: true}));
         }
     });
 }
@@ -1085,13 +1060,6 @@ Mautic.refreshLeadNotes = function(form) {
     Mautic.postForm(mQuery(form), function (response) {
         response.target = '#NoteList';
         mQuery('#NoteCount').html(response.noteCount);
-        Mautic.processPageContent(response);
-    });
-};
-
-Mautic.refreshSegmentContacts = function(form) {
-    Mautic.postForm(mQuery(form), function (response) {
-        response.target = '#contacts-container';
         Mautic.processPageContent(response);
     });
 };
@@ -1235,7 +1203,7 @@ Mautic.leadNoteOnLoad = function (container, response) {
 
 Mautic.showSocialMediaImageModal = function(imgSrc) {
     mQuery('#socialImageModal img').attr('src', imgSrc);
-    mQuery('#socialImageModal').modal('show');
+    mQuery('#socialImageModal').each((index, element) => bootstrap.Modal.getOrCreateInstance(element).show());
 };
 
 Mautic.leadImportOnLoad = function (container, response) {
@@ -1254,9 +1222,7 @@ Mautic.reloadLeadImportProgress = function() {
         Mautic.ajaxActionRequest('lead:getImportProgress', {}, function(response) {
             if (response.progress) {
                 if (response.progress[0] > 0) {
-                    mQuery('.imported-count').html(response.progress[0]);
-                    mQuery('.progress-bar-import').attr('aria-valuenow', response.progress[0]).css('width', response.percent + '%');
-                    mQuery('.progress-bar-import span.sr-only').html(response.percent + '%');
+                    Mautic.updateProgressBar('#leadImportProgress', response.progress[0], response.percent, response.progress[1]);
                 }
             }
         }, false, false, "GET");
@@ -1281,22 +1247,57 @@ Mautic.removeBounceStatus = function (el, dncId, channel) {
     mQuery(el).removeClass('ri-close-line').addClass('ri-loader-3-line ri-spin');
 
     Mautic.ajaxActionRequest('lead:removeBounceStatus', {'id': dncId, 'channel': channel}, function() {
-        mQuery('#bounceLabel' + dncId).tooltip('destroy');
+        mQuery('#bounceLabel' + dncId).each((index, element) => bootstrap.Tooltip.getInstance(element)?.dispose());
         mQuery('#bounceLabel' + dncId).fadeOut(300, function() { mQuery(this).remove(); });
     });
 };
+
+/**
+ * Confirm callback for removing a tag from a contact
+ */
+Mautic.confirmRemoveTagFromLead = function (action, el) {
+    let element = mQuery(el);
+
+    let leadId = element.data('lead-id');
+    let tagId = element.data('tag-id');
+
+    element.find('i')
+        .removeClass('ri-close-line')
+        .addClass('ri-loader-3-line ri-spin');
+
+    Mautic.ajaxActionRequest(
+        'lead:removeTagFromLead',
+        { leadId, tagId },
+        function () {
+            mQuery('#tagLabel' + tagId).fadeOut(300, function () {
+                mQuery(this).remove();
+            });
+        }
+    );
+
+    // Dismiss the confirmation modal
+    Mautic.dismissConfirmation();
+};
+
 
 Mautic.removeTagFromLead = function (el, leadId, tagId, event) {
     if (event) {
         event.stopPropagation();
         event.preventDefault();
     }
-    mQuery(el).find('i').removeClass('ri-close-line').addClass('ri-loader-3-line ri-spin');
 
-    Mautic.ajaxActionRequest('lead:removeTagFromLead', {'leadId': leadId, 'tagId': tagId}, function() {
-        mQuery('#tagLabel' + tagId).fadeOut(300, function() { mQuery(this).remove(); });
+    let element = mQuery(el);
+
+    element.data({
+        'message': Mautic.translate('mautic.lead.tag.confirm_remove'),
+        'confirm-text': Mautic.translate('mautic.core.form.confirm'),
+        'cancel-text': Mautic.translate('mautic.core.form.cancel'),
+        'confirm-callback': 'confirmRemoveTagFromLead',
+        'lead-id': leadId,
+        'tag-id': tagId
     });
 
+    Mautic.showConfirmation(el);
 };
 
 Mautic.toggleLiveLeadListUpdate = function () {
@@ -1376,23 +1377,29 @@ Mautic.updateLeadList = function () {
     });
 };
 
+/**
+ * Returns the whole search of the contact list: the filter picked in the dropdown and the text in the search box.
+ */
+Mautic.getContactListSearch = function() {
+    const filterDropdown = mQuery("select[data-livesearch-scope-for='list-search']");
+
+    return Mautic.composeScopedSearchValue(filterDropdown.val(), mQuery('#list-search').typeahead('val'));
+};
+
 Mautic.toggleAnonymousLeads = function() {
-    var searchValue = mQuery('#list-search').typeahead('val');
+    var searchValue = Mautic.getContactListSearch();
     var string      = mQuery('#anonymousLeadButton').data('anonymous').toLowerCase();
 
-    if (searchValue.toLowerCase().indexOf('!' + string) == 0) {
+    if (searchValue.toLowerCase().indexOf('!' + string) >= 0) {
         searchValue = searchValue.replace('!' + string, string);
-        mQuery('#anonymousLeadButton').addClass('btn-primary');
     } else if (searchValue.toLowerCase().indexOf(string) == -1) {
         if (searchValue) {
             searchValue = searchValue + ' ' + string;
         } else {
             searchValue = string;
         }
-        mQuery('#anonymousLeadButton').addClass('btn-primary');
     } else {
         searchValue = mQuery.trim(searchValue.replace(string, ''));
-        mQuery('#anonymousLeadButton').removeClass('btn-primary');
     }
     searchValue = searchValue.replace("  ", " ");
     Mautic.setSearchFilter(null, 'list-search', searchValue);
@@ -1488,9 +1495,11 @@ Mautic.createLeadUtmTag = function (el) {
 };
 
 Mautic.leadBatchSubmit = function() {
-    if (Mautic.batchActionPrecheck()) {
-        if (mQuery('#lead_batch_remove').val() || mQuery('#lead_batch_add').val() || mQuery('#lead_batch_dnc_reason').length || mQuery('#lead_batch_stage_addstage').length || mQuery('#lead_batch_owner_addowner').length || mQuery('#contact_channels_ids').length || mQuery('#batch_tag_tags_add_tags').val() || mQuery('#batch_tag_tags_remove_tags').val()) {
-            var ids = Mautic.getCheckedListIds(false, true);
+    const findReplacePrefix = mQuery('#lead_batch_find_replace_field').length ? 'lead_batch_find_replace' : 'find_replace';
+    const findReplaceAll = mQuery('#' + findReplacePrefix + '_all').val() === '1';
+    if (findReplaceAll || Mautic.batchActionPrecheck()) {
+        if (mQuery('#lead_batch_remove').val() || mQuery('#lead_batch_add').val() || mQuery('#lead_batch_dnc_reason').length || mQuery('#lead_batch_stage_addstage').length || mQuery('#lead_batch_owner_addowner').length || mQuery('#' + findReplacePrefix + '_field').val() || mQuery('#contact_channels_ids').length || mQuery('#batch_tag_tags_add_tags').val() || mQuery('#batch_tag_tags_remove_tags').val()) {
+            const ids = Mautic.getCheckedListIds(false, true);
 
             if (mQuery('#lead_batch_ids').length) {
                 mQuery('#lead_batch_ids').val(ids);
@@ -1500,6 +1509,8 @@ Mautic.leadBatchSubmit = function() {
                 mQuery('#lead_batch_stage_ids').val(ids);
             } else if (mQuery('#lead_batch_owner_addowner').length) {
                 mQuery('#lead_batch_owner_ids').val(ids);
+            } else if (mQuery('#' + findReplacePrefix + '_field').length) {
+                mQuery('#' + findReplacePrefix + '_ids').val(ids);
             } else if (mQuery('#contact_channels_ids').length) {
                 mQuery('#contact_channels_ids').val(ids);
             } else if (mQuery('#batch_tag_ids').length) {
@@ -1511,9 +1522,21 @@ Mautic.leadBatchSubmit = function() {
 
     }
 
-    mQuery('#MauticSharedModal').modal('hide');
+    mQuery('#MauticSharedModal').each((index, element) => Mautic.hideModal(element));
 
     return false;
+};
+
+Mautic.refreshFindReplaceList = function(response) {
+    const modalTarget = response.modalId ? '#' + response.modalId : '#MauticSharedModal';
+
+    if (mQuery(modalTarget).length) {
+        mQuery('body').removeClass('noscroll modal-open');
+        mQuery(modalTarget).each((index, element) => Mautic.hideModal(element));
+        mQuery('.modal-backdrop').remove();
+    }
+
+    Mautic.loadContent(globalThis.location.href);
 };
 
 Mautic.updateLeadFieldValues = function (field) {
@@ -1644,8 +1667,10 @@ Mautic.setAsPrimaryCompany = function (companyId,leadId){
     Mautic.ajaxActionRequest('lead:setAsPrimaryCompany', {'companyId': companyId, 'leadId': leadId}, function(response) {
         if (response.success) {
             // Update the company icon
-            mQuery('.panel-companies .ri-user-star-fill').removeClass('ri-user-star-fill');
-            mQuery('.panel-companies .contained-list-item__content[href$="/' + response.newPrimary + '"]').find('i').addClass('ri-user-star-fill');
+            mQuery('.panel-companies .company-primary-icon').remove();
+            mQuery('.panel-companies [data-company-id="' + response.newPrimary + '"] .label').prepend(
+                '<i class="ri-user-star-fill company-primary-icon primary" aria-hidden="true" focusable="false"></i>'
+            );
         }
     });
 };
@@ -1677,52 +1702,145 @@ Mautic.handleAssetDownloadSearch = function(filterNum, fieldObject, fieldAlias, 
 };
 
 Mautic.listOnLoad = function(container, response) {
-    Mautic.loadAndProcessPageContent('#contacts-container');
+    Mautic.loadAndProcessPageContent('#segment-stats');
+
+    const campaignShareTab = mQuery('a#campaign-share-tab');
+    campaignShareTab.on('shown.bs.tab', Mautic.loadCampaignShare);
+    if (campaignShareTab.hasClass('active')) {
+        Mautic.loadCampaignShare();
+    }
 
     const segmentDependenciesTab = mQuery('a#segment-dependencies');
     let segmentDependenciesLoaded = false;
     let jsPlumbData = null;
 
     if (segmentDependenciesTab.length) {
-        mQuery(document).on('shown.bs.tab', 'a[data-toggle="tab"]', function (e) {
-            if (!mQuery(e.target).attr('id') === 'segment-dependencies') {
-                return;
-            }
-
+        const showSegmentDependencies = () => {
             if (!segmentDependenciesLoaded) {
                 segmentDependenciesLoaded = true;
+                const requestedSegmentId = mQuery('input#entityId').val();
                 mQuery.ajax({
                     showLoadingBar: true,
                     url: mauticAjaxUrl,
                     type: 'GET',
                     data: {
                         action: 'lead:getSegmentDependencyTree',
-                        id: mQuery('input#entityId').val()
+                        id: requestedSegmentId
                     },
                     dataType: 'json',
                     success: function (response) {
                         Mautic.stopPageLoadingBar();
+                        if (mQuery('input#entityId').val() !== requestedSegmentId) {
+                            segmentDependenciesLoaded = false;
+                            return;
+                        }
                         Mautic.renderSegmentTree('#segment-dependencies-container', response);
                         jsPlumbData = response;
                     },
                     error: function (request, textStatus, errorThrown) {
+                        segmentDependenciesLoaded = false;
                         Mautic.processAjaxError(request, textStatus, errorThrown);
                     }
                 });
             } else if (jsPlumbData) {
                 Mautic.renderSegmentTree('#segment-dependencies-container', jsPlumbData);
             }
+        };
+
+        mQuery(document).on('shown.bs.tab.segmentDependencies', 'a[data-bs-toggle="tab"]', function (e) {
+            if (mQuery(e.target).attr('id') === 'segment-dependencies') {
+                showSegmentDependencies();
+            }
         });
 
-        mQuery(document).on('hide.bs.tab', 'a[data-toggle="tab"]', function (e) {
-            if (!mQuery(e.target).attr('id') !== 'segment-dependencies') {
+        if (segmentDependenciesTab.hasClass('active')) {
+            showSegmentDependencies();
+        }
+
+        mQuery(document).on('hide.bs.tab.segmentDependencies', 'a[data-bs-toggle="tab"]', function (e) {
+            if (mQuery(e.target).attr('id') === 'segment-dependencies') {
                 Mautic.cleanSegmentDependencies();
             }
         });
     }
 };
 
+Mautic.loadCampaignShare = function () {
+    const table = mQuery('#campaign-share-table');
+    table.off('animationend.gaugeSettle').on('animationend.gaugeSettle', '.gauge__arc', function () {
+        mQuery(this).closest('.gauge').addClass('gauge--settled');
+    });
+    const rows = table.find('tr[data-campaign-id]').filter(function () {
+        return mQuery(this).find('.gauge--loading').length > 0;
+    });
+    const ids = rows.map(function () {
+        return mQuery(this).attr('data-campaign-id');
+    }).get();
+    const batchSize = 10;
+    const shares = {};
+    let pendingBatches = Math.ceil(ids.length / batchSize);
+
+    const finish = function () {
+        table.find('tr[data-campaign-id][data-share]').filter(function () {
+            return 0 === parseFloat(mQuery(this).attr('data-share'));
+        }).remove();
+
+        const resolvedRows = table.find('tr[data-campaign-id][data-share]');
+        const sorted = resolvedRows.get().sort(function (a, b) {
+            return parseFloat(mQuery(b).attr('data-share')) - parseFloat(mQuery(a).attr('data-share'));
+        });
+
+        table.find('tbody').prepend(sorted);
+        rows.filter(function () {
+            const id = mQuery(this).attr('data-campaign-id');
+
+            return shares.hasOwnProperty(id) && 0 !== shares[id];
+        }).each(function () {
+            Mautic.updateGauge(this, shares[mQuery(this).attr('data-campaign-id')]);
+        });
+
+        table.data('loading', false);
+    };
+
+    if (table.data('loading')) {
+        return;
+    }
+
+    if (!pendingBatches) {
+        finish();
+
+        return;
+    }
+
+    table.data('loading', true);
+
+    for (let i = 0; i < ids.length; i += batchSize) {
+        mQuery.ajax({
+            url: mauticAjaxUrl + '?action=lead:getCampaignShareStats',
+            type: 'GET',
+            data: {ids: ids.slice(i, i + batchSize), entityId: Mautic.getEntityId()},
+            success: function (response) {
+                (response.stats || []).forEach(function (stat) {
+                    shares[stat.id] = parseFloat(stat.segmentCampaignShare) || 0;
+                    rows.filter(function () {
+                        return mQuery(this).attr('data-campaign-id') === String(stat.id);
+                    }).attr('data-share', shares[stat.id]);
+                });
+            },
+            error: function (request, textStatus, errorThrown) {
+                Mautic.processAjaxError(request, textStatus, errorThrown, true);
+            },
+            complete: function () {
+                if (0 === --pendingBatches) {
+                    finish();
+                }
+            }
+        });
+    }
+};
+
 Mautic.listOnUnload = function() {
+    mQuery(document).off('.segmentDependencies');
     Mautic.cleanSegmentDependencies();
 }
 
