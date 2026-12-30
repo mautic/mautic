@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use MauticPlugin\MauticSocialBundle\Entity\Tweet;
 use MauticPlugin\MauticSocialBundle\Entity\TweetRepository;
 use MauticPlugin\MauticSocialBundle\Model\TweetModel;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
 final class TweetControllerTest extends MauticMysqlTestCase
@@ -51,6 +52,32 @@ final class TweetControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
 
         $this->assertSame(1, $this->tweetsRepo->count(['name' => $name]));
+    }
+
+    /**
+     * A list of tweets opens this window for a new tweet, and gets the tweet when it is saved.
+     */
+    public function testCreateTweetInTheWindowOfAList(): void
+    {
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/tweets/new?modal=1&contentOnly=1&updateSelect=list_of_tweets');
+        $this->assertResponseIsSuccessful();
+        $window  = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $crawler = new Crawler($window['newContent'], $this->client->getInternalRequest()->getUri());
+        $form    = $crawler->filter('#twitter_tweet_buttons_save')->form();
+        $form['twitter_tweet[name]']->setValue('Tweet of the window');
+        $form['twitter_tweet[text]']->setValue('Here is the tweet of the window');
+
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest($form->getMethod(), $form->getUri(), $form->getPhpValues());
+
+        $this->assertResponseIsSuccessful();
+        $tweet = $this->tweetsRepo->findOneBy(['name' => 'Tweet of the window']);
+        $this->assertInstanceOf(Tweet::class, $tweet);
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertSame(
+            [true, 'list_of_tweets', $tweet->getId(), 'Tweet of the window'],
+            [$response['closeModal'], $response['updateSelect'], $response['id'], $response['name']]
+        );
     }
 
     public function testEditAction(): void
