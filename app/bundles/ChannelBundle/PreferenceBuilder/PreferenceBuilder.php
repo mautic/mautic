@@ -39,10 +39,7 @@ final class PreferenceBuilder
         }
     }
 
-    /**
-     * @param string $channel
-     */
-    private function addChannelRule($channel, array $rule, LeadEventLog $log, int $priority): void
+    private function addChannelRule(int|string $channel, array $rule, LeadEventLog $log, int $priority): void
     {
         $channelPreferences = $this->getChannelPreferenceObject($channel, $priority);
 
@@ -65,11 +62,9 @@ final class PreferenceBuilder
     }
 
     /**
-     * @param string $channel
-     *
      * @return ChannelPreferences
      */
-    private function getChannelPreferenceObject($channel, int $priority)
+    private function getChannelPreferenceObject(int|string $channel, int $priority)
     {
         if (!isset($this->channels[$channel])) {
             $this->channels[$channel] = new ChannelPreferences($this->event);
@@ -90,6 +85,10 @@ final class PreferenceBuilder
 
             // Build priority based on channel rules
             foreach ($channelRules as $channel => $rule) {
+                if (!array_key_exists($channel, $channels)) {
+                    continue;
+                }
+
                 $this->addChannelRule($channel, $rule, $log, $priority);
                 ++$priority;
                 unset($allChannels[$channel]);
