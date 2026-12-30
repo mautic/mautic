@@ -843,7 +843,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(0, $doNotContactRepository->count(['lead' => $contact->getId()]));
 
         $this->submitEmailAddress($crawler, (string) $stat->getEmailAddress());
-        self::assertResponseIsSuccessful();
+        $this->assertResponseIsSuccessful();
         $doNotContacts = $doNotContactRepository->findBy(['lead' => $contact->getId()]);
         $this->assertCount(1, $doNotContacts);
         $this->assertSame(DoNotContact::UNSUBSCRIBED, $doNotContacts[0]->getReason());
@@ -855,9 +855,11 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
      */
     private function submitEmailAddress(Crawler $crawler, string $emailAddress): Crawler
     {
-        $fieldName = (string) $crawler->filter('form input[type="email"]')->attr('name');
+        $emailField = $crawler->filter('form input[type="email"]');
+        $form       = $emailField->closest('form');
+        $this->assertInstanceOf(Crawler::class, $form);
 
-        return $this->client->submit($crawler->filter('form')->form([$fieldName => $emailAddress]));
+        return $this->client->submit($form->form([(string) $emailField->attr('name') => $emailAddress]));
     }
 
     public function testValidateEmailFormRedirectsToResubscribeWithValidEmail(): void
