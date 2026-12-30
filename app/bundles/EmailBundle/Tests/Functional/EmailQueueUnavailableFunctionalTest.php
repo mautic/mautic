@@ -11,13 +11,18 @@ use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Model\EmailModel;
+use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
+use Mautic\LeadBundle\Entity\Lead;
+use Mautic\UserBundle\Entity\User;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\TransportException;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Transport\TransportInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -89,6 +94,25 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
         $this->assertPendingContactCount(2, $email);
     }
 
+    public function testManualSendCountsAnInvalidAddressAsFailed(): void
+    {
+        $this->useBatchTransport();
+        $email          = $this->createSegmentEmail(3);
+        $invalidContact = $this->em->getRepository(Lead::class)->findOneBy(['email' => 'contact2@example.com']);
+        $this->assertInstanceOf(Lead::class, $invalidContact);
+        $invalidContact->setEmail('no address');
+        $this->em->persist($invalidContact);
+        $this->em->flush();
+
+        $response = $this->sendBatchManually($email, 3, 3);
+
+        $this->assertSame(['sent' => 0, 'failed' => 1, 'failedRecipients' => [$invalidContact->getId() => 'no address']], $response['stats']);
+        $this->assertSame([1, 3], $response['progress']);
+        $this->assertSame(1, $this->queueCallCount);
+        $this->assertNotCountedAsSent($email);
+        $this->assertPendingContactCount(2, $email);
+    }
+
     public function testManualSendGoesOnWhenTheQueueIsBack(): void
     {
         $email = $this->createSegmentEmail(2);
@@ -119,10 +143,39 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
 
     public function testCampaignEmailIsScheduledAgain(): void
     {
-        $email    = $this->createEmail('Welcome');
+        $this->assertCampaignEmailIsScheduledAgain($this->createEmail('Welcome'), [
+            $this->createLead('Ada', 'One', 'ada@example.com'),
+            $this->createLead('Bob', 'Two', 'bob@example.com'),
+        ]);
+    }
+
+    public function testCampaignEmailOfTwoContactsWithTheSameAddressIsScheduledAgain(): void
+    {
+        $this->useBatchTransport();
+        $email = $this->createEmail('Welcome');
+        $email->setUseOwnerAsMailer(true);
+        $contacts = [];
+        foreach (['admin', 'sales'] as $username) {
+            $contact = $this->createLead('Contact of', $username, 'shared@example.com');
+            $contact->setOwner($this->em->getRepository(User::class)->findOneBy(['username' => $username]));
+            $contacts[] = $contact;
+        }
+
+        $this->assertCampaignEmailIsScheduledAgain($email, $contacts);
+        $this->assertSame(1, $this->queueCallCount);
+    }
+
+    /**
+     * Runs a campaign that sends the email to the two contacts, and checks that both wait for the next try.
+     *
+     * @param Lead[] $contacts
+     */
+    private function assertCampaignEmailIsScheduledAgain(Email $email, array $contacts): void
+    {
         $campaign = $this->createCampaign('Onboarding');
-        $this->addContactToCampaign($this->createLead('Ada', 'One', 'ada@example.com'), $campaign);
-        $this->addContactToCampaign($this->createLead('Bob', 'Two', 'bob@example.com'), $campaign);
+        foreach ($contacts as $contact) {
+            $this->addContactToCampaign($contact, $campaign);
+        }
         $this->em->flush();
 
         $event = $this->createEvent('Send the welcome email', $campaign, 'email.send', 'action', ['email' => $email->getId()]);
@@ -206,6 +259,14 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
             return $envelope;
         });
         self::getContainer()->set('messenger.transport.email', $emailQueue);
+    }
+
+    /**
+     * Collects the contacts of a send in one message per sender, as the mailers that send in batches do.
+     */
+    private function useBatchTransport(): void
+    {
+        self::getContainer()->set('mailer.mailer', new Mailer(new BatchTransport(), self::getContainer()->get(MessageBusInterface::class)));
     }
 
     /**

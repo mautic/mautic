@@ -67,6 +67,26 @@ final class StatHelperTest extends \PHPUnit\Framework\TestCase
         $statHelper->deletePending();
     }
 
+    public function testStatsOfTwoContactsWithTheSameAddressAreKeptApart(): void
+    {
+        $email      = (new Email())->setId(15);
+        $statHelper = new StatHelper($this->createStub(EmailStatModel::class));
+        foreach ([10, 20] as $contactId) {
+            $contact = new Lead();
+            $contact->setId($contactId);
+            $stat = new Stat();
+            $stat->setEmail($email);
+            $stat->setLead($contact);
+            $statHelper->storeStat($stat, 'shared@test.com');
+        }
+
+        $this->assertSame(10, $statHelper->getStat('shared@test.com', 10)->getLeadId());
+        $this->assertSame(20, $statHelper->getStat('shared@test.com', 20)->getLeadId());
+        $this->assertSame(20, $statHelper->getStat('shared@test.com')->getLeadId());
+        $this->expectException(StatNotFoundException::class);
+        $statHelper->getStat('shared@test.com', 30);
+    }
+
     public function testExceptionIsThrownIfEmailAddressIsNotFound(): void
     {
         $this->expectException(StatNotFoundException::class);

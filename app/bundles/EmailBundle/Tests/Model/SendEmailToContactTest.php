@@ -860,6 +860,7 @@ final class SendEmailToContactTest extends \PHPUnit\Framework\TestCase
         $model = $this->sendToContacts($this->contacts);
 
         $this->assertSame(array_column($this->contacts, 'email', 'id'), $model->getFailedContacts());
+        $this->assertSame($model->getFailedContacts(), $model->getPendingContacts());
         $this->assertSame(array_fill_keys([1, 2, 3, 4], 'mautic.email.queue.unavailable'), $model->getErrors());
         $this->assertSame([1 => 0], $model->getSentCounts());
         $this->assertTrue($model->isEmailQueueUnavailable());
