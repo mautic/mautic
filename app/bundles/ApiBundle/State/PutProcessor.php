@@ -29,9 +29,10 @@ use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 final readonly class PutProcessor implements ProcessorInterface
 {
     /**
-     * Fields that Mautic fills itself. A request that leaves them out keeps their stored values.
+     * Fields that keep their stored values when the request leaves them out. Mautic fills them itself, except the permissions
+     * of a role, whose readable copy in the role stays too.
      */
-    private const FIELDS_FILLED_BY_MAUTIC = [
+    private const FIELDS_KEPT_WHEN_LEFT_OUT = [
         'dateAdded',
         'dateLinked',
         'dateModified',
@@ -39,6 +40,7 @@ final readonly class PutProcessor implements ProcessorInterface
         'downloadCount',
         'hits',
         'isFixed',
+        'permissions',
         'revision',
         'score',
         'secret',
@@ -113,7 +115,7 @@ final readonly class PutProcessor implements ProcessorInterface
      * Check whether the incoming value of a field replaces the stored one.
      *
      * A field that the API can write goes back to its default when the request leaves it out,
-     * unless Mautic fills it. Any other field is replaced only when another processor gave it a value.
+     * unless it is in the list of fields to keep. Any other field is replaced only when another processor gave it a value.
      *
      * @param ClassMetadata<object> $metadata
      * @param string[]              $sentFields
@@ -122,7 +124,7 @@ final readonly class PutProcessor implements ProcessorInterface
     {
         $isWritableInApi = $this->isWritableInApi($metadata->getName(), $fieldName, $operation);
 
-        if (in_array($fieldName, self::FIELDS_FILLED_BY_MAUTIC, true)) {
+        if (in_array($fieldName, self::FIELDS_KEPT_WHEN_LEFT_OUT, true)) {
             return $isWritableInApi && in_array($fieldName, $sentFields, true);
         }
 
@@ -250,7 +252,7 @@ final readonly class PutProcessor implements ProcessorInterface
     /**
      * Get the names of the fields in the request, because the entity can't tell a sent value from its default.
      *
-     * JSON:API sends the fields under data.attributes, JSON and JSON-LD at the top.
+     * JSON:API sends the fields under data.attributes and the linked records under data.relationships, JSON and JSON-LD at the top.
      *
      * @param array<string, mixed> $context
      *
@@ -271,9 +273,9 @@ final readonly class PutProcessor implements ProcessorInterface
         }
 
         if (self::JSON_API_FORMAT === $request->getContentTypeFormat()) {
-            $payload = $payload['data']['attributes'] ?? [];
+            $payload = (array) ($payload['data']['attributes'] ?? []) + (array) ($payload['data']['relationships'] ?? []);
         }
 
-        return is_array($payload) ? array_keys($payload) : [];
+        return array_keys($payload);
     }
 }
