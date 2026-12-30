@@ -59,7 +59,7 @@ final class FormDeletionFunctionalTest extends MauticMysqlTestCase
             $otherConnection->rollBack();
         }
 
-        $this->assertSame([], $otherConnection->fetchFirstColumn(sprintf('SELECT id FROM %s WHERE id IN (?)', $this->getFormTable()),[$formIds], [ArrayParameterType::INTEGER]), 'the forms are deleted for every connection');
+        $this->assertSame([], $otherConnection->fetchFirstColumn(sprintf('SELECT id FROM %s WHERE id IN (?)', $this->getFormTable()), [$formIds], [ArrayParameterType::INTEGER]), 'the forms are deleted for every connection');
         $this->assertTrue($this->isTableInDatabase($resultsTable));
         $this->assertSame([], array_filter($otherResultTables, $this->isTableInDatabase(...)));
         $this->assertTrue($this->testHandler->hasErrorThatContains(sprintf('Could not drop the results table of the deleted form %d: ', $formId)));
@@ -75,7 +75,7 @@ final class FormDeletionFunctionalTest extends MauticMysqlTestCase
         $otherFormId  = $this->createForm()->getId();
 
         $this->connection->beginTransaction();
-        $this->connection->update($this->getFormTable(),['name' => 'Changed'], ['id' => $otherFormId]);
+        $this->connection->update($this->getFormTable(), ['name' => 'Changed'], ['id' => $otherFormId]);
         $this->deleteForms([$form], $isBatch);
         $this->connection->rollBack();
         $this->endRequest();
