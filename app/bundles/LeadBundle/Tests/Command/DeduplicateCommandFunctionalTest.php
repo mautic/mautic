@@ -10,6 +10,7 @@ use Mautic\LeadBundle\Command\DeduplicateCommand;
 use Mautic\LeadBundle\Deduplicate\ContactDeduper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
+use Symfony\Component\Console\Command\Command;
 
 final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 {
@@ -114,6 +115,41 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
         $output = $this->testSymfonyCommand(DeduplicateCommand::NAME);
 
         $this->assertSame(3, $contactRepository->count([]), $output->getDisplay());
+    }
+
+    /**
+     * A row that points to a contact makes the database reject the delete of this contact, so its merge fails.
+     */
+    public function testDeduplicateCommandFailsWhenOneOfItsProcessesFails(): void
+    {
+        $contactRepository = $this->em->getRepository(Lead::class);
+        $contactIds        = [];
+
+        foreach (['john@doe.email', 'john@doe.email', 'anna@munic.email', 'anna@munic.email'] as $email) {
+            $contact = $this->saveContact($email);
+            $this->em->flush();
+            $contactIds[$email][] = $contact->getId();
+        }
+
+        $contactTable   = $this->em->getClassMetadata(Lead::class)->getTableName();
+        $referenceTable = $contactTable.'_reference';
+
+        $this->connection->executeStatement("CREATE TABLE {$referenceTable} (lead_id BIGINT UNSIGNED NOT NULL, FOREIGN KEY (lead_id) REFERENCES {$contactTable} (id)) ENGINE=InnoDB");
+
+        try {
+            foreach ($contactIds['john@doe.email'] as $contactId) {
+                $this->connection->insert($referenceTable, ['lead_id' => $contactId]);
+            }
+
+            $output = $this->testSymfonyCommand(DeduplicateCommand::NAME, ['--batch' => 1]);
+
+            $this->assertSame(2, $contactRepository->count(['email' => 'john@doe.email']), $output->getDisplay());
+            $this->assertSame(1, $contactRepository->count(['email' => 'anna@munic.email']), $output->getDisplay());
+            $this->assertSame(Command::FAILURE, $output->getStatusCode());
+            $this->assertStringContainsString('1 of 2 processes failed.', $output->getDisplay());
+        } finally {
+            $this->connection->executeStatement("DROP TABLE {$referenceTable}");
+        }
     }
 
     private function saveContact(string $email, ?string $phone = null): Lead
