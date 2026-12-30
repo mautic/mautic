@@ -689,12 +689,14 @@ class ListModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
-     * Checks whether the segment has a stored contact count that a change of one contact can correct. Without one, or with counts from the background, the contacts have to be counted again.
+     * Corrects the stored contact count of the segment by the difference.
+     *
+     * @return bool false without a stored count, or with counts from the background: then the contacts have to be counted again
      */
-    private function hasCorrectableContactCount(int $segmentId): bool
+    private function correctSegmentContactCount(int $segmentId, int $difference): bool
     {
         return !$this->coreParametersHelper->get('update_segment_contact_count_in_background', false)
-            && $this->segmentCountCacheHelper->hasSegmentContactCount($segmentId);
+            && $this->segmentCountCacheHelper->changeSegmentContactCount($segmentId, $difference);
     }
 
     /**
@@ -821,8 +823,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 continue;
             }
 
-            if ($this->hasCorrectableContactCount($listId)) {
-                $this->segmentCountCacheHelper->incrementSegmentContactCount($listId);
+            if ($this->correctSegmentContactCount($listId, 1)) {
                 $listIdsWithCorrectedCount[] = $listId;
             } else {
                 $listIdsToCount[] = $listId;
@@ -962,8 +963,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
                 continue;
             }
 
-            if ($this->hasCorrectableContactCount($listId)) {
-                $this->segmentCountCacheHelper->decrementSegmentContactCount($listId);
+            if ($this->correctSegmentContactCount($listId, -1)) {
                 $listIdsWithCorrectedCount[] = $listId;
             } else {
                 $listIdsToCount[] = $listId;
