@@ -74,10 +74,22 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
         $this->assertPointsAndHistory(15, [10]);
     }
 
-    public function testRepeatedSaveAfterAFailedCustomFieldAddsThePointsOnce(): void
+    /**
+     * @return iterable<string, array{bool, int|null, int}>
+     */
+    public static function provideRepeatedSaves(): iterable
+    {
+        yield 'the same contact is saved again' => [false, null, 15];
+        yield 'the contact is loaded again' => [true, null, 15];
+        yield 'the same contact is saved again, after its points were set' => [false, 20, 30];
+        yield 'the contact is loaded again, after its points were set' => [true, 20, 30];
+    }
+
+    #[DataProvider('provideRepeatedSaves')]
+    public function testRepeatedSaveAfterAFailedCustomFieldAddsThePointsOnce(bool $isLoadedAgain, ?int $pointsToSet, int $expectedPoints): void
     {
         $contact = $this->createContact();
-        $this->addPoints($contact, 10);
+        $this->changePoints($contact, $pointsToSet);
         $contact->addUpdatedField('fax', str_repeat('1', 1000));
 
         try {
@@ -87,10 +99,31 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
             $this->assertStringContainsString("column 'fax'", $exception->getMessage());
         }
 
+        $this->assertPointsAndHistory(5, []);
+
+        if ($isLoadedAgain) {
+            $this->em->clear();
+            $contact = $this->leadModel->getEntity($contact->getId());
+            $this->changePoints($contact, $pointsToSet);
+        }
+
         $contact->addUpdatedField('fax', '1');
         $this->leadModel->saveEntity($contact);
 
-        $this->assertPointsAndHistory(15, [10]);
+        $this->assertPointsAndHistory($expectedPoints, [10]);
+        $this->assertSame('1', $this->connection->fetchOne('SELECT fax FROM '.MAUTIC_TABLE_PREFIX.'leads'));
+    }
+
+    /**
+     * Sets the points when a number is given, and adds 10 points.
+     */
+    private function changePoints(Lead $contact, ?int $pointsToSet): void
+    {
+        if (null !== $pointsToSet) {
+            $contact->setPoints($pointsToSet);
+        }
+
+        $this->addPoints($contact, 10);
     }
 
     public function testPointsOfANewContactAreSavedWithTheirHistoryEntry(): void
