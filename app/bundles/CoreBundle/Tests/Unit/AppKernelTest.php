@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\CoreBundle\Tests\Unit;
 
+use Mautic\CoreBundle\Tests\Fixtures\UnopenableFolderStream;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
@@ -129,6 +130,41 @@ PHP
         } finally {
             unlink($logFile);
             chmod($pluginRoot, 0700);
+        }
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testPluginFolderThatFailsToOpenDoesNotPreventBundleRegistration(): void
+    {
+        $this->assertTrue(stream_wrapper_register(UnopenableFolderStream::PROTOCOL, UnopenableFolderStream::class));
+
+        $logFile = tempnam(sys_get_temp_dir(), 'mautic_app_kernel_log_');
+        $this->assertNotFalse($logFile);
+        ini_set('log_errors', '1');
+        ini_set('error_log', $logFile);
+
+        try {
+            $kernel = new class($this->applicationDir) extends \AppKernel {
+                public function __construct(private string $testApplicationDir)
+                {
+                    parent::__construct('prod', false);
+                    $this->testApplicationDir = UnopenableFolderStream::PROTOCOL.'://application';
+                }
+
+                public function getApplicationDir(): string
+                {
+                    return $this->testApplicationDir;
+                }
+            };
+
+            $this->assertContains(
+                'MauticPlugin\\ReadablePluginBundle\\ReadablePluginBundle',
+                array_map(get_class(...), iterator_to_array($kernel->registerBundles(), false))
+            );
+            $this->assertStringContainsString('/plugins/UnopenablePluginBundle" could not be opened', (string) file_get_contents($logFile));
+        } finally {
+            unlink($logFile);
         }
     }
 
