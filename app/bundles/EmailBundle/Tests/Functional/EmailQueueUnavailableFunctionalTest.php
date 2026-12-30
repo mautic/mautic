@@ -6,6 +6,7 @@ namespace Mautic\EmailBundle\Tests\Functional;
 
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\ChannelBundle\Entity\MessageQueue;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
@@ -191,6 +192,55 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
             $this->assertTrue($log->getIsScheduled());
             $this->assertSame($this->translate('mautic.email.queue.unavailable'), $log->getMetadata()['reason'] ?? null);
         }
+    }
+
+    /**
+     * Emails that wait because of a frequency rule are tried a limited number of times. Here each has one try left, and the queue takes only the first one.
+     */
+    public function testEmailOfAFrequencyRuleKeepsItsLastTry(): void
+    {
+        $this->setEmailQueue(1);
+        $email = $this->createEmail('Welcome');
+        $this->createDueMessage($email, $this->createLead('Ada', 'One', 'ada@example.com'));
+        $this->createDueMessage($email, $this->createLead('Bob', 'Two', 'bob@example.com'));
+
+        $this->testSymfonyCommand('mautic:messages:send');
+
+        $this->assertSame(2, $this->queueCallCount);
+        $this->em->clear();
+        $waitingMessage = $this->em->getRepository(MessageQueue::class)->findOneBy(['success' => false]);
+        $this->assertInstanceOf(MessageQueue::class, $waitingMessage);
+        $this->assertSame(2, $waitingMessage->getAttempts());
+        $this->assertGreaterThan(new \DateTime(), $waitingMessage->getScheduledDate());
+
+        $waitingMessage->setScheduledDate(new \DateTime('-1 minute'));
+        $this->em->persist($waitingMessage);
+        $this->em->flush();
+        $this->setEmailQueue(2);
+        $this->testSymfonyCommand('mautic:messages:send');
+
+        $this->assertSame(1, $this->queueCallCount);
+        $this->em->clear();
+        $this->assertSame(2, $this->em->getRepository(MessageQueue::class)->count(['success' => true]));
+    }
+
+    /**
+     * Creates a message that is due and has one of its three tries left.
+     */
+    private function createDueMessage(Email $email, Lead $contact): void
+    {
+        $this->em->flush();
+        $message = new MessageQueue();
+        $message->setChannel('email');
+        $message->setChannelId($email->getId());
+        $message->setLead($contact);
+        $message->setPriority(MessageQueue::PRIORITY_NORMAL);
+        $message->setDatePublished(new \DateTime('-1 day'));
+        $message->setScheduledDate(new \DateTime('-1 minute'));
+        $message->setMaxAttempts(3);
+        $message->setAttempts(2);
+        $this->em->persist($message);
+        $this->em->flush();
     }
 
     public function testApiReportsTheFailedSend(): void
