@@ -7,7 +7,10 @@ namespace Mautic\FormBundle\Tests\Controller;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\FormBundle\Entity\Submission;
+use Mautic\FormBundle\Exception\ValidationException;
+use Mautic\FormBundle\FormEvents;
 use Mautic\FormBundle\Model\SubmissionModel;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -105,7 +108,32 @@ final class FormSubmissionTotalFunctionalTest extends MauticMysqlTestCase
         $this->assertCards($formId, rows: '1', contacts: '--', recorded: '--');
     }
 
-    private function createForm(): int
+    public function testASubmissionThatAFormActionRejectsIsNoLongerCounted(): void
+    {
+        $formId = $this->createForm([['name' => 'Send results', 'type' => 'form.email', 'properties' => ['to' => 'team@example.com']]]);
+        $this->client->disableReboot();
+
+        $countWhenRejected = null;
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(
+            FormEvents::ON_EXECUTE_SUBMIT_ACTION,
+            function () use ($formId, &$countWhenRejected): never {
+                $countWhenRejected = (int) $this->connection->fetchOne('SELECT submission_count FROM '.MAUTIC_TABLE_PREFIX.'forms WHERE id = ?', [$formId]);
+
+                throw new ValidationException('Rejected');
+            },
+            100
+        );
+
+        $this->submitFromLandingPage($formId, 'rejected@example.com');
+
+        $this->assertSame(1, $countWhenRejected, 'the submission is counted while its actions run');
+        $this->assertSubmissionCounts($formId, rows: 0, total: 0);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $actions
+     */
+    private function createForm(array $actions = []): int
     {
         $this->client->request(Request::METHOD_POST, '/api/forms/new', [
             'name'       => 'Counted form',
@@ -115,6 +143,7 @@ final class FormSubmissionTotalFunctionalTest extends MauticMysqlTestCase
                 ['label' => 'Email', 'alias' => 'email', 'type' => 'email'],
                 ['label' => 'Submit', 'alias' => 'submit', 'type' => 'button'],
             ],
+            'actions'    => $actions,
         ]);
         $this->assertResponseStatusCodeSame(201);
 
