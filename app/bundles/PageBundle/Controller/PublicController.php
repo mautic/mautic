@@ -605,8 +605,10 @@ final class PublicController extends AbstractFormController
         $response =  $this->redirect($url);
         // After the click of a contact who turned tracking off, the cookie says so: a landing page the link leads to
         // then still adds the visit to its total. A mail scanner or a request with a privacy signal leaves 1.
-        $blockedTracking = $isTrackingBlocked && $isClickTrackable && $ipLookupHelper->isVisitorUntracked()
-            ? PageModel::BLOCKED_TRACKING_OF_UNTRACKED_CONTACT
+        // A click that follows such a click within the life of the cookie isn't looked up again, so it keeps the value.
+        $followsCountedClick = PageModel::BLOCKED_TRACKING_COUNT_VISIT === $request->cookies->get('Blocked-Tracking');
+        $blockedTracking     = $isTrackingBlocked && $isClickTrackable && ($ipLookupHelper->isVisitorUntracked() || $followsCountedClick)
+            ? PageModel::BLOCKED_TRACKING_COUNT_VISIT
             : (string) $isTrackingBlocked;
         $response->headers->setCookie(new Cookie('Blocked-Tracking', $blockedTracking, strtotime('now + 15 seconds')));
 

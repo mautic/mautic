@@ -182,6 +182,13 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         );
         $this->assertResponseStatusCodeSame(302);
 
+        // A second click right after the first keeps what the first one left for the page
+        $this->client->request(
+            Request::METHOD_GET,
+            sprintf('/r/%s?ct=%s', $redirect->getRedirectId(), $this->createClickthrough($contact))
+        );
+        $this->assertResponseStatusCodeSame(302);
+
         // The browser brings the cookie of the click along
         $this->client->request(Request::METHOD_GET, '/no-activity-after-click');
         $this->assertResponseIsSuccessful();
@@ -194,6 +201,9 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(0, $this->getContainer()->get(HitRepository::class)->count([]), 'and no hit is recorded');
     }
 
+    /**
+     * @param array<string, string> $server
+     */
     #[DataProvider('mailScannerProvider')]
     public function testVisitOfALandingPageThatFollowsTheClickOfAMailScannerIsNotCounted(array $server): void
     {

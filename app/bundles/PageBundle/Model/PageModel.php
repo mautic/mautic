@@ -77,10 +77,11 @@ final class PageModel extends FormModel implements GlobalSearchInterface
     use BuilderModelTrait;
 
     /**
-     * The value of the Blocked-Tracking cookie after the click of a contact who turned tracking off. Every other
-     * blocked click leaves 1 in it.
+     * The value of the Blocked-Tracking cookie after the click of a contact who turned tracking off: the page the
+     * link leads to may still add the visit to its total. Every other blocked click leaves 1 in it. The value
+     * itself says nothing about the visitor.
      */
-    public const string BLOCKED_TRACKING_OF_UNTRACKED_CONTACT = 'contact';
+    public const string BLOCKED_TRACKING_COUNT_VISIT = '2';
 
     public static function getName(): string
     {
@@ -397,7 +398,7 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         if (!$this->security->isAnonymous() || $request->cookies->get('Blocked-Tracking')) {
             // A tracked link brought a contact who turned tracking off to this page. The cookie of that click keeps
             // the visit from being looked at any further, and it still adds to the total of the page.
-            if ($page instanceof Page && self::BLOCKED_TRACKING_OF_UNTRACKED_CONTACT === $request->cookies->get('Blocked-Tracking')) {
+            if ($page instanceof Page && self::BLOCKED_TRACKING_COUNT_VISIT === $request->cookies->get('Blocked-Tracking')) {
                 $this->countVisitOfUntrackedContact($page);
             }
 
