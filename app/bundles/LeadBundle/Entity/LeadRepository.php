@@ -1610,10 +1610,17 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
-     * Gives the contact the points that are in the database now, so that getPoints() and the change log are right.
+     * Gives the contact the points that are in the database now, so that getPoints() and the change log are right. The
+     * entity manager gets them too, because it only writes points that differ from the stored ones it knows.
      */
     private function setNewPoints(Lead $contact, int $newPoints): void
     {
+        if (!$this->doesFlushWritePoints($contact)) {
+            $entityManager = $this->getEntityManager();
+            $entityManager->getClassMetadata(Lead::class)->setFieldValue($contact, 'points', $newPoints);
+            $entityManager->getUnitOfWork()->setOriginalEntityProperty(spl_object_id($contact), 'points', $newPoints);
+        }
+
         $contact->setActualPoints($newPoints);
         $changes = $contact->getChanges();
 
