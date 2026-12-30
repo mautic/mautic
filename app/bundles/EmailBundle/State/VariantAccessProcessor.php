@@ -34,7 +34,9 @@ final readonly class VariantAccessProcessor implements ProcessorInterface
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
     {
         if ($data instanceof Email) {
-            foreach ($this->getAddedOrChangedVariants($data) as $variant) {
+            $storedEmail = isset($uriVariables['id']) ? $this->entityManager->find(Email::class, $uriVariables['id']) : null;
+
+            foreach ($this->getAddedOrChangedVariants($data, $storedEmail) as $variant) {
                 if (!$this->isAllowed($variant)) {
                     throw new AccessDeniedException();
                 }
@@ -47,19 +49,22 @@ final readonly class VariantAccessProcessor implements ProcessorInterface
     /**
      * Get the variants that the request adds or changes, also those below another variant.
      *
+     * @param Email      $email       the email with the values of the request
+     * @param Email|null $storedEmail the stored email that a PUT replaces, the same object for a PATCH, null for a POST
+     *
      * @return Email[]
      */
-    private function getAddedOrChangedVariants(Email $email): array
+    private function getAddedOrChangedVariants(Email $email, ?Email $storedEmail): array
     {
         $emails          = [$email];
         $changedVariants = [];
 
         for ($position = 0; isset($emails[$position]); ++$position) {
-            $variants      = $emails[$position]->getVariantChildren();
-            $addedVariants = $variants instanceof PersistentCollection ? $variants->getInsertDiff() : $variants->getValues();
+            $parent         = $emails[$position];
+            $storedVariants = $this->getStoredVariants($parent === $email ? $storedEmail : $parent);
 
-            foreach ($variants as $variant) {
-                if (in_array($variant, $addedVariants, true) || $this->isChanged($variant)) {
+            foreach ($parent->getVariantChildren() as $variant) {
+                if (!in_array($variant, $storedVariants, true) || $this->isChanged($variant)) {
                     $changedVariants[] = $variant;
                 }
 
@@ -70,6 +75,24 @@ final readonly class VariantAccessProcessor implements ProcessorInterface
         }
 
         return $changedVariants;
+    }
+
+    /**
+     * Get the variants that an email has in the database, without the ones that the request adds. A new email has none.
+     *
+     * @return Email[]
+     */
+    private function getStoredVariants(?Email $email): array
+    {
+        $variants = $email?->getVariantChildren();
+
+        if (!$variants instanceof PersistentCollection) {
+            return [];
+        }
+
+        $variants->initialize();
+
+        return $variants->getSnapshot();
     }
 
     /**
