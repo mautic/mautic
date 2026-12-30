@@ -227,6 +227,27 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $this->assertSame([], $this->queuedWebhooks);
     }
 
+    /**
+     * queueWebhooksByType() looks up the webhooks, so the change of one contact needs no lookup before it.
+     */
+    public function testSegmentChangeOfOneContactLooksUpTheWebhooksOnce(): void
+    {
+        $contact     = new Lead();
+        $segment     = new LeadList();
+        $changeEvent = new ListChangeEvent($contact, $segment);
+
+        $webhookModel = $this->createMock(WebhookModel::class);
+        $webhookModel->expects($this->never())
+            ->method('getEventWebooksByType');
+        $webhookModel->expects($this->once())
+            ->method('queueWebhooksByType')
+            ->with(LeadEvents::LEAD_LIST_CHANGE, ['contact' => $contact, 'segment' => $segment, 'action' => 'added']);
+
+        $subscriber = new WebhookSubscriber($webhookModel, $this->createStub(LeadModel::class), $this->createStub(LeadRepository::class));
+
+        $subscriber->onSegmentChange($changeEvent);
+    }
+
     public function testOnSegmentChangeWithArrayContact(): void
     {
         $changeEvent = $this->createMock(ListChangeEvent::class);
