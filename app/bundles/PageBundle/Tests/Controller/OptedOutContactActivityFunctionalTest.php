@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\PageBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
@@ -270,6 +271,24 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('Shown in Asia/Tokyo', (string) $this->client->getResponse()->getContent());
         $this->assertSame($allowsTracking ? 1 : 0, $this->getContainer()->get(HitRepository::class)->count([]));
+    }
+
+    #[DataProvider('trackingChoiceProvider')]
+    public function testLandingPageShowsDatesInTheTimezoneOfTheSiteWhenTheSavedOneIsNotValid(bool $allowsTracking): void
+    {
+        $contact = $this->createContact($allowsTracking);
+        $contact->addUpdatedField('timezone', 'Mars/Olympus_Mons');
+        $this->getContainer()->get(LeadRepository::class)->saveEntity($contact);
+
+        $this->createPage('no-activity-wrong-timezone', 'en', 'Shown in {today|e}');
+        $clickthrough = $this->createClickthrough($contact);
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_GET, '/no-activity-wrong-timezone', ['ct' => $clickthrough]);
+
+        $this->assertResponseIsSuccessful();
+        $siteTimezone = (string) $this->getContainer()->get(CoreParametersHelper::class)->get('default_timezone', 'UTC');
+        $this->assertStringContainsString('Shown in '.$siteTimezone, (string) $this->client->getResponse()->getContent());
     }
 
     /**

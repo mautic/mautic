@@ -119,6 +119,15 @@ final class DateTokenHelperTest extends TestCase
             self::TIMEZONE_CUSTOM,
         ];
 
+        // A saved timezone that PHP doesn't know falls back to the timezone of the site
+        $contents[] = [
+            '<html lang="en"><head><title></title></head><body>{today|e}</body></html>',
+            [
+                '{today|e}' => self::TIMEZONE,
+            ],
+            'Mars/Olympus_Mons',
+        ];
+
         return $contents;
     }
 }

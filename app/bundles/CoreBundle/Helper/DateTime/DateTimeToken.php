@@ -37,8 +37,7 @@ final readonly class DateTimeToken
         $defaultDateFormat     = $this->coreParametersHelper->get('date_format_dateonly');
         $defaultTimeFormat     = $this->coreParametersHelper->get('date_format_timeonly');
         $defaultDatetimeFormat = sprintf('%s %s', $defaultDateFormat, $defaultTimeFormat);
-        $contactTimezone       = $contactTimezone ?: $this->coreParametersHelper->get('default_timezone', 'UTC');
-        $dateTime              = new \DateTime('now', new \DateTimeZone($contactTimezone));
+        $dateTime              = new \DateTime('now', $this->getTimezone($contactTimezone));
 
         $parseModifier = explode('|', ltrim($modifier, '|'));
         $modifier      = $parseModifier[0] ?? '';
@@ -56,5 +55,19 @@ final readonly class DateTimeToken
         }
 
         return $this->dateTimeLocalization->localize($dateTime->format($format));
+    }
+
+    /**
+     * A saved timezone that PHP doesn't know falls back to the timezone of the site.
+     */
+    private function getTimezone(?string $contactTimezone): \DateTimeZone
+    {
+        $defaultTimezone = (string) $this->coreParametersHelper->get('default_timezone', 'UTC');
+
+        try {
+            return new \DateTimeZone($contactTimezone ?: $defaultTimezone);
+        } catch (\DateInvalidTimeZoneException) {
+            return new \DateTimeZone($defaultTimezone);
+        }
     }
 }
