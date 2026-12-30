@@ -65,7 +65,7 @@ final class NoUselessAssertInstanceOfRule implements Rule
         $className = $scope->resolveName($classExpr->class);
         $valueType = $scope->getType($args[1]->value);
 
-        if (!(new ObjectType($className))->isSuperTypeOf($valueType)->yes()) {
+        if (!new ObjectType($className)->isSuperTypeOf($valueType)->yes()) {
             return [];
         }
 

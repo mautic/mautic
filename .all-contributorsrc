@@ -2023,6 +2023,42 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "ZainnQureshii",
+      "name": "Zain Qureshi",
+      "avatar_url": "https://avatars.githubusercontent.com/u/43629888?v=4",
+      "profile": "https://github.com/ZainnQureshii",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "es-77",
+      "name": "Emmanuel Saleem",
+      "avatar_url": "https://avatars.githubusercontent.com/u/101662490?v=4",
+      "profile": "https://github.com/es-77",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "alicodezx",
+      "name": "Ali Muhammad Sachwani",
+      "avatar_url": "https://avatars.githubusercontent.com/u/72558541?v=4",
+      "profile": "https://github.com/alicodezx",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "SirLouen",
+      "name": "Manuel Camargo",
+      "avatar_url": "https://avatars.githubusercontent.com/u/224787?v=4",
+      "profile": "https://github.com/SirLouen",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,
