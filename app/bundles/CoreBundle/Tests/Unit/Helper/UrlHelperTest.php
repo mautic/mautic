@@ -22,6 +22,9 @@ final class UrlHelperTest extends \PHPUnit\Framework\TestCase
             'https://mautic.org?test=1#anchor' => 'https://mautic.org?test=1&'.$appendQueryString.'#anchor',
             'https://mautic.org?#anchor'       => 'https://mautic.org?'.$appendQueryString.'#anchor',
             'https://mautic.org#anchor'        => 'https://mautic.org?'.$appendQueryString.'#anchor',
+            'https://mautic.org?label=what?'   => 'https://mautic.org?label=what?&'.$appendQueryString,
+            'https://mautic.org?label=what??'  => 'https://mautic.org?label=what??&'.$appendQueryString,
+            'https://mautic.org?test=1&&b=2'   => 'https://mautic.org?test=1&&b=2&'.$appendQueryString,
         ];
         foreach ($urls as $url=>$expectedUrl) {
             $this->assertSame(UrlHelper::appendQueryToUrl($url, $appendQueryString), $expectedUrl);
