@@ -47,6 +47,8 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
             $this->configParams['anonymize_ip']                    = str_contains((string) $this->dataName(), 'anonymised');
         }
 
+        $this->configParams['aggregate_analytics'] = !str_contains($this->name(), 'AggregateAnalyticsOff');
+
         parent::setUp();
     }
 
@@ -152,15 +154,36 @@ final class OptedOutContactActivityFunctionalTest extends MauticMysqlTestCase
             $this->assertSame(1, $hits);
             $this->assertSame(1, $pageHits());
             $this->assertSame(['newsletter'], $tags);
+            $this->assertSame(1, $page->getHits());
+            $this->assertSame(1, $page->getUniqueHits());
 
             return;
         }
 
         $this->assertSame(0, $this->getContainer()->get(HitRepository::class)->count([]), 'the visit is not recorded as a hit');
         $this->assertSame(0, $pageHits());
+        $this->assertSame(1, $page->getHits(), 'the visit still adds to the total of the page');
+        $this->assertSame(0, $page->getUniqueHits(), 'but not to the unique count');
         $this->assertSame([], $tags, 'a tag in the address is not added');
         $this->assertCount(0, $contact->getIpAddresses());
         $this->assertSame(0, $this->getContainer()->get(LeadDeviceRepository::class)->count(['lead' => $contact]));
+    }
+
+    public function testVisitOfALandingPageIsNotCountedWithAggregateAnalyticsOff(): void
+    {
+        $contact = $this->createContact(false);
+        $page    = $this->createPage('no-activity-no-totals', 'en', 'The page still opens');
+
+        $this->client->request(Request::METHOD_GET, '/no-activity-no-totals', ['ct' => $this->createClickthrough($contact)]);
+
+        $this->assertResponseIsSuccessful();
+
+        $this->em->clear();
+        $page = $this->getContainer()->get(PageRepository::class)->find($page->getId());
+        $this->assertInstanceOf(Page::class, $page);
+        $this->assertSame(0, $page->getHits());
+        $this->assertSame(0, $page->getUniqueHits());
+        $this->assertSame(0, $this->getContainer()->get(HitRepository::class)->count([]));
     }
 
     #[DataProvider('trackingChoiceProvider')]

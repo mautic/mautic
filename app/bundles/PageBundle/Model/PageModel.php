@@ -428,6 +428,8 @@ final class PageModel extends FormModel implements GlobalSearchInterface
             // turned tracking off still has its click on a tracked link counted, with nothing that links it to them.
             if ($page instanceof Redirect && $this->ipLookupHelper->isVisitorUntracked()) {
                 $this->countClickOfUntrackedContact($page, $query);
+            } elseif ($page instanceof Page && $this->ipLookupHelper->isVisitorUntracked()) {
+                $this->countVisitOfUntrackedContact($page);
             }
 
             return false;
@@ -435,14 +437,16 @@ final class PageModel extends FormModel implements GlobalSearchInterface
 
         if (!$this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
             // Nothing a contact who turned tracking off does is recorded on their profile: no hit, and with no hit
-            // no points, campaign decision or webhook either. A click on a tracked link is still counted, with
-            // nothing that links it to them.
+            // no points, campaign decision or webhook either. A click on a tracked link or a visit of a landing
+            // page is still counted, with nothing that links it to them.
             $this->ipLookupHelper->markVisitorAsUntracked();
             // No hit ID is kept either, it would link their next page view to an earlier one
             $this->cookieHelper->deleteCookie('mautic_referer_id', sameSite: Cookie::SAMESITE_NONE);
 
             if ($page instanceof Redirect) {
                 $this->countClickOfUntrackedContact($page, $query);
+            } elseif ($page instanceof Page) {
+                $this->countVisitOfUntrackedContact($page);
             }
 
             return false;
@@ -722,6 +726,30 @@ final class PageModel extends FormModel implements GlobalSearchInterface
         } catch (DBALException $e) {
             // A count that couldn't be written mustn't keep the visitor from the link
             $this->logger->error('Could not count an untracked click: '.$e->getMessage(), ['exception' => $e]);
+        }
+    }
+
+    /**
+     * Adds the visit of a contact who turned tracking off to the total of the landing page, with nothing that links
+     * it to them. Without an identifier it can't count as unique. Bots, excluded addresses and prefetches aren't
+     * counted.
+     */
+    private function countVisitOfUntrackedContact(Page $page): void
+    {
+        // Don't skew results with user visits
+        if (!$this->security->isAnonymous() || !$this->ipLookupHelper->isRequestCountable()) {
+            return;
+        }
+
+        if (!$this->aggregateAnalyticsHelper->isEnabled()) {
+            return;
+        }
+
+        try {
+            $this->getRepository()->upHitCount($page->getId());
+        } catch (DBALException $e) {
+            // A count that couldn't be written mustn't keep the visitor from the page
+            $this->logger->error('Could not count an untracked visit: '.$e->getMessage(), ['exception' => $e]);
         }
     }
 
