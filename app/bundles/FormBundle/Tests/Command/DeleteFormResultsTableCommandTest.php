@@ -99,13 +99,14 @@ final class DeleteFormResultsTableCommandTest extends MauticMysqlTestCase
     }
 
     /**
-     * Another Mautic in the same database has its own table prefix, and its form IDs can be missing in this one.
+     * Another Mautic in the same database has its own table prefix, and its form IDs can be missing in this one. A copy of a table can have the ID later in its name.
      */
     public function testOnlyTablesOfDeletedFormsAreDropped(): void
     {
         $tableName              = $this->createFormWithResultsTable();
         $tableNameOfDeletedForm = $this->getFormRepository()->getResultsTableName(999999, 'deleted');
-        $tableNamesToKeep       = [$tableName, $tableName.'_copy', 'other_'.$tableName, 'other_'.$tableNameOfDeletedForm];
+        $archiveTableName       = MAUTIC_TABLE_PREFIX.'form_results_archive_'.$tableNameOfDeletedForm;
+        $tableNamesToKeep       = [$tableName, $tableName.'_copy', 'other_'.$tableName, 'other_'.$tableNameOfDeletedForm, $archiveTableName];
         foreach ([$tableNameOfDeletedForm, ...array_slice($tableNamesToKeep, 1)] as $newTableName) {
             $this->connection->executeStatement("CREATE TABLE {$newTableName} LIKE {$tableName}");
         }
