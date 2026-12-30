@@ -258,8 +258,20 @@ class EventScheduler
     }
 
     /**
-     * A step is never due before its scheduled date. The date of a retry is later than the one that the settings of the step give.
+     * Checks whether the step waits for a retry. The date of a retry is later than the one that the settings of the step give.
      *
+     * @throws NotSchedulableException
+     */
+    public function isWaitingForRetry(LeadEventLog $log, \DateTime $currentDateTime): bool
+    {
+        $scheduledDateTime = $log->getTriggerDate();
+
+        return null !== $scheduledDateTime
+            && $scheduledDateTime > $currentDateTime
+            && $scheduledDateTime > $this->validateExecutionDateTime($log, $currentDateTime);
+    }
+
+    /**
      * @return \DateTimeInterface
      *
      * @throws NotSchedulableException
@@ -270,20 +282,6 @@ class EventScheduler
             throw new NotSchedulableException();
         }
 
-        $executionDateTime = $this->getExecutionDateTimeFromSettings($log, $scheduledDateTime, $currentDateTime);
-
-        if ($executionDateTime < $scheduledDateTime) {
-            return $scheduledDateTime;
-        }
-
-        return $executionDateTime;
-    }
-
-    /**
-     * @throws NotSchedulableException
-     */
-    private function getExecutionDateTimeFromSettings(LeadEventLog $log, \DateTimeInterface $scheduledDateTime, \DateTime $currentDateTime): \DateTimeInterface
-    {
         $event = $log->getEvent();
 
         switch ($event->getTriggerMode()) {
