@@ -17,6 +17,7 @@ use Mautic\LeadBundle\Entity\Lead;
 use Mautic\UserBundle\Entity\User;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -164,6 +165,41 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
 
         $this->assertCampaignEmailIsScheduledAgain($email, $contacts);
         $this->assertSame(1, $this->queueCallCount);
+    }
+
+    /**
+     * Two contacts get the email and two get its variant, each pair in one message. The next send shares the contacts out by the counts in memory.
+     */
+    #[TestWith([0], 'the queue takes no message')]
+    #[TestWith([1], 'the queue takes one message')]
+    #[TestWith([2], 'the queue takes both messages')]
+    public function testAbTestCountsOnlyTheContactsOfTheQueue(int $availableEmailCount): void
+    {
+        $this->setEmailQueue($availableEmailCount);
+        $this->useBatchTransport();
+        $email   = $this->createEmail('Welcome');
+        $variant = $this->createEmail('Welcome with an offer');
+        $email->addVariantChild($variant);
+        $variant->setVariantParent($email);
+        foreach ([$email, $variant] as $sentEmail) {
+            $sentEmail->setVariantStartDate(new \DateTime('-1 day'));
+            $sentEmail->setVariantSettings(['weight' => 50, 'winnerCriteria' => 'email.openrate']);
+        }
+
+        $contacts = [];
+        for ($number = 1; $number <= 4; ++$number) {
+            $contacts[] = $this->createLead('Contact', (string) $number, "contact{$number}@example.com");
+        }
+        $this->em->flush();
+
+        self::getContainer()->get(EmailModel::class)->sendEmail($email, array_map(
+            static fn (Lead $contact): array => ['id' => $contact->getId(), 'email' => $contact->getEmail(), 'firstname' => $contact->getFirstname(), 'lastname' => $contact->getLastname()],
+            $contacts
+        ));
+
+        $this->assertSame($availableEmailCount, $this->queuedEmailCount);
+        $this->assertSame(2 * $availableEmailCount, $email->getSentCount() + $variant->getSentCount());
+        $this->assertSame(2 * $availableEmailCount, $email->getVariantSentCount() + $variant->getVariantSentCount());
     }
 
     /**
