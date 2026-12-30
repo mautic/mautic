@@ -14,8 +14,11 @@ use Mautic\UserBundle\Entity\User;
 use Mautic\WebhookBundle\Entity\Event;
 use Mautic\WebhookBundle\Entity\Log;
 use Mautic\WebhookBundle\Entity\Webhook;
+use Mautic\WebhookBundle\Event\WebhookEvent;
 use Mautic\WebhookBundle\Model\WebhookModel;
+use Mautic\WebhookBundle\WebhookEvents;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
@@ -224,6 +227,31 @@ final class WebhookModelProcessFailureTest extends MauticMysqlTestCase
     {
         yield 'endpoint gone after a successful call' => [410, [200]];
         yield 'endpoint failing again' => [500, [500]];
+    }
+
+    /**
+     * The 410 answer is also the second failed call in a row here, which is the disable limit. The webhook is stopped once, for the 410.
+     */
+    public function testWebhookGoneAtTheDisableLimitIsStoppedOnce(): void
+    {
+        $this->getClientMockHandler()->append(new Response(410));
+        $webhook = $this->createWebhook();
+        $this->createWebhookLog($webhook, 500);
+        $this->em->flush();
+
+        $stopReasons = [];
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(
+            WebhookEvents::WEBHOOK_KILL,
+            static function (WebhookEvent $event) use (&$stopReasons): void {
+                $stopReasons[] = $event->getReason();
+            }
+        );
+
+        $this->processWebhook($webhook);
+
+        $this->assertFalse($webhook->getIsPublished());
+        $this->assertInstanceOf(\DateTimeImmutable::class, $webhook->getMarkedUnhealthyAt());
+        $this->assertSame(['mautic.webhook.stopped.reason.410'], $stopReasons);
     }
 
     /**
