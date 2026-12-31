@@ -162,7 +162,8 @@ class CommonApiController extends FetchCommonApiController
     }
 
     /**
-     * Edit a batch of entities.
+     * Edit a batch of entities. Every item starts from the saved record, also when an earlier item edits the same one. The
+     * items with the same record all return its last saved values.
      *
      * @return array|Response
      */
@@ -175,13 +176,22 @@ class CommonApiController extends FetchCommonApiController
             return $valid;
         }
 
-        $errors      = [];
-        $statusCodes = [];
-        $entities    = $this->getBatchEntities($parameters, $errors);
+        $errors         = [];
+        $statusCodes    = [];
+        $entities       = $this->getBatchEntities($parameters, $errors);
+        $editedEntities = [];
 
         foreach ($parameters as $key => $params) {
-            $method = $request->getMethod();
-            $entity = $entities[$key] ?? null;
+            $method         = $request->getMethod();
+            $entity         = $entities[$key] ?? null;
+            $sameEntityKeys = [];
+
+            if (null !== $entity && in_array($entity, $editedEntities, true)) {
+                $sameEntityKeys = array_keys($entities, $entity, true);
+                $entity         = $this->reloadEntity($entity);
+            }
+
+            $editedEntities[] = $entity;
 
             $statusCode = Response::HTTP_OK;
             if (null === $entity || !$entity->getId()) {
@@ -215,6 +225,10 @@ class CommonApiController extends FetchCommonApiController
                 $statusCodes[$key] = $errors[$key]['code'];
             } else {
                 $statusCodes[$key] = $statusCode;
+
+                foreach ($sameEntityKeys as $sameEntityKey) {
+                    $entities[$sameEntityKey] = $entities[$key];
+                }
             }
         }
 
@@ -657,5 +671,20 @@ class CommonApiController extends FetchCommonApiController
     protected function detachEntity(object $entity): void
     {
         $this->doctrine->getManager()->detach($entity);
+    }
+
+    /**
+     * Drops the changes that are not saved and returns the entity as it is stored.
+     */
+    private function reloadEntity(object $entity): ?object
+    {
+        $entityId = $entity->getId();
+        if (!$entityId) {
+            return $entity;
+        }
+
+        $this->doctrine->getManager()->detach($entity);
+
+        return $this->model->getEntity($entityId);
     }
 }
