@@ -303,6 +303,13 @@ final class CustomFieldHelperTest extends TestCase
             foreach (['2025-03-30T02:30:00.500', '2025-03-30 02:30:00.000001', '02:30:00.999999', '2025-03-30  02:30:00.500', "2025-03-30\t02:30:00.500", 'March 30 2025 02:30:00.500'] as $value) {
                 $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
             }
+            foreach (['2025-W13-7T02:30:00.500', '2025W137T02:30:00.500', '2025-089T02:30:00.500', '2025089T02:30:00.500', '2024-366T02:30:00.500'] as $value) {
+                $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
+            }
+            foreach (['2025-366T02:30:00.500', '2024-367T02:30:00.500', '2025-000T02:30:00.500'] as $value) {
+                $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
+            }
+            $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025-03-29 01:30:00 +1 hour'));
             $this->assertSame('2025-03-30 01:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'datetime'], '2025-03-30 02:30:00'));
         } finally {
             $property->setValue(null, $previousTimezone);

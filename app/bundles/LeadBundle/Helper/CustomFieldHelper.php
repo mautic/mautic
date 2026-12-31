@@ -97,12 +97,26 @@ final class CustomFieldHelper
             // syntax. Timelib warnings identify silent date/clock rollover,
             // without narrowing valid offsets or relative expressions to a regex.
             if (is_string($value)) {
+                // Timelib reports valid ISO ordinal dates as invalid calendar
+                // days. Validate the ordinal, then parse its equivalent date.
+                if (preg_match('/^(\d{4})-?(\d{3})(?=[Tt\s])/', $value, $ordinal)) {
+                    $year = (int) $ordinal[1];
+                    $day = (int) $ordinal[2];
+                    $daysInYear = checkdate(2, 29, $year) ? 366 : 365;
+                    if ($year < 1 || $day < 1 || $day > $daysInYear) {
+                        return null;
+                    }
+                    $date = (new \DateTimeImmutable($ordinal[1].'-01-01', new \DateTimeZone('UTC')))->modify('+'.($day - 1).' days');
+                    $value = $date->format('Y-m-d').substr($value, strlen($ordinal[0]));
+                }
                 $parsed = date_parse($value);
                 if ($parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
-                if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !isset($parsed['relative'])) {
-                    // A parsed local clock has no instant to shift
+                if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($parsed['relative'] ?? [], array_flip(['hour', 'minute', 'second'])))) {
+                    // Calendar-relative components (including ISO week dates) do
+                    // not shift a clock; genuine relative clock arithmetic still
+                    // uses the fallback. A local clock has no instant to shift
                     // through a DST gap. Storage intentionally keeps seconds.
                     return sprintf('%02d:%02d:%02d', $parsed['hour'], $parsed['minute'], $parsed['second']);
                 }
