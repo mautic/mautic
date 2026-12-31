@@ -566,6 +566,7 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
     {
         yield ['24:00:00', '12:00:00', 0];
         yield ['tomorrow', '12:00:00', 0];
+        yield ['tomorrow 00 days', '12:00:00', 0];
         yield [[], '12:00:00', 0];
         yield ['', '', 1];
         yield [null, '', 1];

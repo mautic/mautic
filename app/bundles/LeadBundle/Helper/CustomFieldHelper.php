@@ -176,10 +176,16 @@ final class CustomFieldHelper
         }
         $parts = date_parse($value);
         $relativeClock = array_intersect_key($parts['relative'] ?? [], array_flip(['hour', 'minute', 'second']));
-        // Timelib also supplies zero clock components for calendar-only words
-        // such as tomorrow. A zero clock needs an explicit lexical marker.
+        if ($parts['error_count'] > 0) {
+            return null;
+        }
+        // Calendar resets also supply zero components. Let the same parser
+        // distinguish an already specified clock from an overridable reset:
+        // an additional clock is invalid only for the former. It is a probe,
+        // never replacement input. Named midnight is an explicit reset clock.
         $hasClock = false !== $parts['hour'] && ($parts['hour'] || $parts['minute'] || $parts['second'] || $parts['fraction']
-            || preg_match('/(?<![\d:+-])\d{1,2}:\d{2}|\b(?:midnight|(?:12|0)\s*a\.?m\.?)\b|(?:^|[T\s])0{2}(?:0{2}){0,2}(?=$|[Z+\s]|-\d{2}(?::?\d{2}){0,2}(?=$|\s))/i', $value));
+            || preg_match('/\bmidnight\b/i', $value)
+            || date_parse($value.' 12:34:56')['error_count'] > 0);
         if (!$hasClock && !array_filter($relativeClock)) {
             return null;
         }
