@@ -130,7 +130,7 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
 
         $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('3 items', $crawler->filter('.pagination-wrapper')->text());
+        $this->assertSame('3 items', $this->getTotal($crawler));
         $this->assertCount(1, $this->getContactStatements(), 'Only the contacts of the page are read.');
     }
 
@@ -169,7 +169,7 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
 
         $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('2 items', $crawler->filter('.pagination-wrapper')->text());
+        $this->assertSame('2 items', $this->getTotal($crawler));
         $this->assertSame([$contactTwo->getId(), $contactOne->getId()], $this->getContactIds($crawler), 'The newest contact comes first.');
     }
 
@@ -181,9 +181,17 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1?search=John");
 
         $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('1 item', $crawler->filter('.pagination-wrapper')->text());
+        $this->assertSame('1 item', $this->getTotal($crawler));
         $this->assertStringContainsString($contactOne->getName(), $crawler->text());
         $this->assertStringNotContainsString($contactTwo->getName(), $crawler->text());
+    }
+
+    /**
+     * @return string|false the total below the list, for example "3 items"
+     */
+    private function getTotal(Crawler $crawler): string|false
+    {
+        return strstr($crawler->filter('.pagination-wrapper small')->text(), ',', true);
     }
 
     /**
