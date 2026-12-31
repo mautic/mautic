@@ -468,7 +468,7 @@ class MailHelper
 
             // Metadata has to be set for each recipient
             foreach ($this->queuedRecipients as $email => $name) {
-                $from        = $this->fromEmailHelper->getFromAddressConsideringOwner($this->getFrom(), $this->lead, $this->email);
+                $from        = $this->fromEmailHelper->getFromAddressConsideringOwner($this->getConfiguredFrom(), $this->lead, $this->email);
                 $fromAddress = $from->getEmail();
                 // Use composite key (email + name) to ensure contacts with same email but different from names are grouped separately
                 $metadataKey = $fromAddress.'|'.($from->getName() ?? '');
@@ -561,7 +561,6 @@ class MailHelper
                 $email = $this->email;
 
                 if (!empty($metadatum['from'])) {
-                    $this->setFrom($metadatum['from']->getEmail(), $metadatum['from']->getName());
                     $this->setMessageFrom(new AddressDTO($metadatum['from']->getEmail(), $metadatum['from']->getName()));
                 } else {
                     $this->setMessageFrom($this->fromEmailHelper->getFrom($email));
@@ -1995,29 +1994,28 @@ class MailHelper
                 $this->lead['owner_id'] = 0;
             }
 
-            $from = $this->fromEmailHelper->getFromAddressConsideringOwner($this->getFrom(), $this->lead, $email);
+            $from = $this->fromEmailHelper->getFromAddressConsideringOwner($this->getConfiguredFrom(), $this->lead, $email);
             $this->setMessageFrom($from);
 
             return;
         }
 
-        if ($email) {
-            $fromEmail = $email->getFromAddress();
-            $fromName  = $email->getFromName();
-            if (!empty($fromEmail) || !empty($fromName)) {
-                if (empty($fromName)) {
-                    $fromName = $this->getFrom()->getName();
-                } elseif (empty($fromEmail)) {
-                    $fromEmail = $this->getFrom()->getEmail();
-                }
-
-                $this->from = new AddressDTO($fromEmail, $fromName);
-            }
-        }
-
-        $from = $this->fromEmailHelper->getFromAddressDto($this->getFrom(), $this->lead, $email);
+        $from = $this->fromEmailHelper->getFromAddressDto($this->getConfiguredFrom(), $this->lead, $email);
 
         $this->setMessageFrom($from);
+    }
+
+    /**
+     * Returns the email's own sender with its contact fields still as text. The mailer's sender fills in what the email leaves empty.
+     */
+    private function getConfiguredFrom(): AddressDTO
+    {
+        $from = $this->getFrom();
+
+        return new AddressDTO(
+            $this->email?->getFromAddress() ?: $from->getEmail(),
+            $this->email?->getFromName() ?: $from->getName()
+        );
     }
 
     private function setReplyToForSingleMessage(?Email $emailToSend): void
