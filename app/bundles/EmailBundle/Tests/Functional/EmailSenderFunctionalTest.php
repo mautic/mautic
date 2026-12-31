@@ -22,6 +22,8 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
 
     private const OWNER = 'Admin User <admin@yoursite.com>';
 
+    private const OWNERS_OF_ALL_CONTACTS = ['One' => 'admin@yoursite.com', 'Two' => 'sales@yoursite.com', 'Three' => 'admin@yoursite.com'];
+
     protected function setUp(): void
     {
         $this->configParams = array_merge($this->configParams, $this->providedData()[0]);
@@ -74,6 +76,88 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * @param array<string, string>           $configParams
+     * @param array<string, string|bool|null> $emailSettings
+     * @param array<string, string[]>         $expectedReplies
+     */
+    #[DataProvider('provideReplies')]
+    public function testRepliesAndSignatureStayWithTheOwnerInSingleEmails(array $configParams, array $emailSettings, array $expectedReplies): void
+    {
+        $this->sendEmailToThreeContacts($emailSettings, self::OWNERS_OF_ALL_CONTACTS);
+
+        $replies = [];
+        foreach (self::getMailerMessages() as $message) {
+            $this->assertInstanceOf(MimeEmail::class, $message);
+            $replies[$message->getTo()[0]->getAddress()] = [
+                $message->getFrom()[0]->getAddress(),
+                $message->getReplyTo()[0]->getAddress(),
+                trim(strip_tags((string) $message->getHtmlBody())),
+            ];
+        }
+
+        ksort($replies);
+        $this->assertSame($expectedReplies, $replies);
+    }
+
+    /**
+     * @param array<string, string>           $configParams
+     * @param array<string, string|bool|null> $emailSettings
+     * @param array<string, string[]>         $expectedReplies
+     */
+    #[DataProvider('provideReplies')]
+    public function testRepliesAndSignatureStayWithTheOwnerInBatches(array $configParams, array $emailSettings, array $expectedReplies): void
+    {
+        $transport = new BatchTransport(false, 10);
+        self::getContainer()->set('mailer.mailer', new Mailer($transport));
+
+        $this->sendEmailToThreeContacts($emailSettings, self::OWNERS_OF_ALL_CONTACTS);
+
+        $replies = [];
+        foreach ($transport->getMetadatas() as $number => $metadata) {
+            foreach ($metadata as $address => $contact) {
+                $replies[$address] = [
+                    $transport->getFromAddresses()[$number],
+                    $transport->getReplyToAddresses()[$number],
+                    $contact['tokens']['{signature}'],
+                ];
+            }
+        }
+
+        ksort($replies);
+        $this->assertSame($expectedReplies, $replies);
+    }
+
+    /**
+     * All contacts have the same value in the field of the from address, and the second one has another owner.
+     *
+     * @return iterable<string, array{array<string, string>, array<string, string|bool|null>, array<string, string[]>}>
+     */
+    public static function provideReplies(): iterable
+    {
+        $system      = ['mailer_from_email' => 'system@example.com', 'mailer_from_name' => 'System'];
+        $fromAddress = '{contactfield=address1|info@example.com}';
+
+        yield 'no reply-to address in the email' => [
+            $system,
+            ['fromAddress' => $fromAddress, 'fromName' => 'Sender', 'replyToAddress' => null, 'useOwnerAsMailer' => true],
+            [
+                'one@example.com'   => ['shared@example.com', 'admin@yoursite.com', 'Signature of Admin'],
+                'three@example.com' => ['shared@example.com', 'admin@yoursite.com', 'Signature of Admin'],
+                'two@example.com'   => ['shared@example.com', 'sales@yoursite.com', 'Signature of Sales'],
+            ],
+        ];
+        yield 'a reply-to address in the email' => [
+            $system,
+            ['fromAddress' => $fromAddress, 'fromName' => 'Sender', 'useOwnerAsMailer' => true],
+            [
+                'one@example.com'   => ['shared@example.com', 'reply@example.com', 'Signature of Admin'],
+                'three@example.com' => ['shared@example.com', 'reply@example.com', 'Signature of Admin'],
+                'two@example.com'   => ['shared@example.com', 'reply@example.com', 'Signature of Sales'],
+            ],
+        ];
+    }
+
+    /**
      * The third contact has an owner.
      *
      * @return iterable<string, array{array<string, string>, array<string, string|bool>, array<string, string>}>
@@ -92,6 +176,11 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
             $system,
             ['fromAddress' => '{contactfield=email|info@example.com}', 'fromName' => 'Sender', 'useOwnerAsMailer' => true],
             ['one@example.com' => 'Sender <one@example.com>', 'three@example.com' => 'Sender <three@example.com>', 'two@example.com' => 'Sender <two@example.com>'],
+        ];
+        yield 'the owner comes before the default of a field in the address' => [
+            $system,
+            ['fromAddress' => '{contactfield=city|info@example.com}', 'fromName' => 'Sender', 'useOwnerAsMailer' => true],
+            ['one@example.com' => 'Sender <info@example.com>', 'three@example.com' => self::OWNER, 'two@example.com' => 'Sender <info@example.com>'],
         ];
         yield 'the owner comes before a field in the name' => [
             $system,
@@ -136,23 +225,32 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param array<string, string|bool> $emailSettings
+     * @param array<string, string|bool|null> $emailSettings
+     * @param array<string, string>           $ownerEmails   by the first name of the contact
      */
-    private function sendEmailToThreeContacts(array $emailSettings): void
+    private function sendEmailToThreeContacts(array $emailSettings, array $ownerEmails = ['Three' => 'admin@yoursite.com']): void
     {
         $segment = $this->createSegment('three-contacts', []);
         foreach (['One', 'Two', 'Three'] as $firstName) {
             $contact = $this->createLead($firstName, '', strtolower($firstName).'@example.com');
+            $contact->setAddress1('shared@example.com');
             $this->createListLead($segment, $contact);
+
+            if (isset($ownerEmails[$firstName])) {
+                $owner = $this->em->getRepository(User::class)->findOneBy(['email' => $ownerEmails[$firstName]]);
+                $this->assertInstanceOf(User::class, $owner);
+                $owner->setSignature('Signature of '.$owner->getFirstName());
+                $this->em->persist($owner);
+                $contact->setOwner($owner);
+            }
         }
-        $contact->setOwner($this->em->getRepository(User::class)->findOneBy(['email' => 'admin@yoursite.com']));
 
         $email = $this->createEmail('Email to three contacts');
         $email->setEmailType('list');
-        $email->setCustomHtml('Content');
+        $email->setCustomHtml('{signature}');
         $email->setPublishUp(new \DateTime('-1 day'));
         $email->setContinueSending(true);
-        $email->setReplyToAddress('reply@example.com');
+        $email->setReplyToAddress(array_key_exists('replyToAddress', $emailSettings) ? $emailSettings['replyToAddress'] : 'reply@example.com');
         $email->setFromAddress($emailSettings['fromAddress'] ?? null);
         $email->setFromName($emailSettings['fromName'] ?? null);
         $email->setUseOwnerAsMailer($emailSettings['useOwnerAsMailer'] ?? false);
