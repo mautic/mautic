@@ -920,7 +920,8 @@ HTML;
         $tokens = array_map(static fn (int $i): string => '{dwc=slot_'.$i.'}', range(0, 2999));
         $content = '<p>'.implode(' ', $tokens).' {dwc=SLOT_2999} {dwc=unresolved}</p>';
         $method = (new \ReflectionClass(DynamicContentSubscriber::class))->getMethod('getTokenDiscoveryContent');
-        $result = $method->invoke($this->subscriber, $content, true, $tokens);
+        $document = (new \Masterminds\HTML5(['disable_html_ns' => true]))->loadHTML($content);
+        $result = $method->invoke($this->subscriber, $document, true, $tokens);
         $this->assertSame('{dwc=SLOT_2999} {dwc=unresolved}', $result);
     }
 
@@ -975,6 +976,10 @@ HTML;
         yield 'incomplete encoded opener cannot cross elements' => ['<a href="%7Bdwc=broken">broken</a><a id="target" href="{dwc=link}">link</a><span title="tail%7D"></span>', null];
         yield 'incomplete opener cannot consume next-line encoded token' => ["<a id=\"target\" href=\"%7Bdwc=broken\n%7Bdwc=link%7D\">link</a>", null, 'link', '%7Bdwc=broken%0Ahttps://example.com/?a=1&b=2'];
         yield 'literal opener cannot consume next-line literal token' => ["<a id=\"target\" href=\"{dwc=broken\n{dwc=link}\">link</a>", null, 'link', '%7Bdwc=broken%0Ahttps://example.com/?a=1&b=2'];
+        yield 'literal CR literal' => ['<a id="target" href="{dwc=broken&#13;{dwc=link}">link</a>', null, 'link', '%7Bdwc=broken%0Dhttps://example.com/?a=1&b=2'];
+        yield 'literal CR encoded' => ['<a id="target" href="{dwc=broken&#13;%7Bdwc=link%7D">link</a>', null, 'link', '%7Bdwc=broken%0Dhttps://example.com/?a=1&b=2'];
+        yield 'encoded CR literal' => ['<a id="target" href="%7Bdwc=broken&#13;{dwc=link}">link</a>', null, 'link', '%7Bdwc=broken%0Dhttps://example.com/?a=1&b=2'];
+        yield 'encoded CR encoded' => ['<a id="target" href="%7Bdwc=broken&#13;%7Bdwc=link%7D">link</a>', null, 'link', '%7Bdwc=broken%0Dhttps://example.com/?a=1&b=2'];
         yield 'literal opener cannot consume next-line encoded token' => ["<a id=\"target\" href=\"{dwc=broken\n%7Bdwc=link%7D\">link</a>", null, 'link', '%7Bdwc=broken%0Ahttps://example.com/?a=1&b=2'];
         yield 'encoded opener cannot consume next-line literal token' => ["<a id=\"target\" href=\"%7Bdwc=broken\n{dwc=link}\">link</a>", null, 'link', '%7Bdwc=broken%0Ahttps://example.com/?a=1&b=2'];
         yield 'literal name retains opener-like text' => ['<a href="{dwc=link{dwc=archive}">link</a>', null, 'link{dwc=archive'];

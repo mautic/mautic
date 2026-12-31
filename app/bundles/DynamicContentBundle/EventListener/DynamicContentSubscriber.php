@@ -271,7 +271,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     /**
      * @return array<string, array{content: string, filters: mixed}>
      */
-    private function findContentTokens(string|\DOMNode $content, Lead $lead): array
+    private function findContentTokens(\DOMDocument $content, Lead $lead): array
     {
         $source = $this->getTokenDiscoveryContent($content);
         preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $source, $matches);
@@ -301,7 +301,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $lowerValue = strtolower($value);
         while ($offset < strlen($value)) {
             // Constant size: slot names are looked up, never inserted into PCRE.
-            $matched = preg_match('/\{dwc=[^\n}]*\}|%7Bdwc=[^}]*?%7D/i', $value, $match, PREG_OFFSET_CAPTURE, $offset);
+            $matched = preg_match('/\{dwc=[^\r\n}]*\}|%7Bdwc=[^}]*?%7D/i', $value, $match, PREG_OFFSET_CAPTURE, $offset);
             if (false === $matched) {
                 return null;
             }
@@ -380,12 +380,11 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     /**
      * @param list<string> $resolvedTokens
      */
-    private function getTokenDiscoveryContent(string|\DOMNode $content, bool $recoverEncodedOpeners = false, array $resolvedTokens = []): string
+    private function getTokenDiscoveryContent(\DOMDocument $content, bool $recoverEncodedOpeners = false, array $resolvedTokens = []): string
     {
         // Scan actual text/attributes independently; never join their values.
-        $fragment = $content instanceof \DOMNode ? $content : (new HTML5(['disable_html_ns' => true]))->loadHTMLFragment($content);
-        $xpath = new \DOMXPath($fragment instanceof \DOMDocument ? $fragment : $fragment->ownerDocument);
-        $nodes = $xpath->query('.//text() | .//@*', $fragment);
+        $xpath = new \DOMXPath($content);
+        $nodes = $xpath->query('.//text() | .//@*', $content);
         $tokens = [];
         if (false === $nodes) {
             return '';
@@ -401,7 +400,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             // Literal occurrences establish exact names before encoded discovery,
             // including percent sequences that are part of the name itself.
             foreach ($nodes as $node) {
-                $matched = preg_match_all('/\{dwc=[^\n}]*\}/i', $node->nodeValue, $literalTokens);
+                $matched = preg_match_all('/\{dwc=[^\r\n}]*\}/i', $node->nodeValue, $literalTokens);
                 if (false === $matched) {
                     return '';
                 }
