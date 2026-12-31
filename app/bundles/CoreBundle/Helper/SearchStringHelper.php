@@ -235,6 +235,11 @@ final class SearchStringHelper
                                         // literal, so retain its substring mode.
                                         foreach ($parsed->parsed as $child) {
                                             if (isset($child->literalFallbackStrict)) {
+                                                // Preserve the original value even
+                                                // when empty, quoted or uppercase.
+                                                $child->literalCommandValue = explode(':', $string, 2)[1] ?? '';
+                                                $child->commandPrefixNot ??= $child->not;
+                                                $child->commandPrefixStrict ??= $child->strict;
                                                 $child->literalFallbackStrict = false;
                                             }
                                         }

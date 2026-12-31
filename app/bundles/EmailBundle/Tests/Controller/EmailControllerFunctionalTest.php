@@ -949,30 +949,40 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'negated exact literal' => ['(!+0:30)', true];
     }
 
-    public function testBareUnknownPrefixKeepsExactMatchWithoutChangingParenthesizedLiterals(): void
+    /**
+     * @param list<int> $included
+     * @param list<int> $excluded
+     */
+    #[DataProvider('unsupportedColonMatchModes')]
+    public function testBareUnknownPrefixKeepsExactMatchWithoutChangingParenthesizedLiterals(string $query, array $included, array $excluded): void
     {
-        $exact = $this->createEmail('unknown-exact-match', 'clock:beta', 'template', 'blank', 'Content');
-        $containing = $this->createEmail('unknown-containing-match', 'prefix clock:beta suffix', 'template', 'blank', 'Content');
-        $other = $this->createEmail('unknown-unrelated', 'Unrelated subject', 'template', 'blank', 'Content');
-        $this->em->flush();
-        $cases = [
-            ['clock:beta', [$exact], [$containing, $other]],
-            ['(clock:beta)', [$exact, $containing], [$other]],
-            ['!clock:beta', [$containing, $other], [$exact]],
-            ['(!clock:beta)', [$other], [$exact, $containing]],
-            ['(+clock:beta)', [$exact], [$containing, $other]],
-            ['((clock:beta))', [$exact, $containing], [$other]],
+        $emails = [
+            $this->createEmail('unknown-exact-match', 'clock:beta', 'template', 'blank', 'Content'),
+            $this->createEmail('unknown-containing-match', 'prefix clock:beta suffix', 'template', 'blank', 'Content'),
+            $this->createEmail('unknown-unrelated', 'Unrelated subject', 'template', 'blank', 'Content'),
         ];
-        foreach ($cases as [$query, $included, $excluded]) {
-            $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
-            $this->assertResponseIsSuccessful();
-            foreach ($included as $email) {
-                $this->assertStringContainsString($email->getName(), $crawler->text(), $query);
-            }
-            foreach ($excluded as $email) {
-                $this->assertStringNotContainsString($email->getName(), $crawler->text(), $query);
-            }
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        foreach ($included as $index) {
+            $this->assertStringContainsString($emails[$index]->getName(), $crawler->text(), $query);
         }
+        foreach ($excluded as $index) {
+            $this->assertStringNotContainsString($emails[$index]->getName(), $crawler->text(), $query);
+        }
+    }
+
+    /** @return iterable<string, array{string, list<int>, list<int>}> */
+    public static function unsupportedColonMatchModes(): iterable
+    {
+        yield 'bare prefix is exact' => ['clock:beta', [0], [1, 2]];
+        yield 'parenthesized literal is substring' => ['(clock:beta)', [0, 1], [2]];
+        yield 'bare negated prefix is exact' => ['!clock:beta', [1, 2], [0]];
+        yield 'parenthesized negated literal is substring' => ['(!clock:beta)', [2], [0, 1]];
+        yield 'explicit parenthesized exact match' => ['(+clock:beta)', [0], [1, 2]];
+        yield 'nested literal is substring' => ['((clock:beta))', [0, 1], [2]];
+        yield 'empty supported command is invalid' => ['(subject:)', [], [0, 1, 2]];
+        yield 'empty negated supported command is invalid' => ['(!subject:)', [], [0, 1, 2]];
     }
 
     #[DataProvider('opaqueColonValues')]
@@ -991,6 +1001,9 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     public static function opaqueColonValues(): iterable
     {
         yield 'signed timezone value' => ['(!+UTC:+03:00)', 'UTC:+03:00', 'UTC:03:00', true];
+        yield 'empty unknown prefix is literal' => ['(clock:)', 'prefix clock: suffix', 'Unrelated', false];
+        yield 'empty negated unknown prefix is literal' => ['(!clock:)', 'prefix clock: suffix', 'Unrelated', true];
+        yield 'quoted empty unknown value stays quoted' => ['(clock:"")', 'prefix clock:"" suffix', 'prefix clock: suffix', false];
         yield 'modifier-only opaque value' => ['(!+UTC:+)', 'UTC:+', 'UTC:', true];
         yield 'nested modifier-only opaque value' => ['((!+UTC:+))', 'UTC:+', 'UTC:', true];
         yield 'empty prefix' => ['(+:30)', ':30', '30', false];

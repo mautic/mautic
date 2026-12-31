@@ -260,7 +260,7 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
             $this->assertStringNotContainsString('1 = 0', (string) $expression);
             $this->assertSame(['subject' => 'UTC:+'], $parameters);
         }
-        foreach (['!(subject:+)', '!((subject:+))'] as $query) {
+        foreach (['!(subject:+)', '!((subject:+))', '(subject:)', '(!subject:)'] as $query) {
             $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
                 ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause', 'addSearchCommandWhereClause'])->getMock();
             $repository->method('isSupportedSearchCommand')->willReturn(true);
@@ -273,13 +273,13 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('unsupportedPrefixMatchModes')]
-    public function testUnsupportedPrefixRetainsItsOriginalLiteralMatchMode(string $query, int $strict, int $not): void
+    public function testUnsupportedPrefixRetainsItsOriginalLiteralMatchMode(string $query, int $strict, int $not, string $value = 'clock:beta'): void
     {
         $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
             ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
         $repository->method('isSupportedSearchCommand')->willReturn(false);
-        $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($qb, $literal) use ($strict, $not): array {
-            $this->assertSame('clock:beta', $literal->string);
+        $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($qb, $literal) use ($strict, $not, $value): array {
+            $this->assertSame($value, $literal->string);
             $this->assertSame($strict, $literal->strict);
             $this->assertSame($not, $literal->not);
 
@@ -289,7 +289,7 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         $method->invoke($repository, $this->qb, \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0]);
     }
 
-    /** @return iterable<string, array{string, int, int}> */
+    /** @return iterable<string, array{string, int, int}|array{string, int, int, string}> */
     public static function unsupportedPrefixMatchModes(): iterable
     {
         yield 'bare prefix' => ['clock:beta', 1, 0];
@@ -299,6 +299,10 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         yield 'explicit exact parenthesized literal' => ['(+clock:beta)', 1, 0];
         yield 'nested literal' => ['((clock:beta))', 0, 0];
         yield 'legacy whitespace-reparsed command' => ['( clock:beta )', 1, 0];
+        yield 'empty unsupported parenthesized literal' => ['(clock:)', 0, 0, 'clock:'];
+        yield 'empty unsupported negated literal' => ['(!clock:)', 0, 1, 'clock:'];
+        yield 'quoted empty unsupported literal' => ['(clock:"")', 0, 0, 'clock:""'];
+        yield 'literal operator capitalization' => ['(clock:OR)', 0, 0, 'clock:OR'];
     }
 
     public function testUnsupportedExplicitCommandFallsBackWithinItsInheritedScope(): void
