@@ -234,8 +234,11 @@ final class SearchStringHelper
                             }
                         }
 
-                        $missingValue = !$neededParsing && '' !== $command
-                            && ('' === trim($string) || preg_match('/^"\s*"$/D', trim($string)));
+                        // A wrapper around only missing values is missing too;
+                        // applying NOT must not turn invalid empty input into all rows.
+                        $missingValue = $neededParsing
+                            ? [] === array_filter($filters->{$baseName}[$keyCount]->children, static fn (\stdClass $child): bool => !($child->missingValue ?? false))
+                            : '' !== $command && ('' === trim($string) || preg_match('/^"\s*"$/D', trim($string)));
                         if ($missingValue) {
                             $filters->{$baseName}[$keyCount]->missingValue = true;
                             $this->addFilterCommand($filters, $filters->{$baseName}[$keyCount]);

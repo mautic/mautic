@@ -194,6 +194,10 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         yield 'whitespace quoted value' => ['segment:" "'];
         yield 'empty negative group' => ['segment:!()'];
         yield 'whitespace negative group' => ['segment:!( )'];
+        yield 'nested whitespace negative group' => ['segment:!(( ))'];
+        yield 'nested empty negative group' => ['segment:!(())'];
+        yield 'deep whitespace negative group' => ['segment:!((( )))'];
+        yield 'explicit scoped missing value inside global NOT' => ['!(segment:!( ))'];
         yield 'several whitespace negative group' => ['segment:!(   )'];
     }
 
