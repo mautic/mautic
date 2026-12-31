@@ -92,7 +92,7 @@ class TransportFactory
             }
         }
 
-        if (2 === count($accepted) && null !== $dsn->getUser() && null !== $dsn->getPassword() && $dsn->getUser() !== $dsn->getPassword()) {
+        if (2 === count($accepted) && null !== $dsn->getUser() && null !== $dsn->getPassword()) {
             // Do not guess which credential an ambiguous factory actually uses.
             return null;
         }

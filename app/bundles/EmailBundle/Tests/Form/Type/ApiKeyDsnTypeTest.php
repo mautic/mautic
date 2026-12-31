@@ -198,6 +198,33 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
         $this->assertSame('formatted+api://KEY_NEW@default', $form->getData());
     }
 
+    public function testMalformedUserReplacementCannotFallBackToTheSavedKey(): void
+    {
+        $form = $this->createDsnForm('formatted+api://old:KEY_OLD@default', validateDsn: true);
+        $values = $this->inputValues($form);
+        $values['user'] = 'bad';
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertFalse($form->isValid());
+        $this->assertSame('formatted+api://bad@default', $form->getData());
+        $this->assertSame(['Malformed API key'], array_map(
+            static fn (\Symfony\Component\Form\FormError $error): string => $error->getMessage(),
+            iterator_to_array($form->getErrors(true)),
+        ));
+    }
+
+    public function testAmbiguousUserEditMatchingSavedPasswordPreservesBothFields(): void
+    {
+        $form = $this->createDsnForm('either+api://first:second@default');
+        $values = $this->inputValues($form);
+        $values['user'] = 'second';
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame('either+api://second:second@default', $form->getData());
+    }
+
     public function testAmbiguousTwoFieldUserEditRetainsItsSavedPassword(): void
     {
         $form = $this->createDsnForm('either+api://first:second@default');

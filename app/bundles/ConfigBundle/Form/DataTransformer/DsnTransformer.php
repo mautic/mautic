@@ -112,14 +112,16 @@ final readonly class DsnTransformer implements DataTransformerInterface
                 // An explicitly entered API key replaces the masked saved key. Ordinary
                 // user/password transports still restore the saved password as before.
                 $restored = $dsn->setPassword($previousDsn->getPassword());
-                // A stale login can prevent the saved DSN from being normalized
-                // for display. Recheck the real restored pair with the edited key
-                // before discarding the mask; ambiguous/two-key pairs stay intact.
-                $pairInput = $this->credentialTransformer?->transform($restored);
-                $hasSingleKeyPair = null !== $pairInput && null === $pairInput->getUser() && null !== $pairInput->getPassword();
-                $dsn = $hasNewApiKey && (null === $previousDsn->getUser() || $hasSingleKeyPair)
-                    ? $userOnly
-                    : $restored;
+                // Establish the saved factory's shape with the actual saved key,
+                // independently of whether the replacement passes format validation.
+                // A two-field/ambiguous factory retains both fields even when equal.
+                $savedKey = $previousDsn->getPassword() ?? $previousDsn->getUser();
+                $savedPair = $previousDsn->setUser($savedKey)->setPassword($savedKey);
+                $savedCanonical = $this->credentialTransformer?->reverseTransform($savedPair);
+                $savedInput = null !== $savedCanonical ? $this->credentialTransformer?->transform($savedCanonical) : null;
+                $hasSavedSingleKeyPair = null !== $savedInput && null === $savedInput->getUser() && null !== $savedInput->getPassword();
+                $hasEditedUser = null !== $dsn->getUser() && $dsn->getUser() !== $previousDsn->getUser();
+                $dsn = $hasEditedUser && $hasSavedSingleKeyPair ? $userOnly : $restored;
             }
         }
 
