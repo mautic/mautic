@@ -14,6 +14,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsCommand(
     name: 'mautic:entity:import',
@@ -26,6 +27,7 @@ final class EntityImportCommand extends ModeratedCommand
         PathsHelper $pathsHelper,
         CoreParametersHelper $coreParametersHelper,
         private readonly ImportHelper $importHelper,
+        private readonly TranslatorInterface $translator,
     ) {
         parent::__construct($pathsHelper, $coreParametersHelper);
     }
@@ -84,7 +86,7 @@ final class EntityImportCommand extends ModeratedCommand
 
         $output->writeln('<info>Campaign data imported successfully.</info>');
         foreach ($this->importHelper->getSkippedFilePaths() as $skippedFile) {
-            $output->writeln('<comment>The image '.OutputFormatter::escape($skippedFile).' was not imported, because it is not a valid SVG file or is too large.</comment>');
+            $output->writeln('<comment>'.$this->translator->trans('mautic.core.command.entity_import.file_skipped', ['%file%' => OutputFormatter::escape($skippedFile)]).'</comment>');
         }
 
         return self::SUCCESS;
