@@ -179,7 +179,7 @@ final class CustomFieldHelper
         // Timelib also supplies zero clock components for calendar-only words
         // such as tomorrow. A zero clock needs an explicit lexical marker.
         $hasClock = false !== $parts['hour'] && ($parts['hour'] || $parts['minute'] || $parts['second'] || $parts['fraction']
-            || preg_match('/(?<![\d:+-])\d{1,2}:\d{2}|\b(?:midnight|(?:12|0)\s*a\.?m\.?)\b|(?:^|[T\s])0{2}(?:0{2}){0,2}(?=$|[Z+\s]|-\d{4}\b)/i', $value));
+            || preg_match('/(?<![\d:+-])\d{1,2}:\d{2}|\b(?:midnight|(?:12|0)\s*a\.?m\.?)\b|(?:^|[T\s])0{2}(?:0{2}){0,2}(?=$|[Z+\s]|-\d{2}(?::?\d{2}){0,2}(?=$|\s))/i', $value));
         if (!$hasClock && !array_filter($relativeClock)) {
             return null;
         }
