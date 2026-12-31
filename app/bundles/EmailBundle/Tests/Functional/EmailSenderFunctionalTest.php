@@ -100,6 +100,8 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * Contacts with the same sender and reply-to address go out in one message.
+     *
      * @param array<string, string>           $configParams
      * @param array<string, string|bool|null> $emailSettings
      * @param array<string, string[]>         $expectedReplies
@@ -125,6 +127,7 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
 
         ksort($replies);
         $this->assertSame($expectedReplies, $replies);
+        $this->assertCount(count(array_unique(array_column($expectedReplies, 1))), $transport->getMetadatas());
     }
 
     /**
