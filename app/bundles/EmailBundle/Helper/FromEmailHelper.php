@@ -62,9 +62,7 @@ class FromEmailHelper
             return $ownerAddress;
         }
 
-        $fieldAddress = $this->getEmailFromToken($address, $contact);
-
-        return filter_var($fieldAddress->getEmail(), FILTER_VALIDATE_EMAIL) ? $fieldAddress : $ownerAddress;
+        return $this->getAddressWithFieldValues($address, $contact) ?? $ownerAddress;
     }
 
     /**
@@ -204,6 +202,16 @@ class FromEmailHelper
      */
     private function getEmailFromToken(AddressDTO $address, ?array $contact = null): AddressDTO
     {
+        return $this->getAddressWithFieldValues($address, $contact) ?? $this->getDefaultFrom($contact);
+    }
+
+    /**
+     * Returns the address with its contact fields replaced. Null when they give no valid email address.
+     *
+     * @param mixed[]|null $contact
+     */
+    private function getAddressWithFieldValues(AddressDTO $address, ?array $contact): ?AddressDTO
+    {
         try {
             $name = $address->isNameTokenized() ? $address->getNameTokenValue($contact) : $address->getName();
         } catch (TokenNotFoundOrEmptyException) {
@@ -212,11 +220,15 @@ class FromEmailHelper
 
         try {
             $emailAddress = $address->isEmailTokenized() ? $address->getEmailTokenValue($contact) : $address->getEmail();
-
-            return new AddressDTO($emailAddress, $name);
         } catch (TokenNotFoundOrEmptyException) {
-            return $this->getDefaultFrom($contact);
+            return null;
         }
+
+        if ($address->isEmailTokenized() && !filter_var($emailAddress, FILTER_VALIDATE_EMAIL)) {
+            return null;
+        }
+
+        return new AddressDTO($emailAddress, $name);
     }
 
     /**
