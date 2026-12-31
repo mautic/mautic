@@ -184,23 +184,24 @@ final class CustomFieldHelper
     private static function hasInvalidDateOrClockBeforeReset(string $value): bool
     {
         // Inspect complete prefixes before a valid reset expression can erase
-        // their date/clock warnings. Numeric relative amounts belong to their
-        // following unit, not to an earlier clock/calendar token.
+        // their date/clock warnings. A number consumed by a following relative
+        // unit or month name is not an earlier standalone clock.
         preg_match_all('/[a-z]+|@/i', $value, $starts, PREG_OFFSET_CAPTURE);
-        $relativeUnits = [];
+        $numericContexts = [];
         foreach ($starts[0] as [$word, $offset]) {
             $rawPrefix = substr($value, 0, $offset);
             if ('@' !== $word && preg_match('/(?:^|\s)[+-]?\d+\s*$/D', $rawPrefix)) {
                 $word = strtolower($word);
-                if (!array_key_exists($word, $relativeUnits)) {
+                if (!array_key_exists($word, $numericContexts)) {
                     $one = date_parse('1200 '.$word);
                     $two = date_parse('1300 '.$word);
-                    $relativeUnits[$word] = 0 === $one['error_count'] && 0 === $two['error_count']
+                    $numericContexts[$word] = 0 === $one['error_count'] && 0 === $two['error_count']
                         && 0 === $one['warning_count'] && 0 === $two['warning_count']
-                        && isset($one['relative'], $two['relative']) && $one['relative'] !== $two['relative']
+                        && (($one['relative'] ?? []) !== ($two['relative'] ?? [])
+                            || array_intersect_key($one, array_flip(['year', 'month', 'day'])) !== array_intersect_key($two, array_flip(['year', 'month', 'day'])))
                         && $one['hour'] === $two['hour'] && $one['minute'] === $two['minute'] && $one['second'] === $two['second'];
                 }
-                if ($relativeUnits[$word]) {
+                if ($numericContexts[$word]) {
                     continue;
                 }
             }
