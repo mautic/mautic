@@ -189,6 +189,11 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
         $content = $dom->saveHTML();
         $tokens = $this->findContentTokens($dom, $lead);
+        if ([] === $tokens) {
+            $event->setContent($content);
+
+            return;
+        }
 
         // These tokens need to be replaced after the content, because otherwise the replaced tokens will have encoded
         // HTML entities, which do not conform the tests.
@@ -275,6 +280,9 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     {
         $source = $this->getTokenDiscoveryContent($content);
         preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $source, $matches);
+        if ([] === $matches[0]) {
+            return [];
+        }
         $tokens = $this->dynamicContentHelper->findDwcTokens(implode(' ', $matches[0]), $lead);
 
         // Resolve complete encoded names first. Only unresolved encoded text may

@@ -164,10 +164,8 @@ HTML;
         $this->dynamicContentHelper->expects($this->never())
             ->method('convertLeadToArray');
 
-        $this->dynamicContentHelper->expects($this->once())
-            ->method('findDwcTokens')
-            ->with('', $contact)
-            ->willReturn([]);
+        $this->dynamicContentHelper->expects($this->never())
+            ->method('findDwcTokens');
 
         $this->dynamicContentHelper->expects($this->once())
             ->method('getDynamicContentForLead')
@@ -757,8 +755,15 @@ HTML;
             $dom->loadHTML($result, LIBXML_NOERROR);
             $link = $dom->getElementById('target') ?? $dom->getElementsByTagName('a')->item(0);
             self::assertInstanceOf(\DOMElement::class, $link);
-            self::assertSame($expectedHref, $link->getAttribute('href'));
-            self::assertStringNotContainsString('{dwc=', $result);
+            $actualHref = $link->getAttribute('href');
+            if (str_starts_with($expectedHref, '%7Bdwc=broken%0')) {
+                // libxml versions differ in escaping the incomplete literal
+                // brace. Preserve the prefix and exact line break either way.
+                $actualHref = str_ireplace('%7B', '{', $actualHref);
+                $expectedHref = str_ireplace('%7B', '{', $expectedHref);
+            }
+            self::assertSame($expectedHref, $actualHref);
+            self::assertStringNotContainsString('{dwc=link}', $result);
             self::assertStringNotContainsString('%7Bdwc=link%7D', $result);
         });
         $subscriber->decodeTokens($event);
@@ -917,12 +922,59 @@ HTML;
 
     public function testResolvedTextLookupRemainsExactWithThousandsOfDistinctTokens(): void
     {
-        $tokens = array_map(static fn (int $i): string => '{dwc=slot_'.$i.'}', range(0, 2999));
-        $content = '<p>'.implode(' ', $tokens).' {dwc=SLOT_2999} {dwc=unresolved}</p>';
-        $method = (new \ReflectionClass(DynamicContentSubscriber::class))->getMethod('getTokenDiscoveryContent');
-        $document = (new \Masterminds\HTML5(['disable_html_ns' => true]))->loadHTML($content);
-        $result = $method->invoke($this->subscriber, $document, true, $tokens);
-        $this->assertSame('{dwc=SLOT_2999} {dwc=unresolved}', $result);
+        $names = array_map(static fn (int $i): string => 'slot_'.$i, range(0, 2999));
+        $values = array_map(static fn (string $name): string => 'VALUE_'.$name, $names);
+        $rendered = [];
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
+            if (!str_starts_with($name, 'slot_')) {
+                return [];
+            }
+            $dwc = new DynamicContent();
+            $dwc->setSlotName($name);
+            $dwc->setIsCampaignBased(false);
+
+            return [$dwc];
+        });
+        $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static function (string $name) use (&$rendered): string {
+            $rendered[] = $name;
+
+            return 'VALUE_'.$name;
+        });
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $content = '<p>'.implode(' ', array_map(static fn (string $name): string => '{dwc='.$name.'}', $names)).' {dwc=SLOT_2999} {dwc=unresolved}</p>';
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output) use ($values): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR);
+            self::assertSame(implode(' ', $values).' {dwc=SLOT_2999} {dwc=unresolved}', $dom->getElementsByTagName('p')->item(0)->textContent);
+        });
+        $subscriber->decodeTokens($event);
+        $this->assertSame($names, $rendered);
+    }
+
+    public function testTokenFreePageRetainsInsertedSlotMarkup(): void
+    {
+        $this->dynamicContentHelper->method('getDynamicContentForLead')->willReturn('<strong id="inserted">Plain &amp; safe</strong>');
+        $this->dynamicContentHelper->expects($this->never())->method('findDwcTokens');
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<main><div data-slot="dwc" data-param-slot-name="plain">Old</div><a href="/plain">Link</a></main>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR);
+            self::assertSame('Plain & safe', $dom->getElementById('inserted')->textContent);
+            self::assertSame('/plain', $dom->getElementsByTagName('a')->item(0)->getAttribute('href'));
+            self::assertStringNotContainsString('Old', $output);
+        });
+        $this->subscriber->decodeTokens($event);
     }
 
     public function testThousandsOfResolvedSlotsDoNotGrowTheMatcherPattern(): void
