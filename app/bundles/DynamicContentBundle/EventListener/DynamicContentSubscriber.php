@@ -210,9 +210,9 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             $attributeReplacements[strtolower($encoded)] ??= $safeReplacement;
             $encodedLookup[strtolower($encoded)] ??= $token;
         }
-        // Reserve a generation absent from the source and all replacement
-        // values once; individual markers no longer rescan a growing document.
-        $markerPrefix = $this->getOpaqueMarkerPrefix($content.implode('', $result).implode('', $attributeReplacements));
+        // Only existing page text can collide: strtr never scans inserted
+        // values again. Reserve a generation once without copying replacements.
+        $markerPrefix = $this->getOpaqueMarkerPrefix($content);
         $encodedTrie = $this->buildEncodedTokenTrie($encodedLookup);
         $attributes = $xpath->query('//@*');
         if (false !== $attributes) {

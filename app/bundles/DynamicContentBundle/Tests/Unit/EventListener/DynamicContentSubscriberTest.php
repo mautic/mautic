@@ -528,6 +528,14 @@ HTML;
             ['document.write("<div>visible</div>");', '<p>second</p>'],
             '<html><body>{dwc=first} {dwc=second}</body></html>',
         ];
+        yield 'inserted marker is not rescanned' => [
+            [
+                '{dwc=first}' => ['content' => 'MAUTIC_DWC_OPAQUE_0_replacement_1__', 'filters' => []],
+                '{dwc=second}' => ['content' => 'Second value', 'filters' => []],
+            ],
+            ['MAUTIC_DWC_OPAQUE_0_replacement_1__', 'Second value'],
+            '<p>{dwc=first} {dwc=second}</p>',
+        ];
         yield 'placeholder-looking text is preserved' => [
             [
                 '{dwc=first}'  => ['content' => '<p>__MAUTIC_DWC_OPAQUE_replacement_0__</p>', 'filters' => []],
@@ -566,6 +574,15 @@ HTML;
             ['{dwc=a}' => ['content' => '<p" data-broken="yes</p>', 'filters' => []]],
             'title',
             '__MAUTIC_DWC_OPAQUE_replacement_0__',
+        ];
+        yield 'inserted attribute marker is not rescanned' => [
+            '<a href="{dwc=outer}">{dwc=inner}</a>',
+            [
+                '{dwc=outer}' => ['content' => '<b>MAUTIC_DWC_OPAQUE_0_replacement_2__</b>', 'filters' => []],
+                '{dwc=inner}' => ['content' => 'Inner value', 'filters' => []],
+            ],
+            'href',
+            'MAUTIC_DWC_OPAQUE_0_replacement_2__',
         ];
         yield 'placeholder returned by attribute token' => [
             '<html><body><a href="{dwc=outer}">{dwc=inner}</a></body></html>',
