@@ -1925,6 +1925,9 @@ class CommonRepository extends ServiceEntityRepository
                 $literal->strict = $filter->commandPrefixStrict;
                 unset($literal->literalCommandValue, $literal->commandPrefixNot, $literal->commandPrefixStrict, $literal->missingValue);
             }
+            if ($filter->literalFallbackStrict ?? false) {
+                $literal->strict = 1;
+            }
             if (!empty($filter->inheritedCommand)) {
                 // Unsupported prefixes remain literal within the outer scope;
                 // supported explicit commands were handled above.

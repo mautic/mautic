@@ -272,6 +272,35 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('unsupportedPrefixMatchModes')]
+    public function testUnsupportedPrefixRetainsItsOriginalLiteralMatchMode(string $query, int $strict, int $not): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+            ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturn(false);
+        $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($qb, $literal) use ($strict, $not): array {
+            $this->assertSame('clock:beta', $literal->string);
+            $this->assertSame($strict, $literal->strict);
+            $this->assertSame($not, $literal->not);
+
+            return [$qb->expr()->eq('e.subject', ':subject'), ['subject' => 'clock:beta']];
+        });
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        $method->invoke($repository, $this->qb, \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0]);
+    }
+
+    /** @return iterable<string, array{string, int, int}> */
+    public static function unsupportedPrefixMatchModes(): iterable
+    {
+        yield 'bare prefix' => ['clock:beta', 1, 0];
+        yield 'bare negated prefix' => ['!clock:beta', 1, 1];
+        yield 'parenthesized literal' => ['(clock:beta)', 0, 0];
+        yield 'parenthesized negated literal' => ['(!clock:beta)', 0, 1];
+        yield 'explicit exact parenthesized literal' => ['(+clock:beta)', 1, 0];
+        yield 'nested literal' => ['((clock:beta))', 0, 0];
+        yield 'legacy whitespace-reparsed command' => ['( clock:beta )', 1, 0];
+    }
+
     public function testUnsupportedExplicitCommandFallsBackWithinItsInheritedScope(): void
     {
         $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()

@@ -949,6 +949,32 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'negated exact literal' => ['(!+0:30)', true];
     }
 
+    public function testBareUnknownPrefixKeepsExactMatchWithoutChangingParenthesizedLiterals(): void
+    {
+        $exact = $this->createEmail('unknown-exact-match', 'clock:beta', 'template', 'blank', 'Content');
+        $containing = $this->createEmail('unknown-containing-match', 'prefix clock:beta suffix', 'template', 'blank', 'Content');
+        $other = $this->createEmail('unknown-unrelated', 'Unrelated subject', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $cases = [
+            ['clock:beta', [$exact], [$containing, $other]],
+            ['(clock:beta)', [$exact, $containing], [$other]],
+            ['!clock:beta', [$containing, $other], [$exact]],
+            ['(!clock:beta)', [$other], [$exact, $containing]],
+            ['(+clock:beta)', [$exact], [$containing, $other]],
+            ['((clock:beta))', [$exact, $containing], [$other]],
+        ];
+        foreach ($cases as [$query, $included, $excluded]) {
+            $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+            $this->assertResponseIsSuccessful();
+            foreach ($included as $email) {
+                $this->assertStringContainsString($email->getName(), $crawler->text(), $query);
+            }
+            foreach ($excluded as $email) {
+                $this->assertStringNotContainsString($email->getName(), $crawler->text(), $query);
+            }
+        }
+    }
+
     #[DataProvider('opaqueColonValues')]
     public function testUnknownAndEmptyColonPrefixesKeepTheirLiteralValue(string $query, string $matchingSubject, string $otherSubject, bool $negated): void
     {

@@ -160,6 +160,9 @@ final class SearchStringHelper
                     continue;
                 }
 
+                // Legacy bare unsupported prefixes are exact literals. The
+                // single parenthesized literal case is marked separately below.
+                $filters->{$baseName}[$keyCount]->literalFallbackStrict = true;
                 $commandValueKeys[$keyCount] = true;
 
                 if ([] === $chars) {
@@ -226,7 +229,16 @@ final class SearchStringHelper
                             // check to see if the nested string needs to be parsed as well
                             foreach (array_merge($this->needsParsing, '' === $command ? [':'] : []) as $parseMe) {
                                 if (str_contains($string, $parseMe)) {
-                                    $parsed                                    = $this->splitUpSearchString($string, 'parsed', $command);
+                                    $parsed = $this->splitUpSearchString($string, 'parsed', $command);
+                                    if (':' === $parseMe) {
+                                        // This new recursion used to be a single
+                                        // literal, so retain its substring mode.
+                                        foreach ($parsed->parsed as $child) {
+                                            if (isset($child->literalFallbackStrict)) {
+                                                $child->literalFallbackStrict = false;
+                                            }
+                                        }
+                                    }
                                     $filters->{$baseName}[$keyCount]->children = $parsed->parsed;
                                     $neededParsing                             = true;
                                     break;
