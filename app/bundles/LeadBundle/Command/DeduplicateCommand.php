@@ -15,6 +15,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Stopwatch\Stopwatch;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsCommand(
     name: DeduplicateCommand::NAME,
@@ -32,6 +33,7 @@ final class DeduplicateCommand extends Command
     public function __construct(
         private readonly ContactDeduper $contactDeduper,
         private readonly ParameterBagInterface $params,
+        private readonly TranslatorInterface $translator,
     ) {
         parent::__construct();
     }
@@ -73,7 +75,7 @@ final class DeduplicateCommand extends Command
         $stopwatch       = new Stopwatch();
 
         if (!$duplicateCount) {
-            $output->writeln('<info>No contacts to deduplicate.</info>');
+            $output->writeln("<info>{$this->translator->trans('mautic.lead.command.deduplicate.no_duplicates')}</info>");
 
             return Command::SUCCESS;
         }
@@ -151,7 +153,11 @@ final class DeduplicateCommand extends Command
         $output->writeln("Duration: {$event->getDuration()} ms, Memory: {$event->getMemory()} bytes");
 
         if ($failedCount > 0) {
-            $output->writeln("<error>{$failedCount} of {$processQueue->getProcessedCount()} processes failed. Some contacts may still be duplicated.</error>");
+            $failureSummary = $this->translator->trans('mautic.lead.command.deduplicate.processes_failed', [
+                '%failed%'    => $failedCount,
+                '%processes%' => $processQueue->getProcessedCount(),
+            ]);
+            $output->writeln("<error>{$failureSummary}</error>");
 
             return Command::FAILURE;
         }
