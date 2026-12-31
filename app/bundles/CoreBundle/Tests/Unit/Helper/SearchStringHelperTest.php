@@ -117,6 +117,33 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         yield 'quoted literal' => ['subject:"!beta"', '!beta', 0, 0];
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('literalOperatorValues')]
+    public function testExplicitAndQuotedValuesKeepOperatorWords(string $query, string $command, string $value): void
+    {
+        $terms = array_values(array_filter(SearchStringHelper::parseSearchString($query)->root,
+            static fn (\stdClass $term): bool => '' !== $term->string));
+        $this->assertCount(1, $terms);
+        $this->assertSame($command, $terms[0]->command);
+        $this->assertSame($value, $terms[0]->string);
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function literalOperatorValues(): iterable
+    {
+        yield 'explicit operator word' => ['subject:OR', 'subject', 'or'];
+        yield 'quoted command value' => ['subject:"AND"', 'subject', 'and'];
+        yield 'quoted global literal' => ['"OR"', '', 'OR'];
+    }
+
+    public function testAnOperatorWordValueDoesNotConsumeTheFollowingOperator(): void
+    {
+        $terms = SearchStringHelper::parseSearchString('subject:OR OR name:beta')->root;
+        $this->assertCount(2, $terms);
+        $this->assertSame('or', $terms[0]->string);
+        $this->assertSame('or', $terms[1]->type);
+        $this->assertSame('name', $terms[1]->command);
+    }
+
     public function testNegativeGroup(): void
     {
         $result = SearchStringHelper::parseSearchString('email:!(test@example.%)');

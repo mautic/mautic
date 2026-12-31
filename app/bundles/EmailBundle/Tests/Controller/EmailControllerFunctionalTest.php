@@ -995,6 +995,39 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'compound group' => ['subject:(!beta AND gamma)', false];
     }
 
+    #[DataProvider('literalOperatorSearches')]
+    public function testOperatorWordsInsideValuesRemainSearchable(string $query, string $subject): void
+    {
+        $matching = $this->createEmail('match-item-alpha', $subject, 'template', 'blank', 'Content');
+        $other = $this->createEmail('other-item-beta', 'Beta', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($matching->getName(), $crawler->text());
+        $this->assertStringNotContainsString($other->getName(), $crawler->text());
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function literalOperatorSearches(): iterable
+    {
+        yield 'explicit command value' => ['subject:OR', 'OR'];
+        yield 'quoted command value' => ['subject:"AND"', 'AND'];
+        yield 'quoted global value' => ['"OR"', 'OR'];
+    }
+
+    public function testOperatorWordValueAndFollowingOrKeepBothBranches(): void
+    {
+        $word = $this->createEmail('match-alpha-key', 'OR', 'template', 'blank', 'Content');
+        $name = $this->createEmail('keyword-beta', 'Unrelated', 'template', 'blank', 'Content');
+        $other = $this->createEmail('keyword-none', 'Skip', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:OR OR name:beta'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($word->getName(), $crawler->text());
+        $this->assertStringContainsString($name->getName(), $crawler->text());
+        $this->assertStringNotContainsString($other->getName(), $crawler->text());
+    }
+
     public function testExplicitAndUnsupportedCommandsInsideSubjectScope(): void
     {
         $rejected = $this->createEmail('scope-beta-rejected', 'Unrelated', 'template', 'blank', 'Content');

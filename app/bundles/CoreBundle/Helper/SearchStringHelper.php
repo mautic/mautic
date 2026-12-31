@@ -183,7 +183,7 @@ final class SearchStringHelper
                 // arrived at the end of a single word that is not within a quote or parenthesis so add it as standalone
                 if (' ' !== $string) {
                     $string = trim($string);
-                    $type   = ('OR' === $string || 'AND' === $string) ? $string : '';
+                    $type = !isset($explicitCommandKeys[$keyCount]) && in_array($string, ['OR', 'AND'], true) ? $string : '';
                     $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, $type, [] !== $chars, !isset($explicitCommandKeys[$keyCount]));
                 }
                 continue;
@@ -256,7 +256,7 @@ final class SearchStringHelper
         bool $setFilter = true,
         ?string $type = null,
         bool $setUpNext = true,
-        bool $parseModifiers = true): void
+        bool $parseTermSyntax = true): void
     {
         if (!empty($type)) {
             $filters->{$baseName}[$keyCount]->type = ('OR' === $type || 'AND' === $type) ? strtolower($type) : 'and';
@@ -264,7 +264,7 @@ final class SearchStringHelper
             $string = trim($string);
 
             // remove operators and empty values
-            if (in_array($string, ['', 'OR', 'AND'])) {
+            if ('' === $string || ($parseTermSyntax && in_array($string, ['OR', 'AND'], true))) {
                 if ($setUpNext) {
                     // keep the current filter so the next term has a filter to write to
                     $string = '';
@@ -291,7 +291,7 @@ final class SearchStringHelper
 
             $strictPos = strpos($string, '+');
             $notPos    = strpos($string, '!');
-            if ($parseModifiers && (0 === $strictPos || 1 === $strictPos || 0 === $notPos || 1 === $notPos)) {
+            if ($parseTermSyntax && (0 === $strictPos || 1 === $strictPos || 0 === $notPos || 1 === $notPos)) {
                 if (false !== $strictPos && false !== $notPos) {
                     // +! or !+
                     $filters->{$baseName}[$keyCount]->strict = 1;
