@@ -131,7 +131,7 @@ final class CustomFieldHelper
                         break;
                     }
                 }
-                if (self::hasInvalidClockBeforeCalendarReset($value) || $parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
+                if (self::hasInvalidClockBeforeReset($value) || $parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
                 if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($parsed['relative'] ?? [], array_flip(['hour', 'minute', 'second'])))) {
@@ -165,26 +165,20 @@ final class CustomFieldHelper
         };
     }
 
-    private static function hasInvalidClockBeforeCalendarReset(string $value): bool
+    private static function hasInvalidClockBeforeReset(string $value): bool
     {
-        // Timelib can erase a clock's rollover warning when a later calendar
-        // word resets it. Identify reset words with the same parser,
-        // including adjacent words and named clocks such as midnight/noon,
-        // then validate the preceding clock before that reset takes effect.
-        preg_match_all('/[a-z]+/i', $value, $words, PREG_OFFSET_CAPTURE);
-        $resets = [];
-        foreach ($words[0] as [$word, $offset]) {
-            $word = strtolower($word);
-            if (!array_key_exists($word, $resets)) {
-                $probe = date_parse('12:34:56 '.$word);
-                $resets[$word] = 0 === $probe['error_count']
-                    && (12 !== $probe['hour'] || 34 !== $probe['minute'] || 56 !== $probe['second']);
-            }
-            if (!$resets[$word]) {
+        // Timelib may erase an earlier rollover warning with a named clock,
+        // compound phrase or timestamp. Inspect the preceding clock only when
+        // the complete suffix is itself a valid clock/reset expression. A bare
+        // relative unit is not such an expression, so numeric amounts stay valid.
+        preg_match_all('/[a-z]+|@/i', $value, $starts, PREG_OFFSET_CAPTURE);
+        foreach ($starts[0] as [, $offset]) {
+            $prefix = date_parse(substr($value, 0, $offset));
+            if ($prefix['hour'] <= 23 && $prefix['minute'] <= 59 && $prefix['second'] <= 59) {
                 continue;
             }
-            $prefix = date_parse(substr($value, 0, $offset));
-            if ($prefix['hour'] > 23 || $prefix['minute'] > 59 || $prefix['second'] > 59) {
+            $suffix = date_parse(substr($value, $offset));
+            if (0 === $suffix['error_count'] && false !== $suffix['hour']) {
                 return true;
             }
         }
