@@ -805,11 +805,11 @@ export const editorLifecycleMixin = {
     ckeditorContent = ckeditorContent.replace(/ data-gjs-span="1"/g, '');
     const baseContent = this.resolveBaseContent(ckeditorContent);
 
-    return this.normalizeWordInlineStyles(
+    return this.normalizeFontFamilyQuotesForExport(this.normalizeWordInlineStyles(
       this.normalizeListMarkerStyles(
         this.normalizeIndentationStyles(this.normalizeLinkUnderlineColors(baseContent))
       )
-    );
+    ));
   },
 
   /**
@@ -1389,7 +1389,7 @@ export const editorLifecycleMixin = {
     this.inlineStyles = null;
     this._Ck5ForGrapesJsData.frameBodyEl = null;
     this._Ck5ForGrapesJsData.bodyWrapperEl = null;
-    const restoredContent = this.restoreOriginalElementAttributes(content);
+    const restoredContent = this.normalizeFontFamilyQuotesForExport(this.restoreOriginalElementAttributes(content));
     this.el.innerHTML = restoredContent;
     this.el.style.display = this.display;
     this.el.contentEditable = false;

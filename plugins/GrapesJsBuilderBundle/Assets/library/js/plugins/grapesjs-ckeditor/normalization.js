@@ -11,6 +11,68 @@ export const isUsableFontFamily = (value) => {
 
 export const normalizationMixin = {
   /**
+   * MJML's inline-CSS parser treats &quot; inside a style value as a CSS
+   * delimiter. Use equivalent single-quoted font strings before HTML export,
+   * preserving family whitespace, escapes, priority and all other declarations.
+   */
+  normalizeFontFamilyQuotesForExport(html) {
+    if (typeof html !== 'string' || !/font-family\s*:/i.test(html)) return html;
+    const implementation = this.frameDoc?.implementation ||
+      (typeof document !== 'undefined' ? document.implementation : null);
+    if (!implementation?.createHTMLDocument) return html;
+    const doc = implementation.createHTMLDocument('');
+    doc.body.innerHTML = html;
+    let changed = false;
+    doc.querySelectorAll('[style]').forEach((element) => {
+      const css = element.getAttribute('style');
+      const declarations = [];
+      let start = 0;
+      let quote = '';
+      let comment = false;
+      let depth = 0;
+      for (let i = 0; i < css.length; i++) {
+        const char = css[i];
+        if (comment) {
+          if (char === '*' && css[i + 1] === '/') { comment = false; i++; }
+          continue;
+        }
+        if (quote) {
+          if (char === '\\') i++;
+          else if (char === quote) quote = '';
+          continue;
+        }
+        if (char === '/' && css[i + 1] === '*') { comment = true; i++; }
+        else if (char === '"' || char === "'") quote = char;
+        else if (char === '(') depth++;
+        else if (char === ')') depth = Math.max(0, depth - 1);
+        else if (char === ';' && depth === 0) {
+          declarations.push(css.slice(start, i));
+          start = i + 1;
+        }
+      }
+      declarations.push(css.slice(start));
+      const normalized = declarations.map((declaration) => {
+        const match = /^(\s*font-family\s*:\s*)([\s\S]*)$/i.exec(declaration);
+        if (!match) return declaration;
+        const value = match[2].replace(/\/\*[\s\S]*?\*\/|"((?:\\[\s\S]|[^"\\])*)"/g, (string, family) => {
+          if (family === undefined) return string;
+          const escaped = family.replace(/\\[\s\S]|'/g, (token) => {
+            if (token === '\\"') return '\\22 ';
+            return token === "'" ? '\\27 ' : token;
+          });
+          return `'${escaped}'`;
+        });
+        return match[1] + value;
+      }).join(';');
+      if (normalized !== css) {
+        element.setAttribute('style', normalized);
+        changed = true;
+      }
+    });
+    return changed ? doc.body.innerHTML : html;
+  },
+
+  /**
    * Fills a missing font family on homogeneous block content when the
    * remaining blocks all use the same explicit family.
    *

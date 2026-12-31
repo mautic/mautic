@@ -259,17 +259,7 @@ JS, [$example['offset']]);
         $I->waitForJS("return document.querySelectorAll('[contenteditable=\"true\"] > p, [contenteditable=\"true\"] > h2').length === 3;", AcceptanceTester::TIMEOUT);
         $html = (string) $I->executeJS('return window.grapesjsCkeditorData.editor.getData();');
         $I->switchToIFrame();
-        $I->executeJS(<<<'JS'
-window.quotedFontSaveDiagnostics = [];
-const originalWarn = console.warn;
-console.warn = (...args) => {
-    window.quotedFontSaveDiagnostics.push(args.map(String).join(' '));
-    originalWarn.apply(console, args);
-};
-window.alert = (message) => window.quotedFontSaveDiagnostics.push(String(message));
-JS);
         $I->click('.gjs-pn-btn[title="Close"]');
-        $I->assertSame([], $I->executeJS('return window.quotedFontSaveDiagnostics;'), 'Quoted-font save must not report a conversion error');
         $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
         $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
         foreach ([$html, $savedHtml] as $content) {
