@@ -99,6 +99,24 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('singleScopedTermModifiers')]
+    public function testSingleScopedGroupRetainsTermModifiers(string $query, string $value, int $not, int $strict): void
+    {
+        $term = SearchStringHelper::parseSearchString($query)->root[0];
+        $this->assertSame('subject', $term->command);
+        $this->assertSame($value, $term->string);
+        $this->assertSame($not, $term->not);
+        $this->assertSame($strict, $term->strict);
+    }
+
+    /** @return iterable<string, array{string, string, int, int}> */
+    public static function singleScopedTermModifiers(): iterable
+    {
+        yield 'negated group term' => ['subject:(!beta)', 'beta', 1, 0];
+        yield 'exact group term' => ['subject:(+beta)', 'beta', 0, 1];
+        yield 'quoted literal' => ['subject:"!beta"', '!beta', 0, 0];
+    }
+
     public function testNegativeGroup(): void
     {
         $result = SearchStringHelper::parseSearchString('email:!(test@example.%)');

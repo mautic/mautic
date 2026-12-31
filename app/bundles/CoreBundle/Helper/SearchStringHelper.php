@@ -231,7 +231,7 @@ final class SearchStringHelper
                             }
                         }
 
-                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, !$neededParsing, null, !$neededParsing || [] !== $chars, !isset($explicitCommandKeys[$keyCount]) && '"' !== $c);
+                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, !$neededParsing, null, !$neededParsing || [] !== $chars, '"' !== $c);
 
                         break;
                     }

@@ -970,6 +970,31 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'zero literal' => ['(+0)', '0', '30', false];
     }
 
+    #[DataProvider('scopedNegatedSearches')]
+    public function testSingleAndCompoundSubjectGroupsKeepNegation(string $query, bool $includeOther): void
+    {
+        $beta = $this->createEmail('scoped-negative-beta', 'beta subject', 'template', 'blank', 'Content');
+        $gamma = $this->createEmail('scoped-negative-gamma', 'gamma', 'template', 'blank', 'Content');
+        $other = $this->createEmail('scoped-negative-other', 'Unrelated', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($beta->getName(), $crawler->text());
+        $this->assertStringContainsString($gamma->getName(), $crawler->text());
+        if ($includeOther) {
+            $this->assertStringContainsString($other->getName(), $crawler->text());
+        } else {
+            $this->assertStringNotContainsString($other->getName(), $crawler->text());
+        }
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function scopedNegatedSearches(): iterable
+    {
+        yield 'single term' => ['subject:(!beta)', true];
+        yield 'compound group' => ['subject:(!beta AND gamma)', false];
+    }
+
     public function testExplicitAndUnsupportedCommandsInsideSubjectScope(): void
     {
         $rejected = $this->createEmail('scope-beta-rejected', 'Unrelated', 'template', 'blank', 'Content');
