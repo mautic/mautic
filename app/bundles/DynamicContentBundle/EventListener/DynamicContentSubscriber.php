@@ -396,7 +396,9 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             return '';
         }
         $encodedLookup = [];
+        $resolvedLookup = [];
         foreach ($resolvedTokens as $token) {
+            $resolvedLookup[$token] = true;
             $encodedLookup[strtolower(str_replace(['{', '}'], ['%7B', '%7D'], $token))] ??= $token;
         }
         $knownLookup = $encodedLookup;
@@ -422,7 +424,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                     return '';
                 }
                 foreach ($literalMatches[0] as $token) {
-                    if (!in_array($token, $resolvedTokens, true)) {
+                    if (!isset($resolvedLookup[$token])) {
                         $tokens[] = $token;
                     }
                 }

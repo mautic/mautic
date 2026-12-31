@@ -878,6 +878,15 @@ HTML;
         $this->assertSame(['known'], $rendered, 'Recovery must not render a phantom slot absent from the original values');
     }
 
+    public function testResolvedTextLookupRemainsExactWithThousandsOfDistinctTokens(): void
+    {
+        $tokens = array_map(static fn (int $i): string => '{dwc=slot_'.$i.'}', range(0, 2999));
+        $content = '<p>'.implode(' ', $tokens).' {dwc=SLOT_2999} {dwc=unresolved}</p>';
+        $method = (new \ReflectionClass(DynamicContentSubscriber::class))->getMethod('getTokenDiscoveryContent');
+        $result = $method->invoke($this->subscriber, $content, true, $tokens);
+        $this->assertSame('{dwc=SLOT_2999} {dwc=unresolved}', $result);
+    }
+
     public function testThousandsOfResolvedSlotsDoNotGrowTheMatcherPattern(): void
     {
         $tokens = [];
