@@ -1082,9 +1082,18 @@ class CommonRepository extends ServiceEntityRepository
             }
         }
 
+        return $this->buildHomogeneousSearchExpression($parseFilters, $qb, $type);
+    }
+
+    /**
+     * @param array<\stdClass> $parseFilters
+     *
+     * @return array{0: mixed, 1: array<mixed>}
+     */
+    private function buildHomogeneousSearchExpression(array $parseFilters, QueryBuilder|DbalQueryBuilder $qb, string $type): array
+    {
         $parameters  = [];
         $expressions = $qb->expr()->{"{$type}X"}();
-
         if ($parseFilters) {
             $this->parseSearchFilters($parseFilters, $qb, $expressions, $parameters);
         }
@@ -1095,8 +1104,8 @@ class CommonRepository extends ServiceEntityRepository
     /**
      * Build a mixed search expression using the usual boolean precedence: AND groups are evaluated before OR.
      *
-     * @param iterable<object> $parseFilters
-     * @param array<mixed>     $parameters
+     * @param iterable<\stdClass> $parseFilters
+     * @param array<mixed>        $parameters
      */
     private function buildMixedOperatorExpression(iterable $parseFilters, QueryBuilder|DbalQueryBuilder $qb, array &$parameters): mixed
     {
@@ -1115,12 +1124,9 @@ class CommonRepository extends ServiceEntityRepository
 
         $andGroups = [];
         foreach ($filterGroups as $group) {
-            // The leading OR belongs to the outer group, not its first term.
-            $group[0]       = clone $group[0];
-            $group[0]->type = 'and';
-            // Reuse the homogeneous path, including its ORM/DBAL expression
-            // builder and repository/plugin parseSearchFilters() extension point.
-            [$expression, $groupParameters] = $this->addAdvancedSearchWhereClause($qb, (object) ['children' => $group]);
+            // Keep each filter's identity: segment-source context pairs are
+            // keyed by the original objects. The outer OR is already consumed.
+            [$expression, $groupParameters] = $this->buildHomogeneousSearchExpression($group, $qb, 'and');
             $parameters = array_merge($parameters, $groupParameters);
             if ($expression->count() > 0) {
                 $andGroups[] = $expression;
@@ -1862,7 +1868,7 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param \StdClass                     $parseFilters
+     * @param \StdClass|array<\stdClass>    $parseFilters
      * @param QueryBuilder|DbalQueryBuilder $qb
      */
     protected function parseSearchFilters($parseFilters, $qb, $expressions, &$parameters)

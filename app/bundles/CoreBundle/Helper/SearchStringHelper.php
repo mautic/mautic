@@ -124,7 +124,10 @@ final class SearchStringHelper
             unset($chars[$pos]);
             ++$pos;
 
-            if (':' === $char && '' === $overrideCommand) {
+            $isUrlScheme = ':' === $char && preg_match('/^[a-z][a-z0-9+.-]*:$/i', $string)
+                && '/' === ($chars[$pos] ?? null) && '/' === ($chars[$pos + 1] ?? null);
+            if (':' === $char && '' === $overrideCommand && '' === $filters->{$baseName}[$keyCount]->command
+                && !$isUrlScheme && !str_contains($string, '://')) {
                 // the string is a command
                 $command = trim(substr($string, 0, -1));
                 // does this have a negative?

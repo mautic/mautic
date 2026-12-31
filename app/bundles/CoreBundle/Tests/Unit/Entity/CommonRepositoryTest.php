@@ -66,9 +66,11 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
             ->getMock();
         $repository->method('addCatchAllWhereClause')->willReturn([$this->qb->expr()->eq('e.original', 1), []]);
         $groups = [];
+        $seenFilters = [];
         $repository->expects($this->exactly(2))->method('parseSearchFilters')
-            ->willReturnCallback(static function ($filters, $qb, $expressions, array &$parameters) use (&$groups): void {
+            ->willReturnCallback(static function ($filters, $qb, $expressions, array &$parameters) use (&$groups, &$seenFilters): void {
                 $groups[] = array_map(static fn (object $filter): string => $filter->string, $filters);
+                array_push($seenFilters, ...$filters);
                 $expressions->add('e.plugin_enabled = 1');
                 $parameters['plugin'] = 1;
             });
@@ -77,6 +79,7 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         [$expression, $parameters] = $method->invoke($repository, $dbal ? new \Doctrine\DBAL\Query\QueryBuilder($this->connectionMock) : $this->qb, $filters);
 
         $this->assertSame([['alpha', 'beta'], ['gamma']], $groups);
+        $this->assertSame(array_values($filters->root), $seenFilters);
         $this->assertSame(2, substr_count((string) $expression, 'e.plugin_enabled = 1'));
         $this->assertStringContainsString(' OR ', (string) $expression);
         $this->assertSame(['plugin' => 1], $parameters);

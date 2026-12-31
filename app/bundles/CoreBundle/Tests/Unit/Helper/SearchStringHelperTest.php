@@ -17,6 +17,14 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertSame('other', $filters->root[0]->children[1]->string);
     }
 
+    public function testParenthesizedUrlRetainsSchemePortAndPath(): void
+    {
+        $result = SearchStringHelper::parseSearchString('(https://example.invalid:8443/path)');
+        $literal = $result->root[0]->children[0] ?? $result->root[0];
+        $this->assertSame('', $literal->command);
+        $this->assertSame('https://example.invalid:8443/path', $literal->string);
+    }
+
     public function testNegativeGroup(): void
     {
         $result = SearchStringHelper::parseSearchString('email:!(test@example.%)');

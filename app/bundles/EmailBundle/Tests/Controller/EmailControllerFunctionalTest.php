@@ -892,6 +892,18 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'segment names are shown without view permission' => ['canViewSegments' => false];
     }
 
+    public function testParenthesizedLiteralUrlSearchRetainsSchemePortAndPath(): void
+    {
+        $matching = $this->createEmail('url-literal-match', 'https://example.invalid:8443/path', 'template', 'blank', 'Content');
+        $other = $this->createEmail('url-literal-other', 'Unrelated subject', 'template', 'blank', 'Content');
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(https://example.invalid:8443/path)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($matching->getName(), $crawler->text());
+        $this->assertStringNotContainsString($other->getName(), $crawler->text());
+    }
+
     public function testMixedSearchOperatorsEvaluateAndBeforeOr(): void
     {
         $first  = $this->createEmail('boolean-first', 'First', 'template', 'blank', 'First');
