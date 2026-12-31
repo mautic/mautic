@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Tests\Command;
 
+use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CampaignBundle\Command\ResumeStuckCampaignCommand;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CoreBundle\Entity\OptimisticLockInterface;
 use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 use Mautic\LeadBundle\Entity\Lead;
@@ -18,6 +20,11 @@ use Symfony\Component\Console\Exception\RuntimeException;
 final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 {
     private const TAG_GREATER_THAN_FOUR = 'greater than 4';
+
+    /**
+     * @var int[]
+     */
+    private array $fetchedIdCounts = [];
 
     protected function setUp(): void
     {
@@ -1251,6 +1258,7 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
      */
     public function testStepsOfAllMembersAreUnlockedInBatches(): void
     {
+        $this->noteFetchedIdCounts();
         [$campaign, $step] = $this->createCampaignWithTwoSteps();
 
         $logs = [];
@@ -1262,14 +1270,43 @@ final class ResumeStuckCampaignCommandTest extends AbstractCampaignCommand
 
         $dryRunOutput = $this->executeCommand(['campaign-id' => $campaign->getId(), '--unlock-scheduled' => true, '--dry-run' => true]);
         $this->assertStringContainsString('3 locked events of a killed run were found. Dry run only, they stay locked.', $dryRunOutput);
+        $this->assertSame([], $this->fetchedIdCounts);
 
         $output = $this->executeCommand(['campaign-id' => $campaign->getId(), '--unlock-scheduled' => true, '--batch-limit' => 2]);
         $this->assertStringContainsString('3 locked events of a killed run were unlocked. The next mautic:campaigns:trigger executes them.', $output);
+        $this->assertSame([2, 1, 0], $this->fetchedIdCounts);
 
         $this->em->clear();
         foreach ($logs as $log) {
             $this->assertSame(OptimisticLockInterface::INITIAL_VERSION, $this->em->getRepository(LeadEventLog::class)->find($log->getId())?->getVersion());
         }
+    }
+
+    /**
+     * Replaces the repository of the event logs with one that notes how many IDs of locked steps each query fetches.
+     */
+    private function noteFetchedIdCounts(): void
+    {
+        $noteCount = function (int $count): void {
+            $this->fetchedIdCounts[] = $count;
+        };
+
+        self::getContainer()->set(LeadEventLogRepository::class, new class(self::getContainer()->get(ManagerRegistry::class), $noteCount) extends LeadEventLogRepository {
+            public function __construct(
+                ManagerRegistry $registry,
+                private readonly \Closure $noteCount,
+            ) {
+                parent::__construct($registry, LeadEventLog::class);
+            }
+
+            public function getLockedScheduledIds(int $campaignId, \DateTimeInterface $dueBefore, int $lastId, int $limit, ?int $minContactId = null, ?int $maxContactId = null): array
+            {
+                $ids = parent::getLockedScheduledIds($campaignId, $dueBefore, $lastId, $limit, $minContactId, $maxContactId);
+                ($this->noteCount)(count($ids));
+
+                return $ids;
+            }
+        });
     }
 
     /**
