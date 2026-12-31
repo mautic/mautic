@@ -58,6 +58,8 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('mixedGroupBuilders')]
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
     public function testMixedGroupsCallTheRepositorySearchOverride(bool $dbal): void
     {
         $repository = $this->getMockBuilder(CommonRepository::class)
