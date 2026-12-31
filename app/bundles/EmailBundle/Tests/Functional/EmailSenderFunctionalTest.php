@@ -8,6 +8,8 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
+use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Tests\Traits\LeadFieldTestTrait;
 use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Mailer\Mailer;
@@ -19,22 +21,28 @@ use Symfony\Component\Mime\Email as MimeEmail;
 final class EmailSenderFunctionalTest extends MauticMysqlTestCase
 {
     use CreateTestEntitiesTrait;
+    use LeadFieldTestTrait;
 
     private const OWNER = 'Admin User <admin@yoursite.com>';
 
     private const OWNERS_OF_ALL_CONTACTS = ['One' => 'admin@yoursite.com', 'Two' => 'sales@yoursite.com', 'Three' => 'admin@yoursite.com'];
 
+    /**
+     * The custom field of a data set with "senderEmail" adds a column, which a rollback cannot undo.
+     */
     protected function setUp(): void
     {
-        $this->configParams = array_merge($this->configParams, $this->providedData()[0]);
+        [$configParams, $emailSettings] = $this->providedData();
+        $this->configParams             = array_merge($this->configParams, $configParams);
+        $this->useCleanupRollback       = !array_key_exists('senderEmail', $emailSettings);
 
         parent::setUp();
     }
 
     /**
-     * @param array<string, string>      $configParams
-     * @param array<string, string|bool> $emailSettings
-     * @param array<string, string>      $expectedSenders
+     * @param array<string, string>           $configParams
+     * @param array<string, string|bool|null> $emailSettings
+     * @param array<string, string>           $expectedSenders
      */
     #[DataProvider('provideSenders')]
     public function testEachContactGetsTheRightSenderInSingleEmails(array $configParams, array $emailSettings, array $expectedSenders): void
@@ -53,9 +61,9 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param array<string, string>      $configParams
-     * @param array<string, string|bool> $emailSettings
-     * @param array<string, string>      $expectedSenders
+     * @param array<string, string>           $configParams
+     * @param array<string, string|bool|null> $emailSettings
+     * @param array<string, string>           $expectedSenders
      */
     #[DataProvider('provideSenders')]
     public function testEachContactGetsTheRightSenderInBatches(array $configParams, array $emailSettings, array $expectedSenders): void
@@ -131,18 +139,18 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * All contacts have the same address in their first address field, and the second one has another owner.
+     * All contacts have the same "senderEmail" in their custom email field, and the second one has another owner.
      *
      * @return iterable<string, array{array<string, string>, array<string, string|bool|null>, array<string, string[]>}>
      */
     public static function provideReplies(): iterable
     {
         $system      = ['mailer_from_email' => 'system@example.com', 'mailer_from_name' => 'System'];
-        $fromAddress = '{contactfield=address1|info@example.com}';
+        $fromAddress = '{contactfield=sender_email|info@example.com}';
 
         yield 'no reply-to address in the email' => [
             $system,
-            ['fromAddress' => $fromAddress, 'fromName' => 'Sender', 'replyToAddress' => null, 'useOwnerAsMailer' => true],
+            ['fromAddress' => $fromAddress, 'senderEmail' => 'shared@example.com', 'fromName' => 'Sender', 'replyToAddress' => null, 'useOwnerAsMailer' => true],
             [
                 'one@example.com'   => ['shared@example.com', 'admin@yoursite.com', 'Signature of Admin'],
                 'three@example.com' => ['shared@example.com', 'admin@yoursite.com', 'Signature of Admin'],
@@ -151,7 +159,7 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
         ];
         yield 'a reply-to address in the email' => [
             $system,
-            ['fromAddress' => $fromAddress, 'fromName' => 'Sender', 'useOwnerAsMailer' => true],
+            ['fromAddress' => $fromAddress, 'senderEmail' => 'shared@example.com', 'fromName' => 'Sender', 'useOwnerAsMailer' => true],
             [
                 'one@example.com'   => ['shared@example.com', 'reply@example.com', 'Signature of Admin'],
                 'three@example.com' => ['shared@example.com', 'reply@example.com', 'Signature of Admin'],
@@ -160,7 +168,7 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
         ];
         yield 'a field whose value is no email address' => [
             $system,
-            ['fromAddress' => '{contactfield=firstname|info@example.com}', 'fromName' => 'Sender', 'replyToAddress' => null, 'useOwnerAsMailer' => true],
+            ['fromAddress' => $fromAddress, 'senderEmail' => 'no address', 'fromName' => 'Sender', 'replyToAddress' => null, 'useOwnerAsMailer' => true],
             [
                 'one@example.com'   => ['admin@yoursite.com', 'admin@yoursite.com', 'Signature of Admin'],
                 'three@example.com' => ['admin@yoursite.com', 'admin@yoursite.com', 'Signature of Admin'],
@@ -172,7 +180,7 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
     /**
      * The third contact has an owner.
      *
-     * @return iterable<string, array{array<string, string>, array<string, string|bool>, array<string, string>}>
+     * @return iterable<string, array{array<string, string>, array<string, string|bool|null>, array<string, string>}>
      */
     public static function provideSenders(): iterable
     {
@@ -191,7 +199,7 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
         ];
         yield 'the owner comes before the default of a field in the address' => [
             $system,
-            ['fromAddress' => '{contactfield=city|info@example.com}', 'fromName' => 'Sender', 'useOwnerAsMailer' => true],
+            ['fromAddress' => '{contactfield=sender_email|info@example.com}', 'senderEmail' => null, 'fromName' => 'Sender', 'useOwnerAsMailer' => true],
             ['one@example.com' => 'Sender <info@example.com>', 'three@example.com' => self::OWNER, 'two@example.com' => 'Sender <info@example.com>'],
         ];
         yield 'the owner comes before a field in the name' => [
@@ -237,15 +245,18 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @param array<string, string|bool|null> $emailSettings
+     * @param array<string, string|bool|null> $emailSettings "senderEmail" is the value of the custom email field of every contact
      * @param array<string, string>           $ownerEmails   by the first name of the contact
      */
     private function sendEmailToThreeContacts(array $emailSettings, array $ownerEmails = ['Three' => 'admin@yoursite.com']): void
     {
+        if (array_key_exists('senderEmail', $emailSettings)) {
+            $this->createField(['alias' => 'sender_email', 'type' => 'email']);
+        }
+
         $segment = $this->createSegment('three-contacts', []);
         foreach (['One', 'Two', 'Three'] as $firstName) {
             $contact = $this->createLead($firstName, '', strtolower($firstName).'@example.com');
-            $contact->setAddress1('shared@example.com');
             $this->createListLead($segment, $contact);
 
             if (isset($ownerEmails[$firstName])) {
@@ -254,6 +265,11 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
                 $owner->setSignature('Signature of '.$owner->getFirstName());
                 $this->em->persist($owner);
                 $contact->setOwner($owner);
+            }
+
+            if (isset($emailSettings['senderEmail'])) {
+                $contact->addUpdatedField('sender_email', $emailSettings['senderEmail']);
+                $this->em->getRepository(Lead::class)->saveEntity($contact);
             }
         }
 
