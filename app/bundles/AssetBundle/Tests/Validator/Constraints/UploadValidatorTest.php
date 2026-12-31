@@ -63,12 +63,22 @@ final class UploadValidatorTest extends ConstraintValidatorTestCase
         }
     }
 
-    public function testRemoteWorkbookWhenServerIgnoresRange(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function completeWorkbooks(): iterable
     {
-        // The PHP server returns the complete workbook. Its first xl/ entry starts at byte 18,070.
+        yield 'large manifest' => ['late-workbook.xlsx'];
+        yield 'streamed manifest and relationships each over 16 KiB' => ['late-streamed-workbook.xlsx'];
+    }
+
+    #[DataProvider('completeWorkbooks')]
+    public function testRemoteWorkbookWhenServerIgnoresRange(string $filename): void
+    {
+        // The PHP server returns the complete workbook, including the xl/ entries beyond the range.
         $asset = new Asset();
         $asset->setStorageLocation('remote');
-        $asset->setRemotePath($this->serveRemoteFile('late-workbook.xlsx'));
+        $asset->setRemotePath($this->serveRemoteFile($filename));
 
         $this->validator->validate($asset, new Upload());
 

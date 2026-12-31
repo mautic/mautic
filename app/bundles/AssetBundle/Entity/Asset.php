@@ -1392,15 +1392,9 @@ class Asset extends FormEntity implements UuidInterface
 
     private function detectOfficeMimeType(string $chunk, \finfo $finfo): ?string
     {
-        $offset = 0;
+        $offset   = 0;
         $required = ['[Content_Types].xml', '_rels/.rels'];
         for ($entry = 0; null !== $offset && $offset + 30 <= strlen($chunk); ++$entry) {
-            // On a full response, allow the retry window to start after a large manifest.
-            if (1 === $entry && strlen($chunk) > self::REMOTE_MIME_SAMPLE_SIZE) {
-                $chunk  = substr($chunk, $offset, self::REMOTE_MIME_SAMPLE_SIZE);
-                $offset = 0;
-            }
-
             $header = unpack('a4signature/x2/vflags/x10/Vsize/x4/vnameLength/vextraLength', $chunk, $offset);
             if (!$header || "PK\x03\x04" !== $header['signature']) {
                 return null;
@@ -1417,14 +1411,15 @@ class Asset extends FormEntity implements UuidInterface
             }
 
             if (str_starts_with($name, 'xl/') || str_starts_with($name, 'word/') || str_starts_with($name, 'ppt/')) {
-                $candidate = (string) $finfo->buffer(substr($chunk, $offset));
+                // Follow entries throughout the response, but only sample the Office part for fileinfo.
+                $candidate = (string) $finfo->buffer(substr($chunk, $offset, self::REMOTE_MIME_SAMPLE_SIZE));
 
                 return str_starts_with($candidate, 'application/vnd.openxmlformats-officedocument.') ? $candidate : null;
             }
 
             // Bit 3 puts the sizes in a data descriptor after the compressed data.
             $offset = $header['flags'] & 0x08
-                ? $this->findStreamedZipHeader(substr($chunk, 0, self::REMOTE_MIME_SAMPLE_SIZE), $dataStart)
+                ? $this->findStreamedZipHeader($chunk, $dataStart)
                 : $dataStart + $header['size'];
         }
 
@@ -1437,8 +1432,8 @@ class Asset extends FormEntity implements UuidInterface
         // compressed size against the bytes consumed: optional signature, CRC, then two sizes.
         $search = $dataStart + 12;
         while ($search < strlen($chunk) && false !== ($offset = strpos($chunk, "PK\x03\x04", $search))) {
-            // ZIP64 uses eight-byte sizes. In our sample the upper four bytes must be zero.
-            foreach ([4 => 'V', 8 => 'Vx4'] as $width => $format) {
+            // ZIP64 uses eight-byte sizes. On 32-bit PHP only the low word can be non-zero.
+            foreach ([4 => 'V', 8 => 8 === \PHP_INT_SIZE ? 'P' : 'Vx4'] as $width => $format) {
                 $crcOffset = $offset - 4 - 2 * $width;
                 $length    = $crcOffset - $dataStart;
                 if ($length < 0) {
