@@ -30,22 +30,27 @@ final class RejectedRequestTest extends MauticMysqlTestCase
      * @param array<string, string> $headers
      */
     #[DataProvider('provideWrongFormats')]
-    public function testAnswerNamesTheSupportedFormats(array $headers, int $statusCode): void
+    public function testAnswerNamesTheSupportedFormats(array $headers, int $statusCode, string $expectedMessage): void
     {
         $error = $this->getErrorOfNewStage($headers, '{"name": "Stage", "weight": 71}', $statusCode);
 
-        $this->assertStringContainsString('image/png', $error['message']);
-        $this->assertStringContainsString('application/ld+json', $error['message']);
+        $this->assertSame($expectedMessage.' Supported formats: application/ld+json, application/json, application/vnd.api+json, text/html', $error['message']);
         $this->assertArrayNotHasKey('details', $error);
     }
 
     /**
-     * @return iterable<string, array{array<string, string>, int}>
+     * @return iterable<string, array{array<string, string>, int, string}>
      */
     public static function provideWrongFormats(): iterable
     {
-        yield 'format of the request' => [['CONTENT_TYPE' => 'image/png'], Response::HTTP_UNSUPPORTED_MEDIA_TYPE];
-        yield 'format of the answer' => [['CONTENT_TYPE' => 'application/ld+json', 'HTTP_ACCEPT' => 'image/png'], Response::HTTP_NOT_ACCEPTABLE];
+        $contentTypeMessage = 'The Content-Type header is missing or its format is not supported.';
+        yield 'format of the request' => [['CONTENT_TYPE' => 'image/png'], Response::HTTP_UNSUPPORTED_MEDIA_TYPE, $contentTypeMessage];
+        yield 'empty format of the request' => [['CONTENT_TYPE' => ''], Response::HTTP_UNSUPPORTED_MEDIA_TYPE, $contentTypeMessage];
+        yield 'format of the request that is not valid in JSON' => [['CONTENT_TYPE' => "image/\xFF"], Response::HTTP_UNSUPPORTED_MEDIA_TYPE, $contentTypeMessage];
+
+        $acceptMessage = 'The format in the Accept header is not supported.';
+        yield 'format of the answer' => [['CONTENT_TYPE' => 'application/ld+json', 'HTTP_ACCEPT' => 'image/png'], Response::HTTP_NOT_ACCEPTABLE, $acceptMessage];
+        yield 'format of the answer that is not valid in JSON' => [['CONTENT_TYPE' => 'application/ld+json', 'HTTP_ACCEPT' => "image/\xFF"], Response::HTTP_NOT_ACCEPTABLE, $acceptMessage];
     }
 
     /**
