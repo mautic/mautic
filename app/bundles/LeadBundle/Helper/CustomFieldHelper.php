@@ -168,16 +168,17 @@ final class CustomFieldHelper
     private static function hasInvalidClockBeforeCalendarReset(string $value): bool
     {
         // Timelib can erase a clock's rollover warning when a later calendar
-        // word resets it to midnight. Identify reset words with the same parser,
+        // word resets it. Identify reset words with the same parser,
+        // including adjacent words and named clocks such as midnight/noon,
         // then validate the preceding clock before that reset takes effect.
-        preg_match_all('/\b[a-z]+\b/i', $value, $words, PREG_OFFSET_CAPTURE);
+        preg_match_all('/[a-z]+/i', $value, $words, PREG_OFFSET_CAPTURE);
         $resets = [];
         foreach ($words[0] as [$word, $offset]) {
             $word = strtolower($word);
             if (!array_key_exists($word, $resets)) {
                 $probe = date_parse('12:34:56 '.$word);
-                $resets[$word] = 0 === $probe['error_count'] && isset($probe['relative'])
-                    && 0 === $probe['hour'] && 0 === $probe['minute'] && 0 === $probe['second'];
+                $resets[$word] = 0 === $probe['error_count']
+                    && (12 !== $probe['hour'] || 34 !== $probe['minute'] || 56 !== $probe['second']);
             }
             if (!$resets[$word]) {
                 continue;
