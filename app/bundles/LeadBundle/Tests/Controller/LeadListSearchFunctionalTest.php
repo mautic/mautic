@@ -201,6 +201,10 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         foreach ([$group.')', $group.' )', $group.') '] as $query) {
             $this->assertSearchResult(urlencode($query), [$one, $two], [$outside]);
         }
+        foreach (['segment:""', 'segment:("")', 'segment:" "'] as $query) {
+            $this->assertSearchResult(urlencode($query), [], [$one, $two, $outside]);
+        }
+        $this->assertSearchResult(urlencode('segment:("" OR '.$first->getAlias().')'), [$one], [$two, $outside]);
     }
 
     public function testSegmentSearchWithSeveralMatchingSegmentIds(): void

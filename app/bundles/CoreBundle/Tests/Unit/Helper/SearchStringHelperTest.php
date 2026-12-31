@@ -115,6 +115,10 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         yield 'negated group term' => ['subject:(!beta)', 'beta', 1, 0];
         yield 'exact group term' => ['subject:(+beta)', 'beta', 0, 1];
         yield 'outer negation and inner exact' => ['subject:!(+beta)', 'beta', 1, 1];
+        yield 'nested group negations cancel' => ['subject:!(!beta)', 'beta', 0, 0];
+        yield 'prefix negation outside group' => ['!subject:(!beta)', 'beta', 0, 0];
+        yield 'nested exact negations cancel' => ['subject:!(+!beta)', 'beta', 0, 1];
+        yield 'quoted bang stays literal under outer negation' => ['subject:!"!beta"', '!beta', 1, 0];
         yield 'quoted literal' => ['subject:"!beta"', '!beta', 0, 0];
         yield 'unquoted command negation' => ['subject:!beta', 'beta', 1, 0];
         yield 'unquoted command exact' => ['subject:+beta', 'beta', 0, 1];
@@ -170,6 +174,31 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         yield 'quote closes at end' => ['segment:(first-list OR "second-list")'];
         yield 'space before parenthesis' => ['segment:(first-list OR "second-list" )'];
         yield 'trailing whitespace' => ['segment:(first-list OR "second-list") '];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('emptyQuotedCommandValues')]
+    public function testEmptyQuotedCommandRemainsAnExplicitMissingValue(string $query): void
+    {
+        $terms = SearchStringHelper::parseSearchString($query)->root;
+        $this->assertCount(1, $terms);
+        $term = $terms[0]->children[0] ?? $terms[0];
+        $this->assertSame('segment', $term->command);
+        $this->assertTrue($term->missingValue ?? false);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function emptyQuotedCommandValues(): iterable
+    {
+        yield 'explicit empty quotes' => ['segment:""'];
+        yield 'empty quoted scoped term' => ['segment:("")'];
+        yield 'whitespace quoted value' => ['segment:" "'];
+    }
+
+    public function testNestedNegationsInASingleGlobalGroupCancel(): void
+    {
+        $term = SearchStringHelper::parseSearchString('!(!beta)')->root[0];
+        $this->assertSame('beta', $term->string);
+        $this->assertSame(0, $term->not);
     }
 
     public function testNegativeGroup(): void

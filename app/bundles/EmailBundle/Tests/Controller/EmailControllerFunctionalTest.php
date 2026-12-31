@@ -1061,6 +1061,36 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'unscoped group' => ['(:!+30 OR subject:beta)'];
     }
 
+    #[DataProvider('nestedSingleGroupNegations')]
+    public function testSingleGroupNegationIsSeparateFromItsTerm(string $query, array $expected): void
+    {
+        $emails = [
+            $this->createEmail('double-group-first', 'beta', 'template', 'blank', 'Content'),
+            $this->createEmail('double-group-second', 'beta update', 'template', 'blank', 'Content'),
+            $this->createEmail('double-group-other', 'gamma', 'template', 'blank', 'Content'),
+        ];
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        foreach ($emails as $key => $email) {
+            if (in_array($key, $expected, true)) {
+                $this->assertStringContainsString($email->getName(), $crawler->text());
+            } else {
+                $this->assertStringNotContainsString($email->getName(), $crawler->text());
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string, list<int>}> */
+    public static function nestedSingleGroupNegations(): iterable
+    {
+        yield 'scoped double negation' => ['subject:!(!beta)', [0, 1]];
+        yield 'prefix outside group' => ['!subject:(!beta)', [0, 1]];
+        yield 'nested exact' => ['subject:!(+!beta)', [0]];
+        yield 'single outer negation control' => ['subject:!(+beta)', [1, 2]];
+        yield 'global group' => ['!(!beta)', [0, 1]];
+    }
+
     #[DataProvider('literalOperatorSearches')]
     public function testOperatorWordsInsideValuesRemainSearchable(string $query, string $subject): void
     {

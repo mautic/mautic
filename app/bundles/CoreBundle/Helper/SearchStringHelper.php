@@ -234,7 +234,19 @@ final class SearchStringHelper
                             }
                         }
 
-                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, !$neededParsing, null, [] !== $chars, '"' !== $c);
+                        $missingValue = !$neededParsing && '' !== $command
+                            && ('' === trim($string) || preg_match('/^"\s*"$/D', trim($string)));
+                        if ($missingValue) {
+                            $filters->{$baseName}[$keyCount]->missingValue = true;
+                            $this->addFilterCommand($filters, $filters->{$baseName}[$keyCount]);
+                        }
+                        $negateLeaf = !$neededParsing && !$missingValue && '"' !== $c && !empty($filters->{$baseName}[$keyCount]->not);
+                        if ($negateLeaf) {
+                            // Flattening one term must retain the group's NOT
+                            // separately from a NOT written inside that term.
+                            $filters->{$baseName}[$keyCount]->not = 0;
+                        }
+                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, !$neededParsing && !$missingValue, null, [] !== $chars, '"' !== $c, false, $negateLeaf);
 
                         break;
                     }
@@ -269,7 +281,8 @@ final class SearchStringHelper
         ?string $type = null,
         bool $setUpNext = true,
         bool $parseTermSyntax = true,
-        bool $parseCommandValueModifiers = false): void
+        bool $parseCommandValueModifiers = false,
+        bool $negateLeaf = false): void
     {
         if (!empty($type)) {
             $filters->{$baseName}[$keyCount]->type = ('OR' === $type || 'AND' === $type) ? strtolower($type) : 'and';
@@ -321,6 +334,10 @@ final class SearchStringHelper
                     $filters->{$baseName}[$keyCount]->not = 1;
                 }
                 $string = substr($string, $modifierLength);
+            }
+
+            if ($negateLeaf) {
+                $filters->{$baseName}[$keyCount]->not = (int) !$filters->{$baseName}[$keyCount]->not;
             }
 
             $filters->{$baseName}[$keyCount]->string = $string;
