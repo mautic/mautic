@@ -2,6 +2,7 @@
 
 namespace Mautic\CoreBundle\Controller;
 
+use ApiPlatform\Validator\Exception\ValidationException;
 use Mautic\ApiBundle\Helper\RequestHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
@@ -9,11 +10,13 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Log\DebugLoggerInterface;
+use Symfony\Component\Validator\ConstraintViolationListInterface;
 
 final class ExceptionController extends CommonController
 {
     public function showAction(Request $request, \Throwable $exception, ThemeHelper $themeHelper, ?DebugLoggerInterface $logger = null): JsonResponse|Response
     {
+        $rejectedFields = $exception instanceof ValidationException ? $this->getMessagesByField($exception->getConstraintViolationList()) : [];
         $exception      = FlattenException::createFromThrowable($exception, $exception->getCode(), $request->headers->all());
         $class          = $exception->getClass();
         $currentContent = $this->getAndCleanOutputBuffering((int) $request->headers->get('X-Php-Ob-Level', -1));
@@ -35,6 +38,7 @@ final class ExceptionController extends CommonController
         ) {
             $allowRealMessage =
                 'dev' === MAUTIC_ENV
+                || [] !== $rejectedFields
                 || str_contains($class, 'UnexpectedValueException')
                 || str_contains($class, 'NotFoundHttpException')
                 || str_contains($class, 'AccessDeniedHttpException');
@@ -54,6 +58,10 @@ final class ExceptionController extends CommonController
                     ],
                 ],
             ];
+
+            if ([] !== $rejectedFields) {
+                $dataArray['errors'][0]['details'] = $rejectedFields;
+            }
 
             if ('dev' == MAUTIC_ENV) {
                 $dataArray['trace'] = $exception->getTrace();
@@ -110,6 +118,21 @@ final class ExceptionController extends CommonController
                 'responseCode'    => $code,
             ]
         );
+    }
+
+    /**
+     * Returns the messages of every rejected field, in the format that the v1 API uses for the details of an error.
+     *
+     * @return array<string, string[]>
+     */
+    private function getMessagesByField(ConstraintViolationListInterface $violations): array
+    {
+        $messages = [];
+        foreach ($violations as $violation) {
+            $messages[$violation->getPropertyPath()][] = (string) $violation->getMessage();
+        }
+
+        return $messages;
     }
 
     private function getAndCleanOutputBuffering(?int $startObLevel): string|false
