@@ -120,6 +120,12 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         'postAction' => 'return',
     ];
 
+    private const INVALID_ACTION = [
+        'name'       => 'Post results to another form',
+        'type'       => 'form.repost',
+        'properties' => ['post_url' => 'https://example.com', 'failure_email' => 'not an address'],
+    ];
+
     /**
      * @param array<string, mixed> $payload
      * @param array<string, mixed> $expectedResponse
@@ -855,6 +861,64 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertNotEmpty($responseContent->errors, 'No errors were returned when trying to save an invalid form');
         $this->assertSame('Form Field ID 123 not found', $responseContent->errors[0]->message);
         $this->assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND, 'Return code must be 404.');
+    }
+
+    #[DataProvider('provideEditMethods')]
+    public function testRejectedEditKeepsTheFields(string $method): void
+    {
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', [
+            'name'   => 'Form with a rejected edit',
+            'fields' => [
+                ['label' => 'First name', 'type' => 'text'],
+                ['label' => 'Last name', 'type' => 'text'],
+            ],
+        ]);
+        $this->assertResponseStatusCodeSame(Response::HTTP_CREATED);
+        $form = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['form'];
+        $this->em->clear();
+
+        $this->client->request($method, "/api/forms/{$form['id']}/edit", [
+            'name'    => 'Changed form',
+            'fields'  => [['id' => $form['fields'][0]['id'], 'label' => 'Changed field', 'type' => 'text']],
+            'actions' => [self::INVALID_ACTION],
+        ]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $this->em->clear();
+        $savedForm = self::getContainer()->get(FormRepository::class)->find($form['id']);
+        $this->assertInstanceOf(Form::class, $savedForm);
+        $this->assertSame('Form with a rejected edit', $savedForm->getName());
+        $this->assertSame(['First name', 'Last name'], array_values($savedForm->getFields()->map(fn (Field $field): string => $field->getLabel())->toArray()));
+    }
+
+    /**
+     * @return iterable<string, string[]>
+     */
+    public static function provideEditMethods(): iterable
+    {
+        yield 'PATCH' => [Request::METHOD_PATCH];
+        yield 'PUT' => [Request::METHOD_PUT];
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    #[DataProvider('provideInvalidFieldsAndActions')]
+    public function testRejectedNewFormIsNotSaved(array $payload): void
+    {
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', ['name' => 'Rejected form'] + $payload);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $this->assertNull(self::getContainer()->get(FormRepository::class)->findOneBy(['name' => 'Rejected form']));
+    }
+
+    /**
+     * @return iterable<string, array<array<string, mixed>>>
+     */
+    public static function provideInvalidFieldsAndActions(): iterable
+    {
+        yield 'invalid field' => [['fields' => [['label' => 'Email', 'type' => 'text', 'mappedObject' => 'contact', 'mappedField' => 'unknown_field']]]];
+        yield 'invalid action' => [['actions' => [self::INVALID_ACTION]]];
     }
 
     public function testFormIsNotUnpublishedWhenEdited(): void
