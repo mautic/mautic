@@ -219,9 +219,24 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
     public static function opaqueColonValues(): iterable
     {
         yield 'signed timezone value' => ['(!+UTC:+03:00)', 'UTC:+03:00', 1];
+        yield 'modifier-only opaque value' => ['(!+UTC:+)', 'UTC:+', 1];
         yield 'empty prefix' => ['(+:30)', ':30', 0];
         yield 'negated empty prefix' => ['(!+:30)', ':30', 1];
         yield 'zero literal' => ['(+0)', '0', 0];
+    }
+
+    public function testModifierOnlySupportedValueIsFalse(): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+            ->onlyMethods(['isSupportedSearchCommand', 'addSearchCommandWhereClause', 'addCatchAllWhereClause'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturn(true);
+        $repository->expects($this->never())->method('addSearchCommandWhereClause');
+        $repository->expects($this->never())->method('addCatchAllWhereClause');
+        $term = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('segment:+')->root[0];
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        [$expression, $parameters] = $method->invoke($repository, $this->qb, $term);
+        $this->assertSame('1 = 0', (string) $expression);
+        $this->assertSame([], $parameters);
     }
 
     public function testUnsupportedExplicitCommandFallsBackWithinItsInheritedScope(): void

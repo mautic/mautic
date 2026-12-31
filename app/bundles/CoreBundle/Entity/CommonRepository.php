@@ -1889,7 +1889,13 @@ class CommonRepository extends ServiceEntityRepository
     private function getSearchFilterExpression($qb, \stdClass $filter): array
     {
         if ($filter->missingValue ?? false) {
-            return [$qb->expr()->eq(1, 0), []];
+            $command = $filter->command ?? '';
+            $value = $filter->string ?? '';
+            // Unsupported command:value syntax is still literal text. A lone
+            // value modifier must not lose that original spelling or match mode.
+            if (!isset($filter->literalCommandValue) || $this->isSupportedSearchCommand($command, $value)) {
+                return [$qb->expr()->eq(1, 0), []];
+            }
         }
 
         if (isset($filter->children)) {
@@ -1923,7 +1929,7 @@ class CommonRepository extends ServiceEntityRepository
             if (isset($filter->literalCommandValue)) {
                 $literal->not = $filter->commandPrefixNot;
                 $literal->strict = $filter->commandPrefixStrict;
-                unset($literal->literalCommandValue, $literal->commandPrefixNot, $literal->commandPrefixStrict);
+                unset($literal->literalCommandValue, $literal->commandPrefixNot, $literal->commandPrefixStrict, $literal->missingValue);
             }
             if (!empty($filter->inheritedCommand)) {
                 // Unsupported prefixes remain literal within the outer scope;

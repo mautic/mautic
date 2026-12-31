@@ -222,7 +222,7 @@ final class SearchStringHelper
 
                         // handle characters that support nesting
                         $neededParsing = false;
-                        if ('"' !== $c) {
+                        if ('"' !== $c && '' !== trim($string)) {
                             // check to see if the nested string needs to be parsed as well
                             foreach (array_merge($this->needsParsing, '' === $command ? [':'] : []) as $parseMe) {
                                 if (str_contains($string, $parseMe)) {
@@ -338,6 +338,12 @@ final class SearchStringHelper
 
             if ($negateLeaf) {
                 $filters->{$baseName}[$keyCount]->not = (int) !$filters->{$baseName}[$keyCount]->not;
+            }
+
+            if ('' === $string && '' !== $command) {
+                // A consumed modifier is a real, valueless predicate, not an
+                // unused next-term slot that trailing-whitespace cleanup may drop.
+                $filters->{$baseName}[$keyCount]->missingValue = true;
             }
 
             $filters->{$baseName}[$keyCount]->string = $string;

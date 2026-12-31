@@ -192,6 +192,20 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         yield 'explicit empty quotes' => ['segment:""'];
         yield 'empty quoted scoped term' => ['segment:("")'];
         yield 'whitespace quoted value' => ['segment:" "'];
+        yield 'empty negative group' => ['segment:!()'];
+        yield 'whitespace negative group' => ['segment:!( )'];
+        yield 'several whitespace negative group' => ['segment:!(   )'];
+    }
+
+    public function testModifierOnlyFinalCommandTermRemainsMissing(): void
+    {
+        foreach (['+', '!', '!+', '+!'] as $modifier) {
+            $terms = SearchStringHelper::parseSearchString('segment:(first-list AND '.$modifier.')')->root[0]->children;
+            $this->assertCount(2, $terms);
+            $this->assertSame('first-list', $terms[0]->string);
+            $this->assertSame('segment', $terms[1]->command);
+            $this->assertTrue($terms[1]->missingValue ?? false);
+        }
     }
 
     public function testNestedNegationsInASingleGlobalGroupCancel(): void
