@@ -56,6 +56,17 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $this->assertCount(4, $crawler->filter('.password-strength__segment'));
     }
 
+    public function testPasswordResetConfirmationNeedsAPassword(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/passwordresetconfirm');
+        $form    = $crawler->filter('form[name="passwordresetconfirm"]')->form(['passwordresetconfirm[identifier]' => 'admin']);
+
+        $crawler = $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('Password cannot be blank.', $crawler->filter('form[name="passwordresetconfirm"]')->text());
+    }
+
     public function testPasswordResetAction(): void
     {
         $crawler    = $this->client->request(Request::METHOD_GET, self::PASSWORD_RESET_URI);
