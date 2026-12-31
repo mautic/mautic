@@ -765,6 +765,39 @@ HTML;
         $this->assertSame(['link', 'archive{dwc=link'], $seen);
     }
 
+    public function testRecoveryCannotCreateTokensByJoiningAroundResolvedValues(): void
+    {
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead'])->getMock();
+        $rendered = [];
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
+            if (!in_array($name, ['known', 'phantom'], true)) {
+                return [];
+            }
+            $dwc = new DynamicContent();
+            $dwc->setSlotName($name);
+            $dwc->setIsCampaignBased(false);
+
+            return [$dwc];
+        });
+        $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static function (string $name) use (&$rendered): string {
+            $rendered[] = $name;
+
+            return strtoupper($name);
+        });
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<em>{dwc=known}</em><a href="%7Bdwc=phan%7Bdwc=known%7Dtom%7D">link</a>');
+        $event->expects($this->once())->method('setContent');
+        $subscriber->decodeTokens($event);
+        $this->assertSame(['known'], $rendered, 'Recovery must not render a phantom slot absent from the original values');
+    }
+
     public static function discoveryOnlyTokens(): iterable
     {
         yield 'incomplete encoded opener cannot cross elements' => ['<a href="%7Bdwc=broken">broken</a><a id="target" href="{dwc=link}">link</a><span title="tail%7D"></span>', null];

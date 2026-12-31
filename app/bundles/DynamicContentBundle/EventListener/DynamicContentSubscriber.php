@@ -216,10 +216,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $collisionContent = $content.implode('', $result);
         // Prefer complete known encoded names before recovering from an
         // incomplete opener. A valid name may itself contain opener-like text.
-        $encodedTokens = array_map(static fn (string $token): string => str_replace(['{', '}'], ['%7B', '%7D'], $token), array_keys($result));
-        usort($encodedTokens, static fn (string $left, string $right): int => strlen($right) <=> strlen($left));
-        $encodedPatterns = array_map(static fn (string $token): string => preg_quote($token, '/'), $encodedTokens);
-        $attributePattern = '/'.('' !== implode('|', $encodedPatterns) ? implode('|', $encodedPatterns).'|' : '').'\{dwc=([^}]*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D/i';
+        $attributePattern = $this->getDwcTokenPattern(array_keys($result));
         $attributes = $xpath->query('//@*');
         if (false !== $attributes) {
             foreach ($attributes as $attribute) {
@@ -291,10 +288,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
         // Resolve complete encoded names first. Only unresolved encoded text may
         // fall back to a later opener, without rendering either slot twice.
-        $encodedTokens = array_map(static fn (string $token): string => str_replace(['{', '}'], ['%7B', '%7D'], $token), array_keys($tokens));
-        usort($encodedTokens, static fn (string $left, string $right): int => strlen($right) <=> strlen($left));
-        $remaining = str_ireplace($encodedTokens, '', $content);
-        preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $this->getTokenDiscoveryContent($remaining, recoverEncodedOpeners: true), $fallback);
+        preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens)), $fallback);
         $unresolved = array_diff($fallback[0], $matches[0], array_keys($tokens));
         if ([] !== $unresolved) {
             $tokens += $this->dynamicContentHelper->findDwcTokens(implode(' ', $unresolved), $lead);
@@ -303,7 +297,25 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         return $tokens;
     }
 
-    private function getTokenDiscoveryContent(string $content, bool $recoverEncodedOpeners = false): string
+    /**
+     * @param list<string> $knownTokens
+     */
+    private function getDwcTokenPattern(array $knownTokens, bool $recoverEncodedOpeners = true): string
+    {
+        $encodedTokens = array_map(static fn (string $token): string => str_replace(['{', '}'], ['%7B', '%7D'], $token), $knownTokens);
+        usort($encodedTokens, static fn (string $left, string $right): int => strlen($right) <=> strlen($left));
+        $encodedPatterns = array_map(static fn (string $token): string => preg_quote($token, '/'), $encodedTokens);
+        $prefix = [] !== $encodedPatterns ? implode('|', $encodedPatterns).'|' : '';
+
+        return '/'.$prefix.($recoverEncodedOpeners
+            ? '\{dwc=([^}]*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D'
+            : '\{dwc=([^}]*)\}|%7Bdwc=([^}]*?)%7D').'/i';
+    }
+
+    /**
+     * @param list<string> $resolvedTokens
+     */
+    private function getTokenDiscoveryContent(string $content, bool $recoverEncodedOpeners = false, array $resolvedTokens = []): string
     {
         // Discover each actual text/attribute value independently: an incomplete
         // opener cannot consume markup or a complete token in another node.
@@ -315,11 +327,21 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             return '';
         }
         foreach ($nodes as $node) {
-            $pattern = $recoverEncodedOpeners
-                ? '/\{dwc=([^}]*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D/i'
-                : '/\{dwc=([^}]*)\}|%7Bdwc=([^}]*?)%7D/i';
+            $pattern = $this->getDwcTokenPattern($resolvedTokens, $recoverEncodedOpeners);
             preg_match_all($pattern, $node->nodeValue, $matches, PREG_SET_ORDER);
             foreach ($matches as $match) {
+                $resolved = false;
+                foreach ($resolvedTokens as $token) {
+                    if (0 === strcasecmp($match[0], str_replace(['{', '}'], ['%7B', '%7D'], $token))) {
+                        $resolved = true;
+                        break;
+                    }
+                }
+                if ($resolved) {
+                    // Consume the original span without deleting it or joining
+                    // surrounding text into a token that was never present.
+                    continue;
+                }
                 // Literal names retain their percent escapes byte-for-byte.
                 $tokens[] = str_starts_with($match[0], '{') ? $match[0] : '{dwc='.str_ireplace('%7B', '{', $match[2]).'}';
             }
