@@ -1257,7 +1257,7 @@ class CommonRepository extends ServiceEntityRepository
         $ormQb = $q instanceof QueryBuilder;
         $exprFunc = !$ormQb && $filter->not ? 'notLike' : 'like';
         $expr = $q instanceof DbalQueryBuilder
-            ? ($filter->not ? $q->expr()->and(null) : $q->expr()->or(null))
+            ? ($filter->not ? $q->expr()->and(null) : $q->expr()->or(null)) // @phpstan-ignore argument.type, argument.type (DBAL 3 discards null parts to create an empty mutable composite.)
             : $q->expr()->orX();
         foreach ($columns as $col) {
             $comparison = $q->expr()->{$exprFunc}($col, ":{$unique}");
