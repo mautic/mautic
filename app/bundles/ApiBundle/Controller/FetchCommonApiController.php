@@ -474,7 +474,7 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
         // Set errors
         if ($idHelper->hasErrors()) {
             foreach ($idHelper->getErrors() as $key => $error) {
-                $this->setBatchError($key, $error, Response::HTTP_BAD_REQUEST, $errors);
+                $this->setBatchItemError($key, $error, Response::HTTP_BAD_REQUEST, $errors);
             }
         }
 
@@ -654,11 +654,35 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     }
 
     /**
+     * Sets the error of a batch item whose key can also be text. setBatchError() takes only whole numbers, and it keeps its
+     * signature because plugins can override it.
+     *
      * @param array<int|string, array<string|int>> $errors
-     * @param E|null                               $entity
      * @param array<int|string, E|null>            $entities
+     * @param E|null                               $entity
      */
-    protected function setBatchError(int|string $key, string $msg, int $code, array &$errors, array &$entities = [], ?object $entity = null): void
+    protected function setBatchItemError(int|string $key, string $message, int $code, array &$errors, array &$entities = [], ?object $entity = null): void
+    {
+        if (is_int($key)) {
+            $this->setBatchError($key, $message, $code, $errors, $entities, $entity);
+
+            return;
+        }
+
+        $itemErrors   = [];
+        $itemEntities = [];
+        $this->setBatchError(0, $message, $code, $itemErrors, $itemEntities, $entity);
+
+        $errors[$key] = $itemErrors[0];
+        unset($entities[$key]);
+    }
+
+    /**
+     * @param array<int, array<string|int>> $errors
+     * @param E|null                        $entity
+     * @param array<int, E|null>            $entities
+     */
+    protected function setBatchError(int $key, string $msg, int $code, array &$errors, array &$entities = [], ?object $entity = null): void
     {
         unset($entities[$key]);
         if ($entity) {
