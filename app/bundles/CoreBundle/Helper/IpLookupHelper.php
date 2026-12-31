@@ -276,6 +276,7 @@ class IpLookupHelper implements ResetInterface
     public function reset(): void
     {
         self::$ipAddresses = [];
+        $this->realIp = null;
     }
 
     protected function getClientIpFromProxyList($ip)

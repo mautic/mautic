@@ -455,6 +455,8 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($helper->isRequestTrackableForRequest($request, false));
     }
 
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
     public function testAcceptedQueuedHitReusesRealAddressAcrossWorkerResets(): void
     {
         $repository = $this->createMock(IpAddressRepository::class);
@@ -528,6 +530,8 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($address, $helper->getIpAddressForRequest($request, $checkDeviceDetector));
     }
 
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
     public function testLiveMailProxyPolicyDoesNotLeakIntoTheNextCheck(): void
     {
         $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142']);
@@ -540,6 +544,8 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($helper->getIpAddressForRequest($request)->isTrackable());
     }
 
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
     public function testRelaxedEmailAddressLookupDoesNotChangeNormalTrackability(): void
     {
         $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142']);
@@ -566,6 +572,8 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($helper->isRequestTrackableForRequest($request, false));
     }
 
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
     public function testLiveAddressOverrideExceptionRestoresTheDetectorPolicy(): void
     {
         $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142']);

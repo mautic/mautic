@@ -27,6 +27,8 @@ use Symfony\Component\Messenger\Worker;
 
 final class EmailHitIpLookupResetTest extends TestCase
 {
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
     #[DataProvider('provideWorkerResetPolicy')]
     public function testTheNextMessageDoesNotInheritTheMailProxyPolicy(bool $resetBetweenMessages): void
     {
@@ -36,10 +38,14 @@ final class EmailHitIpLookupResetTest extends TestCase
         $repository->method('__call')->with('findOneByIpAddress')->willReturn(null);
         $repository->expects($this->once())->method('saveEntity');
         $stack  = new RequestStack();
-        $helper = new IpLookupHelper($stack, $repository, $this->createStub(CoreParametersHelper::class), $factory);
+        $parameters = $this->createStub(CoreParametersHelper::class);
+        $parameters->method('get')->willReturnMap([['anonymize_ip', null, true]]);
+        $helper = new IpLookupHelper($stack, $repository, $parameters, $factory);
         $helper->reset();
         $decisions = [];
-        $handler   = static function (EmailHitNotification $message) use ($stack, $helper, &$decisions): void {
+        $rawAddressesBeforeMessage = [];
+        $handler   = static function (EmailHitNotification $message) use ($stack, $helper, &$decisions, &$rawAddressesBeforeMessage): void {
+            $rawAddressesBeforeMessage[] = $helper->getRealIp();
             $request = $message->getRequest();
             $stack->push($request);
 
@@ -73,6 +79,7 @@ final class EmailHitIpLookupResetTest extends TestCase
         try {
             $worker->run(['sleep' => 0]);
             $this->assertSame([true, false], $decisions);
+            $this->assertSame([null, $resetBetweenMessages ? null : '81.2.69.142'], $rawAddressesBeforeMessage);
             $this->assertCount(2, $transport->getAcknowledged());
             $this->assertCount(0, $transport->getRejected());
         } finally {
