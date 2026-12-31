@@ -1,7 +1,196 @@
 /**
  * Content normalization helpers for GrapesJS CKEditor.
  */
+export const isUsableFontFamily = (value) => {
+  const normalized = `${value || ''}`.replace(/!\s*important\s*$/i, '').trim().toLowerCase();
+
+  return Boolean(
+    normalized && !['inherit', 'initial', 'unset', 'revert', 'revert-layer'].includes(normalized)
+  );
+};
+
 export const normalizationMixin = {
+  /**
+   * MJML's inline-CSS parser treats &quot; inside a style value as a CSS
+   * delimiter. Use equivalent single-quoted font strings before HTML export,
+   * preserving family whitespace, escapes, priority and all other declarations.
+   */
+  normalizeFontFamilyQuotesForExport(html) {
+    if (typeof html !== 'string' || !/font-family\s*:/i.test(html)) return html;
+    const implementation = this.frameDoc?.implementation ||
+      (typeof document !== 'undefined' ? document.implementation : null);
+    if (!implementation?.createHTMLDocument) return html;
+    const doc = implementation.createHTMLDocument('');
+    doc.body.innerHTML = html;
+    let changed = false;
+    doc.querySelectorAll('[style]').forEach((element) => {
+      const css = element.getAttribute('style');
+      const declarations = [];
+      let start = 0;
+      let quote = '';
+      let comment = false;
+      const blocks = [];
+      const closingBlocks = { '(': ')', '[': ']', '{': '}' };
+      for (let i = 0; i < css.length; i++) {
+        const char = css[i];
+        if (comment) {
+          if (char === '*' && css[i + 1] === '/') { comment = false; i++; }
+          continue;
+        }
+        if (quote) {
+          if (char === '\\') i++;
+          else if (char === quote) quote = '';
+          continue;
+        }
+        if (char === '\\') { i++; continue; }
+        if (char === '/' && css[i + 1] === '*') { comment = true; i++; }
+        else if (char === '"' || char === "'") quote = char;
+        else if (char === '(' && /(?:^|[^\w-])url$/i.test(css.slice(0, i)) && !/^\s*['"]/.test(css.slice(i + 1))) {
+          // Unquoted URL tokens may contain braces and semicolons. Their
+          // closing parenthesis, not nested CSS blocks, ends this value.
+          while (++i < css.length) {
+            if (css[i] === '\\') i++;
+            else if (css[i] === ')') break;
+          }
+        }
+        else if (closingBlocks[char]) blocks.push(closingBlocks[char]);
+        else if (blocks[blocks.length - 1] === char) blocks.pop();
+        else if (char === ';' && blocks.length === 0) {
+          declarations.push(css.slice(start, i));
+          start = i + 1;
+        }
+      }
+      declarations.push(css.slice(start));
+      const normalized = declarations.map((declaration) => {
+        const match = /^(\s*font-family\s*:\s*)([\s\S]*)$/i.exec(declaration);
+        if (!match) return declaration;
+        const value = match[2].replace(/\/\*[\s\S]*?\*\/|'(?:\\[\s\S]|[^'\\])*'|\\[\s\S]|"((?:\\[\s\S]|[^"\\])*)"/g, (string, family) => {
+          if (family === undefined) return string;
+          const escaped = family.replace(/\\[\s\S]|'/g, (token) => {
+            if (token === '\\"') return '\\22 ';
+            return token === "'" ? '\\27 ' : token;
+          });
+          return `'${escaped}'`;
+        });
+        return match[1] + value;
+      }).join(';');
+      if (normalized !== css) {
+        element.setAttribute('style', normalized);
+        changed = true;
+      }
+    });
+    return changed ? doc.body.innerHTML : html;
+  },
+
+  /**
+   * Fills a missing font family on homogeneous block content when the
+   * remaining blocks all use the same explicit family.
+   *
+   * Clipboard HTML commonly contains the first line as an unstyled paragraph
+   * followed by paragraphs with an inline font family. In an email builder the
+   * unstyled paragraph then inherits the theme font while the rest keeps the
+   * clipboard font. Do not normalize mixed typography: more than one explicit
+   * family means the difference is intentional or cannot be determined safely.
+   *
+   * @param {string} html
+   * @returns {string}
+   */
+  normalizeHomogeneousBlockFontFamilies(html) {
+    if (typeof html !== 'string' || html.indexOf('font-family') === -1) {
+      return html;
+    }
+
+    const implementation =
+      (this.frameDoc && this.frameDoc.implementation) ||
+      (typeof document !== 'undefined' ? document.implementation : null);
+    if (!implementation || typeof implementation.createHTMLDocument !== 'function') {
+      return html;
+    }
+
+    const workingDocument = implementation.createHTMLDocument('');
+    workingDocument.body.innerHTML = html;
+
+    const blocks = Array.from(workingDocument.body.children || []);
+    const blockTags = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+    if (
+      blocks.length < 2 ||
+      blocks.some((element) => !blockTags.has(`${element.tagName || ''}`.toLowerCase()))
+    ) {
+      return html;
+    }
+
+    const blockTagNames = new Set(blocks.map((element) => `${element.tagName || ''}`.toLowerCase()));
+    if (blockTagNames.size !== 1) {
+      return html;
+    }
+
+    const descriptors = blocks.map((element) => {
+      const candidates = [];
+      const directValue = element.style.getPropertyValue('font-family').trim();
+      if (isUsableFontFamily(directValue)) {
+        candidates.push({
+          value: directValue,
+          priority: element.style.getPropertyPriority('font-family') || '',
+        });
+      }
+
+      element.querySelectorAll('[style]').forEach((descendant) => {
+        const value = descendant.style.getPropertyValue('font-family').trim();
+        if (isUsableFontFamily(value)) {
+          candidates.push({
+            value,
+            priority: descendant.style.getPropertyPriority('font-family') || '',
+          });
+        }
+      });
+
+      const familiesInBlock = new Set(
+        candidates.map(({ value }) => value.toLowerCase())
+      );
+      if (familiesInBlock.size > 1) {
+        return { conflict: true };
+      }
+
+      const source = candidates[0];
+      if (!source) {
+        return null;
+      }
+
+      return {
+        descriptor: {
+          normalized: source.value.toLowerCase(),
+          value: source.value,
+          priority: source.priority,
+        },
+      };
+    });
+
+    if (descriptors.some((descriptor) => descriptor?.conflict)) {
+      return html;
+    }
+
+    const usableDescriptors = descriptors.filter(Boolean).map(({ descriptor }) => descriptor);
+
+    const families = new Set(usableDescriptors.map((descriptor) => descriptor.normalized));
+    const everyBlockHasDirectFamily = blocks.every((element) =>
+      element.style.getPropertyValue('font-family').trim() !== ''
+    );
+    if (families.size !== 1 || everyBlockHasDirectFamily) {
+      return html;
+    }
+
+    const source = usableDescriptors[0];
+    blocks.forEach((element) => {
+      if (element.style.getPropertyValue('font-family').trim() !== '') {
+        return;
+      }
+
+      element.style.setProperty('font-family', source.value, source.priority);
+    });
+
+    return workingDocument.body.innerHTML;
+  },
+
   /**
    * Gets the inline text color from an element.
    *
