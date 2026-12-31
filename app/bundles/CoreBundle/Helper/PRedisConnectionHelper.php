@@ -11,6 +11,7 @@ use Predis\Client;
 use Predis\Cluster\ClusterStrategy;
 use Predis\Connection\Cluster\PredisCluster;
 use Predis\Connection\Cluster\RedisCluster;
+use Predis\Connection\Parameters;
 use Predis\Connection\Replication\SentinelReplication;
 
 /**
@@ -22,6 +23,9 @@ final class PRedisConnectionHelper
      * Transform the redis url config key into an array if needed
      * If possible also resolve the configured redis hostname to multiple IP addresses.
      *
+     * Predis reads the address itself, so each IP address keeps the password, the database and the other settings in it.
+     * An address without a hostname, for example of a socket, stays as it is.
+     *
      * @param mixed $configuredUrls a string or an array of redis endpoints to connect to
      */
     public static function getRedisEndpoints($configuredUrls): iterable
@@ -30,24 +34,19 @@ final class PRedisConnectionHelper
             // assume arrays are already in the correct format
             return $configuredUrls;
         }
-        $parsed = parse_url($configuredUrls);
-        if (!$parsed) {
-            return [$configuredUrls];
-        }
 
         // resolve hostnames ahead of time to support dns records with multiple ip addresses
         // we need to provide each one to predis separately or it will just use a single one
-        $resolvedArray = gethostbynamel($parsed['host']);
-        if (!$resolvedArray) {
+        $hostname    = parse_url($configuredUrls, PHP_URL_HOST);
+        $ipAddresses = $hostname ? gethostbynamel($hostname) : false;
+        if (!$ipAddresses) {
             return [$configuredUrls];
         }
 
-        // this will return an array of associative arrays which is supported by Predis
-        return array_map(function ($i) use ($parsed): array {
-            $parsed['host'] = $i;
+        $parameters = Parameters::parse($configuredUrls);
 
-            return $parsed;
-        }, $resolvedArray);
+        // this will return an array of associative arrays which is supported by Predis
+        return array_map(static fn (string $ipAddress): array => array_merge($parameters, ['host' => $ipAddress]), $ipAddresses);
     }
 
     /**
