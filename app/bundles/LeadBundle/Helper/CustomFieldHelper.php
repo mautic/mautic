@@ -190,7 +190,7 @@ final class CustomFieldHelper
         $numericContexts = [];
         foreach ($starts[0] as [$word, $offset]) {
             $rawPrefix = substr($value, 0, $offset);
-            if ('@' !== $word && preg_match('/(?:^|\s)[+-]?\d+\s*$/D', $rawPrefix)) {
+            if ('@' !== $word && preg_match('/(?:^|[\s,.])[+-]?\d+\s*$/D', $rawPrefix)) {
                 $word = strtolower($word);
                 if (!array_key_exists($word, $numericContexts)) {
                     $one = date_parse('1200 '.$word);
