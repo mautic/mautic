@@ -12,6 +12,7 @@ use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\StageBundle\Entity\Stage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -127,6 +128,84 @@ final class ExportHelperTest extends TestCase
         unlink($zipFilePath);
     }
 
+    public function testWriteToZipFileUsesSeparateFileForEachExport(): void
+    {
+        $firstZipFilePath  = $this->exportHelper->writeToZipFile('{"export":"first"}', [], '');
+        $this->filePaths[] = $firstZipFilePath;
+        $secondZipFilePath = $this->exportHelper->writeToZipFile('{"export":"second"}', [], '');
+        $this->filePaths[] = $secondZipFilePath;
+
+        $this->assertNotSame($firstZipFilePath, $secondZipFilePath);
+        $this->assertSame('{"export":"first"}', file_get_contents('zip://'.$firstZipFilePath.'#entity_data.json'));
+        $this->assertSame('{"export":"second"}', file_get_contents('zip://'.$secondZipFilePath.'#entity_data.json'));
+    }
+
+    public function testWriteToZipFileIsOnlyReadableByOwnerInTemporaryDirectory(): void
+    {
+        $previousUmask = umask(0022);
+
+        try {
+            $zipFilePath       = $this->exportHelper->writeToZipFile('{}', [], '');
+            $this->filePaths[] = $zipFilePath;
+
+            $this->assertSame(0600, fileperms($zipFilePath) & 0777);
+            $this->assertSame(0022, umask());
+        } finally {
+            umask($previousUmask);
+        }
+    }
+
+    public function testWriteToZipFileFailsIfDirectoryDoesNotExist(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Could not save');
+
+        $this->exportHelper->writeToZipFile('{}', [], sys_get_temp_dir().'/missing_'.bin2hex(random_bytes(8)));
+    }
+
+    #[DataProvider('unusableAssetProvider')]
+    public function testWriteToZipFileFailsWithoutLeavingFilesBehind(string $assetPath, string $expectedMessage, bool $warningsAsExceptions): void
+    {
+        $customDir = sys_get_temp_dir().'/export_test_'.bin2hex(random_bytes(8));
+        mkdir($customDir);
+
+        if ($warningsAsExceptions) {
+            // Mautic does this in dev mode, also for warnings suppressed with @.
+            set_error_handler(static fn (int $level, string $message, string $file, int $line): bool => throw new \ErrorException($message, 0, $level, $file, $line));
+        }
+
+        $message = null;
+        try {
+            $this->exportHelper->writeToZipFile('{}', [$assetPath], $customDir);
+        } catch (\RuntimeException $exception) {
+            $message = $exception->getMessage();
+        } finally {
+            if ($warningsAsExceptions) {
+                restore_error_handler();
+            }
+        }
+
+        $remainingFiles = glob($customDir.'/*');
+        (new Filesystem())->remove($customDir);
+
+        $this->assertStringContainsString($expectedMessage, (string) $message);
+        $this->assertSame([], $remainingFiles);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function unusableAssetProvider(): iterable
+    {
+        // A directory can be added, but then saving the ZIP fails.
+        yield 'ZIP cannot be saved' => [__DIR__, 'Could not save', false];
+        yield 'ZIP cannot be saved in dev mode' => [__DIR__, 'Could not save', true];
+
+        // file_exists() supports the file:// prefix, but ZipArchive::addFile() does not.
+        yield 'asset cannot be added' => ['file://'.__FILE__, 'Could not add the asset', false];
+        yield 'asset cannot be added in dev mode' => ['file://'.__FILE__, 'Could not save', true];
+    }
+
     public function testWriteToZipFileIncludesAssetsWithCustomPath(): void
     {
         $filesystem = new Filesystem();
@@ -144,11 +223,6 @@ final class ExportHelperTest extends TestCase
         $assetList  = [$assetFilePath1, $assetFilePath2];
         $jsonOutput = json_encode(['key' => 'value']);
 
-        // Pre-create entity_data.json to trigger unlink in method
-        $jsonFilePath = sprintf('%s/entity_data.json', $customDir);
-        file_put_contents($jsonFilePath, 'Old content');
-        $this->assertFileExists($jsonFilePath);
-
         // Call the method with custom path
         $zipFilePath = $this->exportHelper->writeToZipFile($jsonOutput, $assetList, $customDir);
 
@@ -164,7 +238,7 @@ final class ExportHelperTest extends TestCase
         $this->assertNotFalse($zip->locateName('assets/'.basename($assetFilePath2)));
 
         $zip->close();
-        $this->assertFileDoesNotExist($jsonFilePath);
+        $this->assertSame([$zipFilePath], glob($customDir.'/*'), 'Only the ZIP file should be created.');
 
         // Clean up using Symfony Filesystem
         $filesystem->remove([$assetFilePath1, $assetFilePath2, $zipFilePath, $customDir]);

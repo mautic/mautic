@@ -34,6 +34,24 @@ final class CleanupExportedFilesCommandFunctionalTest extends MauticMysqlTestCas
         $this->assertFileDoesNotExist($filePath);
     }
 
+    public function testCleanupUsesTheModificationTime(): void
+    {
+        $oldFile = '/tmp/contacts_export_old_'.uniqid().'.csv';
+        $newFile = '/tmp/contacts_export_new_'.uniqid().'.csv';
+        touch($oldFile, strtotime('-8 days'));
+        touch($newFile, strtotime('-6 days'));
+
+        try {
+            $this->testSymfonyCommand(CleanupExportedFilesCommand::COMMAND_NAME, ['cleanupAfterDays' => 7]);
+
+            $this->assertFileDoesNotExist($oldFile);
+            $this->assertFileExists($newFile);
+        } finally {
+            @unlink($oldFile);
+            @unlink($newFile);
+        }
+    }
+
     private function exportContactToCsvFile(): string
     {
         $this->createContacts();
