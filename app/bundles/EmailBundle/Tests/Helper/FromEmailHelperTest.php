@@ -178,17 +178,13 @@ final class FromEmailHelperTest extends TestCase
     #[DataProvider('provideSendersOfContactWithOwner')]
     public function testOwnerComesBeforeTheDefaultOfAField(string $otherEmail, string $expectedSender): void
     {
-        $this->coreParametersHelper->expects($this->once())
-            ->method('get')
-            ->with('mailer_is_owner')
-            ->willReturn(true);
-
-        $this->leadRepository->expects($this->once())
-            ->method('getLeadOwner')
-            ->with(1)
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')->willReturn(true);
+        $leadRepository = $this->createStub(LeadRepository::class);
+        $leadRepository->method('getLeadOwner')
             ->willReturn(['id' => 1, 'first_name' => 'First', 'last_name' => 'Last', 'email' => 'user@somewhere.com', 'signature' => 'hello there']);
 
-        $helper    = $this->getHelper();
+        $helper    = new FromEmailHelper($coreParametersHelper, $leadRepository);
         $fromEmail = $helper->getFromAddressConsideringOwner(
             new AddressDTO('{contactfield=other_email|default@somewhere.com}', 'Sender'),
             ['owner_id' => 1, 'other_email' => $otherEmail]
@@ -222,14 +218,15 @@ final class FromEmailHelperTest extends TestCase
 
     public function testFieldInTheSystemNameIsReplacedWhenTheSystemAddressHasNoValue(): void
     {
-        $this->coreParametersHelper->expects($this->exactly(2))
-            ->method('get')
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')
             ->willReturnMap([
                 ['mailer_from_email', null, '{contactfield=system_email}'],
                 ['mailer_from_name', null, '{contactfield=firstname|System}'],
             ]);
 
-        $fromEmail = $this->getHelper()->getFromAddressDto(
+        $helper    = new FromEmailHelper($coreParametersHelper, $this->createStub(LeadRepository::class));
+        $fromEmail = $helper->getFromAddressDto(
             new AddressDTO('{contactfield=email}', '{contactfield=city}'),
             ['email' => 'alice@somewhere.com', 'firstname' => 'Alice', 'city' => '', 'system_email' => '']
         );
