@@ -202,6 +202,16 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
             ['fromAddress' => '{contactfield=sender_email|info@example.com}', 'senderEmail' => null, 'fromName' => 'Sender', 'useOwnerAsMailer' => true],
             ['one@example.com' => 'Sender <info@example.com>', 'three@example.com' => self::OWNER, 'two@example.com' => 'Sender <info@example.com>'],
         ];
+        yield 'the owner or the system sender replaces a field whose value is no email address' => [
+            $system,
+            ['fromAddress' => '{contactfield=sender_email|info@example.com}', 'senderEmail' => 'no address', 'fromName' => 'Sender', 'useOwnerAsMailer' => true],
+            ['one@example.com' => 'System <system@example.com>', 'three@example.com' => self::OWNER, 'two@example.com' => 'System <system@example.com>'],
+        ];
+        yield 'the system sender replaces a field whose value is no email address' => [
+            $system,
+            ['fromAddress' => '{contactfield=sender_email|info@example.com}', 'senderEmail' => 'no address', 'fromName' => 'Sender'],
+            ['one@example.com' => 'System <system@example.com>', 'three@example.com' => 'System <system@example.com>', 'two@example.com' => 'System <system@example.com>'],
+        ];
         yield 'the owner comes before a field in the name' => [
             $system,
             ['fromAddress' => 'sender@example.com', 'fromName' => '{contactfield=firstname}', 'useOwnerAsMailer' => true],

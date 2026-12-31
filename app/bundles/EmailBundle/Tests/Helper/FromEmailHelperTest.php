@@ -206,6 +206,17 @@ final class FromEmailHelperTest extends TestCase
         $this->assertNull($helper->getLastOwnerEmail());
     }
 
+    public function testSystemSenderReplacesAFieldThatGivesNoEmailAddressWithoutAnOwner(): void
+    {
+        $helper = $this->createHelperWithoutOwners();
+        $helper->setDefaultFrom(new AddressDTO('system@somewhere.com', 'System'));
+        $sender  = new AddressDTO('{contactfield=other_email|default@somewhere.com}', 'Sender');
+        $contact = ['owner_id' => 1, 'other_email' => 'Madrid'];
+
+        $this->assertSame(['system@somewhere.com' => 'System'], $helper->getFromAddressDto($sender, $contact)->getAddressArray());
+        $this->assertSame(['system@somewhere.com' => 'System'], $helper->getFromAddressConsideringOwner($sender, $contact)->getAddressArray());
+    }
+
     public function testFieldInTheSystemNameIsReplacedWhenTheSystemAddressHasNoValue(): void
     {
         $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
