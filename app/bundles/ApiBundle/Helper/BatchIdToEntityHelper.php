@@ -3,6 +3,7 @@
 namespace Mautic\ApiBundle\Helper;
 
 use Mautic\CoreBundle\Helper\CsvHelper;
+use Mautic\LeadBundle\Entity\Lead;
 
 final class BatchIdToEntityHelper
 {
@@ -50,6 +51,7 @@ final class BatchIdToEntityHelper
      * The issue this solves is the response should match the format given by the request. If the request had associative keys, the response
      * will return with associative keys (json object). If the request was a sequential numeric array starting with 0, the response will
      * be a simple array (json array).
+     * An item without an ID, or with an ID that does not exist, has no entity under its key.
      */
     public function orderByOriginalKey(array $entities): array
     {
@@ -66,20 +68,21 @@ final class BatchIdToEntityHelper
 
         $orderedEntities = [];
         foreach ($this->ids as $key => $id) {
+            $originalKey = $this->originalKeys[$key];
+
             if (!isset($entitiesKeyedById[$id])) {
-                $hasPreviousId = array_filter(
+                $mergedContacts = array_filter(
                     $entities,
-                    fn ($entity): bool => $id == $entity->getPreviousId()
+                    fn ($entity): bool => $entity instanceof Lead && 0 !== $entity->getPreviousId() && $id == $entity->getPreviousId()
                 );
 
-                if ([] !== $hasPreviousId) {
-                    $orderedEntities[$key] = array_shift($hasPreviousId);
+                if ([] !== $mergedContacts) {
+                    $orderedEntities[$originalKey] = array_shift($mergedContacts);
                 }
 
                 continue;
             }
 
-            $originalKey                   = $this->originalKeys[$key];
             $orderedEntities[$originalKey] = $entitiesKeyedById[$id];
         }
 
@@ -130,12 +133,12 @@ final class BatchIdToEntityHelper
     private function extractIdsFromParams(array $parameters): void
     {
         $this->isAssociative = $this->isAssociativeArray($parameters);
-        $this->originalKeys  = array_keys($parameters);
 
         // [1,2,3]
         $firstKey            = array_key_first($parameters);
         if (!is_array($parameters[$firstKey])) {
-            $this->ids = array_values($parameters);
+            $this->ids          = array_values($parameters);
+            $this->originalKeys = array_keys($parameters);
 
             return;
         }
@@ -149,7 +152,8 @@ final class BatchIdToEntityHelper
                 continue;
             }
 
-            $this->ids[] = $params[$this->idKey];
+            $this->ids[]          = $params[$this->idKey];
+            $this->originalKeys[] = $key;
         }
     }
 
