@@ -960,6 +960,26 @@ HTML;
         $this->assertSame($names, $rendered);
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('escapedTokenExamples')]
+    public function testEscapedExamplesDoNotActivateDwc(string $content): void
+    {
+        $this->dynamicContentHelper->expects($this->never())->method('findDwcTokens');
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->with($content);
+        $this->subscriber->decodeTokens($event);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function escapedTokenExamples(): iterable
+    {
+        yield 'decimal example' => ['<pre>&#123;dwc=link&#125;</pre>'];
+        yield 'hexadecimal example' => ['<pre>&#x7B;dwc=link&#x7D;</pre>'];
+        yield 'named example' => ['<pre>&lbrace;dwc=link&rbrace;</pre>'];
+        yield 'encoded text is not an attribute' => ['<p>%7Bdwc=link%7D</p><pre>&#123;dwc=link&#125;</pre>'];
+    }
+
     public function testTokenFreePageRetainsInsertedSlotMarkup(): void
     {
         $this->dynamicContentHelper->method('getDynamicContentForLead')->willReturn('<strong id="inserted">Plain &amp; safe</strong>');

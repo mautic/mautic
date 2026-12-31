@@ -155,12 +155,38 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             return;
         }
 
+        $hasLiteralOpener = str_contains($content, '{dwc=');
+        if (!$hasLiteralOpener && false === stripos($content, '%7Bdwc=') && false === stripos($content, 'data-slot')) {
+            $event->setContent($content);
+
+            return;
+        }
+
         // replace slots
         $dom = new \DOMDocument('1.0', 'utf-8');
         $dom->loadHTML(mb_encode_numericentity($content, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8'), LIBXML_NOERROR);
         $xpath = new \DOMXPath($dom);
 
         $contentSlots = $xpath->query('//*[@data-slot="dwc"]');
+        if (!$hasLiteralOpener && 0 === $contentSlots->length) {
+            // Parsing decodes HTML-escaped examples into literal braces. They
+            // must not activate DWC; encoded tokens activate only in attributes.
+            $hasEncodedAttribute = false;
+            $attributes = $xpath->query('//@*');
+            if (false !== $attributes) {
+                foreach ($attributes as $attribute) {
+                    if (preg_match('/%7Bdwc=[^}]*?%7D/i', $attribute->nodeValue)) {
+                        $hasEncodedAttribute = true;
+                        break;
+                    }
+                }
+            }
+            if (!$hasEncodedAttribute) {
+                $event->setContent($content);
+
+                return;
+            }
+        }
 
         for ($i = 0; $i < $contentSlots->length; ++$i) {
             $slot = $contentSlots->item($i);
