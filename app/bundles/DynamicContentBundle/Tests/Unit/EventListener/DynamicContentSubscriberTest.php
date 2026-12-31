@@ -980,6 +980,59 @@ HTML;
         yield 'encoded text is not an attribute' => ['<p>%7Bdwc=link%7D</p><pre>&#123;dwc=link&#125;</pre>'];
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('mixedEscapedExamples')]
+    public function testEscapedExampleKeepsItsOriginBesideRealContent(string $content, ?string $slotContent = null, string $example = 'real', string $replacement = 'https://example.com/real'): void
+    {
+        $rendered = [];
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead'])->getMock();
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
+            $dwc = new DynamicContent();
+            $dwc->setSlotName($name);
+            $dwc->setIsCampaignBased(false);
+
+            return [$dwc];
+        });
+        $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static function (string $name) use (&$rendered, $replacement): string {
+            $rendered[] = $name;
+
+            return $replacement;
+        });
+        $helper->method('getDynamicContentForLead')->willReturn($slotContent ?? '');
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output) use ($example, $replacement): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR);
+            self::assertSame('{dwc='.$example.'}', html_entity_decode($dom->getElementById('example')->textContent, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            self::assertSame($replacement, $dom->getElementById('real')->getAttribute('href'));
+            if ($preserve = $dom->getElementById('preserve')) {
+                self::assertSame('MAUTIC_DWC_OPAQUE_0_escaped_0__', $preserve->textContent);
+            }
+        });
+        $subscriber->decodeTokens($event);
+        $this->assertSame(['real'], $rendered, 'The escaped example must not render or count another slot');
+    }
+
+    /** @return iterable<string, array{string, ?string, string, string}|array{string}|array{string, string}> */
+    public static function mixedEscapedExamples(): iterable
+    {
+        yield 'same name' => ['<pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
+        yield 'different name' => ['<pre id="example">&#123;dwc=example&#125;</pre><a id="real" href="{dwc=real}">Link</a>', null, 'example', 'https://example.com/real'];
+        yield 'hexadecimal' => ['<pre id="example">&#x7B;dwc=real&#x7D;</pre><a id="real" href="{dwc=real}">Link</a>'];
+        yield 'numeric without semicolon' => ['<pre id="example">&#123dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
+        yield 'named entity' => ['<pre id="example">&lbrace;dwc=real&rbrace;</pre><a id="real" href="{dwc=real}">Link</a>'];
+        yield 'inserted slot markup' => ['<div data-slot="dwc" data-param-slot-name="outer"></div>', '<pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
+        yield 'retained slot fallback' => ['<div data-slot="dwc" data-param-slot-name="outer"><pre id="example">&#123;dwc=real&#125;</pre></div><a id="real" href="{dwc=real}">Link</a>'];
+        yield 'source and inserted marker strings stay literal' => ['<p id="preserve">MAUTIC_DWC_OPAQUE_0_escaped_0__</p><pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>', null, 'real', 'MAUTIC_DWC_OPAQUE_1_escaped_0__'];
+    }
+
     public function testTokenFreePageRetainsInsertedSlotMarkup(): void
     {
         $this->dynamicContentHelper->method('getDynamicContentForLead')->willReturn('<strong id="inserted">Plain &amp; safe</strong>');

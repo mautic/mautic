@@ -188,19 +188,57 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             }
         }
 
+        $slotContents = [];
         for ($i = 0; $i < $contentSlots->length; ++$i) {
+            $slot = $contentSlots->item($i);
+            if (!$slot instanceof \DOMElement || !$slotName = $slot->getAttribute('data-param-slot-name')) {
+                continue;
+            }
+            if ($slotContent = $this->dynamicContentHelper->getDynamicContentForLead($slotName, $lead)) {
+                $slotContents[$i] = $slotContent;
+            }
+        }
+
+        $escapedOpeners = [];
+        $rawInputs = [$content, ...array_values($slotContents)];
+        $hasEscapedInput = false;
+        foreach ($rawInputs as $rawInput) {
+            if (str_contains($rawInput, '&') && false !== stripos($rawInput, 'dwc=')) {
+                $hasEscapedInput = true;
+                break;
+            }
+        }
+        if ($hasEscapedInput) {
+            // Reserve against all original page/slot source before parsing its
+            // escaped openers. Later token results are restored in one pass and
+            // cannot be rescanned as one of these markers.
+            $escapedPrefix = $this->getOpaqueMarkerPrefix(implode(' ', $rawInputs));
+            $protected = $this->protectEscapedDwcOpeners($content, $escapedPrefix, $escapedOpeners);
+            if (null === $protected) {
+                $event->setContent($content);
+
+                return;
+            }
+            if ($protected !== $content) {
+                $dom->loadHTML(mb_encode_numericentity($protected, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8'), LIBXML_NOERROR);
+                $xpath = new \DOMXPath($dom);
+                $contentSlots = $xpath->query('//*[@data-slot="dwc"]');
+            }
+            foreach ($slotContents as $i => $slotContent) {
+                $protected = $this->protectEscapedDwcOpeners($slotContent, $escapedPrefix, $escapedOpeners);
+                if (null === $protected) {
+                    $event->setContent($content);
+
+                    return;
+                }
+                $slotContents[$i] = $protected;
+            }
+        }
+        foreach ($slotContents as $i => $slotContent) {
             $slot = $contentSlots->item($i);
             if (!$slot instanceof \DOMElement) {
                 continue;
             }
-            if (!$slotName = $slot->getAttribute('data-param-slot-name')) {
-                continue;
-            }
-
-            if (!$slotContent = $this->dynamicContentHelper->getDynamicContentForLead($slotName, $lead)) {
-                continue;
-            }
-
             // Insert actual slot markup before discovering tokens. Fallback
             // content that is replaced must not render or count impressions.
             $newnode = $dom->createDocumentFragment();
@@ -216,7 +254,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $content = $dom->saveHTML();
         $tokens = $this->findContentTokens($dom, $lead);
         if ([] === $tokens) {
-            $event->setContent($content);
+            $event->setContent(strtr($content, $escapedOpeners));
 
             return;
         }
@@ -296,7 +334,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             }
         }
 
-        $event->setContent(strtr($dom->saveHTML(), $opaqueReplacements));
+        $event->setContent(strtr($dom->saveHTML(), $opaqueReplacements + $escapedOpeners));
     }
 
     /**
@@ -470,6 +508,25 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         }
 
         return implode(' ', array_unique($tokens));
+    }
+
+    /**
+     * @param array<string, string> $escapedOpeners
+     */
+    private function protectEscapedDwcOpeners(string $content, string $prefix, array &$escapedOpeners): ?string
+    {
+        return preg_replace_callback('/&(?:\#[xX][0-9a-f]+;?|\#[0-9]+;?|[a-z][a-z0-9]+;)(?=dwc=)/i',
+            static function (array $match) use ($prefix, &$escapedOpeners): string {
+                $entity = $match[0];
+                $decoded = html_entity_decode($entity.(str_ends_with($entity, ';') ? '' : ';'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                if ('{' !== $decoded) {
+                    return $entity;
+                }
+                $marker = $prefix.'escaped_'.count($escapedOpeners).'__';
+                $escapedOpeners[$marker] = $entity;
+
+                return $marker;
+            }, $content);
     }
 
     private function getOpaqueMarkerPrefix(string $content): string
