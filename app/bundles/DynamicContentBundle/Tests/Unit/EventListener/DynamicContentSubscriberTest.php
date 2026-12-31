@@ -694,7 +694,7 @@ HTML;
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('discoveryOnlyTokens')]
-    public function testDiscoveryIncludesEncodedOnlyAndSlotOnlyTokens(string $content, ?string $slotContent, string $slotName = 'link'): void
+    public function testDiscoveryIncludesEncodedOnlyAndSlotOnlyTokens(string $content, ?string $slotContent, string $slotName = 'link', string $expectedHref = 'https://example.com/?a=1&b=2'): void
     {
         // Keep real findDwcTokens discovery; only model/slot resolution is stubbed.
         $helper = $this->getMockBuilder(DynamicContentHelper::class)
@@ -715,12 +715,12 @@ HTML;
         $event = $this->createMock(PageDisplayEvent::class);
         $event->method('getLead')->willReturn(new Lead());
         $event->method('getContent')->willReturn($content);
-        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result) use ($expectedHref): void {
             $dom = new \DOMDocument();
             $dom->loadHTML($result, LIBXML_NOERROR);
             $link = $dom->getElementById('target') ?? $dom->getElementsByTagName('a')->item(0);
             self::assertInstanceOf(\DOMElement::class, $link);
-            self::assertSame('https://example.com/?a=1&b=2', $link->getAttribute('href'));
+            self::assertSame($expectedHref, $link->getAttribute('href'));
             self::assertStringNotContainsString('{dwc=', $result);
             self::assertStringNotContainsString('%7Bdwc=link%7D', $result);
         });
@@ -730,7 +730,8 @@ HTML;
     public static function discoveryOnlyTokens(): iterable
     {
         yield 'incomplete encoded opener cannot cross elements' => ['<a href="%7Bdwc=broken">broken</a><a id="target" href="{dwc=link}">link</a><span title="tail%7D"></span>', null];
-        yield 'incomplete opener cannot consume next-line encoded token' => ["<span title=\"%7Bdwc=broken\n%7Bdwc=link%7D\"></span><a id=\"target\" href=\"%7Bdwc=link%7D\">link</a>", null];
+        yield 'incomplete opener cannot consume next-line encoded token' => ["<a id=\"target\" href=\"%7Bdwc=broken\n%7Bdwc=link%7D\">link</a>", null, 'link', '%7Bdwc=broken%0Ahttps://example.com/?a=1&b=2'];
+        yield 'literal opening brace remains part of slot name' => ['<a href="{dwc=link{archive}">link</a>', null, 'link{archive'];
         yield 'literal name retains encoded brace text' => ['<a href="{dwc=link%7Darchive}">link</a>', null, 'link%7Darchive'];
         yield 'encoded token is the only page occurrence' => ['<a href="%7Bdwc=link%7D">link</a>', null];
         yield 'literal token exists only in inserted slot' => ['<div data-slot="dwc" data-param-slot-name="slot"></div>', '<a href="{dwc=link}">link</a>'];
