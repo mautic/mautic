@@ -985,6 +985,27 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'empty negated supported command is invalid' => ['(!subject:)', [], [0, 1, 2]];
     }
 
+    #[DataProvider('urlLikeSubjectCommands')]
+    public function testUrlLikeSubjectCommandDoesNotSearchEmailNames(string $query, bool $negated): void
+    {
+        $matching = $this->createEmail('scoped-slash-subject', 'Prefix //release suffix', 'template', 'blank', 'Content');
+        $other = $this->createEmail('name-//release-only', 'Unrelated', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString(($negated ? $other : $matching)->getName(), $crawler->text());
+        $this->assertStringNotContainsString(($negated ? $matching : $other)->getName(), $crawler->text());
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function urlLikeSubjectCommands(): iterable
+    {
+        yield 'bare field command' => ['subject://release', false];
+        yield 'parenthesized field command' => ['(subject://release)', false];
+        yield 'negated field command' => ['!subject://release', true];
+        yield 'field command within inherited scope' => ['subject:(subject://release)', false];
+    }
+
     #[DataProvider('opaqueColonValues')]
     public function testUnknownAndEmptyColonPrefixesKeepTheirLiteralValue(string $query, string $matchingSubject, string $otherSubject, bool $negated): void
     {
@@ -1000,6 +1021,9 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     /** @return iterable<string, array{string, string, string, bool}> */
     public static function opaqueColonValues(): iterable
     {
+        yield 'double negated quoted tail retains whole literal' => ['!(!clock:"a"b)', 'prefix clock:"a"b suffix', 'Unrelated', false];
+        yield 'quoted tail remains one negated literal' => ['(!clock:"a"b)', 'prefix clock:"a"b suffix', 'Unrelated', true];
+        yield 'quoted tail remains one positive literal' => ['(clock:"a"b)', 'prefix clock:"a"b suffix', 'Unrelated', false];
         yield 'signed timezone value' => ['(!+UTC:+03:00)', 'UTC:+03:00', 'UTC:03:00', true];
         yield 'empty unknown prefix is literal' => ['(clock:)', 'prefix clock: suffix', 'Unrelated', false];
         yield 'empty negated unknown prefix is literal' => ['(!clock:)', 'prefix clock: suffix', 'Unrelated', true];

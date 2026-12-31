@@ -231,6 +231,9 @@ final class SearchStringHelper
                                 if (str_contains($string, $parseMe)) {
                                     $parsed = $this->splitUpSearchString($string, 'parsed', $command);
                                     if (':' === $parseMe) {
+                                        // Keep the entire legacy literal fallback
+                                        // even when a quote leaves a trailing tail.
+                                        $filters->{$baseName}[$keyCount]->singleLiteralCommand = true;
                                         // This new recursion used to be a single
                                         // literal, so retain its substring mode.
                                         foreach ($parsed->parsed as $child) {
@@ -321,6 +324,13 @@ final class SearchStringHelper
                 unset($filters->{$baseName}[$keyCount]);
 
                 return;
+            }
+
+            // The repository owns the supported command vocabulary. A URL
+            // remains literal unless its prefix is a supported command. Apply
+            // this to an unquoted single group too, preserving explicit values.
+            if ($parseTermSyntax && preg_match('/^[!+]{0,2}[a-z][a-z0-9+.-]*:\/\//i', $string)) {
+                $filters->{$baseName}[$keyCount]->urlLikeLiteral = true;
             }
 
             // Convert search terms to lowercase, but only after checking for operators

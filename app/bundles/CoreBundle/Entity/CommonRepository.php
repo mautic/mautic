@@ -1888,12 +1888,40 @@ class CommonRepository extends ServiceEntityRepository
      */
     private function getSearchFilterExpression($qb, \stdClass $filter): array
     {
+        if (($filter->urlLikeLiteral ?? false) && preg_match('/^([a-z][a-z0-9+.-]*):(\/\/.*)$/iD', $filter->string, $url)) {
+            $command = $url[1];
+            $value = $url[2];
+            if ($this->isSupportedSearchCommand($command, $value)) {
+                $filter = clone $filter;
+                $filter->command = $command;
+                $filter->string = $value;
+                unset($filter->urlLikeLiteral);
+            }
+        }
         if (($filter->missingValue ?? false) && $this->isMissingSearchValue($filter)) {
             return [$qb->expr()->eq(1, 0), []];
         }
 
         if (isset($filter->children)) {
-            [$expression, $parameters] = $this->addAdvancedSearchWhereClause($qb, $filter);
+            $literalTerm = null;
+            if ($filter->singleLiteralCommand ?? false) {
+                $first = $filter->children[0] ?? null;
+                if (null !== $first && isset($first->literalCommandValue) && '' !== $first->command) {
+                    $command = $first->command;
+                    $value = $first->string;
+                    if (!$this->isSupportedSearchCommand($command, $value)) {
+                        // The first child retains the whole original value.
+                        // A quote's tail is not an extra predicate for an
+                        // unsupported command that used to be one literal.
+                        $literalTerm = clone $first;
+                    }
+                }
+            }
+            if (null !== $literalTerm) {
+                [$expression, $parameters] = $this->getSearchFilterExpression($qb, $literalTerm);
+            } else {
+                [$expression, $parameters] = $this->addAdvancedSearchWhereClause($qb, $filter);
+            }
             $hasExpression = $expression instanceof CompositeExpression || $expression instanceof Query\Expr\Composite
                 ? $expression->count() > 0
                 : !empty($expression);

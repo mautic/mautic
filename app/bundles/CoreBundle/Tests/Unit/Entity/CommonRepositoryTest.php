@@ -239,41 +239,64 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         $this->assertSame([], $parameters);
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('mixedGroupBuilders')]
-    public function testWrappedModifierOnlyUnknownValueRetainsLiteralMeaning(bool $dbal): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('wrappedUnknownMissingTerms')]
+    public function testWrappedModifierOnlyUnknownValueRetainsLiteralMeaning(string $query, bool $dbal): void
     {
         $qb = $dbal ? new \Doctrine\DBAL\Query\QueryBuilder($this->connectionMock) : $this->qb;
         $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
-        foreach (['(!+UTC:+)', '((!+UTC:+))'] as $query) {
-            $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
-                ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
-            $repository->method('isSupportedSearchCommand')->willReturn(false);
-            $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($builder, $literal): array {
-                $this->assertSame('UTC:+', $literal->string);
-                $this->assertSame(1, $literal->strict);
-                $this->assertSame(1, $literal->not);
+        $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+            ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturn(false);
+        $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($builder, $literal): array {
+            $this->assertSame('UTC:+', $literal->string);
+            $this->assertSame(1, $literal->strict);
+            $this->assertSame(1, $literal->not);
 
-                return [$builder->expr()->neq('e.subject', ':subject'), ['subject' => 'UTC:+']];
-            });
-            $root = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0];
-            [$expression, $parameters] = $method->invoke($repository, $qb, $root);
-            $this->assertStringNotContainsString('1 = 0', (string) $expression);
-            $this->assertSame(['subject' => 'UTC:+'], $parameters);
+            return [$builder->expr()->neq('e.subject', ':subject'), ['subject' => 'UTC:+']];
+        });
+        $root = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0];
+        [$expression, $parameters] = $method->invoke($repository, $qb, $root);
+        $this->assertStringNotContainsString('1 = 0', (string) $expression);
+        $this->assertSame(['subject' => 'UTC:+'], $parameters);
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function wrappedUnknownMissingTerms(): iterable
+    {
+        foreach (['ORM' => false, 'DBAL' => true] as $builder => $dbal) {
+            yield $builder.' one wrapper' => ['(!+UTC:+)', $dbal];
+            yield $builder.' two wrappers' => ['((!+UTC:+))', $dbal];
         }
-        foreach (['!(subject:+)', '!((subject:+))', '(subject:)', '(!subject:)'] as $query) {
-            $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
-                ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause', 'addSearchCommandWhereClause'])->getMock();
-            $repository->method('isSupportedSearchCommand')->willReturn(true);
-            $repository->expects($this->never())->method('addCatchAllWhereClause');
-            $repository->expects($this->never())->method('addSearchCommandWhereClause');
-            [$expression, $parameters] = $method->invoke($repository, $qb, \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0]);
-            $this->assertSame('1 = 0', (string) $expression);
-            $this->assertSame([], $parameters);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('wrappedSupportedMissingTerms')]
+    public function testWrappedSupportedMissingValueNeverMatchesRows(string $query, bool $dbal): void
+    {
+        $qb = $dbal ? new \Doctrine\DBAL\Query\QueryBuilder($this->connectionMock) : $this->qb;
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+            ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause', 'addSearchCommandWhereClause'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturn(true);
+        $repository->expects($this->never())->method('addCatchAllWhereClause');
+        $repository->expects($this->never())->method('addSearchCommandWhereClause');
+        [$expression, $parameters] = $method->invoke($repository, $qb, \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0]);
+        $this->assertSame('1 = 0', (string) $expression);
+        $this->assertSame([], $parameters);
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function wrappedSupportedMissingTerms(): iterable
+    {
+        foreach (['ORM' => false, 'DBAL' => true] as $builder => $dbal) {
+            yield $builder.' negated modifier only' => ['!(subject:+)', $dbal];
+            yield $builder.' nested modifier only' => ['!((subject:+))', $dbal];
+            yield $builder.' empty positive' => ['(subject:)', $dbal];
+            yield $builder.' empty negative' => ['(!subject:)', $dbal];
         }
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('unsupportedPrefixMatchModes')]
-    public function testUnsupportedPrefixRetainsItsOriginalLiteralMatchMode(string $query, int $strict, int $not, string $value = 'clock:beta'): void
+    public function testUnsupportedPrefixRetainsItsOriginalLiteralMatchMode(string $query, int $strict, int $not, string $value = 'clock:beta', bool $dbal = false): void
     {
         $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
             ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
@@ -286,12 +309,18 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
             return [$qb->expr()->eq('e.subject', ':subject'), ['subject' => 'clock:beta']];
         });
         $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
-        $method->invoke($repository, $this->qb, \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0]);
+        $method->invoke($repository, $dbal ? new \Doctrine\DBAL\Query\QueryBuilder($this->connectionMock) : $this->qb, \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0]);
     }
 
-    /** @return iterable<string, array{string, int, int}|array{string, int, int, string}> */
+    /** @return iterable<string, array{string, int, int}|array{string, int, int, string}|array{string, int, int, string, bool}> */
     public static function unsupportedPrefixMatchModes(): iterable
     {
+        yield 'DBAL quoted tail stays negated' => ['(!clock:"a"b)', 0, 1, 'clock:"a"b', true];
+        yield 'DBAL quoted tail stays positive' => ['(clock:"a"b)', 0, 0, 'clock:"a"b', true];
+        yield 'DBAL quoted tail stays exact' => ['(!+clock:"a"b)', 1, 1, 'clock:"a"b', true];
+        yield 'quoted tail stays one negated opaque term' => ['(!clock:"a"b)', 0, 1, 'clock:"a"b'];
+        yield 'quoted tail stays one positive opaque term' => ['(clock:"a"b)', 0, 0, 'clock:"a"b'];
+        yield 'quoted tail keeps explicit exact mode' => ['(!+clock:"a"b)', 1, 1, 'clock:"a"b'];
         yield 'bare prefix' => ['clock:beta', 1, 0];
         yield 'bare negated prefix' => ['!clock:beta', 1, 1];
         yield 'parenthesized literal' => ['(clock:beta)', 0, 0];
@@ -303,6 +332,39 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         yield 'empty unsupported negated literal' => ['(!clock:)', 0, 1, 'clock:'];
         yield 'quoted empty unsupported literal' => ['(clock:"")', 0, 0, 'clock:""'];
         yield 'literal operator capitalization' => ['(clock:OR)', 0, 0, 'clock:OR'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('urlLikeKnownCommands')]
+    public function testUrlLikeKnownCommandRetainsItsFieldScope(string $query, string $expected, int $not, bool $dbal): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+            ->onlyMethods(['isSupportedSearchCommand', 'addSearchCommandWhereClause', 'addCatchAllWhereClause'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturnCallback(static fn (&$command, &$value): bool => 'subject' === $command);
+        $repository->expects($this->never())->method('addCatchAllWhereClause');
+        $repository->expects($this->once())->method('addSearchCommandWhereClause')->willReturnCallback(function ($builder, $filter) use ($expected, $not): array {
+            $this->assertSame('subject', $filter->command);
+            $this->assertSame($expected, $filter->string);
+            $this->assertSame($not, $filter->not);
+
+            return [$builder->expr()->eq('e.subject', ':subject'), ['subject' => $expected]];
+        });
+        $root = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0];
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        [$expression, $parameters] = $method->invoke($repository, $dbal ? new \Doctrine\DBAL\Query\QueryBuilder($this->connectionMock) : $this->qb, $root);
+        $this->assertStringContainsString('e.subject', (string) $expression);
+        $this->assertSame(['subject' => $expected], $parameters);
+    }
+
+    /** @return iterable<string, array{string, string, int, bool}> */
+    public static function urlLikeKnownCommands(): iterable
+    {
+        foreach (['ORM' => false, 'DBAL' => true] as $builder => $dbal) {
+            yield $builder.' bare known command' => ['subject://release', '//release', 0, $dbal];
+            yield $builder.' negated known command' => ['!subject://release', '//release', 1, $dbal];
+            yield $builder.' parenthesized known command' => ['(subject://release)', '//release', 0, $dbal];
+            yield $builder.' inherited scope' => ['subject:(subject://release)', '//release', 0, $dbal];
+            yield $builder.' explicit value is not reinterpreted' => ['subject:subject://release', 'subject://release', 0, $dbal];
+        }
     }
 
     public function testUnsupportedExplicitCommandFallsBackWithinItsInheritedScope(): void

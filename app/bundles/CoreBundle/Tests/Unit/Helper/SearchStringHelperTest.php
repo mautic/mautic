@@ -201,15 +201,23 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         yield 'several whitespace negative group' => ['segment:!(   )'];
     }
 
-    public function testModifierOnlyFinalCommandTermRemainsMissing(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('modifierOnlyFinalTerms')]
+    public function testModifierOnlyFinalCommandTermRemainsMissing(string $modifier): void
     {
-        foreach (['+', '!', '!+', '+!'] as $modifier) {
-            $terms = SearchStringHelper::parseSearchString('segment:(first-list AND '.$modifier.')')->root[0]->children;
-            $this->assertCount(2, $terms);
-            $this->assertSame('first-list', $terms[0]->string);
-            $this->assertSame('segment', $terms[1]->command);
-            $this->assertTrue($terms[1]->missingValue ?? false);
-        }
+        $terms = SearchStringHelper::parseSearchString('segment:(first-list AND '.$modifier.')')->root[0]->children;
+        $this->assertCount(2, $terms);
+        $this->assertSame('first-list', $terms[0]->string);
+        $this->assertSame('segment', $terms[1]->command);
+        $this->assertTrue($terms[1]->missingValue ?? false);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function modifierOnlyFinalTerms(): iterable
+    {
+        yield 'strict' => ['+'];
+        yield 'negated' => ['!'];
+        yield 'negated strict' => ['!+'];
+        yield 'strict negated' => ['+!'];
     }
 
     public function testNestedNegationsInASingleGlobalGroupCancel(): void
