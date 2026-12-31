@@ -116,6 +116,7 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($qb, $literal): array {
             $this->assertSame('12:30', $literal->string);
             $this->assertSame(1, $literal->not);
+            $this->assertSame(0, $literal->strict);
 
             return ['NOT literal', []];
         });
@@ -141,6 +142,31 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         } else {
             $this->assertStringStartsWith('NOT(', (string) $expr);
         }
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('literalMatchModes')]
+    public function testUnsupportedPrefixPreservesExplicitMatchMode(bool $strict): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+            ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturn(false);
+        $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($qb, $literal) use ($strict): array {
+            $this->assertSame($strict, $literal->strict);
+            $this->assertSame('12:30', $literal->string);
+
+            return ['literal', []];
+        });
+        $filter = (object) ['command' => '12', 'string' => '30', 'strict' => $strict, 'not' => 1];
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        $method->invoke($repository, $this->qb, $filter);
+        $this->assertSame($strict, $filter->strict);
+    }
+
+    /** @return iterable<array{bool}> */
+    public static function literalMatchModes(): iterable
+    {
+        yield [false];
+        yield [true];
     }
 
     public function testUnsupportedExplicitCommandFallsBackWithinItsInheritedScope(): void

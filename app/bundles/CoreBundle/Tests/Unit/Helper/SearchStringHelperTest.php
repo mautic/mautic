@@ -57,6 +57,8 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
             $this->assertSame('name', $terms[2]->command);
             $this->assertSame('beta', $terms[2]->string);
         }
+        $terms = SearchStringHelper::parseSearchString('subject:(alpha OR clock: name:beta)')->root[0]->children;
+        $this->assertSame('or', $terms[2]->type);
         $terms = SearchStringHelper::parseSearchString('(email: OR name:beta)')->root[0]->children;
         $this->assertTrue($terms[0]->missingValue ?? false);
         $this->assertSame('name', $terms[1]->command);

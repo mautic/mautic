@@ -1928,7 +1928,6 @@ class CommonRepository extends ServiceEntityRepository
 
                 return $this->getSearchFilterExpression($qb, $literal);
             }
-            $literal->strict = true;
 
             return $this->addCatchAllWhereClause($qb, $literal);
         }

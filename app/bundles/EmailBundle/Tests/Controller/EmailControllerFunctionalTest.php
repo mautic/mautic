@@ -911,7 +911,7 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 
     public function testParenthesizedUnknownColonPrefixRemainsANegatedLiteral(): void
     {
-        $matching = $this->createEmail('clock-literal-match', '12:30', 'template', 'blank', 'Content');
+        $matching = $this->createEmail('clock-literal-match', 'prefix clock:12:30 suffix', 'template', 'blank', 'Content');
         $other = $this->createEmail('clock-literal-other', 'Unrelated subject', 'template', 'blank', 'Content');
         $this->em->flush();
         $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(!12:30)'));
