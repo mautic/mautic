@@ -60,6 +60,8 @@ class Asset extends FormEntity implements UuidInterface
 
     public const TABLE_NAME = 'assets';
 
+    private const REMOTE_MIME_SAMPLE_SIZE = 16384;
+
     /**
      * @var int|null
      */
@@ -1368,8 +1370,7 @@ class Asset extends FormEntity implements UuidInterface
 
         $ch = $this->buildRemoteCurl();
         // Office packages can put the first xl/, word/ or ppt/ entry after several KB of metadata.
-        $sampleSize = 16384;
-        curl_setopt($ch, CURLOPT_RANGE, '0-'.($sampleSize - 1));
+        curl_setopt($ch, CURLOPT_RANGE, '0-'.(self::REMOTE_MIME_SAMPLE_SIZE - 1));
 
         $chunk = curl_exec($ch);
 
@@ -1377,8 +1378,7 @@ class Asset extends FormEntity implements UuidInterface
             return '';
         }
 
-        // Some servers ignore the requested range.
-        $chunk    = substr($chunk, 0, $sampleSize);
+        // A server may ignore Range and return a document that fileinfo can identify in full.
         $finfo    = new \finfo(FILEINFO_MIME_TYPE);
         $mimeType = (string) $finfo->buffer($chunk);
 
@@ -1395,6 +1395,12 @@ class Asset extends FormEntity implements UuidInterface
         $offset = 0;
         $required = ['[Content_Types].xml', '_rels/.rels'];
         for ($entry = 0; null !== $offset && $offset + 30 <= strlen($chunk); ++$entry) {
+            // On a full response, allow the retry window to start after a large manifest.
+            if (1 === $entry && strlen($chunk) > self::REMOTE_MIME_SAMPLE_SIZE) {
+                $chunk  = substr($chunk, $offset, self::REMOTE_MIME_SAMPLE_SIZE);
+                $offset = 0;
+            }
+
             $header = unpack('a4signature/x2/vflags/x10/Vsize/x4/vnameLength/vextraLength', $chunk, $offset);
             if (!$header || "PK\x03\x04" !== $header['signature']) {
                 return null;
@@ -1418,7 +1424,7 @@ class Asset extends FormEntity implements UuidInterface
 
             // Bit 3 puts the sizes in a data descriptor after the compressed data.
             $offset = $header['flags'] & 0x08
-                ? $this->findStreamedZipHeader($chunk, $dataStart)
+                ? $this->findStreamedZipHeader(substr($chunk, 0, self::REMOTE_MIME_SAMPLE_SIZE), $dataStart)
                 : $dataStart + $header['size'];
         }
 

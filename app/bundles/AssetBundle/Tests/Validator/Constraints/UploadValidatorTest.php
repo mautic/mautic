@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\AssetBundle\Tests\Validator\Constraints;
 
 use Mautic\AssetBundle\Entity\Asset;
+use Mautic\AssetBundle\Tests\RemoteFileServerTrait;
 use Mautic\AssetBundle\Validator\Constraints\Upload;
 use Mautic\AssetBundle\Validator\Constraints\UploadValidator;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -16,6 +17,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class UploadValidatorTest extends ConstraintValidatorTestCase
 {
+    use RemoteFileServerTrait;
+
     protected function createValidator(): ConstraintValidatorInterface
     {
         $parameters = $this->createStub(CoreParametersHelper::class);
@@ -58,5 +61,18 @@ final class UploadValidatorTest extends ConstraintValidatorTestCase
         } else {
             $this->assertCount(1, $this->context->getViolations());
         }
+    }
+
+    public function testRemoteWorkbookWhenServerIgnoresRange(): void
+    {
+        // The PHP server returns the complete workbook. Its first xl/ entry starts at byte 18,070.
+        $asset = new Asset();
+        $asset->setStorageLocation('remote');
+        $asset->setRemotePath($this->serveRemoteFile('late-workbook.xlsx'));
+
+        $this->validator->validate($asset, new Upload());
+
+        $this->assertNoViolation();
+        $this->assertSame('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $asset->getRemoteMimeTypeFromMagicBytes());
     }
 }
