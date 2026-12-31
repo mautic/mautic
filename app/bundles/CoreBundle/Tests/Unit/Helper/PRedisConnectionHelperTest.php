@@ -86,7 +86,7 @@ final class PRedisConnectionHelperTest extends TestCase
         $connection->getSlotMap()->setSlots(0, 16383, '127.0.0.2:6381');
         $node = $connection->getConnectionBySlot(0);
         $this->assertSame('127.0.0.2:6381', (string) $node);
-        $this->assertEquals($expectedSettings, array_intersect_key($node->getParameters()->toArray(), $expectedSettings));
+        $this->assertSame($expectedSettings, array_intersect_key($node->getParameters()->toArray(), $expectedSettings));
     }
 
     /**
