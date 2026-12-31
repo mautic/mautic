@@ -7,9 +7,11 @@ namespace Mautic\ApiBundle\Tests\Functional\Controller;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
+use Mautic\StageBundle\Entity\Stage;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Security\UserTokenSetter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -76,6 +78,65 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
 
         $data = json_decode($response->getContent(), true);
         $this->assertEquals('Updated Firstname', $data['contact']['fields']['core']['firstname']['normalizedValue']);
+    }
+
+    #[DataProvider('provideEditMethods')]
+    public function testBatchEditRejectsAnItemWithoutAnIdAndKeepsTheOthersInPlace(string $method): void
+    {
+        $firstStage  = $this->createStage('First', 1);
+        $secondStage = $this->createStage('Second', 2);
+
+        $this->client->request($method, '/api/stages/batch/edit', [
+            ['name' => 'Without ID', 'weight' => 3, 'description' => 'For no stage'],
+            ['id' => $firstStage->getId(), 'name' => 'First', 'weight' => 1, 'description' => 'For the first stage'],
+            ['id' => $secondStage->getId(), 'name' => 'Second', 'weight' => 2, 'description' => 'For the second stage'],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([Response::HTTP_BAD_REQUEST, Response::HTTP_OK, Response::HTTP_OK], $response['statusCodes']);
+        $this->assertSame('mautic.api.call.id_missing', $response['errors'][0]['message']);
+        $this->assertSame($firstStage->getId(), $response['stages'][1]['id']);
+        $this->assertSame($secondStage->getId(), $response['stages'][2]['id']);
+        $this->assertSame(['First' => 'For the first stage', 'Second' => 'For the second stage'], $this->getStageDescriptions());
+    }
+
+    /**
+     * @return iterable<string, string[]>
+     */
+    public static function provideEditMethods(): iterable
+    {
+        yield 'PATCH' => ['PATCH'];
+        yield 'PUT' => ['PUT'];
+    }
+
+    public function testBatchEditSavesTheOthersWhenAnIdDoesNotExist(): void
+    {
+        $firstStage  = $this->createStage('First', 1);
+        $secondStage = $this->createStage('Second', 2);
+
+        $this->client->request('PATCH', '/api/stages/batch/edit', [
+            ['id' => $firstStage->getId(), 'description' => 'For the first stage'],
+            ['id' => $secondStage->getId() + 1, 'description' => 'For no stage'],
+            ['id' => $secondStage->getId(), 'description' => 'For the second stage'],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([Response::HTTP_OK, Response::HTTP_NOT_FOUND, Response::HTTP_OK], $response['statusCodes']);
+        $this->assertSame(['First' => 'For the first stage', 'Second' => 'For the second stage'], $this->getStageDescriptions());
+    }
+
+    public function testBatchDeleteRemovesTheOthersWhenAnIdDoesNotExist(): void
+    {
+        $firstStage  = $this->createStage('First', 1);
+        $secondStage = $this->createStage('Second', 2);
+        $this->createStage('Third', 3);
+
+        $this->client->request('DELETE', "/api/stages/batch/delete?ids={$firstStage->getId()},99999999,{$secondStage->getId()}");
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(['Third' => null], $this->getStageDescriptions());
     }
 
     public function testBatchEditFailsForLockedEmailEntity(): void
@@ -158,5 +219,32 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
         $this->em->flush();
 
         self::getContainer()->get(UserTokenSetter::class)->setUser($user->getId());
+    }
+
+    private function createStage(string $name, int $weight): Stage
+    {
+        $stage = new Stage();
+        $stage->setName($name);
+        $stage->setWeight($weight);
+        $this->em->persist($stage);
+        $this->em->flush();
+
+        return $stage;
+    }
+
+    /**
+     * Returns the saved description of every stage, with the stage's name as the key.
+     *
+     * @return array<string, string|null>
+     */
+    private function getStageDescriptions(): array
+    {
+        $this->em->clear();
+        $descriptions = [];
+        foreach ($this->em->getRepository(Stage::class)->findBy([], ['name' => 'ASC']) as $stage) {
+            $descriptions[$stage->getName()] = $stage->getDescription();
+        }
+
+        return $descriptions;
     }
 }
