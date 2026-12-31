@@ -909,6 +909,17 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString($other->getName(), $crawler->text());
     }
 
+    public function testParenthesizedUnknownColonPrefixRemainsANegatedLiteral(): void
+    {
+        $matching = $this->createEmail('clock-literal-match', '12:30', 'template', 'blank', 'Content');
+        $other = $this->createEmail('clock-literal-other', 'Unrelated subject', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(!12:30)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($matching->getName(), $crawler->text());
+        $this->assertStringContainsString($other->getName(), $crawler->text());
+    }
+
     public function testMixedSearchOperatorsEvaluateAndBeforeOr(): void
     {
         $first  = $this->createEmail('boolean-first', 'First', 'template', 'blank', 'First');

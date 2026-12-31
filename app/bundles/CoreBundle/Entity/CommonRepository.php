@@ -1057,7 +1057,7 @@ class CommonRepository extends ServiceEntityRepository
         }
 
         $operatorTypes = [];
-        foreach ($parseFilters as $filter) {
+        foreach (array_slice($parseFilters, 1) as $filter) {
             $operatorTypes[] = 'or' === ($filter->type ?? null) ? 'or' : 'and';
         }
 
@@ -1240,8 +1240,8 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder $q
-     * @param object       $filter
+     * @param QueryBuilder|DbalQueryBuilder $q
+     * @param object                        $filter
      */
     protected function addStandardCatchAllWhereClause(&$q, $filter, array $columns): array
     {
@@ -1277,7 +1277,7 @@ class CommonRepository extends ServiceEntityRepository
             );
         }
 
-        if ($filter->not) {
+        if ($ormQb && $filter->not) {
             $expr = $q->expr()->not($expr);
         }
 
@@ -1915,16 +1915,23 @@ class CommonRepository extends ServiceEntityRepository
         }
 
         if (!empty($filter->command)) {
-            if ($this->isSupportedSearchCommand($filter->command, $filter->string)) {
+            // The command normalizer uses references. Keep them local so a
+            // later clone cannot share referenced properties with the parser.
+            $command = $filter->command;
+            $subcommand = $filter->string;
+            if ($this->isSupportedSearchCommand($command, $subcommand)) {
+                $filter->command = $command;
+                $filter->string = $subcommand;
+
                 return $this->addSearchCommandWhereClause($qb, $filter);
             }
 
             // treat the command:string as if its a single word
-            $filter->string = $filter->command.':'.$filter->string;
-            $filter->not    = false;
-            $filter->strict = true;
+            $literal = clone $filter;
+            $literal->string = $filter->command.':'.$filter->string;
+            $literal->strict = true;
 
-            return $this->addCatchAllWhereClause($qb, $filter);
+            return $this->addCatchAllWhereClause($qb, $literal);
         }
 
         if ($filter->string) {

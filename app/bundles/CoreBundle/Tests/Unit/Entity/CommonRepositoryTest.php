@@ -92,6 +92,57 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($before[$id] ?? 0, $after[$id] ?? 0, 'No deprecated andX()/orX() factory calls');
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('mixedGroupBuilders')]
+    public function testOrOnlySearchCallsOverrideOnceWithTheWholeGroup(bool $dbal): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)
+            ->disableOriginalConstructor()->onlyMethods(['parseSearchFilters'])->getMock();
+        $repository->expects($this->once())->method('parseSearchFilters')
+            ->willReturnCallback(function ($filters, $qb, $expressions, array &$parameters): void {
+                $this->assertSame(['alpha', 'beta', 'gamma'], array_map(static fn (object $f): string => $f->string, $filters));
+                $expressions->add('e.alpha = 1');
+                $expressions->add('e.beta = 1');
+            });
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('addAdvancedSearchWhereClause');
+        [$expr] = $method->invoke($repository, $dbal ? new \Doctrine\DBAL\Query\QueryBuilder($this->connectionMock) : $this->qb, \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('alpha OR beta OR gamma'));
+        $this->assertStringContainsString(' OR ', (string) $expr);
+    }
+
+    public function testUnsupportedColonTermKeepsNegationAndOriginalParserObject(): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)
+            ->disableOriginalConstructor()->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturn(false);
+        $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($qb, $literal): array {
+            $this->assertSame('12:30', $literal->string);
+            $this->assertSame(1, $literal->not);
+
+            return ['NOT literal', []];
+        });
+        $root = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('(!12:30)')->root[0];
+        $filter = $root->children[0] ?? $root;
+        $before = clone $filter;
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        $method->invoke($repository, $this->qb, $filter);
+        $this->assertEquals($before, $filter);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('mixedGroupBuilders')]
+    public function testNegatedLiteralCatchAllWorksOnBothBuilders(bool $dbal): void
+    {
+        $qb = $dbal ? new \Doctrine\DBAL\Query\QueryBuilder($this->connectionMock) : $this->qb;
+        $filter = (object) ['string' => '12:30', 'strict' => true, 'not' => true];
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('addStandardCatchAllWhereClause')->getClosure($this->repo);
+        [$expr, $parameters] = $method($qb, $filter, ['e.subject', 'e.name']);
+        $this->assertSame(['12:30'], array_values($parameters));
+        if ($dbal) {
+            $this->assertStringContainsString(' NOT LIKE ', (string) $expr);
+            $this->assertStringContainsString(' AND ', (string) $expr);
+        } else {
+            $this->assertStringStartsWith('NOT(', (string) $expr);
+        }
+    }
+
     public static function mixedGroupBuilders(): iterable
     {
         yield 'ORM' => [false];
