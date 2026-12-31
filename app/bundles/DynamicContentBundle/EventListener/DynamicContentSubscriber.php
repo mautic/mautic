@@ -413,6 +413,9 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $result = [];
         $offset = 0;
         $lowerValue = strtolower($value);
+        $mixedBoundary = 0;
+        $mixedEnd = null;
+        $mixedBrace = null;
         while ($offset < strlen($value)) {
             // Constant size: slot names are looked up, never inserted into PCRE.
             $matched = preg_match($pattern, $value, $match, PREG_OFFSET_CAPTURE, $offset);
@@ -436,13 +439,31 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                 $knownEnd = $this->getKnownEncodedTokenEnd($encodedTrie, $lowerValue, $start);
                 if (null !== $knownEnd) {
                     $raw = substr($value, $start, $knownEnd - $start);
+                } elseif (!$recoverEncodedOpeners) {
+                    // A real inner brace marks a mixed spelling. Try its complete
+                    // encoded extent first, including literal %7D in the name;
+                    // unresolved extents use the ordinary short recovery pass.
+                    // Cache one boundary window, never rescan the tail per token.
+                    if ($start >= $mixedBoundary) {
+                        $mixedBoundary = $start + strcspn($value, "\r\n}", $start);
+                        $window = substr($value, $start, $mixedBoundary - $start);
+                        $lastClose = strripos($window, '%7D');
+                        $lastBrace = false === $lastClose ? false : strrpos(substr($window, 0, $lastClose + 3), '{');
+                        $mixedEnd = false === $lastClose ? null : $start + $lastClose + 3;
+                        $mixedBrace = false === $lastBrace ? null : $start + $lastBrace;
+                    }
+                    if (null !== $mixedBrace && $mixedBrace >= $start && null !== $mixedEnd) {
+                        $raw = substr($value, $start, $mixedEnd - $start);
+                    }
                 }
             }
-            $token = $literal ? $raw : ($encodedLookup[strtolower($raw)] ?? '{dwc='.str_ireplace('%7B', '{', substr($raw, strlen('%7Bdwc='), -strlen('%7D'))).'}');
+            $inner = $literal ? '' : substr($raw, strlen('%7Bdwc='), -strlen('%7D'));
+            $hasRealInnerBrace = str_contains($inner, '{');
+            $token = $literal ? $raw : ($encodedLookup[strtolower($raw)] ?? '{dwc='.($hasRealInnerBrace ? $inner : str_ireplace('%7B', '{', $inner)).'}');
             // Encoding a real inner brace can collide with literal %7B text in
             // another name. Resolve logical names in their own exact namespace.
             $resolved = isset($knownTokens[$token]);
-            if (!$literal && $recoverEncodedOpeners && !$resolved && !isset($encodedLookup[strtolower($raw)])) {
+            if (!$literal && !$hasRealInnerBrace && $recoverEncodedOpeners && !$resolved && !isset($encodedLookup[strtolower($raw)])) {
                 $inner = substr($raw, strlen('%7Bdwc='));
                 if (false !== stripos($inner, '%7Bdwc=') || false !== stripos($inner, '{dwc=')) {
                     $offset = $start + strlen('%7Bdwc=');

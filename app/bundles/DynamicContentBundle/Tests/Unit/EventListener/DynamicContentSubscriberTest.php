@@ -1131,7 +1131,7 @@ HTML;
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('mixedBraceAndPercentNames')]
-    public function testOneNameKeepsRealBracesAndLiteralPercentText(string $name, string $href): void
+    public function testOneNameKeepsRealBracesAndLiteralPercentText(string $name, string $href, bool $includeBody): void
     {
         $dwc = new DynamicContent();
         $dwc->setSlotName($name);
@@ -1147,23 +1147,69 @@ HTML;
         );
         $event = $this->createMock(PageDisplayEvent::class);
         $event->method('getLead')->willReturn(new Lead());
-        $event->method('getContent')->willReturn('<p id="body">{dwc='.$name.'}</p><a id="target" href="'.$href.'">Link</a>');
-        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output): void {
+        $event->method('getContent')->willReturn(($includeBody ? '<p id="body">{dwc='.$name.'}</p>' : '').'<a id="target" href="'.$href.'">Link</a>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output) use ($includeBody): void {
             $dom = new \DOMDocument();
             $dom->loadHTML($output, LIBXML_NOERROR);
             self::assertSame('https://example.com/combined', $dom->getElementById('target')->getAttribute('href'));
-            self::assertSame('https://example.com/combined', $dom->getElementById('body')->textContent);
+            if ($includeBody) {
+                self::assertSame('https://example.com/combined', $dom->getElementById('body')->textContent);
+            }
         });
         $subscriber->decodeTokens($event);
     }
 
-    /** @return iterable<string, array{string, string}> */
+    /** @return iterable<string, array{string, string, bool}> */
     public static function mixedBraceAndPercentNames(): iterable
     {
-        yield 'literal percent opener after real brace' => ['archive{dwc=link%7Btail', '%7Bdwc=archive&#123;dwc=link%7Btail%7D'];
-        yield 'literal percent opener before real brace' => ['archive%7B{dwc=link', '%7Bdwc=archive%7B&#123;dwc=link%7D'];
-        yield 'literal percent closer after real brace' => ['archive{dwc=link%7Dtail', '%7Bdwc=archive&#123;dwc=link%7Dtail%7D'];
-        yield 'both percent delimiters after real brace' => ['archive{dwc=link%7Btail%7Dmore', '%7Bdwc=archive&#123;dwc=link%7Btail%7Dmore%7D'];
+        $cases = [
+            'literal percent opener after real brace' => ['archive{dwc=link%7Btail', '%7Bdwc=archive&#123;dwc=link%7Btail%7D'],
+            'literal percent opener before real brace' => ['archive%7B{dwc=link', '%7Bdwc=archive%7B&#123;dwc=link%7D'],
+            'literal percent closer after real brace' => ['archive{dwc=link%7Dtail', '%7Bdwc=archive&#123;dwc=link%7Dtail%7D'],
+            'literal percent closer before real brace' => ['archive%7Dtail{dwc=link', '%7Bdwc=archive%7Dtail&#123;dwc=link%7D'],
+            'both percent delimiters after real brace' => ['archive{dwc=link%7Btail%7Dmore', '%7Bdwc=archive&#123;dwc=link%7Btail%7Dmore%7D'],
+        ];
+        foreach ($cases as $label => [$name, $href]) {
+            yield $label.' with body' => [$name, $href, true];
+            yield $label.' without body' => [$name, $href, false];
+        }
+    }
+
+    public function testUnresolvedMixedExtentRecoversSeparateCompleteTokensOnce(): void
+    {
+        $rendered = [];
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
+            if (!in_array($name, ['first{brace', 'second'], true)) {
+                return [];
+            }
+            $dwc = new DynamicContent();
+            $dwc->setSlotName($name);
+            $dwc->setIsCampaignBased(false);
+
+            return [$dwc];
+        });
+        $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static function (string $name) use (&$rendered): string {
+            $rendered[] = $name;
+
+            return 'first{brace' === $name ? 'FIRST' : 'SECOND';
+        });
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<a href="%7Bdwc=first&#123;brace%7D-%7Bdwc=second%7D">Link</a>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR);
+            self::assertSame('FIRST-SECOND', $dom->getElementsByTagName('a')->item(0)->getAttribute('href'));
+        });
+        $subscriber->decodeTokens($event);
+        $this->assertSame(['first{brace', 'second'], $rendered);
     }
 
     public function testEscapedSourceOffsetsBeforeAndInsideRealTokensRemainCorrect(): void
