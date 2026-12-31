@@ -37,6 +37,8 @@ class FromEmailHelper
     }
 
     /**
+     * The owner comes before the given address, unless the email's own from address holds a contact field with a value.
+     *
      * @param mixed[] $contact
      */
     public function getFromAddressConsideringOwner(AddressDTO $address, ?array $contact = null, ?Email $email = null): AddressDTO
@@ -44,19 +46,18 @@ class FromEmailHelper
         // Reset last owner
         $this->lastOwner = null;
 
-        // Check for token
-        if ($address->isEmailTokenized() || $address->isNameTokenized()) {
+        if ($address->isEmailTokenized() && (!$email || $email->getFromAddress())) {
             return $this->getEmailFromToken($address, $contact, true, $email);
         }
 
         if (!$contact) {
-            return $address;
+            return $this->getFromAddressDto($address, null, $email);
         }
 
         try {
             return $this->getFromEmailAsOwner($contact, $email);
         } catch (OwnerNotFoundException) {
-            return $this->getFrom($email);
+            return $this->getFromAddressDto($address, $contact, $email);
         }
     }
 
@@ -176,7 +177,7 @@ class FromEmailHelper
         try {
             $name = $address->isNameTokenized() ? $address->getNameTokenValue($contact) : $address->getName();
         } catch (TokenNotFoundOrEmptyException) {
-            $name = $this->defaultFrom ? $this->defaultFrom->getName() : $this->getSystemDefaultFrom()->getName();
+            $name = $this->getDefaultFrom($contact)->getName();
         }
 
         try {
