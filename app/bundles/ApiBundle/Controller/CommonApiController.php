@@ -71,7 +71,7 @@ class CommonApiController extends FetchCommonApiController
     }
 
     /**
-     * Delete a batch of entities.
+     * Delete a batch of entities. The response holds the deleted ones, and an error for each of the others.
      *
      * @return array|Response
      */
@@ -119,8 +119,9 @@ class CommonApiController extends FetchCommonApiController
         }
 
         if ([] !== $errors) {
-            $content           = json_decode($response->getContent(), true);
-            $content['errors'] = $errors;
+            $content                         = json_decode($response->getContent(), true);
+            $content[$this->entityNameMulti] = array_diff_key($content[$this->entityNameMulti], $errors);
+            $content['errors']               = $errors;
             $response->setContent(json_encode($content));
         }
 
