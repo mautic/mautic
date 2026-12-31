@@ -278,7 +278,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             return '';
         }
         foreach ($nodes as $node) {
-            preg_match_all('/\{dwc=((?:(?!\{dwc=|%7Bdwc=)[^}])*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D/i', $node->nodeValue, $matches, PREG_SET_ORDER);
+            preg_match_all('/\{dwc=([^}]*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D/i', $node->nodeValue, $matches, PREG_SET_ORDER);
             foreach ($matches as $match) {
                 // Literal names retain their percent escapes byte-for-byte.
                 $tokens[] = str_starts_with($match[0], '{') ? $match[0] : '{dwc='.$match[2].'}';
