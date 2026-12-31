@@ -123,22 +123,11 @@ final class FromEmailHelperTest extends TestCase
 
     public function testDefaultIsReturnedWhenOwnerNotFound(): void
     {
-        $this->coreParametersHelper->expects($this->once())
-            ->method('get')
-            ->with('mailer_is_owner')
-            ->willReturn(true);
+        $helper    = $this->createHelperWithoutOwners();
+        $fromEmail = $helper->getFromAddressConsideringOwner(new AddressDTO('someone@somewhere.com', 'Someone'), ['owner_id' => 1]);
 
-        $defaultFrom = new AddressDTO('someone@somewhere.com', 'Someone');
-        $contact     = ['owner_id' => 1];
-
-        $this->leadRepository->expects($this->once())
-            ->method('getLeadOwner')
-            ->with(1)
-            ->willReturn(null);
-
-        $fromEmail = $this->getHelper()->getFromAddressConsideringOwner($defaultFrom, $contact);
-
-        $this->assertEquals($defaultFrom->getAddressArray(), $fromEmail->getAddressArray());
+        $this->assertSame(['someone@somewhere.com' => 'Someone'], $fromEmail->getAddressArray());
+        $this->assertSame('', $helper->getSignature());
     }
 
     public function testTokenizedEmailIsReplacedWithOwnerWhenFieldEmptyAndDefaultNotOverriddenAndMailAsOwnerEnabled(): void
@@ -747,22 +736,10 @@ final class FromEmailHelperTest extends TestCase
 
     public function testEmptySignatureIsReturnedWhenOwnerIsNotFound(): void
     {
-        $this->coreParametersHelper->expects($this->once())
-            ->method('get')
-            ->with('mailer_is_owner')
-            ->willReturn(true);
+        $helper    = $this->createHelperWithoutOwners();
+        $fromEmail = $helper->getFromAddressConsideringOwner(new AddressDTO('someone@somewhere.com'), ['owner_id' => 1]);
 
-        $this->leadRepository->expects($this->once())
-            ->method('getLeadOwner')
-            ->with(1)
-            ->willReturn(null);
-
-        $helper = $this->getHelper();
-        $helper->getFromAddressConsideringOwner(
-            new AddressDTO('someone@somewhere.com'),
-            ['owner_id' => 1]
-        );
-
+        $this->assertSame(['someone@somewhere.com' => null], $fromEmail->getAddressArray());
         $this->assertSame('', $helper->getSignature());
     }
 
@@ -850,5 +827,18 @@ final class FromEmailHelperTest extends TestCase
     private function getHelper(): FromEmailHelper
     {
         return new FromEmailHelper($this->coreParametersHelper, $this->leadRepository);
+    }
+
+    /**
+     * Creates a helper that sends as the contact's owner, but finds no owner.
+     */
+    private function createHelperWithoutOwners(): FromEmailHelper
+    {
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')->willReturn(true);
+        $leadRepository = $this->createStub(LeadRepository::class);
+        $leadRepository->method('getLeadOwner')->willReturn(null);
+
+        return new FromEmailHelper($coreParametersHelper, $leadRepository);
     }
 }
