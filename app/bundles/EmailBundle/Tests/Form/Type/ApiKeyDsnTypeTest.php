@@ -185,6 +185,30 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
         $this->assertSame($stored, $this->savedDsn);
     }
 
+    public function testExplicitUserKeyReplacesMaskWhenDisplayRetainsBothFields(): void
+    {
+        $form = $this->createDsnForm('formatted+api://old:KEY_OLD@default', validateDsn: true);
+        $values = $this->inputValues($form);
+        $this->assertSame('old', $values['user']);
+        $this->assertSame('🔒', $values['password']);
+        $values['user'] = 'KEY_NEW';
+        $form->submit($values);
+
+        $this->assertTrue($form->isValid());
+        $this->assertSame('formatted+api://KEY_NEW@default', $form->getData());
+    }
+
+    public function testAmbiguousTwoFieldUserEditRetainsItsSavedPassword(): void
+    {
+        $form = $this->createDsnForm('either+api://first:second@default');
+        $values = $this->inputValues($form);
+        $values['user'] = 'changed';
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame('either+api://changed:second@default', $form->getData());
+    }
+
     public function testChangingOnlyPortCannotReuseThePasswordMask(): void
     {
         $form           = $this->createDsnForm('future+api://OLD_KEY@default:443?region=eu');
