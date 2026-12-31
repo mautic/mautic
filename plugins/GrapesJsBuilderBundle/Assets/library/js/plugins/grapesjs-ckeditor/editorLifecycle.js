@@ -916,7 +916,7 @@ export const editorLifecycleMixin = {
 
     return value
       .replace(/\u00a0/g, ' ')
-
+      .replace(/\s+/g, ' ')
       .trim();
   },
 
