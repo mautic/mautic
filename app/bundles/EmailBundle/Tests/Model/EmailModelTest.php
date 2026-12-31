@@ -149,6 +149,8 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
      */
     private MockObject $emailRepository;
 
+    private \PHPUnit\Framework\MockObject\Stub&CacheStorageHelper $cacheStorageHelper;
+
     /**
      * @var MockObject&EmailStatModel
      */
@@ -262,6 +264,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->botRatioHelperMock        = $this->createMock(BotRatioHelper::class);
         $this->abTestSettingsServiceMock = $this->createMock(AbTestSettingsService::class);
 
+        $this->cacheStorageHelper = $this->createStub(CacheStorageHelper::class);
         $this->ipLookupHelper->method('isRequestTrackable')->willReturn(true);
 
         $this->emailModel = new EmailModel(
@@ -277,7 +280,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             $this->sendToContactModel,
             $this->deviceTrackerMock,
             $this->redirectRepositoryMock,
-            $this->createStub(CacheStorageHelper::class),
+            $this->cacheStorageHelper,
             $this->createStub(ContactTracker::class),
             $this->doNotContact,
             $this->createStub(StatsCollectionHelper::class),
@@ -307,6 +310,41 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         );
 
         $this->emailStatModel->method('getRepository')->willReturn($this->statRepository);
+    }
+
+    public function testSegmentEmailLookupSkipsPendingContactCountsOnCacheMiss(): void
+    {
+        $email = $this->createStub(Email::class);
+        $email->method('getId')->willReturn(12);
+        $email->method('isSegmentEmail')->willReturn(true);
+        $email->method('getRelatedEntityIds')->willReturn([12]);
+
+        $this->cacheStorageHelper
+            ->method('get')
+            ->willReturn(false);
+
+        $this->emailRepository->expects($this->once())
+            ->method('getEntities')
+            ->with([
+                'filter' => [
+                    'force' => [
+                        [
+                            'column' => 'l.id',
+                            'expr'   => 'eq',
+                            'value'  => 7,
+                        ],
+                    ],
+                ],
+            ])
+            ->willReturn([12 => $email]);
+
+        $this->emailRepository->expects($this->never())
+            ->method('getEmailPendingLeads');
+
+        $this->assertSame(
+            [12],
+            $this->emailModel->getEmailsIdsWithDependenciesOnSegment(7)
+        );
     }
 
     /**
