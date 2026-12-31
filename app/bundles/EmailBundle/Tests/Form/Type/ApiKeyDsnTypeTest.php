@@ -38,6 +38,7 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
         $transportFactory = new TransportFactory(new SymfonyTransportFactory([
             new CredentialShapeTransportFactory('future+api', 'user'),
             new CredentialShapeTransportFactory('formatted+api', 'formatted-user'),
+            new CredentialShapeTransportFactory('formatted-either+api', 'formatted-either'),
             new CredentialShapeTransportFactory('password+api', 'password'),
             new CredentialShapeTransportFactory('ses+api', 'both'),
             new CredentialShapeTransportFactory('smtp', 'both'),
@@ -243,6 +244,33 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
     {
         yield 'saved User only' => ['either+api://OLD_KEY@default'];
         yield 'saved Password only' => ['either+api://:OLD_KEY@default'];
+    }
+
+    #[DataProvider('formattedAmbiguousSingleKeyEdits')]
+    public function testAmbiguousSingleKeyReplacementUsesSavedShapeBeforeValidation(string $saved, string $replacement, bool $valid): void
+    {
+        $form = $this->createDsnForm($saved, validateDsn: true);
+        $values = $this->inputValues($form);
+        $values['user'] = $replacement;
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame('formatted-either+api://'.$replacement.'@default', $form->getData());
+        $this->assertSame($valid, $form->isValid());
+        if (!$valid) {
+            $this->assertSame(['Malformed API key'], array_map(
+                static fn (\Symfony\Component\Form\FormError $error): string => $error->getMessage(),
+                iterator_to_array($form->getErrors(true)),
+            ));
+        }
+    }
+
+    public static function formattedAmbiguousSingleKeyEdits(): iterable
+    {
+        foreach (['KEY_OLD', ':KEY_OLD'] as $saved) {
+            yield $saved.' valid' => ['formatted-either+api://'.$saved.'@default', 'KEY_NEW', true];
+            yield $saved.' invalid' => ['formatted-either+api://'.$saved.'@default', 'bad', false];
+        }
     }
 
     public function testAmbiguousTwoFieldUserEditRetainsItsSavedPassword(): void
@@ -498,7 +526,7 @@ final readonly class CredentialShapeTransportFactory implements TransportFactory
 
     public function create(Dsn $dsn): TransportInterface
     {
-        if ('either' === $this->mode && null === $dsn->getUser() && null === $dsn->getPassword()) {
+        if (in_array($this->mode, ['either', 'formatted-either'], true) && null === $dsn->getUser() && null === $dsn->getPassword()) {
             throw new IncompleteDsnException('Credential is not set');
         }
         if (in_array($this->mode, ['user', 'both', 'formatted-user'], true) && null === $dsn->getUser()) {
@@ -509,6 +537,10 @@ final readonly class CredentialShapeTransportFactory implements TransportFactory
         }
 
         if ('formatted-user' === $this->mode && !str_starts_with((string) $dsn->getUser(), 'KEY_')) {
+            throw new \Symfony\Component\Mailer\Exception\InvalidArgumentException('Malformed API key');
+        }
+
+        if ('formatted-either' === $this->mode && !str_starts_with((string) ($dsn->getPassword() ?? $dsn->getUser()), 'KEY_')) {
             throw new \Symfony\Component\Mailer\Exception\InvalidArgumentException('Malformed API key');
         }
 
