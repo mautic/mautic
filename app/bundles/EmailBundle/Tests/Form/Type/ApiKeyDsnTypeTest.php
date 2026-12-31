@@ -277,6 +277,7 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
     public function testUneditedAmbiguousSingleKeyKeepsItsSavedNativeSlot(string $saved): void
     {
         $form = $this->createDsnForm($saved);
+        $this->assertSame(str_replace('OLD_KEY', 'SECRET', $saved), (string) $form->createView()->vars['currentDsn']);
         $values = $this->inputValues($form);
         $this->assertSame('', $values['user']);
         $this->assertSame('🔒', $values['password']);

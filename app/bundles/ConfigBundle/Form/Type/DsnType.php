@@ -176,7 +176,11 @@ final class DsnType extends AbstractType
         $displayDsn = $credentialTransformer?->transform($dsn) ?? $dsn;
         // Establish native credential positions using the actual saved key. A
         // placeholder may deliberately fail a provider's key-format validation.
-        $dsn = $credentialTransformer?->reverseTransform($displayDsn) ?? $displayDsn;
+        // With one saved credential, retain its explicit native position when
+        // the factory accepts either slot. For two-field input, keep the display
+        // policy's established effective key rather than preferring a stale value.
+        $nativeInput = (null === $dsn->getUser()) !== (null === $dsn->getPassword()) ? $dsn : $displayDsn;
+        $dsn = $credentialTransformer?->reverseTransform($nativeInput) ?? $nativeInput;
         if (null !== $displayDsn->getPassword() && $displayDsn->getPassword() === $dsn->getUser()
             && $displayDsn->getUser() !== $dsn->getUser()) {
             // A canonical User derived from the displayed password is secret,
