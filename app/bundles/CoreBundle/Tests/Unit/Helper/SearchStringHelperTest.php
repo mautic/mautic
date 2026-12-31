@@ -90,10 +90,10 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
 
     public function testExplicitCommandValuesDoNotReparseModifierCharacters(): void
     {
-        foreach (['name:+tag', 'name:"!beta"'] as $query) {
+        foreach (['name:"+tag"', 'name:"!beta"'] as $query) {
             $term = SearchStringHelper::parseSearchString($query)->root[0];
             $this->assertSame('name', $term->command);
-            $this->assertSame('name:+tag' === $query ? '+tag' : '!beta', $term->string);
+            $this->assertSame('name:"+tag"' === $query ? '+tag' : '!beta', $term->string);
             $this->assertSame(0, $term->not);
             $this->assertSame(0, $term->strict);
         }
@@ -116,6 +116,8 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         yield 'exact group term' => ['subject:(+beta)', 'beta', 0, 1];
         yield 'outer negation and inner exact' => ['subject:!(+beta)', 'beta', 1, 1];
         yield 'quoted literal' => ['subject:"!beta"', '!beta', 0, 0];
+        yield 'unquoted command negation' => ['subject:!beta', 'beta', 1, 0];
+        yield 'unquoted command exact' => ['subject:+beta', 'beta', 0, 1];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('literalOperatorValues')]

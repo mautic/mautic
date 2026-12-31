@@ -1008,6 +1008,35 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString($other->getName(), $crawler->text());
     }
 
+    #[DataProvider('unquotedCommandModifiers')]
+    public function testSupportedCommandValueModifiersAndQuotedLiterals(string $query, array $expected): void
+    {
+        $subjects = ['beta', 'beta update', '!beta', '+beta'];
+        $emails = [];
+        foreach ($subjects as $key => $subject) {
+            $emails[$key] = $this->createEmail('command-modifier-item-'.$key, $subject, 'template', 'blank', 'Content');
+        }
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        foreach ($emails as $key => $email) {
+            if (in_array($key, $expected, true)) {
+                $this->assertStringContainsString($email->getName(), $crawler->text());
+            } else {
+                $this->assertStringNotContainsString($email->getName(), $crawler->text());
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string, list<int>}> */
+    public static function unquotedCommandModifiers(): iterable
+    {
+        yield 'negation' => ['subject:!beta', []];
+        yield 'exact' => ['subject:+beta', [0]];
+        yield 'quoted bang' => ['subject:"!beta"', [2]];
+        yield 'quoted plus' => ['subject:"+beta"', [3]];
+    }
+
     #[DataProvider('literalOperatorSearches')]
     public function testOperatorWordsInsideValuesRemainSearchable(string $query, string $subject): void
     {

@@ -184,7 +184,7 @@ final class SearchStringHelper
                 if (' ' !== $string) {
                     $string = trim($string);
                     $type = !isset($explicitCommandKeys[$keyCount]) && in_array($string, ['OR', 'AND'], true) ? $string : '';
-                    $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, $type, [] !== $chars, !isset($explicitCommandKeys[$keyCount]));
+                    $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, $type, [] !== $chars, !isset($explicitCommandKeys[$keyCount]), isset($explicitCommandKeys[$keyCount]));
                 }
                 continue;
             } elseif ($this->isGroupStart($char, $string)) {
@@ -245,7 +245,7 @@ final class SearchStringHelper
                 }
             } elseif ([] === $chars) {
                 $filters->{$baseName}[$keyCount]->command = $command;
-                $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, null, false, !isset($explicitCommandKeys[$keyCount]));
+                $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, null, false, !isset($explicitCommandKeys[$keyCount]), isset($explicitCommandKeys[$keyCount]));
             }// else keep concocting chars
         }
 
@@ -256,7 +256,8 @@ final class SearchStringHelper
         bool $setFilter = true,
         ?string $type = null,
         bool $setUpNext = true,
-        bool $parseTermSyntax = true): void
+        bool $parseTermSyntax = true,
+        bool $parseCommandValueModifiers = false): void
     {
         if (!empty($type)) {
             $filters->{$baseName}[$keyCount]->type = ('OR' === $type || 'AND' === $type) ? strtolower($type) : 'and';
@@ -291,7 +292,15 @@ final class SearchStringHelper
 
             $strictPos = strpos($string, '+');
             $notPos    = strpos($string, '!');
-            if ($parseTermSyntax && (0 === $strictPos || 1 === $strictPos || 0 === $notPos || 1 === $notPos)) {
+            if ($parseCommandValueModifiers && (str_starts_with($string, '+') || str_starts_with($string, '!'))) {
+                // Supported commands retain legacy unquoted value modifiers.
+                // Keep the literal spelling and prefix flags for an unsupported
+                // command, whose whole command:value belongs to literal search.
+                $filters->{$baseName}[$keyCount]->literalCommandValue = $string;
+                $filters->{$baseName}[$keyCount]->commandPrefixNot = $filters->{$baseName}[$keyCount]->not;
+                $filters->{$baseName}[$keyCount]->commandPrefixStrict = $filters->{$baseName}[$keyCount]->strict;
+            }
+            if (($parseTermSyntax || $parseCommandValueModifiers) && (0 === $strictPos || 1 === $strictPos || 0 === $notPos || 1 === $notPos)) {
                 if (false !== $strictPos && false !== $notPos) {
                     // +! or !+
                     $filters->{$baseName}[$keyCount]->strict = 1;

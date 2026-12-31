@@ -1919,7 +1919,12 @@ class CommonRepository extends ServiceEntityRepository
 
             // treat the command:string as if its a single word
             $literal = clone $filter;
-            $literal->string = $filter->command.':'.$filter->string;
+            $literal->string = $filter->command.':'.($filter->literalCommandValue ?? $filter->string);
+            if (isset($filter->literalCommandValue)) {
+                $literal->not = $filter->commandPrefixNot;
+                $literal->strict = $filter->commandPrefixStrict;
+                unset($literal->literalCommandValue, $literal->commandPrefixNot, $literal->commandPrefixStrict);
+            }
             if (!empty($filter->inheritedCommand)) {
                 // Unsupported prefixes remain literal within the outer scope;
                 // supported explicit commands were handled above.

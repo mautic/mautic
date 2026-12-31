@@ -62,6 +62,11 @@ final class LeadRepositoryTest extends \PHPUnit\Framework\TestCase
         $filters = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('!(segment:a OR segment_source:manually_removed)');
         $reflection->getMethod('prepareSegmentSourceBranches')->invoke($this->repository, $filters);
         $this->assertSame([[10]], array_values($reflection->getProperty('sourceSegmentIds')->getValue($this->repository)));
+        $reflection->getProperty('searchSegmentIdsByAlias')->setValue($this->repository, ['a' => [10], 'missing' => [0]]);
+        $reflection->getProperty('sourceSegmentIds')->setValue($this->repository, []);
+        $filters = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('!(segment:(a OR missing) OR segment_source:manually_removed)');
+        $reflection->getMethod('prepareSegmentSourceBranches')->invoke($this->repository, $filters);
+        $this->assertSame([[10, 0]], array_values($reflection->getProperty('sourceSegmentIds')->getValue($this->repository)));
     }
 
     public function testBooleanWithPrepareDbalFieldsForSave(): void

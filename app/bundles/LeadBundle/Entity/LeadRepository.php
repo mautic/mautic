@@ -1648,7 +1648,11 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         ];
 
         if ($filters instanceof \stdClass) {
-            if (!$includeNegatedGroups && isset($filters->children) && !empty($filters->not)) {
+            if (isset($filters->children)) {
+                if ($includeNegatedGroups || empty($filters->not)) {
+                    $this->collectSearchSegmentIdsByAlias($filters->children, $segmentIdsByAlias, $includeNegatedGroups);
+                }
+
                 return;
             }
             if (isset($filters->command, $filters->string) && in_array($filters->command, $listCommands, true)) {
