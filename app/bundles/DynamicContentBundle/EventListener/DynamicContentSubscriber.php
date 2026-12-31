@@ -155,7 +155,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $tokens = $this->dynamicContentHelper->findDwcTokens($content, $lead);
+        $tokens = $this->dynamicContentHelper->findDwcTokens(str_ireplace(['%7B', '%7D'], ['{', '}'], $content), $lead);
 
         // replace slots
         $dom = new \DOMDocument('1.0', 'utf-8');
@@ -175,6 +175,14 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
             if (!$slotContent = $this->dynamicContentHelper->getDynamicContentForLead($slotName, $lead)) {
                 continue;
+            }
+
+            // Discover tokens introduced only by this slot, including URL-encoded
+            // braces, without resolving already discovered tokens a second time.
+            $slotTokenSource = str_ireplace(['%7B', '%7D'], ['{', '}'], $slotContent);
+            $slotTokenSource = str_replace(array_keys($tokens), '', $slotTokenSource);
+            if (preg_match(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $slotTokenSource)) {
+                $tokens += $this->dynamicContentHelper->findDwcTokens($slotTokenSource, $lead);
             }
 
             $newnode = $dom->createDocumentFragment();
@@ -230,7 +238,14 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                         $value = $updatedValue;
                     }
                 }
-                $attribute->ownerElement->setAttribute($attribute->name, $value);
+                if ($value !== $attribute->nodeValue) {
+                    // Mutate the existing attribute rather than looking it up by
+                    // local name, which can address a different SVG namespace.
+                    while ($attribute->firstChild) {
+                        $attribute->removeChild($attribute->firstChild);
+                    }
+                    $attribute->appendChild($dom->createTextNode($value));
+                }
             }
         }
 

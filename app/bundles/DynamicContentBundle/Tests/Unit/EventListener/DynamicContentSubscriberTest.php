@@ -675,6 +675,63 @@ HTML;
         $this->subscriber->decodeTokens($event);
     }
 
+    public function testDistinctSvgHrefAttributesRemainUnchangedWithoutTokens(): void
+    {
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<svg xmlns:xlink="http://www.w3.org/1999/xlink"><a href="plain" xlink:href="namespaced">link</a></svg>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($result, LIBXML_NOERROR);
+            $link = $dom->getElementsByTagName('a')->item(0);
+            self::assertInstanceOf(\DOMElement::class, $link);
+            self::assertSame('plain', $link->getAttribute('href'));
+            self::assertSame('namespaced', $link->getAttribute('xlink:href'));
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('discoveryOnlyTokens')]
+    public function testDiscoveryIncludesEncodedOnlyAndSlotOnlyTokens(string $content, ?string $slotContent): void
+    {
+        // Keep real findDwcTokens discovery; only model/slot resolution is stubbed.
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead'])
+            ->getMock();
+        $dwc = new DynamicContent();
+        $dwc->setSlotName('link');
+        $dwc->setIsCampaignBased(false);
+        $helper->method('getDwcsBySlotName')->with('link')->willReturn([$dwc]);
+        $helper->method('getDynamicContentSlotForLead')->with('link')->willReturn('<b>https://example.com/?a=1&b=2</b>');
+        $helper->method('getDynamicContentForLead')->willReturn($slotContent ?? '');
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn($content);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($result, LIBXML_NOERROR);
+            $link = $dom->getElementsByTagName('a')->item(0);
+            self::assertInstanceOf(\DOMElement::class, $link);
+            self::assertSame('https://example.com/?a=1&b=2', $link->getAttribute('href'));
+            self::assertStringNotContainsString('{dwc=', $result);
+            self::assertStringNotContainsString('%7Bdwc=', $result);
+        });
+        $subscriber->decodeTokens($event);
+    }
+
+    public static function discoveryOnlyTokens(): iterable
+    {
+        yield 'encoded token is the only page occurrence' => ['<a href="%7Bdwc=link%7D">link</a>', null];
+        yield 'literal token exists only in inserted slot' => ['<div data-slot="dwc" data-param-slot-name="slot"></div>', '<a href="{dwc=link}">link</a>'];
+        yield 'encoded token exists only in inserted slot' => ['<div data-slot="dwc" data-param-slot-name="slot"></div>', '<a href="%7bdwc=link%7d">link</a>'];
+    }
+
     public function testOnTokenReplacement(): void
     {
         $content = <<< HTML
