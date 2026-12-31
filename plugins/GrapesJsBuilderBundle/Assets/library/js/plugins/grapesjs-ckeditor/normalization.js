@@ -29,7 +29,8 @@ export const normalizationMixin = {
       let start = 0;
       let quote = '';
       let comment = false;
-      let depth = 0;
+      const blocks = [];
+      const closingBlocks = { '(': ')', '[': ']', '{': '}' };
       for (let i = 0; i < css.length; i++) {
         const char = css[i];
         if (comment) {
@@ -44,9 +45,9 @@ export const normalizationMixin = {
         if (char === '\\') { i++; continue; }
         if (char === '/' && css[i + 1] === '*') { comment = true; i++; }
         else if (char === '"' || char === "'") quote = char;
-        else if (char === '(') depth++;
-        else if (char === ')') depth = Math.max(0, depth - 1);
-        else if (char === ';' && depth === 0) {
+        else if (closingBlocks[char]) blocks.push(closingBlocks[char]);
+        else if (blocks[blocks.length - 1] === char) blocks.pop();
+        else if (char === ';' && blocks.length === 0) {
           declarations.push(css.slice(start, i));
           start = i + 1;
         }
