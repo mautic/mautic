@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Mautic\ApiBundle\Tests\Functional\Controller;
 
+use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
+use Mautic\StageBundle\Entity\Stage;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Security\UserTokenSetter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -130,6 +133,84 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
         ]);
 
         $this->assertEquals($expectedMessage, $error['message']);
+    }
+
+    /**
+     * @param array<int, array<string, string>> $items
+     * @param int[]                             $expectedStatusCodes
+     */
+    #[DataProvider('provideItemsWithTheSameStage')]
+    public function testBatchEditDropsTheValuesOfARejectedItem(array $items, array $expectedStatusCodes): void
+    {
+        $stage = new Stage();
+        $stage->setName('Saved name');
+        $stage->setWeight(5);
+        $this->em->persist($stage);
+        $this->em->flush();
+        $this->em->clear();
+
+        $response = $this->editBatch('stages', $stage->getId(), $items);
+
+        $this->assertSame($expectedStatusCodes, $response['statusCodes']);
+        $this->assertCount(count(array_keys($expectedStatusCodes, Response::HTTP_OK, true)), $response['stages']);
+        foreach ($response['stages'] as $returnedStage) {
+            $this->assertSame('Saved name', $returnedStage['name']);
+            $this->assertSame('Accepted description', $returnedStage['description']);
+        }
+
+        $savedStage = $this->em->find(Stage::class, $stage->getId());
+        $this->assertInstanceOf(Stage::class, $savedStage);
+        $this->assertSame('Saved name', $savedStage->getName());
+        $this->assertSame('Accepted description', $savedStage->getDescription());
+    }
+
+    /**
+     * @return iterable<string, array{array<int, array<string, string>>, int[]}>
+     */
+    public static function provideItemsWithTheSameStage(): iterable
+    {
+        $accepted = ['description' => 'Accepted description'];
+        $rejected = ['name' => 'Rejected name', 'weight' => 'no number'];
+
+        yield 'rejected item first' => [[$rejected, $accepted], [Response::HTTP_BAD_REQUEST, Response::HTTP_OK]];
+        yield 'rejected item last' => [[$accepted, $rejected], [Response::HTTP_OK, Response::HTTP_BAD_REQUEST]];
+        yield 'rejected item in the middle' => [[$accepted, $rejected, $accepted], [Response::HTTP_OK, Response::HTTP_BAD_REQUEST, Response::HTTP_OK]];
+    }
+
+    public function testBatchEditSavesAValidItemAfterARejectedOneWithTheSameCategory(): void
+    {
+        $category = $this->createCategory('Saved title', 'saved-title');
+        $this->em->flush();
+        $this->em->clear();
+
+        $response = $this->editBatch('categories', $category->getId(), [
+            ['title' => ''],
+            ['description' => 'Accepted description'],
+        ]);
+
+        $this->assertSame([Response::HTTP_BAD_REQUEST, Response::HTTP_OK], $response['statusCodes']);
+
+        $savedCategory = $this->em->find(Category::class, $category->getId());
+        $this->assertInstanceOf(Category::class, $savedCategory);
+        $this->assertSame('Saved title', $savedCategory->getTitle());
+        $this->assertSame('Accepted description', $savedCategory->getDescription());
+    }
+
+    /**
+     * Sends all items for the same record in one batch and returns the decoded response.
+     *
+     * @param array<int, array<string, string>> $items
+     *
+     * @return array<string, mixed>
+     */
+    private function editBatch(string $path, int $id, array $items): array
+    {
+        $payload = array_map(static fn (array $item): array => ['id' => $id] + $item, $items);
+        $this->client->request('PATCH', "/api/{$path}/batch/edit", $payload);
+        self::assertResponseIsSuccessful();
+        $this->em->clear();
+
+        return json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
     }
 
     private function lockEntityAsAdmin(object $entity): void
