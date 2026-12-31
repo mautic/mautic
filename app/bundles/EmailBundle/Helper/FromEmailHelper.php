@@ -170,6 +170,22 @@ class FromEmailHelper
     }
 
     /**
+     * Returns the name of the default sender. Its contact field is replaced also when the default address has no value.
+     *
+     * @param array<string,mixed>|null $contact
+     */
+    private function getDefaultName(?array $contact = null): ?string
+    {
+        $defaultFrom = $this->defaultFrom ?: $this->getSystemDefaultFrom();
+
+        try {
+            return $defaultFrom->isNameTokenized() ? $defaultFrom->getNameTokenValue($contact) : $defaultFrom->getName();
+        } catch (TokenNotFoundOrEmptyException) {
+            return null;
+        }
+    }
+
+    /**
      * @param mixed[] $contact
      */
     private function getEmailFromToken(AddressDTO $address, ?array $contact = null, bool $asOwner = true, ?Email $email = null): AddressDTO
@@ -177,7 +193,7 @@ class FromEmailHelper
         try {
             $name = $address->isNameTokenized() ? $address->getNameTokenValue($contact) : $address->getName();
         } catch (TokenNotFoundOrEmptyException) {
-            $name = $this->getDefaultFrom($contact)->getName();
+            $name = $this->getDefaultName($contact);
         }
 
         try {
