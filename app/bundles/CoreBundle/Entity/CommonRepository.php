@@ -1932,7 +1932,7 @@ class CommonRepository extends ServiceEntityRepository
             return $this->addCatchAllWhereClause($qb, $literal);
         }
 
-        if ($filter->string) {
+        if (isset($filter->string) && '' !== $filter->string) {
             return $this->addCatchAllWhereClause($qb, $filter);
         }
 

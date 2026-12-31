@@ -147,6 +147,18 @@ final class SearchStringHelper
                     $filters->{$baseName}[$keyCount]->strict = 1;
                 }
 
+                if ('' === $command) {
+                    // No command precedes this colon: it belongs to the literal.
+                    $command = $overrideCommand;
+                    $filters->{$baseName}[$keyCount]->command = $command;
+                    unset($filters->{$baseName}[$keyCount]->inheritedCommand);
+                    $string = ':';
+                    if ([] === $chars) {
+                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, null, false, false);
+                    }
+                    continue;
+                }
+
                 if ([] === $chars) {
                     // Command hasn't been defined so don't allow empty or could end up searching entire table
                     $filters->{$baseName}[$keyCount]->command      = $command;
@@ -172,7 +184,7 @@ final class SearchStringHelper
                 if (' ' !== $string) {
                     $string = trim($string);
                     $type   = ('OR' === $string || 'AND' === $string) ? $string : '';
-                    $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, $type, [] !== $chars);
+                    $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, $type, [] !== $chars, !isset($explicitCommandKeys[$keyCount]));
                 }
                 continue;
             } elseif ($this->isGroupStart($char, $string)) {
@@ -219,7 +231,7 @@ final class SearchStringHelper
                             }
                         }
 
-                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, !$neededParsing, null, !$neededParsing || [] !== $chars);
+                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, !$neededParsing, null, !$neededParsing || [] !== $chars, !isset($explicitCommandKeys[$keyCount]) && '"' !== $c);
 
                         break;
                     }
@@ -233,7 +245,7 @@ final class SearchStringHelper
                 }
             } elseif ([] === $chars) {
                 $filters->{$baseName}[$keyCount]->command = $command;
-                $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, null, false);
+                $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, null, false, !isset($explicitCommandKeys[$keyCount]));
             }// else keep concocting chars
         }
 
@@ -243,7 +255,8 @@ final class SearchStringHelper
     private function setFilter(\stdClass &$filters, string &$baseName, int &$keyCount, string &$string, string &$command, string $overrideCommand,
         bool $setFilter = true,
         ?string $type = null,
-        bool $setUpNext = true): void
+        bool $setUpNext = true,
+        bool $parseModifiers = true): void
     {
         if (!empty($type)) {
             $filters->{$baseName}[$keyCount]->type = ('OR' === $type || 'AND' === $type) ? strtolower($type) : 'and';
@@ -278,7 +291,7 @@ final class SearchStringHelper
 
             $strictPos = strpos($string, '+');
             $notPos    = strpos($string, '!');
-            if (0 === $strictPos || 1 === $strictPos || 0 === $notPos || 1 === $notPos) {
+            if ($parseModifiers && (0 === $strictPos || 1 === $strictPos || 0 === $notPos || 1 === $notPos)) {
                 if (false !== $strictPos && false !== $notPos) {
                     // +! or !+
                     $filters->{$baseName}[$keyCount]->strict = 1;

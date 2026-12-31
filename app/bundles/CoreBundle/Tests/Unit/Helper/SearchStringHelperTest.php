@@ -88,6 +88,17 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    public function testExplicitCommandValuesDoNotReparseModifierCharacters(): void
+    {
+        foreach (['name:+tag', 'name:"!beta"'] as $query) {
+            $term = SearchStringHelper::parseSearchString($query)->root[0];
+            $this->assertSame('name', $term->command);
+            $this->assertSame('name:+tag' === $query ? '+tag' : '!beta', $term->string);
+            $this->assertSame(0, $term->not);
+            $this->assertSame(0, $term->strict);
+        }
+    }
+
     public function testNegativeGroup(): void
     {
         $result = SearchStringHelper::parseSearchString('email:!(test@example.%)');

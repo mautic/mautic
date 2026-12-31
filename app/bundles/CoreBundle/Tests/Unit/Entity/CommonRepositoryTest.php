@@ -169,23 +169,59 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         yield [true];
     }
 
-    public function testZeroColonPrefixRemainsPartOfTheExactLiteral(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('zeroColonSearches')]
+    public function testZeroColonPrefixRemainsPartOfTheExactLiteral(string $query, int $negated): void
     {
-        foreach (['(+0:30)' => 0, '(!+0:30)' => 1] as $query => $negated) {
-            $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
-                ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
-            $repository->method('isSupportedSearchCommand')->willReturn(false);
-            $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($qb, $literal) use ($negated): array {
-                $this->assertSame('0:30', $literal->string);
-                $this->assertSame(1, $literal->strict);
-                $this->assertSame($negated, $literal->not);
+        $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+            ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturn(false);
+        $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($qb, $literal) use ($negated): array {
+            $this->assertSame('0:30', $literal->string);
+            $this->assertSame(1, $literal->strict);
+            $this->assertSame($negated, $literal->not);
 
-                return ['literal', []];
-            });
-            $root = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0];
-            $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
-            $method->invoke($repository, $this->qb, $root->children[0] ?? $root);
-        }
+            return ['literal', []];
+        });
+        $root = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0];
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        $method->invoke($repository, $this->qb, $root->children[0] ?? $root);
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function zeroColonSearches(): iterable
+    {
+        yield 'exact literal' => ['(+0:30)', 0];
+        yield 'negated exact literal' => ['(!+0:30)', 1];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('opaqueColonValues')]
+    public function testUnsupportedPrefixesKeepOpaqueValuesAndInitialModifiers(string $query, string $expected, int $negated): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+            ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturn(false);
+        $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($qb, $literal) use ($expected, $negated): array {
+            $this->assertSame($expected, $literal->string);
+            $this->assertSame(1, $literal->strict);
+            $this->assertSame($negated, $literal->not);
+
+            return ['literal', []];
+        });
+        $root = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0];
+        $term = $root->children[0] ?? $root;
+        $before = clone $term;
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        $method->invoke($repository, $this->qb, $term);
+        $this->assertEquals($before, $term);
+    }
+
+    /** @return iterable<string, array{string, string, int}> */
+    public static function opaqueColonValues(): iterable
+    {
+        yield 'signed timezone value' => ['(!+UTC:+03:00)', 'UTC:+03:00', 1];
+        yield 'empty prefix' => ['(+:30)', ':30', 0];
+        yield 'negated empty prefix' => ['(!+:30)', ':30', 1];
+        yield 'zero literal' => ['(+0)', '0', 0];
     }
 
     public function testUnsupportedExplicitCommandFallsBackWithinItsInheritedScope(): void

@@ -930,19 +930,44 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString($matching->getName(), $crawler->text());
     }
 
-    public function testZeroColonPrefixKeepsTheWholeExactSubject(): void
+    #[DataProvider('zeroColonSearches')]
+    public function testZeroColonPrefixKeepsTheWholeExactSubject(string $query, bool $negated): void
     {
         $clock = $this->createEmail('zero-clock-exact', '0:30', 'template', 'blank', 'Content');
         $seconds = $this->createEmail('zero-clock-seconds', '30', 'template', 'blank', 'Content');
         $this->em->flush();
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(+0:30)'));
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
         $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString($clock->getName(), $crawler->text());
-        $this->assertStringNotContainsString($seconds->getName(), $crawler->text());
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(!+0:30)'));
+        $this->assertStringContainsString(($negated ? $seconds : $clock)->getName(), $crawler->text());
+        $this->assertStringNotContainsString(($negated ? $clock : $seconds)->getName(), $crawler->text());
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function zeroColonSearches(): iterable
+    {
+        yield 'exact literal' => ['(+0:30)', false];
+        yield 'negated exact literal' => ['(!+0:30)', true];
+    }
+
+    #[DataProvider('opaqueColonValues')]
+    public function testUnknownAndEmptyColonPrefixesKeepTheirLiteralValue(string $query, string $matchingSubject, string $otherSubject, bool $negated): void
+    {
+        $matching = $this->createEmail('opaque-value-match', $matchingSubject, 'template', 'blank', 'Content');
+        $other = $this->createEmail('opaque-value-other', $otherSubject, 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
         $this->assertResponseIsSuccessful();
-        $this->assertStringNotContainsString($clock->getName(), $crawler->text());
-        $this->assertStringContainsString($seconds->getName(), $crawler->text());
+        $this->assertStringContainsString(($negated ? $other : $matching)->getName(), $crawler->text());
+        $this->assertStringNotContainsString(($negated ? $matching : $other)->getName(), $crawler->text());
+    }
+
+    /** @return iterable<string, array{string, string, string, bool}> */
+    public static function opaqueColonValues(): iterable
+    {
+        yield 'signed timezone value' => ['(!+UTC:+03:00)', 'UTC:+03:00', 'UTC:03:00', true];
+        yield 'empty prefix' => ['(+:30)', ':30', '30', false];
+        yield 'negated empty prefix' => ['(!+:30)', ':30', '30', true];
+        yield 'zero literal' => ['(+0)', '0', '30', false];
     }
 
     public function testExplicitAndUnsupportedCommandsInsideSubjectScope(): void
