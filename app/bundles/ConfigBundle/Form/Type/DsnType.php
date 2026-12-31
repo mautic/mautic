@@ -177,9 +177,11 @@ final class DsnType extends AbstractType
         // Establish native credential positions using the actual saved key. A
         // placeholder may deliberately fail a provider's key-format validation.
         $dsn = $credentialTransformer?->reverseTransform($displayDsn) ?? $displayDsn;
-        if (null === $displayDsn->getUser() && null !== $displayDsn->getPassword()
-            && null !== $dsn->getUser() && null === $dsn->getPassword()) {
-            return $dsn->setUser('SECRET');
+        if (null !== $displayDsn->getPassword() && $displayDsn->getPassword() === $dsn->getUser()
+            && $displayDsn->getUser() !== $dsn->getUser()) {
+            // A canonical User derived from the displayed password is secret,
+            // even if the original display still contained an inherited User.
+            $dsn = $dsn->setUser('SECRET');
         }
 
         return null !== $dsn->getPassword() ? $dsn->setPassword('SECRET') : $dsn;

@@ -174,6 +174,17 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
         $this->assertSame('formatted+api://KEY_EXISTING@default', $this->savedDsn);
     }
 
+    public function testPreviewCannotExposePasswordMovedFromATwoFieldDisplay(): void
+    {
+        $stored = 'formatted+api://old:KEY_EXISTING@default';
+        $form = $this->createDsnForm($stored);
+        $view = $form->createView();
+        $this->assertSame('🔒', $view['password']->vars['value']);
+        $this->assertSame('formatted+api://SECRET@default', (string) $view->vars['currentDsn']);
+        $this->assertStringNotContainsString('KEY_EXISTING', (string) $view->vars['currentDsn']);
+        $this->assertSame($stored, $this->savedDsn);
+    }
+
     public function testChangingOnlyPortCannotReuseThePasswordMask(): void
     {
         $form           = $this->createDsnForm('future+api://OLD_KEY@default:443?region=eu');
