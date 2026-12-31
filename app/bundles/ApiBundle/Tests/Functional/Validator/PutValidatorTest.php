@@ -7,6 +7,7 @@ namespace Mautic\ApiBundle\Tests\Functional\Validator;
 use ApiPlatform\Validator\Exception\ValidationException;
 use ApiPlatform\Validator\ValidatorInterface;
 use Mautic\ApiBundle\Validator\PutValidator;
+use Mautic\AssetBundle\Entity\Asset;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\LeadBundle\Entity\LeadField;
@@ -145,6 +146,35 @@ final class PutValidatorTest extends MauticMysqlTestCase
         $this->assertSame(['isPublished'], $this->getPropertiesRejectedInPut('/api/v2/segments/'.$segment->getId(), ['name' => 'Rejected', 'publicName' => 'Rejected', 'alias' => 'used', 'isPublished' => false]));
 
         $this->assertTrue($this->em->find(LeadList::class, $segment->getId())?->isPublished());
+    }
+
+    #[DataProvider('provideStorageLocations')]
+    public function testAssetKeepsItsFile(string $storageLocation, ?string $path, ?string $remotePath): void
+    {
+        $asset = new Asset();
+        $asset->setTitle('Asset');
+        $asset->setAlias('asset');
+        $asset->setStorageLocation($storageLocation);
+        $asset->setPath($path);
+        $asset->setRemotePath($remotePath);
+        $this->em->persist($asset);
+        $this->em->flush();
+
+        $this->assertSame(['tempName'], $this->getPropertiesRejectedInPut('/api/v2/assets/'.$asset->getId(), ['title' => 'Rejected', 'alias' => 'asset']));
+
+        $savedAsset = $this->em->find(Asset::class, $asset->getId());
+        $this->assertSame($storageLocation, $savedAsset?->getStorageLocation());
+        $this->assertSame($path, $savedAsset->getPath());
+        $this->assertSame($remotePath, $savedAsset->getRemotePath());
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, ?string}>
+     */
+    public static function provideStorageLocations(): iterable
+    {
+        yield 'local' => ['local', 'file.txt', null];
+        yield 'remote' => ['remote', null, 'https://example.com/file.txt'];
     }
 
     #[DataProvider('provideRequestMethods')]
