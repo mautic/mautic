@@ -426,12 +426,16 @@ final class MailHelperTest extends TestCase
         $this->assertSame(['owner 1', 'No Body\'s Business', 'owner 2'], $fromNames);
     }
 
-    public function testQueuedAdvancedFromUsesResolvedMetadataFromAddressOnFlush(): void
+    /**
+     * @param string[] $expectedReplyTo
+     */
+    #[DataProvider('systemFromAddresses')]
+    public function testQueuedAdvancedFromUsesResolvedMetadataFromAddressOnFlush(string $systemFrom, array $expectedReplyTo): void
     {
         $this->coreParametersHelper->expects($this->atLeast(6))->method('get')->willReturnMap(
             [
                 ['mailer_return_path', false, null],
-                ['mailer_from_email', null, 'nobody@nowhere.com'],
+                ['mailer_from_email', null, $systemFrom],
                 ['mailer_from_name', null, 'No Body'],
                 ['mailer_address_length_limit', null, 320],
                 ['brand_name', null, null],
@@ -464,6 +468,7 @@ final class MailHelperTest extends TestCase
 
         $email = new Email();
         $email->setUseOwnerAsMailer(false);
+        $email->setFromAddress('{contactfield=email}');
         $email->setSubject('Subject');
         $email->setCustomHtml('content');
 
@@ -494,10 +499,17 @@ final class MailHelperTest extends TestCase
             $mailer->queue();
         }
 
-        $mailer->flushQueue([]);
+        $this->assertTrue($mailer->flushQueue([]));
 
         $this->assertSame(['sender1@somewhere.com', 'sender2@somewhere.com'], $transport->getFromAddresses());
         $this->assertSame(['Sender 1', 'Sender 2'], $transport->getFromNames());
+        $this->assertSame($expectedReplyTo, $transport->getReplyToAddresses());
+    }
+
+    public static function systemFromAddresses(): iterable
+    {
+        yield 'tokenized system From' => ['{contactfield=email}', ['sender1@somewhere.com', 'sender2@somewhere.com']];
+        yield 'plain system From without global Reply-To' => ['system@example.com', ['system@example.com', 'system@example.com']];
     }
 
     public function testBatchIsEnabledWithBcTokenInterface(): void
