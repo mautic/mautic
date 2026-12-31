@@ -50,6 +50,7 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 
         $output = $this->testSymfonyCommand(DeduplicateCommand::NAME);
 
+        $this->assertSame(Command::SUCCESS, $output->getStatusCode(), $output->getDisplay());
         $this->assertSame(3, $contactRepository->count([]), $output->getDisplay());
     }
 
@@ -93,6 +94,7 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 
         $output = $this->testSymfonyCommand(DeduplicateCommand::NAME);
 
+        $this->assertSame(Command::SUCCESS, $output->getStatusCode(), $output->getDisplay());
         $this->assertSame(5, $contactRepository->count([]), $output->getDisplay());
     }
 
@@ -125,6 +127,7 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 
         $output = $this->testSymfonyCommand(DeduplicateCommand::NAME);
 
+        $this->assertSame(Command::SUCCESS, $output->getStatusCode(), $output->getDisplay());
         $this->assertSame(3, $contactRepository->count([]), $output->getDisplay());
     }
 
