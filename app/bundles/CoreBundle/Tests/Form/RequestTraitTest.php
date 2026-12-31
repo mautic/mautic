@@ -264,6 +264,12 @@ final class RequestTraitTest extends \PHPUnit\Framework\TestCase
         yield ['@1743292800', '00:00:00'];
         yield ['2025-03-30 250000 days midnight', '00:00:00'];
         yield ['2400 Mondays 12:34', '12:34:00'];
+        yield ['29 February 2024 noon', '12:00:00'];
+        yield ['29 February 2024 midnight', '00:00:00'];
+        yield ['29 February 2024 @1743292800', '00:00:00'];
+        yield ['29 February 2023 noon', null];
+        yield ['29 February 2025 2024 noon', null];
+        yield ['2025-02-29 2024 noon', null];
         yield ['2025-03-30 24:00,2400 midnight', null];
         yield ['2025-03-30 23:59:60,2400 midnight', null];
         yield ['2025-089 2 Mondays @1743292800', '00:00:00'];

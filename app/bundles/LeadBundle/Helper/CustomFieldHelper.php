@@ -201,7 +201,9 @@ final class CustomFieldHelper
                     $invalidBeforeAmount = true;
                 } else {
                     $parsedBefore = date_parse($normalizedBefore);
-                    $invalidBeforeAmount = $parsedBefore['warning_count'] > 0
+                    // A following year may complete a yearless leap-day date.
+                    // Complete explicit dates and all clock overflows still fail.
+                    $invalidBeforeAmount = ($parsedBefore['warning_count'] > 0 && false !== $parsedBefore['year'])
                         || $parsedBefore['hour'] > 23 || $parsedBefore['minute'] > 59 || $parsedBefore['second'] > 59;
                     // Preserve the actual separator after normalizing a valid
                     // ordinal in the preceding context. Never hide its warnings.
