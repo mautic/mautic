@@ -259,4 +259,18 @@ final class BatchIdToEntityHelperTest extends TestCase
 
         $this->assertSame([0 => $contact, 2 => $contact, 3 => $contact], $helper->orderByOriginalKey([$contact]));
     }
+
+    public function testEveryIdOfAMergedContactKeepsItsKey(): void
+    {
+        $contact = new Lead();
+        $contact->setId(10);
+        $winner = new Lead();
+        $winner->setId(20);
+        $winner->setPreviousId(2);
+        $winner->setPreviousId(3);
+
+        $helper = new BatchIdToEntityHelper([1 => ['id' => 10], 7 => ['id' => 2], 8 => ['id' => 3]]);
+
+        $this->assertSame([1 => $contact, 7 => $winner, 8 => $winner], $helper->orderByOriginalKey([$contact, $winner]));
+    }
 }
