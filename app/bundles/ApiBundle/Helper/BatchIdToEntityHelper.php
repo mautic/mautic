@@ -3,6 +3,7 @@
 namespace Mautic\ApiBundle\Helper;
 
 use Mautic\CoreBundle\Helper\CsvHelper;
+use Mautic\LeadBundle\Entity\Lead;
 
 final class BatchIdToEntityHelper
 {
@@ -69,7 +70,7 @@ final class BatchIdToEntityHelper
             if (!isset($entitiesKeyedById[$id])) {
                 $hasPreviousId = array_filter(
                     $entities,
-                    fn ($entity): bool => $id == $entity->getPreviousId()
+                    fn ($entity): bool => $entity instanceof Lead && in_array($id, $entity->getPreviousIds())
                 );
 
                 if ([] !== $hasPreviousId) {

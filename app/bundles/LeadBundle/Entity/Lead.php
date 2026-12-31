@@ -266,7 +266,10 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
      */
     private $groupScores;
 
-    private int $previousId = 0;
+    /**
+     * @var int[]
+     */
+    private array $previousIds = [];
 
     private $primaryCompany;
 
@@ -1898,12 +1901,22 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     public function setPreviousId(int $id): void
     {
-        $this->previousId = $id;
+        $this->previousIds[] = $id;
     }
 
     public function getPreviousId(): int
     {
-        return $this->previousId;
+        return end($this->previousIds) ?: 0;
+    }
+
+    /**
+     * Get the IDs of merged contacts that were used to load this contact.
+     *
+     * @return int[]
+     */
+    public function getPreviousIds(): array
+    {
+        return $this->previousIds;
     }
 
     /**
