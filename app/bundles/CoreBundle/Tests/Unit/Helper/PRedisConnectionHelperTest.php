@@ -38,8 +38,45 @@ final class PRedisConnectionHelperTest extends TestCase
             $this->assertMatchesRegularExpression('/^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)(?:[.](?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)){3}$/', $c['host']);
             $this->assertSame('tcp', $c['scheme']);
             $this->assertSame(8888, $c['port']);
-            $this->assertSame('test=car', $c['query']);
+            $this->assertSame('car', $c['test']);
         }
+    }
+
+    public function testSocketAddressStaysAsItIs(): void
+    {
+        $this->assertSame(['unix:/run/redis.sock'], PRedisConnectionHelper::getRedisEndpoints('unix:/run/redis.sock'));
+    }
+
+    /**
+     * @param array<string, string> $expectedSettings
+     */
+    #[DataProvider('provideAddressesWithSettings')]
+    public function testClusterNodeKeepsTheSettingsOfATextAddress(string $address, array $expectedSettings): void
+    {
+        $connection = PRedisConnectionHelper::createClient($address, ['cluster' => 'predis'])->getConnection();
+
+        $this->assertInstanceOf(PredisCluster::class, $connection);
+        $node = $connection->getConnectionById('127.0.0.1:6380');
+        $this->assertInstanceOf(NodeConnectionInterface::class, $node);
+        $this->assertSame($expectedSettings, array_intersect_key($node->getParameters()->toArray(), $expectedSettings));
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function provideAddressesWithSettings(): iterable
+    {
+        yield 'password and database' => ['redis://:secret@127.0.0.1:6380/2', ['password' => 'secret', 'database' => '2']];
+        yield 'user name' => ['redis://mautic:secret@127.0.0.1:6380', ['username' => 'mautic', 'password' => 'secret']];
+        yield 'timeout' => ['redis://127.0.0.1:6380?timeout=7', ['timeout' => '7']];
+    }
+
+    public function testSentinelKeepsThePasswordOfATextAddress(): void
+    {
+        $connection = PRedisConnectionHelper::createClient('redis://:secret@127.0.0.1:26379', ['replication' => 'sentinel'])->getConnection();
+
+        $this->assertInstanceOf(SentinelReplication::class, $connection);
+        $this->assertSame('secret', $connection->getSentinelConnection()->getParameters()->password);
     }
 
     public function testRedisOptions(): void
