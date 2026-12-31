@@ -38,21 +38,27 @@ final readonly class ApiKeyDsnTransformer implements DataTransformerInterface
      */
     public function reverseTransform($value): Dsn
     {
-        $canonical = $this->transportFactory->normalizeSingleCredentialDsn($value);
-        if (null === $canonical) {
+        if (null !== $value->getPassword() && '' !== $value->getPassword()) {
+            // Probe the submitted password in both native credential positions;
+            // an inherited login must not decide whether the new key is valid.
+            $passwordCanonical = $this->transportFactory->normalizeSingleCredentialDsn($value, preferPassword: true);
+            if (null !== $passwordCanonical) {
+                return $passwordCanonical;
+            }
+
+            $canonical = $this->transportFactory->normalizeSingleCredentialDsn($value);
+            if (null !== $canonical) {
+                // The old key establishes a single-credential shape, but the new
+                // password failed its format check. Validate that new value in
+                // the native position instead of silently restoring the old key.
+                return null !== $canonical->getUser()
+                    ? $canonical->setUser($value->getPassword())->setPassword(null)
+                    : $canonical->setUser(null)->setPassword($value->getPassword());
+            }
+
             return $value;
         }
 
-        // A submitted password is an explicit replacement, while User may still
-        // contain the previous transport's login. Prefer it only when the actual
-        // factory confirms that this is a single-credential transport.
-        if (null !== $value->getPassword() && '' !== $value->getPassword()) {
-            $passwordOnly = $this->transportFactory->normalizeSingleCredentialDsn($value->setUser(null));
-            if (null !== $passwordOnly) {
-                return $passwordOnly;
-            }
-        }
-
-        return $canonical;
+        return $this->transportFactory->normalizeSingleCredentialDsn($value) ?? $value;
     }
 }

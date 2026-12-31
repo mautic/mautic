@@ -37,6 +37,7 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
         $parameters->method('get')->willReturnCallback(fn (): string => $this->savedDsn);
         $this->credentialTransformer = new ApiKeyDsnTransformer(new TransportFactory(new SymfonyTransportFactory([
             new CredentialShapeTransportFactory('future+api', 'user'),
+            new CredentialShapeTransportFactory('formatted+api', 'formatted-user'),
             new CredentialShapeTransportFactory('password+api', 'password'),
             new CredentialShapeTransportFactory('ses+api', 'both'),
             new CredentialShapeTransportFactory('smtp', 'both'),
@@ -130,6 +131,37 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
 
         $this->assertTrue($form->isSynchronized());
         $this->assertSame($this->nativeDsn($scheme, 'NEW_KEY'), $form->getData());
+    }
+
+    #[DataProvider('formattedReplacementKeys')]
+    public function testFormattedSingleKeyValidatesFreshPasswordWithoutUserFallback(string $previousUser, string $password, bool $valid): void
+    {
+        $form               = $this->createDsnForm('smtp://'.$previousUser.':OLD_PASSWORD@default?region=eu');
+        $values             = $this->inputValues($form);
+        $values['scheme']   = 'formatted+api';
+        $values['password'] = $password;
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame('formatted+api://'.$password.'@default?region=eu', $form->getData());
+        $context = $this->createMock(\Symfony\Component\Validator\Context\ExecutionContextInterface::class);
+        if ($valid) {
+            $context->expects($this->never())->method('addViolation');
+        } else {
+            $context->expects($this->once())->method('addViolation')->with('Malformed API key');
+        }
+        $validator = new \Mautic\EmailBundle\Validator\DsnValidator(new TransportFactory(new SymfonyTransportFactory([
+            new CredentialShapeTransportFactory('formatted+api', 'formatted-user'),
+        ])));
+        $validator->initialize($context);
+        $validator->validate($form->getData(), new \Mautic\EmailBundle\Validator\Dsn());
+    }
+
+    public static function formattedReplacementKeys(): iterable
+    {
+        yield 'valid password overrides malformed inherited login' => ['alice', 'KEY_NEW', true];
+        yield 'valid password overrides an old valid key' => ['KEY_OLD', 'KEY_NEW', true];
+        yield 'invalid password cannot reuse old valid key' => ['KEY_OLD', 'bad', false];
     }
 
     public function testChangingOnlyPortCannotReuseThePasswordMask(): void
@@ -376,11 +408,15 @@ final readonly class CredentialShapeTransportFactory implements TransportFactory
         if ('either' === $this->mode && null === $dsn->getUser() && null === $dsn->getPassword()) {
             throw new IncompleteDsnException('Credential is not set');
         }
-        if (in_array($this->mode, ['user', 'both'], true) && null === $dsn->getUser()) {
+        if (in_array($this->mode, ['user', 'both', 'formatted-user'], true) && null === $dsn->getUser()) {
             throw new IncompleteDsnException('User is not set');
         }
         if (in_array($this->mode, ['password', 'both'], true) && null === $dsn->getPassword()) {
             throw new IncompleteDsnException('Password is not set');
+        }
+
+        if ('formatted-user' === $this->mode && !str_starts_with((string) $dsn->getUser(), 'KEY_')) {
+            throw new \Symfony\Component\Mailer\Exception\InvalidArgumentException('Malformed API key');
         }
 
         return new NullTransport();

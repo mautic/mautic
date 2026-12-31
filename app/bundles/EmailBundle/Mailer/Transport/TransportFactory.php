@@ -53,7 +53,7 @@ class TransportFactory
         return $this->fromStringWithoutUnsupportedSchemeFallback($dsn);
     }
 
-    public function normalizeSingleCredentialDsn(MauticDsn $dsn): ?MauticDsn
+    public function normalizeSingleCredentialDsn(MauticDsn $dsn, bool $preferPassword = false): ?MauticDsn
     {
         if ((null === $dsn->getUser() && null === $dsn->getPassword()) || preg_match('/(?:^|\+)smtps?$/', $dsn->getScheme())) {
             return null;
@@ -75,7 +75,7 @@ class TransportFactory
 
         $accepted = [];
         foreach ([
-            $withoutCredentials->setUser($dsn->getUser() ?? $dsn->getPassword()),
+            $withoutCredentials->setUser($preferPassword ? ($dsn->getPassword() ?? $dsn->getUser()) : ($dsn->getUser() ?? $dsn->getPassword())),
             $withoutCredentials->setPassword($dsn->getPassword() ?? $dsn->getUser()),
         ] as $candidate) {
             try {
