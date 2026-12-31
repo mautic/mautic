@@ -727,6 +727,43 @@ HTML;
         $subscriber->decodeTokens($event);
     }
 
+    public function testSlotDiscoveryAndReplacementKeepCompleteNestedNames(): void
+    {
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead'])
+            ->getMock();
+        $seen = [];
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name) use (&$seen): array {
+            $seen[] = $name;
+            $dwc = new DynamicContent();
+            $dwc->setSlotName($name);
+            $dwc->setIsCampaignBased(false);
+
+            return [$dwc];
+        });
+        $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static fn (string $name): string => 'link' === $name ? 'https://example.com/short' : 'https://example.com/archive');
+        $helper->method('getDynamicContentForLead')->willReturn('<a id="archive" href="{dwc=archive{dwc=link}">archive</a><p>{dwc=archive{dwc=link}</p>');
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<a id="short" href="{dwc=link}">short</a><div data-slot="dwc" data-param-slot-name="slot"></div>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($result, LIBXML_NOERROR);
+            self::assertSame('https://example.com/short', $dom->getElementById('short')->getAttribute('href'));
+            self::assertSame('https://example.com/archive', $dom->getElementById('archive')->getAttribute('href'));
+            self::assertSame('https://example.com/archive', $dom->getElementsByTagName('p')->item(0)->textContent);
+            self::assertStringNotContainsString('{dwc=', $result);
+        });
+        $subscriber->decodeTokens($event);
+        $this->assertSame(['link', 'archive{dwc=link'], $seen);
+    }
+
     public static function discoveryOnlyTokens(): iterable
     {
         yield 'incomplete encoded opener cannot cross elements' => ['<a href="%7Bdwc=broken">broken</a><a id="target" href="{dwc=link}">link</a><span title="tail%7D"></span>', null];

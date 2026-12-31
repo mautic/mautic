@@ -180,9 +180,10 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             // Discover tokens introduced only by this slot, including URL-encoded
             // braces, without resolving already discovered tokens a second time.
             $slotTokenSource = $this->getTokenDiscoveryContent($slotContent);
-            $slotTokenSource = str_replace(array_keys($tokens), '', $slotTokenSource);
-            if (preg_match(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $slotTokenSource)) {
-                $tokens += $this->dynamicContentHelper->findDwcTokens($slotTokenSource, $lead);
+            preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $slotTokenSource, $slotTokens);
+            $undiscoveredTokens = array_diff($slotTokens[0], array_keys($tokens));
+            if ([] !== $undiscoveredTokens) {
+                $tokens += $this->dynamicContentHelper->findDwcTokens(implode(' ', $undiscoveredTokens), $lead);
             }
 
             $newnode = $dom->createDocumentFragment();
@@ -225,19 +226,25 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                     continue;
                 }
                 $value = $attribute->nodeValue;
-                foreach ($result as $token => $replacement) {
-                    $encodedToken = str_replace(['{', '}'], ['%7B', '%7D'], $token);
-                    if (false === stripos($value, $encodedToken) && false === stripos($value, (string) $token)) {
-                        continue;
-                    }
-                    $placeholder = $this->getOpaquePlaceholder('attribute', $collisionContent, $replacement, count($opaqueReplacements));
-                    $updatedValue = str_ireplace([$encodedToken, $token], $placeholder, $value);
-                    if ($updatedValue !== $value) {
-                        $opaqueReplacements[$placeholder] = htmlspecialchars(strip_tags($replacement), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
-                        $collisionContent .= $placeholder;
-                        $value = $updatedValue;
-                    }
-                }
+                $value = preg_replace_callback(
+                    '/\{dwc=([^}]*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D/i',
+                    function (array $match) use ($result, &$collisionContent, &$opaqueReplacements): string {
+                        foreach ($result as $token => $replacement) {
+                            $encodedToken = str_replace(['{', '}'], ['%7B', '%7D'], $token);
+                            if (0 !== strcasecmp($match[0], $token) && 0 !== strcasecmp($match[0], $encodedToken)) {
+                                continue;
+                            }
+                            $placeholder = $this->getOpaquePlaceholder('attribute', $collisionContent, $replacement, count($opaqueReplacements));
+                            $opaqueReplacements[$placeholder] = htmlspecialchars(strip_tags($replacement), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+                            $collisionContent .= $placeholder;
+
+                            return $placeholder;
+                        }
+
+                        return $match[0];
+                    },
+                    $value
+                );
                 if ($value !== $attribute->nodeValue) {
                     // Mutate the existing attribute rather than looking it up by
                     // local name, which can address a different SVG namespace.
@@ -259,7 +266,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $textNodes = $xpath->query('//text()');
         if (false !== $textNodes) {
             foreach ($textNodes as $textNode) {
-                $textNode->nodeValue = strtr($textNode->nodeValue, $textReplacements);
+                $textNode->nodeValue = preg_replace_callback(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, static fn (array $match): string => $textReplacements[$match[0]] ?? $match[0], $textNode->nodeValue);
             }
         }
 
