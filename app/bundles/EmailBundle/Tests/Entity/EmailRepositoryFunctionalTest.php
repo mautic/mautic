@@ -205,6 +205,54 @@ final class EmailRepositoryFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($expectedLeadIds, $actualLeadIds);
     }
 
+    public function testGetEmailPendingQueryWithSendToDnc(): void
+    {
+        $leadOne = $this->createLead('one');
+        $leadTwo = $this->createLead('two');
+
+        $doNotContact = new DoNotContact();
+        $doNotContact->setLead($leadTwo);
+        $doNotContact->setDateAdded(new \DateTime());
+        $doNotContact->setChannel('email');
+        $doNotContact->setReason(DoNotContact::UNSUBSCRIBED);
+        $this->em->persist($doNotContact);
+
+        $sourceList = $this->createLeadList('Source DNC', $leadOne, $leadTwo);
+
+        $email = new Email();
+        $email->setName('Email');
+        $email->setSubject('Subject');
+        $email->setEmailType('list');
+        $email->addList($sourceList);
+        $this->em->persist($email);
+
+        $this->em->flush();
+
+        $pendingLeadIds = array_map(intval(...), array_column(
+            $this->emailRepository->getEmailPendingQuery($email->getId())
+                ->executeQuery()
+                ->fetchAllAssociative(),
+            'id'
+        ));
+        $this->assertSame([$leadOne->getId()], $pendingLeadIds);
+
+        $email->setSendToDnc(true);
+        $this->em->flush();
+
+        $pendingLeadIds = array_map(intval(...), array_column(
+            $this->emailRepository->getEmailPendingQuery($email->getId())
+                ->executeQuery()
+                ->fetchAllAssociative(),
+            'id'
+        ));
+        sort($pendingLeadIds);
+
+        $expectedLeadIds = [$leadOne->getId(), $leadTwo->getId()];
+        sort($expectedLeadIds);
+
+        $this->assertSame($expectedLeadIds, $pendingLeadIds);
+    }
+
     public function testGetBatchMaxContactId(): void
     {
         // create some leads

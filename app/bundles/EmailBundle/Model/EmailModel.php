@@ -1063,6 +1063,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         $options = [
             'source'        => ['email', $email->getId()],
             'allowResends'  => false,
+            'ignoreDNC'     => $email->getSendToDnc(),
             'customHeaders' => [
                 'Precedence' => 'Bulk',
                 'X-EMAIL-ID' => $email->getId(),
