@@ -50,7 +50,7 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
 
     public function testValuelessPrefixesDoNotConsumeFollowingCommands(): void
     {
-        foreach (['subject:(alpha OR clock: OR name:beta)', 'subject:(alpha OR clock: AND name:beta)'] as $query) {
+        foreach (['subject:(alpha OR clock: OR name:beta)', 'subject:(alpha OR clock: AND name:beta)', 'subject:(alpha OR clock: name:beta)'] as $query) {
             $terms = SearchStringHelper::parseSearchString($query)->root[0]->children;
             $this->assertTrue($terms[1]->missingValue ?? false, $query);
             $this->assertSame('clock', $terms[1]->command);
@@ -60,6 +60,18 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         $terms = SearchStringHelper::parseSearchString('(email: OR name:beta)')->root[0]->children;
         $this->assertTrue($terms[0]->missingValue ?? false);
         $this->assertSame('name', $terms[1]->command);
+    }
+
+    public function testWhitespaceBeforeCommandValuePreservesLiteralUrls(): void
+    {
+        $terms = SearchStringHelper::parseSearchString('subject:(alpha OR subject: https://example.invalid:8443/path)')->root[0]->children;
+        $this->assertSame('subject', $terms[1]->command);
+        $this->assertSame('https://example.invalid:8443/path', $terms[1]->string);
+        $this->assertFalse($terms[1]->missingValue ?? false);
+        $terms = SearchStringHelper::parseSearchString('subject:(alpha OR clock: !name:beta)')->root[0]->children;
+        $this->assertTrue($terms[1]->missingValue ?? false);
+        $this->assertSame('name', $terms[2]->command);
+        $this->assertSame(1, $terms[2]->not);
     }
 
     public function testNegativeGroup(): void

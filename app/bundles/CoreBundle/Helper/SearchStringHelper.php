@@ -152,11 +152,11 @@ final class SearchStringHelper
                 }
             } elseif (' ' === $char) {
                 if (isset($explicitCommandKeys[$keyCount]) && '' === trim($string)
-                    && preg_match('/^(?:OR|AND)(?:\s|$)/', ltrim(implode('', $chars)))
+                    && preg_match('/^(?:(?:OR|AND)(?:\s|$)|(?i:[!+]{0,2}[a-z_][a-z0-9_-]*:)(?!\/\/))/', ltrim(implode('', $chars)))
                 ) {
                     $filters->{$baseName}[$keyCount]->missingValue = true;
                     $this->addFilterCommand($filters, $filters->{$baseName}[$keyCount]);
-                    // Finalize the empty command before consuming the operator;
+                    // Finalize the empty command before an operator or next prefix;
                     // the next term gets its own command state and inherited scope.
                     $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, false);
                 }
