@@ -101,13 +101,22 @@ class EventScheduler
      */
     public function rescheduleLogs(ArrayCollection $logs, \DateTimeInterface $toBeExecutedOn): void
     {
+        $this->saveTriggerDate($logs, $toBeExecutedOn);
+        $this->notifyOfRescheduledLogs($logs);
+    }
+
+    private function saveTriggerDate(ArrayCollection $logs, \DateTimeInterface $toBeExecutedOn): void
+    {
         foreach ($logs as $log) {
             $log->setTriggerDate($toBeExecutedOn, 'Bulk rescheduling of events');
             $log->setDateQueued(null);
         }
 
         $this->eventLogger->persistCollection($logs);
+    }
 
+    private function notifyOfRescheduledLogs(ArrayCollection $logs): void
+    {
         $event  = $logs->first()->getEvent();
         $config = $this->collector->getEventConfig($event);
 
@@ -140,17 +149,22 @@ class EventScheduler
         $this->rescheduleAndUnlock($logs, $dueDate);
     }
 
+    /**
+     * Unlocks the logs before the listeners are notified, because an error in one of them would leave the logs locked.
+     */
     private function rescheduleAndUnlock(ArrayCollection $logs, \DateTimeInterface $dueDate): void
     {
         if ($logs->isEmpty()) {
             return;
         }
 
-        $this->rescheduleLogs($logs, $dueDate);
+        $this->saveTriggerDate($logs, $dueDate);
 
         foreach ($logs as $log) {
             $this->optimisticLockService->resetVersion($log);
         }
+
+        $this->notifyOfRescheduledLogs($logs);
     }
 
     public function rescheduleFailures(ArrayCollection $logs): void
