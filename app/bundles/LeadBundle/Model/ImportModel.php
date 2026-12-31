@@ -405,7 +405,7 @@ class ImportModel extends FormModel
         }
 
         $isPublished = (bool) $this->importRepository->getValue($import->getId(), 'is_published');
-        if ($isPublished && $import->isBackgroundProcess() && $import->getLastLineImported() < $import->getLineCount()) {
+        if ($isPublished && $import->isBackgroundProcess() && $this->hasLineLeft($file)) {
             $import->setStatus($import::DELAYED);
             $this->saveEntity($import);
         }
@@ -414,6 +414,14 @@ class ImportModel extends FormModel
         $file = null;
 
         return true;
+    }
+
+    /**
+     * Checks whether the file has a line left to import. The empty string read after a final line break is not a line.
+     */
+    private function hasLineLeft(\SplFileObject $file): bool
+    {
+        return !$file->eof() && '' !== $file->current();
     }
 
     /**
@@ -563,11 +571,11 @@ class ImportModel extends FormModel
     }
 
     /**
-     * Returns a unique name of a CSV file based on time.
+     * Returns a unique name of a CSV file. It has a random part, because two users can open the import page in the same second.
      */
     public function getUniqueFileName(): string
     {
-        return (new DateTimeHelper())->toUtcString('YmdHis').'.csv';
+        return sprintf('%s_%s.csv', (new DateTimeHelper())->toUtcString('YmdHis'), bin2hex(random_bytes(8)));
     }
 
     /**
