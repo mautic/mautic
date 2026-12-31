@@ -129,10 +129,29 @@ final class BotRatioHelperMatomoTest extends TestCase
             $emailStatMock,
             new \DateTime(),
             new IpAddress('1.2.3.4'),
-            $userAgent
+            $userAgent,
+            allowMailProviderProxy: true,
         );
 
         $this->assertFalse($result);
+    }
+
+    #[DataProvider('mailProviderProxyUserAgentsProvider')]
+    public function testMailProxyExceptionDoesNotAffectOrdinaryBotChecks(string $userAgent): void
+    {
+        $detector = $this->createStub(DeviceDetector::class);
+        $detector->method('isBot')->willReturn(true);
+        $factory = $this->createStub(DeviceDetectorFactoryInterface::class);
+        $factory->method('create')->willReturn($detector);
+        $helper = new BotRatioHelper($factory);
+        $stat = new Stat();
+        $stat->setDateSent(new \DateTime('-1 second'));
+        $hit = new \DateTime();
+        $address = new IpAddress('81.2.69.142');
+
+        $this->assertTrue($helper->isHitByBot($stat, $hit, $address, $userAgent));
+        $this->assertFalse($helper->isHitByBot($stat, $hit, $address, $userAgent, allowMailProviderProxy: true));
+        $this->assertTrue($helper->isHitByBot($stat, $hit, $address, $userAgent));
     }
 
     /**

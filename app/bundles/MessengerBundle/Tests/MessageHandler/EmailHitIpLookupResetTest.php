@@ -72,7 +72,7 @@ final class EmailHitIpLookupResetTest extends TestCase
 
         try {
             $worker->run(['sleep' => 0]);
-            $this->assertSame([true, !$resetBetweenMessages], $decisions);
+            $this->assertSame([true, false], $decisions);
             $this->assertCount(2, $transport->getAcknowledged());
             $this->assertCount(0, $transport->getRejected());
         } finally {
@@ -86,6 +86,6 @@ final class EmailHitIpLookupResetTest extends TestCase
     public static function provideWorkerResetPolicy(): iterable
     {
         yield 'normal worker resets services' => [true];
-        yield 'negative control without reset' => [false];
+        yield 'email policy stays isolated even without reset' => [false];
     }
 }

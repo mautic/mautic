@@ -49,10 +49,11 @@ class BotRatioHelper
         \DateTimeInterface $emailHitDateTime,
         IpAddress $ipAddress,
         string $userAgent,
+        bool $allowMailProviderProxy = false,
     ): bool {
         $totalPoints = (int) $this->isUnderTimeThreshold($emailStat, $emailHitDateTime) +
             (int) $this->isIpInIgnoreList($ipAddress) +
-            (int) $this->isUserAgentInIgnoreList($userAgent);
+            (int) $this->isUserAgentInIgnoreList($userAgent, $allowMailProviderProxy);
 
         return $totalPoints / 3 >= $this->botRatioThreshold;
     }
@@ -81,7 +82,7 @@ class BotRatioHelper
         return !$ipAddressLocal->isTrackable();
     }
 
-    private function isUserAgentInIgnoreList(string $userAgent): bool
+    private function isUserAgentInIgnoreList(string $userAgent, bool $allowMailProviderProxy): bool
     {
         foreach ($this->blockedUserAgents as $blockedUserAgent) {
             if (str_contains($userAgent, $blockedUserAgent)) {
@@ -89,7 +90,7 @@ class BotRatioHelper
             }
         }
 
-        if ($this->isMailProviderProxy($userAgent)) {
+        if ($allowMailProviderProxy && $this->isMailProviderProxy($userAgent)) {
             return false;
         }
 

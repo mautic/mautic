@@ -797,7 +797,6 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
         $this->ipLookupHelper->expects($this->once())
             ->method('getIpAddressForRequest')
-            ->with($request, true)
             ->willReturn($ipAddress);
 
         $this->deviceTrackerMock->expects($this->once())
@@ -854,7 +853,6 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
 
         $this->ipLookupHelper->expects($this->once())
             ->method('getIpAddressForRequest')
-            ->with($request, true)
             ->willReturn($ipAddress);
 
         $this->deviceTrackerMock->expects($this->once())

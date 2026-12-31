@@ -460,7 +460,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             ? $this->ipLookupHelper->getIpAddressForRequest($request, $checkDeviceDetector)
             : $this->ipLookupHelper->getUnstoredIpAddressForRequest($request);
         $readDateTime = new DateTimeHelper($hitDateTime);
-        if ($this->botRatioHelper->isHitByBot($stat, $readDateTime->getDateTime(), $ipAddress, $userAgent)) {
+        if ($this->botRatioHelper->isHitByBot($stat, $readDateTime->getDateTime(), $ipAddress, $userAgent, allowMailProviderProxy: true)) {
             return;
         }
 

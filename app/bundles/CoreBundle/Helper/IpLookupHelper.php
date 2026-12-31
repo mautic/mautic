@@ -148,7 +148,7 @@ class IpLookupHelper implements ResetInterface
         return new IpAddress($this->coreParametersHelper->get('anonymize_ip') ? '*.*.*.*' : $this->getRequestIp($request));
     }
 
-    private function getRequestIp(Request $request): string
+    private function getRequestIp(Request $request, bool $includePrivate = false): string
     {
         if ($request === $this->getRequest()) {
             return $this->getIpAddressFromRequest();
@@ -166,7 +166,7 @@ class IpLookupHelper implements ResetInterface
             Request::setTrustedProxies($trustedProxies, $trustedHeaderSet);
         }
 
-        return null !== $ip && $this->ipIsValid($ip) ? $ip : '127.0.0.1';
+        return null !== $ip && ($this->ipIsValid($ip) || ($includePrivate && false !== filter_var($ip, FILTER_VALIDATE_IP))) ? $ip : '127.0.0.1';
     }
 
     private function lookupAddress(?string $ip, ?Request $request, bool $checkDeviceDetector = true, bool $recheckTrackability = false): IpAddress
@@ -218,6 +218,12 @@ class IpLookupHelper implements ResetInterface
         } elseif ($recheckTrackability) {
             // The cached entity can be reused by another request with a different user agent.
             $this->setDoNotTrackList(self::$ipAddresses[$ip], $ip, $request, $checkDeviceDetector);
+        }
+
+        if (!$checkDeviceDetector) {
+            // Relaxed email checks may permit lookup/enrichment, but the shared
+            // managed entity must retain the ordinary bot policy for other callers.
+            $this->setDoNotTrackList(self::$ipAddresses[$ip], $ip, $request, true);
         }
 
         return self::$ipAddresses[$ip];
@@ -343,7 +349,7 @@ class IpLookupHelper implements ResetInterface
 
         // Check the request's original address without saving an IP record.
         try {
-            $ip = $this->getRequestIp($request);
+            $ip = $this->getRequestIp($request, true);
         } catch (ConflictingHeadersException) {
             return false;
         }

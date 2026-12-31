@@ -536,8 +536,34 @@ final class IpLookupHelperTest extends \PHPUnit\Framework\TestCase
 
         $this->assertTrue($helper->isRequestTrackableForRequest($request, false));
         $this->assertFalse($helper->isRequestTrackable());
-        $this->assertTrue($helper->getIpAddressForRequest($request, false)->isTrackable());
+        $this->assertFalse($helper->getIpAddressForRequest($request, false)->isTrackable());
         $this->assertFalse($helper->getIpAddressForRequest($request)->isTrackable());
+    }
+
+    public function testRelaxedEmailAddressLookupDoesNotChangeNormalTrackability(): void
+    {
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '81.2.69.142']);
+        $this->deviceDetector->method('isBot')->willReturn(true);
+        $helper = $this->getIpHelper($request);
+
+        $this->assertTrue($helper->isRequestTrackableForRequest($request, false));
+        $helper->getIpAddressForRequest($request, false);
+        $this->assertFalse($helper->isRequestTrackable());
+    }
+
+    public function testQueuedPrivateAddressExclusionIsCheckedBeforeStorageFallback(): void
+    {
+        $parameters = $this->createStub(CoreParametersHelper::class);
+        $parameters->method('get')->willReturnMap([
+            ['do_not_track_ips', null, ['192.168.10.25']],
+            ['track_private_ip_ranges', null, false],
+        ]);
+        $repository = $this->createMock(IpAddressRepository::class);
+        $repository->expects($this->never())->method('saveEntity');
+        $helper  = $this->getIpHelper(mockCoreParametersHelper: $parameters, mockRepository: $repository);
+        $request = new Request([], [], [], [], [], ['REMOTE_ADDR' => '192.168.10.25']);
+
+        $this->assertFalse($helper->isRequestTrackableForRequest($request, false));
     }
 
     public function testLiveAddressOverrideExceptionRestoresTheDetectorPolicy(): void
