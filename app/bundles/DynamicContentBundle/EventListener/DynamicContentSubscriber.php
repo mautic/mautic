@@ -301,7 +301,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                     continue;
                 }
                 $value = $attribute->nodeValue;
-                $matches = $this->getDwcTokenMatches($value, $encodedLookup, true, $encodedTrie, $escapedOpeners, knownTokens: $resolvedTokenLookup);
+                $matches = $this->getDwcTokenMatches($value, $encodedLookup, true, $encodedTrie, $escapedOpeners, knownTokens: $resolvedTokenLookup, recoverMixedOpeners: true);
                 if (null === $matches) {
                     continue;
                 }
@@ -386,6 +386,22 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             $tokens += $this->dynamicContentHelper->findDwcTokens(implode(' ', $unresolved), $lead);
         }
 
+        // Try complete mixed names before recovering any inner opener. Once
+        // complete/short candidates failed, an unfinished prefix must not hide
+        // a later valid encoded token. Resolved names still own their full span.
+        $attempted = array_merge($matches[0], $fallback[0]);
+        foreach (array_diff($attempted, array_keys($tokens)) as $candidate) {
+            if (!str_contains(substr($candidate, 1), '{')) {
+                continue;
+            }
+            preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true), $recovered);
+            $remaining = array_diff($recovered[0], $attempted, array_keys($tokens));
+            if ([] !== $remaining) {
+                $tokens += $this->dynamicContentHelper->findDwcTokens(implode(' ', $remaining), $lead);
+            }
+            break;
+        }
+
         return $tokens;
     }
 
@@ -398,7 +414,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
      *
      * @return list<array{value: string, token: string, offset: int, length: int}>|null
      */
-    private function getDwcTokenMatches(string $value, array $encodedLookup, bool $recoverEncodedOpeners, array $encodedTrie, array $escapedOpeners = [], string $context = 'attribute', array $knownTokens = []): ?array
+    private function getDwcTokenMatches(string $value, array $encodedLookup, bool $recoverEncodedOpeners, array $encodedTrie, array $escapedOpeners = [], string $context = 'attribute', array $knownTokens = [], bool $recoverMixedOpeners = false): ?array
     {
         $logical = $this->getEscapedValueContext($value, $escapedOpeners);
         if (null === $logical) {
@@ -463,7 +479,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             // Encoding a real inner brace can collide with literal %7B text in
             // another name. Resolve logical names in their own exact namespace.
             $resolved = isset($knownTokens[$token]);
-            if (!$literal && !$hasRealInnerBrace && $recoverEncodedOpeners && !$resolved && !isset($encodedLookup[strtolower($raw)])) {
+            if (!$literal && (!$hasRealInnerBrace || $recoverMixedOpeners) && $recoverEncodedOpeners && !$resolved && !isset($encodedLookup[strtolower($raw)])) {
                 $inner = substr($raw, strlen('%7Bdwc='));
                 if (false !== stripos($inner, '%7Bdwc=') || false !== stripos($inner, '{dwc=')) {
                     $offset = $start + strlen('%7Bdwc=');
@@ -538,7 +554,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
      * @param list<string>          $resolvedTokens
      * @param array<string, string> $escapedOpeners
      */
-    private function getTokenDiscoveryContent(\DOMDocument $content, bool $recoverEncodedOpeners = false, array $resolvedTokens = [], array $escapedOpeners = []): string
+    private function getTokenDiscoveryContent(\DOMDocument $content, bool $recoverEncodedOpeners = false, array $resolvedTokens = [], array $escapedOpeners = [], bool $recoverMixedOpeners = false): string
     {
         // Scan actual text/attributes independently; never join their values.
         $xpath = new \DOMXPath($content);
@@ -590,7 +606,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                 }
                 continue;
             }
-            $matches = $this->getDwcTokenMatches($node->nodeValue, $knownLookup, $recoverEncodedOpeners, $encodedTrie, $escapedOpeners, knownTokens: $resolvedLookup);
+            $matches = $this->getDwcTokenMatches($node->nodeValue, $knownLookup, $recoverEncodedOpeners, $encodedTrie, $escapedOpeners, knownTokens: $resolvedLookup, recoverMixedOpeners: $recoverMixedOpeners);
             if (null === $matches) {
                 return '';
             }

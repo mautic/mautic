@@ -1168,6 +1168,7 @@ HTML;
             'literal percent closer after real brace' => ['archive{dwc=link%7Dtail', '%7Bdwc=archive&#123;dwc=link%7Dtail%7D'],
             'literal percent closer before real brace' => ['archive%7Dtail{dwc=link', '%7Bdwc=archive%7Dtail&#123;dwc=link%7D'],
             'both percent delimiters after real brace' => ['archive{dwc=link%7Btail%7Dmore', '%7Bdwc=archive&#123;dwc=link%7Btail%7Dmore%7D'],
+            'complete mixed name owns an encoded inner opener' => ['archive{tail%7Bdwc=link', '%7Bdwc=archive&#123;tail%7Bdwc=link%7D'],
         ];
         foreach ($cases as $label => [$name, $href]) {
             yield $label.' with body' => [$name, $href, true];
@@ -1210,6 +1211,40 @@ HTML;
         });
         $subscriber->decodeTokens($event);
         $this->assertSame(['first{brace', 'second'], $rendered);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('unfinishedMixedPrefixes')]
+    public function testUnfinishedMixedPrefixCannotHideALaterCompleteEncodedToken(string $href, string $prefix): void
+    {
+        $dwc = new DynamicContent();
+        $dwc->setSlotName('link');
+        $dwc->setIsCampaignBased(false);
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static fn (string $name): array => 'link' === $name ? [$dwc] : []);
+        $helper->expects($this->once())->method('getDynamicContentSlotForLead')->with('link')->willReturn('https://example.com/real');
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<a href="'.$href.'">Link</a>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output) use ($prefix): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR);
+            self::assertSame($prefix.'https://example.com/real', str_ireplace('%7B', '{', $dom->getElementsByTagName('a')->item(0)->getAttribute('href')));
+        });
+        $subscriber->decodeTokens($event);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function unfinishedMixedPrefixes(): iterable
+    {
+        yield 'real brace in incomplete outer name' => ['%7Bdwc=broken&#123;tail%7Bdwc=link%7D', '{dwc=broken{tail'];
+        yield 'raw inner opener-like name' => ['%7Bdwc=broken&#123;dwc=oops%7Bdwc=link%7D', '{dwc=broken{dwc=oops'];
+        yield 'several unfinished encoded openers' => ['%7Bdwc=broken&#123;tail%7Bdwc=missing%7Bdwc=link%7D', '{dwc=broken{tail{dwc=missing'];
     }
 
     public function testEscapedSourceOffsetsBeforeAndInsideRealTokensRemainCorrect(): void
