@@ -425,12 +425,16 @@ final class MailHelperTest extends TestCase
         $this->assertSame(['owner 1', 'No Body\'s Business', 'owner 2'], $fromNames);
     }
 
-    public function testQueuedAdvancedFromUsesResolvedMetadataFromAddressOnFlush(): void
+    /**
+     * @param string[] $expectedReplyTo
+     */
+    #[DataProvider('systemFromAddresses')]
+    public function testQueuedAdvancedFromUsesResolvedMetadataFromAddressOnFlush(string $systemFrom, array $expectedReplyTo): void
     {
         $this->coreParametersHelper->expects($this->atLeast(6))->method('get')->willReturnMap(
             [
                 ['mailer_return_path', false, null],
-                ['mailer_from_email', null, '{contactfield=email}'],
+                ['mailer_from_email', null, $systemFrom],
                 ['mailer_from_name', null, 'No Body'],
                 ['mailer_address_length_limit', null, 320],
                 ['brand_name', null, null],
@@ -498,7 +502,13 @@ final class MailHelperTest extends TestCase
 
         $this->assertSame(['sender1@somewhere.com', 'sender2@somewhere.com'], $transport->getFromAddresses());
         $this->assertSame(['Sender 1', 'Sender 2'], $transport->getFromNames());
-        $this->assertSame(['sender1@somewhere.com', 'sender2@somewhere.com'], $transport->getReplyToAddresses());
+        $this->assertSame($expectedReplyTo, $transport->getReplyToAddresses());
+    }
+
+    public static function systemFromAddresses(): iterable
+    {
+        yield 'tokenized system From' => ['{contactfield=email}', ['sender1@somewhere.com', 'sender2@somewhere.com']];
+        yield 'plain system From without global Reply-To' => ['system@example.com', ['system@example.com', 'system@example.com']];
     }
 
     public function testBatchIsEnabledWithBcTokenInterface(): void
