@@ -11,6 +11,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 class BotRatioHelper
 {
+    private bool $allowMailProviderProxy = false;
+
     /**
      * Mail providers fetch tracking pixels on behalf of real readers.
      *
@@ -49,13 +51,28 @@ class BotRatioHelper
         \DateTimeInterface $emailHitDateTime,
         IpAddress $ipAddress,
         string $userAgent,
-        bool $allowMailProviderProxy = false,
     ): bool {
         $totalPoints = (int) $this->isUnderTimeThreshold($emailStat, $emailHitDateTime) +
             (int) $this->isIpInIgnoreList($ipAddress) +
-            (int) $this->isUserAgentInIgnoreList($userAgent, $allowMailProviderProxy);
+            (int) $this->isUserAgentInIgnoreList($userAgent, $this->allowMailProviderProxy);
 
         return $totalPoints / 3 >= $this->botRatioThreshold;
+    }
+
+    public function isEmailOpenHitByBot(
+        Stat $emailStat,
+        \DateTimeInterface $emailHitDateTime,
+        IpAddress $ipAddress,
+        string $userAgent,
+    ): bool {
+        // Keep the established four-argument extension point for plugins.
+        $previous = $this->allowMailProviderProxy;
+        $this->allowMailProviderProxy = true;
+        try {
+            return $this->isHitByBot($emailStat, $emailHitDateTime, $ipAddress, $userAgent);
+        } finally {
+            $this->allowMailProviderProxy = $previous;
+        }
     }
 
     private function isBotByMatomoDetector(string $userAgent): bool

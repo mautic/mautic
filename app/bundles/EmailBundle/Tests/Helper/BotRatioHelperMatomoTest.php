@@ -125,12 +125,11 @@ final class BotRatioHelperMatomoTest extends TestCase
         $emailStatMock  = $this->createMock(Stat::class);
         $emailStatMock->method('getDateSent')->willReturn(new \DateTime('-1 second'));
 
-        $result = $botRatioHelper->isHitByBot(
+        $result = $botRatioHelper->isEmailOpenHitByBot(
             $emailStatMock,
             new \DateTime(),
             new IpAddress('1.2.3.4'),
             $userAgent,
-            allowMailProviderProxy: true,
         );
 
         $this->assertFalse($result);
@@ -145,13 +144,34 @@ final class BotRatioHelperMatomoTest extends TestCase
         $factory->method('create')->willReturn($detector);
         $helper = new BotRatioHelper($factory);
         $stat = new Stat();
-        $stat->setDateSent(new \DateTime('-1 second'));
-        $hit = new \DateTime();
+        $stat->setDateSent(new \DateTime('2026-01-01T12:00:00Z'));
+        $hit = new \DateTime('2026-01-01T12:00:01Z');
         $address = new IpAddress('81.2.69.142');
 
         $this->assertTrue($helper->isHitByBot($stat, $hit, $address, $userAgent));
-        $this->assertFalse($helper->isHitByBot($stat, $hit, $address, $userAgent, allowMailProviderProxy: true));
+        $this->assertFalse($helper->isEmailOpenHitByBot($stat, $hit, $address, $userAgent));
         $this->assertTrue($helper->isHitByBot($stat, $hit, $address, $userAgent));
+    }
+
+    public function testEmailMethodRetainsFourArgumentPluginOverride(): void
+    {
+        $helper = new class($this->createStub(DeviceDetectorFactoryInterface::class)) extends BotRatioHelper {
+            public int $calls = 0;
+
+            public function isHitByBot(Stat $emailStat, \DateTimeInterface $emailHitDateTime, IpAddress $ipAddress, string $userAgent): bool
+            {
+                ++$this->calls;
+
+                return true;
+            }
+        };
+        $stat = new Stat();
+        $hit = new \DateTimeImmutable('2026-01-01T12:00:01Z');
+        $address = new IpAddress('81.2.69.142');
+        $this->assertTrue($helper->isEmailOpenHitByBot($stat, $hit, $address, 'GoogleImageProxy'));
+        $this->assertSame(1, $helper->calls);
+        $this->assertTrue($helper->isHitByBot($stat, $hit, $address, 'GoogleImageProxy'));
+        $this->assertSame(2, $helper->calls);
     }
 
     /**

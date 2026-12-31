@@ -263,7 +263,7 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->doNotContact              = $this->createMock(DoNotContact::class);
         $this->eventDispatcher           = $this->createMock(EventDispatcherInterface::class);
         $this->leadDeviceRepository      = $this->createMock(LeadDeviceRepository::class);
-        $this->botRatioHelperMock        = $this->createMock(BotRatioHelper::class);
+        $this->botRatioHelperMock        = $this->getMockBuilder(BotRatioHelper::class)->disableOriginalConstructor()->onlyMethods(['isHitByBot', 'isMailProviderProxy'])->getMock();
         $this->abTestSettingsServiceMock = $this->createMock(AbTestSettingsService::class);
 
         $this->ipLookupHelper->method('isRequestTrackableForRequest')->willReturn(true);
