@@ -1130,6 +1130,42 @@ HTML;
         yield 'mixed link is sole brace occurrence' => [false];
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('mixedBraceAndPercentNames')]
+    public function testOneNameKeepsRealBracesAndLiteralPercentText(string $name, string $href): void
+    {
+        $dwc = new DynamicContent();
+        $dwc->setSlotName($name);
+        $dwc->setIsCampaignBased(false);
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+        $helper->expects($this->once())->method('getDwcsBySlotName')->with($name)->willReturn([$dwc]);
+        $helper->expects($this->once())->method('getDynamicContentSlotForLead')->with($name)->willReturn('https://example.com/combined');
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<p id="body">{dwc='.$name.'}</p><a id="target" href="'.$href.'">Link</a>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR);
+            self::assertSame('https://example.com/combined', $dom->getElementById('target')->getAttribute('href'));
+            self::assertSame('https://example.com/combined', $dom->getElementById('body')->textContent);
+        });
+        $subscriber->decodeTokens($event);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function mixedBraceAndPercentNames(): iterable
+    {
+        yield 'literal percent opener after real brace' => ['archive{dwc=link%7Btail', '%7Bdwc=archive&#123;dwc=link%7Btail%7D'];
+        yield 'literal percent opener before real brace' => ['archive%7B{dwc=link', '%7Bdwc=archive%7B&#123;dwc=link%7D'];
+        yield 'literal percent closer after real brace' => ['archive{dwc=link%7Dtail', '%7Bdwc=archive&#123;dwc=link%7Dtail%7D'];
+        yield 'both percent delimiters after real brace' => ['archive{dwc=link%7Btail%7Dmore', '%7Bdwc=archive&#123;dwc=link%7Btail%7Dmore%7D'];
+    }
+
     public function testEscapedSourceOffsetsBeforeAndInsideRealTokensRemainCorrect(): void
     {
         $name = 'archive{dwc=link';

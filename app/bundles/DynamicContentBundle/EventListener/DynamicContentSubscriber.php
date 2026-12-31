@@ -285,7 +285,9 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             $safeReplacement = htmlspecialchars(strip_tags($replacement), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
             $attributeReplacements[strtolower($token)] ??= $safeReplacement;
             $attributeReplacements[strtolower($encoded)] ??= $safeReplacement;
-            $encodedLookup[strtolower($encoded)] ??= $token;
+            foreach ($this->getEncodedTokenSpellings($token) as $spelling) {
+                $encodedLookup[strtolower($spelling)] ??= $token;
+            }
         }
         // Only existing page text can collide: strtr never scans inserted
         // values again. Reserve a generation once without copying replacements.
@@ -456,6 +458,17 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         return $result;
     }
 
+    /** @return list<string> */
+    private function getEncodedTokenSpellings(string $token): array
+    {
+        // A URI can encode the outer delimiters while an HTML entity supplies
+        // a real inner brace. Keep literal percent text in that known name.
+        return array_values(array_unique([
+            str_replace(['{', '}'], ['%7B', '%7D'], $token),
+            '%7B'.substr($token, 1, -1).'%7D',
+        ]));
+    }
+
     /**
      * @param array<string, string> $encodedLookup
      *
@@ -517,10 +530,11 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $resolvedLookup = [];
         foreach ($resolvedTokens as $token) {
             $resolvedLookup[$token] = true;
-            $encodedLookup[strtolower(str_replace(['{', '}'], ['%7B', '%7D'], $token))] ??= $token;
+            foreach ($this->getEncodedTokenSpellings($token) as $spelling) {
+                $encodedLookup[strtolower($spelling)] ??= $token;
+            }
         }
         $knownLookup = $encodedLookup;
-        $knownTokens = array_fill_keys($resolvedTokens, true);
         $emptyTrie = $this->buildEncodedTokenTrie([]);
         if (!$recoverEncodedOpeners) {
             // Literal occurrences establish exact names before encoded discovery,
@@ -532,8 +546,9 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                 }
                 foreach ($literalTokens as $match) {
                     $token = $match['token'];
-                    $knownTokens[$token] = true;
-                    $knownLookup[strtolower(str_replace(['{', '}'], ['%7B', '%7D'], $token))] ??= $token;
+                    foreach ($this->getEncodedTokenSpellings($token) as $spelling) {
+                        $knownLookup[strtolower($spelling)] ??= $token;
+                    }
                 }
             }
         }
@@ -554,7 +569,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                 }
                 continue;
             }
-            $matches = $this->getDwcTokenMatches($node->nodeValue, $knownLookup, $recoverEncodedOpeners, $encodedTrie, $escapedOpeners, knownTokens: $knownTokens);
+            $matches = $this->getDwcTokenMatches($node->nodeValue, $knownLookup, $recoverEncodedOpeners, $encodedTrie, $escapedOpeners, knownTokens: $resolvedLookup);
             if (null === $matches) {
                 return '';
             }
