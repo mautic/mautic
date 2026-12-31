@@ -306,8 +306,8 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @param array<string, string>   $encodedLookup
-     * @param array<array-key, mixed> $encodedTrie
+     * @param array<string, string>                                                   $encodedLookup
+     * @param array{children: array<int, array<string, int>>, ends: array<int, true>} $encodedTrie
      *
      * @return list<array{value: string, token: string, offset: int}>|null
      */
@@ -353,37 +353,40 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     /**
      * @param array<string, string> $encodedLookup
      *
-     * @return array<array-key, mixed>
+     * @return array{children: array<int, array<string, int>>, ends: array<int, true>}
      */
     private function buildEncodedTokenTrie(array $encodedLookup): array
     {
-        $root = [];
+        $children = [[]];
+        $ends = [];
         foreach ($encodedLookup as $encoded => $token) {
-            $node = &$root;
+            $node = 0;
             for ($i = 0; $i < strlen($encoded); ++$i) {
-                $node[$encoded[$i]] ??= [];
-                $node = &$node[$encoded[$i]];
+                if (!isset($children[$node][$encoded[$i]])) {
+                    $children[$node][$encoded[$i]] = count($children);
+                    $children[] = [];
+                }
+                $node = $children[$node][$encoded[$i]];
             }
-            $node[''] = true;
-            unset($node);
+            $ends[$node] = true;
         }
 
-        return $root;
+        return ['children' => $children, 'ends' => $ends];
     }
 
     /**
-     * @param array<array-key, mixed> $trie
+     * @param array{children: array<int, array<string, int>>, ends: array<int, true>} $trie
      */
     private function getKnownEncodedTokenEnd(array $trie, string $value, int $start): ?int
     {
-        $node = $trie;
+        $node = 0;
         $end = null;
         for ($i = $start; $i < strlen($value); ++$i) {
-            if (!isset($node[$value[$i]]) || !is_array($node[$value[$i]])) {
+            if (!isset($trie['children'][$node][$value[$i]])) {
                 break;
             }
-            $node = $node[$value[$i]];
-            if (isset($node[''])) {
+            $node = $trie['children'][$node][$value[$i]];
+            if (isset($trie['ends'][$node])) {
                 $end = $i + 1;
             }
         }
