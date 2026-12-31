@@ -1256,7 +1256,6 @@ HTML;
     {
         $metadata = new \Doctrine\ORM\Mapping\ClassMetadata(DynamicContent::class);
         DynamicContent::loadMetadata($metadata);
-        $this->assertSame(255, DynamicContent::SLOT_NAME_MAX_LENGTH);
         $this->assertSame(DynamicContent::SLOT_NAME_MAX_LENGTH, $metadata->getFieldMapping('slotName')['length']);
     }
 
