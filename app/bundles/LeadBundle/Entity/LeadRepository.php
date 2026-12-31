@@ -1491,24 +1491,26 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     /**
      * Saves new points of a stored contact together with their history entries and the custom fields, so that a save that
      * failed can be repeated without adding the points twice. A new contact needs its ID before its custom fields can be
-     * saved. Points that the flush writes are rounded as the database rounds them.
+     * saved. Points that the flush writes are rounded as the database rounds them, and they include the points that were
+     * added to them.
      *
      * @param Lead $entity
      * @param bool $flush
      */
     public function saveEntity($entity, $flush = true): void
     {
-        if (!$flush || !$entity->getPointChanges()) {
-            $this->saveEntityWithCustomFields($entity, $flush);
+        if (!$flush) {
+            $this->saveEntityWithCustomFields($entity, false);
 
             return;
         }
 
-        if ($this->doesFlushWritePoints($entity)) {
+        $isFlushWritingPoints = $this->doesFlushWritePoints($entity);
+        if ($isFlushWritingPoints && $entity->getPointChanges()) {
             $entity->setPoints((int) round($entity->getPoints()));
         }
 
-        if ($entity->getId()) {
+        if ($this->getEntityManager()->contains($entity) && $entity->getId() && ($isFlushWritingPoints || $entity->getPointChanges())) {
             $this->saveInOneTransaction($entity);
         } else {
             $this->saveEntityWithCustomFields($entity);
@@ -1516,8 +1518,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
-     * Checks if the flush writes the points column. It does for a new contact, and when the points were set before other
-     * points were added to them.
+     * Checks if the flush writes the points column. It does for a new contact, and when the points were set.
      */
     private function doesFlushWritePoints(Lead $contact): bool
     {
@@ -1540,9 +1541,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         $connection    = $entityManager->getConnection();
 
         try {
-            $newPoints = $connection->transactional(function () use ($contact, $entityManager): int {
+            $newPoints = $connection->transactional(function () use ($contact, $entityManager): ?int {
                 $pointChanges = $contact->getPointChanges();
-                $newPoints    = [] === $pointChanges ? $contact->getPoints() : $this->updateContactPoints($pointChanges, $contact->getId());
+                $newPoints    = [] === $pointChanges ? null : $this->updateContactPoints($pointChanges, $contact->getId());
                 $this->saveCustomFields($contact);
                 $entityManager->persist($contact);
                 $entityManager->flush();
@@ -1559,7 +1560,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             return;
         }
 
-        $this->setNewPoints($contact, $newPoints);
+        if (null !== $newPoints) {
+            $this->setNewPoints($contact, $newPoints);
+        }
     }
 
     /**
