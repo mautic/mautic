@@ -41,7 +41,9 @@ final class ExceptionController extends CommonController
                 || [] !== $rejectedFields
                 || str_contains($class, 'UnexpectedValueException')
                 || str_contains($class, 'NotFoundHttpException')
-                || str_contains($class, 'AccessDeniedHttpException');
+                || str_contains($class, 'AccessDeniedHttpException')
+                || str_contains($class, 'UnsupportedMediaTypeHttpException')
+                || str_contains($class, 'NotAcceptableHttpException');
 
             $message   = $allowRealMessage
                 ? $exception->getMessage()
