@@ -181,11 +181,13 @@ final class CustomFieldHelper
         }
         // Calendar resets also supply zero components. Let the same parser
         // distinguish an already specified clock from an overridable reset:
-        // an additional clock is invalid only for the former. It is a probe,
+        // Probe both orders: a trailing calendar reset can override the first
+        // clock and hide a duplicate only in the appended-clock probe. It is a probe,
         // never replacement input. Named midnight is an explicit reset clock.
         $hasClock = false !== $parts['hour'] && ($parts['hour'] || $parts['minute'] || $parts['second'] || $parts['fraction']
             || preg_match('/\bmidnight\b/i', $value)
-            || date_parse($value.' 12:34:56')['error_count'] > 0);
+            || date_parse($value.' 12:34:56')['error_count'] > 0
+            || date_parse('12:34:56 '.$value)['error_count'] > 0);
         if (!$hasClock && !array_filter($relativeClock)) {
             return null;
         }

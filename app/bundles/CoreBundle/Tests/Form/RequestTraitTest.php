@@ -241,6 +241,8 @@ final class RequestTraitTest extends \PHPUnit\Framework\TestCase
         yield ['today', null];
         yield ['tomorrow +00:00', null];
         yield ['tomorrow 00:00', '00:00:00'];
+        yield ['2025-03-30 00:00-02:00 tomorrow', '02:00:00'];
+        yield ['tomorrow 2025-03-30 00:00-02:00', '02:00:00'];
         yield ['midnight', '00:00:00'];
         yield ['12am', '00:00:00'];
         yield ['0000', '00:00:00'];
