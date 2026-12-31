@@ -188,7 +188,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         }
 
         $content = $dom->saveHTML();
-        $tokens = $this->findContentTokens($dom, $lead, resolveEmpty: true);
+        $tokens = $this->findContentTokens($dom, $lead);
 
         // These tokens need to be replaced after the content, because otherwise the replaced tokens will have encoded
         // HTML entities, which do not conform the tests.
@@ -201,15 +201,18 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         // Insert every replacement only after serialization, so replacement
         // content cannot be parsed again or collide with a restored attribute.
         $opaqueReplacements = [];
-        $collisionContent = $content.implode('', $result);
         $attributeReplacements = [];
         $encodedLookup = [];
         foreach ($result as $token => $replacement) {
             $encoded = str_replace(['{', '}'], ['%7B', '%7D'], $token);
-            $attributeReplacements[strtolower($token)] ??= $replacement;
-            $attributeReplacements[strtolower($encoded)] ??= $replacement;
+            $safeReplacement = htmlspecialchars(strip_tags($replacement), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+            $attributeReplacements[strtolower($token)] ??= $safeReplacement;
+            $attributeReplacements[strtolower($encoded)] ??= $safeReplacement;
             $encodedLookup[strtolower($encoded)] ??= $token;
         }
+        // Reserve a generation absent from the source and all replacement
+        // values once; individual markers no longer rescan a growing document.
+        $markerPrefix = $this->getOpaqueMarkerPrefix($content.implode('', $result).implode('', $attributeReplacements));
         $encodedTrie = $this->buildEncodedTokenTrie($encodedLookup);
         $attributes = $xpath->query('//@*');
         if (false !== $attributes) {
@@ -229,9 +232,8 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                     if (null === $replacement) {
                         continue;
                     }
-                    $placeholder = $this->getOpaquePlaceholder('attribute', $collisionContent, $replacement, count($opaqueReplacements));
-                    $opaqueReplacements[$placeholder] = htmlspecialchars(strip_tags($replacement), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
-                    $collisionContent .= $placeholder;
+                    $placeholder = $markerPrefix.'attribute_'.count($opaqueReplacements).'__';
+                    $opaqueReplacements[$placeholder] = $replacement;
                     $parts .= substr($value, $position, $match['offset'] - $position).$placeholder;
                     $position = $match['offset'] + strlen($match['value']);
                 }
@@ -249,10 +251,9 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
         $textReplacements = [];
         foreach ($result as $token => $replacement) {
-            $placeholder = $this->getOpaquePlaceholder('replacement', $collisionContent, $replacement, count($opaqueReplacements));
+            $placeholder = $markerPrefix.'replacement_'.count($opaqueReplacements).'__';
             $textReplacements[$token] = $placeholder;
             $opaqueReplacements[$placeholder] = $replacement;
-            $collisionContent .= $placeholder;
         }
         $textNodes = $xpath->query('//text()');
         if (false !== $textNodes) {
@@ -268,19 +269,13 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @param array<string, array{content: string, filters: mixed}> $knownTokens
-     *
      * @return array<string, array{content: string, filters: mixed}>
      */
-    private function findContentTokens(string|\DOMNode $content, Lead $lead, array $knownTokens = [], bool $resolveEmpty = false): array
+    private function findContentTokens(string|\DOMNode $content, Lead $lead): array
     {
-        $source = $this->getTokenDiscoveryContent($content, resolvedTokens: array_keys($knownTokens));
+        $source = $this->getTokenDiscoveryContent($content);
         preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $source, $matches);
-        $pending = array_diff($matches[0], array_keys($knownTokens));
-        $tokens = $knownTokens;
-        if ($resolveEmpty || [] !== $pending) {
-            $tokens += $this->dynamicContentHelper->findDwcTokens(implode(' ', $pending), $lead);
-        }
+        $tokens = $this->dynamicContentHelper->findDwcTokens(implode(' ', $matches[0]), $lead);
 
         // Resolve complete encoded names first. Only unresolved encoded text may
         // fall back to a later opener, without rendering either slot twice.
@@ -444,13 +439,27 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         return implode(' ', array_unique($tokens));
     }
 
-    private function getOpaquePlaceholder(string $type, string $content, string $replacement, int $index): string
+    private function getOpaqueMarkerPrefix(string $content): string
     {
-        do {
-            $placeholder = "MAUTIC_DWC_OPAQUE_{$type}_{$index}__";
-            ++$index;
-        } while (str_contains($content, $placeholder) || str_contains($replacement, $placeholder));
+        $base = 'MAUTIC_DWC_OPAQUE_';
+        $used = [];
+        foreach (explode($base, $content) as $position => $suffix) {
+            if (0 === $position) {
+                continue;
+            }
+            $separator = strpos($suffix, '_');
+            if (false !== $separator) {
+                $generation = substr($suffix, 0, $separator);
+                if ('' !== $generation && ctype_digit($generation)) {
+                    $used[$generation] = true;
+                }
+            }
+        }
+        $generation = 0;
+        while (isset($used[(string) $generation])) {
+            ++$generation;
+        }
 
-        return $placeholder;
+        return $base.$generation.'_';
     }
 }

@@ -647,6 +647,26 @@ HTML;
         $this->subscriber->decodeTokens($event);
     }
 
+    public function testOpaqueGenerationAvoidsPrefixesInSourceAndReplacementValues(): void
+    {
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<p>MAUTIC_DWC_OPAQUE_0_replacement_1__</p><p>MAUTIC_DWC_OPAQUE_1_attribute_0__</p><a href="{dwc=a}">{dwc=b}</a>');
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn([
+            '{dwc=a}' => ['content' => '<b>MAUTIC_DWC_OPAQUE_2_attribute_0__</b>', 'filters' => []],
+            '{dwc=b}' => ['content' => 'Body value', 'filters' => []],
+        ]);
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $content): void {
+            self::assertStringContainsString('MAUTIC_DWC_OPAQUE_0_replacement_1__', $content);
+            self::assertStringContainsString('MAUTIC_DWC_OPAQUE_1_attribute_0__', $content);
+            $dom = new \DOMDocument();
+            $dom->loadHTML($content, LIBXML_NOERROR);
+            self::assertSame('MAUTIC_DWC_OPAQUE_2_attribute_0__', $dom->getElementsByTagName('a')->item(0)->getAttribute('href'));
+            self::assertSame('Body value', $dom->getElementsByTagName('a')->item(0)->textContent);
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
     public function testOpaqueMarkerCannotOverlapInsertionBoundary(): void
     {
         $content = '<p>__MAUTIC_DWC_OPAQUE_replacement_0{dwc=a}</p>';
