@@ -771,6 +771,7 @@ HTML;
         yield 'incomplete opener cannot consume next-line encoded token' => ["<a id=\"target\" href=\"%7Bdwc=broken\n%7Bdwc=link%7D\">link</a>", null, 'link', '%7Bdwc=broken%0Ahttps://example.com/?a=1&b=2'];
         yield 'literal name retains opener-like text' => ['<a href="{dwc=link{dwc=archive}">link</a>', null, 'link{dwc=archive'];
         yield 'literal opening brace remains part of slot name' => ['<a href="{dwc=link{archive}">link</a>', null, 'link{archive'];
+        yield 'literal name retains encoded opener text' => ['<a href="{dwc=link%7Bdwc=archive}">link</a>', null, 'link%7Bdwc=archive'];
         yield 'literal name retains encoded brace text' => ['<a href="{dwc=link%7Darchive}">link</a>', null, 'link%7Darchive'];
         yield 'encoded token is the only page occurrence' => ['<a href="%7Bdwc=link%7D">link</a>', null];
         yield 'literal token exists only in inserted slot' => ['<div data-slot="dwc" data-param-slot-name="slot"></div>', '<a href="{dwc=link}">link</a>'];
