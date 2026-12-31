@@ -67,20 +67,21 @@ final class BatchIdToEntityHelper
 
         $orderedEntities = [];
         foreach ($this->ids as $key => $id) {
+            $originalKey = $this->originalKeys[$key];
+
             if (!isset($entitiesKeyedById[$id])) {
-                $hasPreviousId = array_filter(
+                $mergedContacts = array_filter(
                     $entities,
                     fn ($entity): bool => $entity instanceof Lead && in_array($id, $entity->getPreviousIds())
                 );
 
-                if ([] !== $hasPreviousId) {
-                    $orderedEntities[$key] = array_shift($hasPreviousId);
+                if ([] !== $mergedContacts) {
+                    $orderedEntities[$originalKey] = array_shift($mergedContacts);
                 }
 
                 continue;
             }
 
-            $originalKey                   = $this->originalKeys[$key];
             $orderedEntities[$originalKey] = $entitiesKeyedById[$id];
         }
 
