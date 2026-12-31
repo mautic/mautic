@@ -137,7 +137,7 @@ class Stage extends FormEntity implements UuidInterface
     {
         $metadata->addPropertyConstraint('name', new Assert\NotBlank(message: 'mautic.core.name.required'));
 
-        $metadata->addConstraint(new UniqueEntity(fields: ['weight'], message: 'mautic.stage.weight.unique'));
+        $metadata->addConstraint(new UniqueEntity(fields: ['weight', 'id'], message: 'mautic.stage.weight.unique', repositoryMethod: 'findOthersBy', ignoreNull: ['weight']));
     }
 
     /**

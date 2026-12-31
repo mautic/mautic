@@ -92,6 +92,26 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
+     * Finds entities by the given values, for a UniqueEntity constraint whose fields include the ID.
+     *
+     * The entity with that ID is left out, so the constraint also works for an object that is not managed itself.
+     *
+     * @param array<string, mixed> $criteria
+     *
+     * @return object[]
+     */
+    public function findOthersBy(array $criteria): array
+    {
+        $id = $criteria['id'] ?? null;
+        unset($criteria['id']);
+
+        return array_values(array_filter(
+            $this->findBy($criteria, null, 2),
+            static fn (object $entity): bool => $entity->getId() !== $id
+        ));
+    }
+
+    /**
      * Examines the arguments passed to getEntities and converts ORM properties to dBAL column names.
      *
      * @param string $entityClass
