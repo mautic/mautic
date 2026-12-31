@@ -135,10 +135,16 @@ final class SearchStringHelper
                 }
                 // the string is a command
                 $command = trim(substr($string, 0, -1));
-                // does this have a negative?
-                if (str_starts_with($command, '!')) {
+                // Prefix modifiers belong to the term, not its literal name.
+                // Preserve both exact-match and negation in either order.
+                $modifierLength = strspn($command, '!+', 0, 2);
+                $modifiers = substr($command, 0, $modifierLength);
+                $command = substr($command, $modifierLength);
+                if (str_contains($modifiers, '!')) {
                     $filters->{$baseName}[$keyCount]->not = 1;
-                    $command                              = substr($command, 1);
+                }
+                if (str_contains($modifiers, '+')) {
+                    $filters->{$baseName}[$keyCount]->strict = 1;
                 }
 
                 if ([] === $chars) {

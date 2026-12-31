@@ -912,12 +912,22 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     public function testParenthesizedUnknownColonPrefixRemainsANegatedLiteral(): void
     {
         $matching = $this->createEmail('clock-literal-match', 'prefix clock:12:30 suffix', 'template', 'blank', 'Content');
+        $exact = $this->createEmail('clock-literal-exact', '12:30', 'template', 'blank', 'Content');
         $other = $this->createEmail('clock-literal-other', 'Unrelated subject', 'template', 'blank', 'Content');
         $this->em->flush();
         $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(!12:30)'));
         $this->assertResponseIsSuccessful();
         $this->assertStringNotContainsString($matching->getName(), $crawler->text());
         $this->assertStringContainsString($other->getName(), $crawler->text());
+        $this->assertStringNotContainsString($exact->getName(), $crawler->text());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(+12:30)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($exact->getName(), $crawler->text());
+        $this->assertStringNotContainsString($matching->getName(), $crawler->text());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(!+12:30)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($exact->getName(), $crawler->text());
+        $this->assertStringContainsString($matching->getName(), $crawler->text());
     }
 
     public function testExplicitAndUnsupportedCommandsInsideSubjectScope(): void

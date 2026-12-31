@@ -76,6 +76,18 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertSame(1, $terms[2]->not);
     }
 
+    public function testParenthesizedColonLiteralsKeepPrefixModifiers(): void
+    {
+        foreach (['(+12:30)' => 0, '(!+12:30)' => 1, '(+!12:30)' => 1] as $query => $negated) {
+            $root = SearchStringHelper::parseSearchString($query)->root[0];
+            $term = $root->children[0] ?? $root;
+            $this->assertSame('12', $term->command, $query);
+            $this->assertSame('30', $term->string, $query);
+            $this->assertSame(1, $term->strict, $query);
+            $this->assertSame($negated, $term->not, $query);
+        }
+    }
+
     public function testNegativeGroup(): void
     {
         $result = SearchStringHelper::parseSearchString('email:!(test@example.%)');
