@@ -8,6 +8,15 @@ use Mautic\CoreBundle\Helper\SearchStringHelper;
 
 final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
 {
+    public function testGroupedCommandRetainsLiteralUrlScheme(): void
+    {
+        $filters = SearchStringHelper::parseSearchString('subject:(https://example.com OR other)');
+        $this->assertSame('subject', $filters->root[0]->children[0]->command);
+        $this->assertSame('https://example.com', $filters->root[0]->children[0]->string);
+        $this->assertSame('subject', $filters->root[0]->children[1]->command);
+        $this->assertSame('other', $filters->root[0]->children[1]->string);
+    }
+
     public function testNegativeGroup(): void
     {
         $result = SearchStringHelper::parseSearchString('email:!(test@example.%)');

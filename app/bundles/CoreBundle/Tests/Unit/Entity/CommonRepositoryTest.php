@@ -57,6 +57,30 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
             ->willReturn(new ExpressionBuilder($this->connectionMock));
     }
 
+    public function testMixedGroupsCallTheRepositorySearchOverride(): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['parseSearchFilters', 'addCatchAllWhereClause'])
+            ->getMock();
+        $repository->method('addCatchAllWhereClause')->willReturn([$this->qb->expr()->eq('e.original', 1), []]);
+        $groups = [];
+        $repository->expects($this->exactly(2))->method('parseSearchFilters')
+            ->willReturnCallback(static function ($filters, $qb, $expressions, array &$parameters) use (&$groups): void {
+                $groups[] = array_map(static fn (object $filter): string => $filter->string, $filters);
+                $expressions->add('e.plugin_enabled = 1');
+                $parameters['plugin'] = 1;
+            });
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('addAdvancedSearchWhereClause');
+        $filters = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('alpha AND beta OR gamma');
+        [$expression, $parameters] = $method->invoke($repository, $this->qb, $filters);
+
+        $this->assertSame([['alpha', 'beta'], ['gamma']], $groups);
+        $this->assertSame(2, substr_count((string) $expression, 'e.plugin_enabled = 1'));
+        $this->assertStringContainsString(' OR ', (string) $expression);
+        $this->assertSame(['plugin' => 1], $parameters);
+    }
+
     #[TestDox('Check that the query is being build without providing any order statements')]
     public function testBuildingQueryWithUndefinedOrder(): void
     {

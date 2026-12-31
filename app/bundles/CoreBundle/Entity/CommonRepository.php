@@ -1100,27 +1100,27 @@ class CommonRepository extends ServiceEntityRepository
      */
     private function buildMixedOperatorExpression(iterable $parseFilters, QueryBuilder|DbalQueryBuilder $qb, array &$parameters): mixed
     {
-        $andGroups = [];
-        $andGroup  = [];
-
+        $filterGroups = [];
+        $currentGroup = [];
         foreach ($parseFilters as $filter) {
-            [$expr, $params] = $this->getSearchFilterExpression($qb, $filter);
-            if ([] !== $params) {
-                $parameters = array_merge($parameters, $params);
+            if ('or' === ($filter->type ?? null) && [] !== $currentGroup) {
+                $filterGroups[] = $currentGroup;
+                $currentGroup   = [];
             }
-
-            if ('or' === ($filter->type ?? null) && [] !== $andGroup) {
-                $andGroups[] = $this->combineSearchExpressions($qb, 'and', $andGroup);
-                $andGroup    = [];
-            }
-
-            if ($expr) {
-                $andGroup[] = $expr;
-            }
+            $currentGroup[] = $filter;
+        }
+        if ([] !== $currentGroup) {
+            $filterGroups[] = $currentGroup;
         }
 
-        if ([] !== $andGroup) {
-            $andGroups[] = $this->combineSearchExpressions($qb, 'and', $andGroup);
+        $andGroups = [];
+        foreach ($filterGroups as $group) {
+            $expression = $qb->expr()->andX();
+            // Repository/plugin overrides must also parse mixed-operator groups.
+            $this->parseSearchFilters($group, $qb, $expression, $parameters);
+            if ($expression->count() > 0) {
+                $andGroups[] = $expression;
+            }
         }
 
         if ([] === $andGroups) {

@@ -124,7 +124,7 @@ final class SearchStringHelper
             unset($chars[$pos]);
             ++$pos;
 
-            if (':' === $char) {
+            if (':' === $char && '' === $overrideCommand) {
                 // the string is a command
                 $command = trim(substr($string, 0, -1));
                 // does this have a negative?
