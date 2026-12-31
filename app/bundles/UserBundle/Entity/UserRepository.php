@@ -85,6 +85,8 @@ class UserRepository extends CommonRepository
     /**
      * Checks to ensure that a username and/or email is unique.
      *
+     * An ID in the parameters leaves out the user with that ID.
+     *
      * @return array
      */
     public function checkUniqueUsernameEmail(array $params)
@@ -99,6 +101,11 @@ class UserRepository extends CommonRepository
         if (isset($params['username'])) {
             $q->orWhere('u.username = :username OR u.email = :username')
                 ->setParameter('username', $params['username']);
+        }
+
+        if (isset($params['id'])) {
+            $q->andWhere('u.id != :id')
+                ->setParameter('id', $params['id']);
         }
 
         return $q->getQuery()->getResult();
