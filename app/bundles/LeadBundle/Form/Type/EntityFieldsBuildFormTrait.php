@@ -17,6 +17,7 @@ use Mautic\LeadBundle\Form\Validator\Constraints\EmailAddress;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Validator\Constraints\Length;
 use Mautic\LeadBundle\Validator\Constraints\SafeUrl;
+use Symfony\Component\Form\Exception\TransformationFailedException;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
@@ -165,10 +166,9 @@ trait EntityFieldsBuildFormTrait
                             function (FormEvent $event) use ($alias, $type): void {
                                 $data = $event->getData();
 
-                                if (TimeType::class === $type && null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($data[$alias] ?? null))) {
-                                    $data[$alias] = $normalizedTime;
-                                    $event->setData($data);
-
+                                // Clock validation runs on the child before its widget
+                                // can truncate seconds or normalize a rollover value.
+                                if (TimeType::class === $type) {
                                     return;
                                 }
 
@@ -185,9 +185,6 @@ trait EntityFieldsBuildFormTrait
                                             case DateType::class:
                                                 $data[$alias] = $dtHelper->toLocalString('Y-m-d');
                                                 break;
-                                            case TimeType::class:
-                                                $data[$alias] = $dtHelper->toLocalString('H:i:s');
-                                                break;
                                         }
                                     }
                                 }
@@ -197,6 +194,29 @@ trait EntityFieldsBuildFormTrait
                     }
 
                     $builder->add($alias, $type, $opts);
+                    if (TimeType::class === $type) {
+                        $builder->get($alias)->addEventListener(FormEvents::PRE_SUBMIT, static function (FormEvent $event): void {
+                            $value = $event->getData();
+                            if (!is_string($value) || '' === $value) {
+                                return;
+                            }
+                            if (null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($value))) {
+                                $event->setData($normalizedTime);
+
+                                return;
+                            }
+                            $parts = date_parse($value);
+                            if ($parts['error_count'] || $parts['warning_count']) {
+                                $error = new TransformationFailedException('Invalid clock or calendar rollover.');
+                                $error->setInvalidMessage($event->getForm()->getConfig()->getOption('invalid_message'));
+                                throw $error;
+                            }
+                            if (false !== ($timestamp = strtotime($value))) {
+                                $date = new DateTimeHelper(date('Y-m-d H:i:s', $timestamp), null, 'local');
+                                $event->setData($date->toLocalString('H:i:s'));
+                            }
+                        }, 100);
+                    }
                     break;
                 case SelectType::class:
                 case MultiselectType::class:

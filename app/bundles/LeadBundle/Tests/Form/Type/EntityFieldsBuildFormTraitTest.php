@@ -64,10 +64,49 @@ final class EntityFieldsBuildFormTraitTest extends TestCase
         }
     }
 
+    #[DataProvider('invalidClockProvider')]
+    public function testInvalidClockCannotReplaceExistingMappedValue(string $submitted): void
+    {
+        $builder = Forms::createFormFactoryBuilder()
+            ->addExtension(new ValidatorExtension(Validation::createValidator()))
+            ->getFormFactory()->createBuilder();
+        $formType = new class() {
+            use EntityFieldsBuildFormTrait;
+
+            public function addFields(FormBuilderInterface $builder): void
+            {
+                $this->getFormFields($builder, ['data' => ['custom_time' => '12:00:00'], 'fields' => [[
+                    'isPublished' => true, 'object' => 'lead', 'properties' => [],
+                    'charLengthLimit' => null, 'type' => 'time', 'alias' => 'custom_time',
+                    'group' => 'core', 'isUniqueIdentifer' => false, 'label' => 'Custom time',
+                ]]]);
+            }
+        };
+        $formType->addFields($builder);
+        $form = $builder->getForm();
+        $form->setData(['custom_time' => '12:00:00']);
+        $form->submit(['custom_time' => $submitted]);
+        $this->assertFalse($form->isValid());
+        $this->assertFalse($form->get('custom_time')->isSynchronized());
+        $this->assertCount(1, $form->get('custom_time')->getErrors());
+        $this->assertSame('Please enter a valid time.', $form->get('custom_time')->getErrors()[0]->getMessage());
+        $this->assertSame('12:00:00', $form->getData()['custom_time']);
+    }
+
+    /** @return iterable<array{string}> */
+    public static function invalidClockProvider(): iterable
+    {
+        yield ['24:00:00'];
+        yield ['10:60:00'];
+        yield ['10:30:60'];
+        yield ['2025-02-31 10:30:00'];
+    }
+
     /** @return iterable<array{string, string}> */
     public static function midnightTimeProvider(): iterable
     {
         yield ['00:30', '00:30:00'];
         yield ['00:00:00', '00:00:00'];
+        yield ['2018-11-04T14:30:00+00:00', '12:30:00'];
     }
 }
