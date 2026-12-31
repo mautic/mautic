@@ -11,6 +11,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
 use Mautic\LeadBundle\Entity\Lead;
@@ -22,6 +23,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Mailer\Messenger\SendEmailMessage;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -39,6 +41,11 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
     private int $queueCallCount = 0;
 
     private int $queuedEmailCount = 0;
+
+    /**
+     * @var array<string, int> the number of contacts whose message the queue took, by the subject of the email
+     */
+    private array $queuedContactCounts = [];
 
     protected function setUp(): void
     {
@@ -182,6 +189,7 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
         $email->addVariantChild($variant);
         $variant->setVariantParent($email);
         foreach ([$email, $variant] as $sentEmail) {
+            $sentEmail->setSubject($sentEmail->getName());
             $sentEmail->setVariantStartDate(new \DateTime('-1 day'));
             $sentEmail->setVariantSettings(['weight' => 50, 'winnerCriteria' => 'email.openrate']);
         }
@@ -198,8 +206,12 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
         ));
 
         $this->assertSame($availableEmailCount, $this->queuedEmailCount);
-        $this->assertSame(2 * $availableEmailCount, $email->getSentCount() + $variant->getSentCount());
-        $this->assertSame(2 * $availableEmailCount, $email->getVariantSentCount() + $variant->getVariantSentCount());
+        $this->assertSame(2 * $availableEmailCount, array_sum($this->queuedContactCounts));
+        foreach ([$email, $variant] as $sentEmail) {
+            $queuedContactCount = $this->queuedContactCounts[$sentEmail->getSubject()] ?? 0;
+            $this->assertSame($queuedContactCount, $sentEmail->getSentCount());
+            $this->assertSame($queuedContactCount, $sentEmail->getVariantSentCount());
+        }
     }
 
     /**
@@ -327,8 +339,9 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
      */
     private function setEmailQueue(int $availableEmailCount = 0): void
     {
-        $this->queueCallCount   = 0;
-        $this->queuedEmailCount = 0;
+        $this->queueCallCount      = 0;
+        $this->queuedEmailCount    = 0;
+        $this->queuedContactCounts = [];
 
         $emailQueue = $this->createStub(TransportInterface::class);
         $emailQueue->method('send')->willReturnCallback(function (Envelope $envelope) use ($availableEmailCount): Envelope {
@@ -341,10 +354,22 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
             }
 
             ++$this->queuedEmailCount;
+            $this->countQueuedContacts($envelope);
 
             return $envelope;
         });
         self::getContainer()->set('messenger.transport.email', $emailQueue);
+    }
+
+    private function countQueuedContacts(Envelope $envelope): void
+    {
+        $sendEmailMessage = $envelope->getMessage();
+        $this->assertInstanceOf(SendEmailMessage::class, $sendEmailMessage);
+        $message = $sendEmailMessage->getMessage();
+        $this->assertInstanceOf(MauticMessage::class, $message);
+
+        $subject                             = (string) $message->getSubject();
+        $this->queuedContactCounts[$subject] = ($this->queuedContactCounts[$subject] ?? 0) + count($message->getMetadata());
     }
 
     /**
