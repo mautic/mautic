@@ -111,6 +111,23 @@ final class CommonApiControllerTest extends MauticMysqlTestCase
         $this->assertSame(0, $this->em->getRepository($contact::class)->count(['id' => $contactId]));
     }
 
+    public function testBatchDeleteReturnsNoEntityForAnItemInError(): void
+    {
+        $firstContact  = $this->createLead('First', 'Contact');
+        $secondContact = $this->createLead('Second', 'Contact');
+        $this->em->flush();
+        $firstId  = $firstContact->getId();
+        $secondId = $secondContact->getId();
+
+        $this->client->request('DELETE', "/api/contacts/batch/delete?ids={$firstId},{$firstId},{$secondId}");
+
+        self::assertResponseIsSuccessful();
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([0 => $firstId, 2 => $secondId], array_map(fn (array $contact): int => $contact['id'], $response['contacts']));
+        $this->assertSame([1], array_keys($response['errors']));
+        $this->assertSame(Response::HTTP_NOT_FOUND, $response['errors'][1]['code']);
+    }
+
     public function testApiAllowsEditForLockedLeadEntityNotSupportingLock(): void
     {
         $lead = $this->createLead('FirstName', 'LastName', 'nonlock@example.com');
