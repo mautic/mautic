@@ -118,6 +118,9 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         yield 'quoted literal' => ['subject:"!beta"', '!beta', 0, 0];
         yield 'unquoted command negation' => ['subject:!beta', 'beta', 1, 0];
         yield 'unquoted command exact' => ['subject:+beta', 'beta', 0, 1];
+        yield 'empty prefix stays literal' => ['subject:(:!+30)', ':!+30', 0, 0];
+        yield 'modifier at actual start only' => ['subject:(a!+foo)', 'a!+foo', 0, 0];
+        yield 'later punctuation is literal' => ['subject:+some!name', 'some!name', 0, 1];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('literalOperatorValues')]

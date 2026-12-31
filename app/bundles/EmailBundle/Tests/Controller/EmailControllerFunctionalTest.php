@@ -1037,6 +1037,30 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'quoted plus' => ['subject:"+beta"', [3]];
     }
 
+    #[DataProvider('emptyPrefixLiterals')]
+    public function testAnEmptyPrefixDoesNotIntroduceValueModifiers(string $query): void
+    {
+        $literal = $this->createEmail('empty-prefix-literal-item', ':!+30', 'template', 'blank', 'Content');
+        $number = $this->createEmail('empty-prefix-number-item', '+30', 'template', 'blank', 'Content');
+        $beta = $this->createEmail('empty-prefix-second-item', 'beta', 'template', 'blank', 'Content');
+        $other = $this->createEmail('empty-prefix-other-item', 'gamma', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($literal->getName(), $crawler->text());
+        $this->assertStringContainsString($beta->getName(), $crawler->text());
+        $this->assertStringNotContainsString($number->getName(), $crawler->text());
+        $this->assertStringNotContainsString($other->getName(), $crawler->text());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function emptyPrefixLiterals(): iterable
+    {
+        yield 'scoped group' => ['subject:(:!+30 OR beta)'];
+        yield 'explicit subject value' => ['subject::!+30 OR subject:beta'];
+        yield 'unscoped group' => ['(:!+30 OR subject:beta)'];
+    }
+
     #[DataProvider('literalOperatorSearches')]
     public function testOperatorWordsInsideValuesRemainSearchable(string $query, string $subject): void
     {

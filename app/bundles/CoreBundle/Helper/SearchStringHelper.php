@@ -115,6 +115,7 @@ final class SearchStringHelper
         $pos                                      = 0;
         $string                                   = '';
         $explicitCommandKeys = [];
+        $commandValueKeys = [];
 
         // Iterate through every character to ensure that the search string is properly parsed from left to right while
         // considering quotes, parenthesis, and commands
@@ -159,6 +160,8 @@ final class SearchStringHelper
                     continue;
                 }
 
+                $commandValueKeys[$keyCount] = true;
+
                 if ([] === $chars) {
                     // Command hasn't been defined so don't allow empty or could end up searching entire table
                     $filters->{$baseName}[$keyCount]->command      = $command;
@@ -184,7 +187,7 @@ final class SearchStringHelper
                 if (' ' !== $string) {
                     $string = trim($string);
                     $type = !isset($explicitCommandKeys[$keyCount]) && in_array($string, ['OR', 'AND'], true) ? $string : '';
-                    $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, $type, [] !== $chars, !isset($explicitCommandKeys[$keyCount]), isset($explicitCommandKeys[$keyCount]));
+                    $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, $type, [] !== $chars, !isset($explicitCommandKeys[$keyCount]), isset($commandValueKeys[$keyCount]));
                 }
                 continue;
             } elseif ($this->isGroupStart($char, $string)) {
@@ -245,7 +248,7 @@ final class SearchStringHelper
                 }
             } elseif ([] === $chars) {
                 $filters->{$baseName}[$keyCount]->command = $command;
-                $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, null, false, !isset($explicitCommandKeys[$keyCount]), isset($explicitCommandKeys[$keyCount]));
+                $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, null, false, !isset($explicitCommandKeys[$keyCount]), isset($commandValueKeys[$keyCount]));
             }// else keep concocting chars
         }
 
@@ -290,9 +293,9 @@ final class SearchStringHelper
                 $filters->{$baseName}[$keyCount]->not = 0;
             }
 
-            $strictPos = strpos($string, '+');
-            $notPos    = strpos($string, '!');
-            if ($parseCommandValueModifiers && (str_starts_with($string, '+') || str_starts_with($string, '!'))) {
+            $modifierLength = in_array(substr($string, 0, 2), ['!+', '+!'], true) ? 2
+                : ((str_starts_with($string, '+') || str_starts_with($string, '!')) ? 1 : 0);
+            if ($parseCommandValueModifiers && $modifierLength > 0) {
                 // Supported commands retain legacy unquoted value modifiers.
                 // Keep the literal spelling and prefix flags for an unsupported
                 // command, whose whole command:value belongs to literal search.
@@ -300,21 +303,15 @@ final class SearchStringHelper
                 $filters->{$baseName}[$keyCount]->commandPrefixNot = $filters->{$baseName}[$keyCount]->not;
                 $filters->{$baseName}[$keyCount]->commandPrefixStrict = $filters->{$baseName}[$keyCount]->strict;
             }
-            if (($parseTermSyntax || $parseCommandValueModifiers) && (0 === $strictPos || 1 === $strictPos || 0 === $notPos || 1 === $notPos)) {
-                if (false !== $strictPos && false !== $notPos) {
-                    // +! or !+
+            if (($parseTermSyntax || $parseCommandValueModifiers) && $modifierLength > 0) {
+                $modifiers = substr($string, 0, $modifierLength);
+                if (str_contains($modifiers, '+')) {
                     $filters->{$baseName}[$keyCount]->strict = 1;
-                    $filters->{$baseName}[$keyCount]->not    = 1;
-                    $string                                  = substr($string, 2);
-                } elseif (0 === $strictPos && false === $notPos) {
-                    // +
-                    $filters->{$baseName}[$keyCount]->strict = 1;
-                    $string                                  = substr($string, 1);
-                } elseif (false === $strictPos && 0 === $notPos) {
-                    // !
-                    $filters->{$baseName}[$keyCount]->not    = 1;
-                    $string                                  = substr($string, 1);
                 }
+                if (str_contains($modifiers, '!')) {
+                    $filters->{$baseName}[$keyCount]->not = 1;
+                }
+                $string = substr($string, $modifierLength);
             }
 
             $filters->{$baseName}[$keyCount]->string = $string;
