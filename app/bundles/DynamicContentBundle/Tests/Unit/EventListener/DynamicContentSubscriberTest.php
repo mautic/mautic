@@ -679,7 +679,9 @@ HTML;
     {
         $event = $this->createMock(PageDisplayEvent::class);
         $event->method('getLead')->willReturn(new Lead());
-        $event->method('getContent')->willReturn('<svg xmlns:xlink="http://www.w3.org/1999/xlink"><a href="plain" xlink:href="namespaced">link</a></svg>');
+        $event->method('getContent')->willReturn('<div data-slot="dwc" data-param-slot-name="slot"></div>{dwc=seed}');
+        $this->dynamicContentHelper->method('getDynamicContentForLead')->willReturn('<svg xmlns:xlink="http://www.w3.org/1999/xlink"><a href="plain" xlink:href="namespaced">link</a></svg>');
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn(['{dwc=seed}' => ['content' => 'Seed']]);
         $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
             $dom = new \DOMDocument();
             $dom->loadHTML($result, LIBXML_NOERROR);
@@ -692,7 +694,7 @@ HTML;
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('discoveryOnlyTokens')]
-    public function testDiscoveryIncludesEncodedOnlyAndSlotOnlyTokens(string $content, ?string $slotContent): void
+    public function testDiscoveryIncludesEncodedOnlyAndSlotOnlyTokens(string $content, ?string $slotContent, string $slotName = 'link'): void
     {
         // Keep real findDwcTokens discovery; only model/slot resolution is stubbed.
         $helper = $this->getMockBuilder(DynamicContentHelper::class)
@@ -700,10 +702,10 @@ HTML;
             ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead'])
             ->getMock();
         $dwc = new DynamicContent();
-        $dwc->setSlotName('link');
+        $dwc->setSlotName($slotName);
         $dwc->setIsCampaignBased(false);
-        $helper->method('getDwcsBySlotName')->with('link')->willReturn([$dwc]);
-        $helper->method('getDynamicContentSlotForLead')->with('link')->willReturn('<b>https://example.com/?a=1&b=2</b>');
+        $helper->method('getDwcsBySlotName')->with($slotName)->willReturn([$dwc]);
+        $helper->method('getDynamicContentSlotForLead')->with($slotName)->willReturn('<b>https://example.com/?a=1&b=2</b>');
         $helper->method('getDynamicContentForLead')->willReturn($slotContent ?? '');
         $subscriber = new DynamicContentSubscriber(
             $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
@@ -727,6 +729,7 @@ HTML;
 
     public static function discoveryOnlyTokens(): iterable
     {
+        yield 'literal name retains encoded brace text' => ['<a href="{dwc=link%7Darchive}">link</a>', null, 'link%7Darchive'];
         yield 'encoded token is the only page occurrence' => ['<a href="%7Bdwc=link%7D">link</a>', null];
         yield 'literal token exists only in inserted slot' => ['<div data-slot="dwc" data-param-slot-name="slot"></div>', '<a href="{dwc=link}">link</a>'];
         yield 'encoded token exists only in inserted slot' => ['<div data-slot="dwc" data-param-slot-name="slot"></div>', '<a href="%7bdwc=link%7d">link</a>'];

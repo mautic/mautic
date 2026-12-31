@@ -155,7 +155,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $tokens = $this->dynamicContentHelper->findDwcTokens(str_ireplace(['%7B', '%7D'], ['{', '}'], $content), $lead);
+        $tokens = $this->dynamicContentHelper->findDwcTokens($this->getTokenDiscoveryContent($content), $lead);
 
         // replace slots
         $dom = new \DOMDocument('1.0', 'utf-8');
@@ -179,7 +179,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
             // Discover tokens introduced only by this slot, including URL-encoded
             // braces, without resolving already discovered tokens a second time.
-            $slotTokenSource = str_ireplace(['%7B', '%7D'], ['{', '}'], $slotContent);
+            $slotTokenSource = $this->getTokenDiscoveryContent($slotContent);
             $slotTokenSource = str_replace(array_keys($tokens), '', $slotTokenSource);
             if (preg_match(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $slotTokenSource)) {
                 $tokens += $this->dynamicContentHelper->findDwcTokens($slotTokenSource, $lead);
@@ -264,6 +264,13 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         }
 
         $event->setContent(strtr($dom->saveHTML(), $opaqueReplacements));
+    }
+
+    private function getTokenDiscoveryContent(string $content): string
+    {
+        // Literal tokens take precedence: percent escapes inside a slot name
+        // are data. Only an encoded token's outer delimiters are normalized.
+        return preg_replace_callback('/(\{dwc=[^}]*\})|%7Bdwc=(.*?)%7D/i', static fn (array $match): string => '' !== $match[1] ? $match[1] : '{dwc='.$match[2].'}', $content) ?? $content;
     }
 
     private function getOpaquePlaceholder(string $type, string $content, string $replacement, int $index): string
