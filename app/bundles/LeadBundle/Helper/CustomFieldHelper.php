@@ -97,19 +97,28 @@ final class CustomFieldHelper
             // syntax. Timelib warnings identify silent date/clock rollover,
             // without narrowing valid offsets or relative expressions to a regex.
             if (is_string($value)) {
-                // Timelib reports valid ISO ordinal dates as invalid calendar
-                // days. Validate the ordinal, then parse its equivalent date.
-                if (preg_match('/^(\d{4})-?(\d{3})(?=[Tt\s])/', $value, $ordinal)) {
-                    $year = (int) $ordinal[1];
-                    $day = (int) $ordinal[2];
+                $parsed = date_parse($value);
+                if ($parsed['error_count'] > 0) {
+                    return null;
+                }
+                // Timelib stores an ordinal as January plus its day number and
+                // can warn about a valid date. Recognize that parsed date token,
+                // independently of separators/position; never repair syntax errors
+                // or reinterpret a relative numeric amount as a calendar date.
+                if (preg_match('/(?<!\d)(\d{4})-?(\d{3})(?!\d)/', $value, $ordinal, PREG_OFFSET_CAPTURE)
+                    && (int) $parsed['year'] === (int) $ordinal[1][0]
+                    && 1 === $parsed['month'] && (int) $parsed['day'] === (int) $ordinal[2][0]
+                ) {
+                    $year = (int) $ordinal[1][0];
+                    $day = (int) $ordinal[2][0];
                     $daysInYear = checkdate(2, 29, $year) ? 366 : 365;
                     if ($year < 1 || $day < 1 || $day > $daysInYear) {
                         return null;
                     }
-                    $date = (new \DateTimeImmutable($ordinal[1].'-01-01', new \DateTimeZone('UTC')))->modify('+'.($day - 1).' days');
-                    $value = $date->format('Y-m-d').substr($value, strlen($ordinal[0]));
+                    $date = (new \DateTimeImmutable($ordinal[1][0].'-01-01', new \DateTimeZone('UTC')))->add(new \DateInterval('P'.($day - 1).'D'));
+                    $value = substr($value, 0, $ordinal[0][1]).$date->format('Y-m-d').substr($value, $ordinal[0][1] + strlen($ordinal[0][0]));
+                    $parsed = date_parse($value);
                 }
-                $parsed = date_parse($value);
                 if ($parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
