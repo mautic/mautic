@@ -71,6 +71,37 @@ final class PRedisConnectionHelperTest extends TestCase
         yield 'timeout' => ['redis://127.0.0.1:6380?timeout=7', ['timeout' => '7']];
     }
 
+    /**
+     * A Redis cluster names its other nodes by host and port only. Here all keys belong to the node 127.0.0.2:6381.
+     *
+     * @param string|string[]      $endpoints
+     * @param array<string, mixed> $expectedSettings
+     */
+    #[DataProvider('provideClusterAddresses')]
+    public function testNodeNamedByTheClusterGetsTheSettingsOfTheAddress(array|string $endpoints, array $expectedSettings): void
+    {
+        $connection = PRedisConnectionHelper::createClient($endpoints, ['cluster' => 'redis'])->getConnection();
+
+        $this->assertInstanceOf(RedisCluster::class, $connection);
+        $connection->getSlotMap()->setSlots(0, 16383, '127.0.0.2:6381');
+        $node = $connection->getConnectionBySlot(0);
+        $this->assertSame('127.0.0.2:6381', (string) $node);
+        $this->assertEquals($expectedSettings, array_intersect_key($node->getParameters()->toArray(), $expectedSettings));
+    }
+
+    /**
+     * @return iterable<string, array{string|string[], array<string, mixed>}>
+     */
+    public static function provideClusterAddresses(): iterable
+    {
+        yield 'text address' => ['redis://mautic:secret@127.0.0.1:6380', ['username' => 'mautic', 'password' => 'secret']];
+        yield 'list with one address' => [['redis://mautic:secret@127.0.0.1:6380'], ['username' => 'mautic', 'password' => 'secret']];
+        yield 'TLS' => [
+            'rediss://127.0.0.1:6380?timeout=7&ssl[verify_peer_name]=0',
+            ['scheme' => 'rediss', 'timeout' => '7', 'ssl' => ['verify_peer_name' => '0']],
+        ];
+    }
+
     public function testSentinelKeepsThePasswordOfATextAddress(): void
     {
         $connection = PRedisConnectionHelper::createClient('redis://:secret@127.0.0.1:26379', ['replication' => 'sentinel'])->getConnection();
