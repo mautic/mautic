@@ -131,7 +131,7 @@ final class CustomFieldHelper
                         break;
                     }
                 }
-                if ($parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
+                if (self::hasInvalidClockBeforeCalendarReset($value) || $parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
                 if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($parsed['relative'] ?? [], array_flip(['hour', 'minute', 'second'])))) {
@@ -163,6 +163,32 @@ final class CustomFieldHelper
             OperatorOptions::IN_LAST => $dtHelper->toUtcString('Y-m-d').' 00:00:00',
             default                  => $value,
         };
+    }
+
+    private static function hasInvalidClockBeforeCalendarReset(string $value): bool
+    {
+        // Timelib can erase a clock's rollover warning when a later calendar
+        // word resets it to midnight. Identify reset words with the same parser,
+        // then validate the preceding clock before that reset takes effect.
+        preg_match_all('/\b[a-z]+\b/i', $value, $words, PREG_OFFSET_CAPTURE);
+        $resets = [];
+        foreach ($words[0] as [$word, $offset]) {
+            $word = strtolower($word);
+            if (!array_key_exists($word, $resets)) {
+                $probe = date_parse('12:34:56 '.$word);
+                $resets[$word] = 0 === $probe['error_count'] && isset($probe['relative'])
+                    && 0 === $probe['hour'] && 0 === $probe['minute'] && 0 === $probe['second'];
+            }
+            if (!$resets[$word]) {
+                continue;
+            }
+            $prefix = date_parse(substr($value, 0, $offset));
+            if ($prefix['hour'] > 23 || $prefix['minute'] > 59 || $prefix['second'] > 59) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
