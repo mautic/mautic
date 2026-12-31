@@ -1920,6 +1920,14 @@ class CommonRepository extends ServiceEntityRepository
             // treat the command:string as if its a single word
             $literal = clone $filter;
             $literal->string = $filter->command.':'.$filter->string;
+            if (!empty($filter->inheritedCommand)) {
+                // Unsupported prefixes remain literal within the outer scope;
+                // supported explicit commands were handled above.
+                $literal->command = $filter->inheritedCommand;
+                unset($literal->inheritedCommand);
+
+                return $this->getSearchFilterExpression($qb, $literal);
+            }
             $literal->strict = true;
 
             return $this->addCatchAllWhereClause($qb, $literal);

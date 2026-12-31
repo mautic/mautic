@@ -920,6 +920,25 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString($other->getName(), $crawler->text());
     }
 
+    public function testExplicitAndUnsupportedCommandsInsideSubjectScope(): void
+    {
+        $rejected = $this->createEmail('scope-beta-rejected', 'Unrelated', 'template', 'blank', 'Content');
+        $other = $this->createEmail('scope-other-allowed', 'Unrelated', 'template', 'blank', 'Content');
+        $alpha = $this->createEmail('scope-alpha-allowed', 'alpha', 'template', 'blank', 'Content');
+        $nameOnly = $this->createEmail('prefix-clock:12:30-suffix', 'Unrelated', 'template', 'blank', 'Content');
+        $subjectOnly = $this->createEmail('clock-subject-allowed', 'clock:12:30', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:(alpha OR !name:beta)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($rejected->getName(), $crawler->text());
+        $this->assertStringContainsString($other->getName(), $crawler->text());
+        $this->assertStringContainsString($alpha->getName(), $crawler->text());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:(clock:12:30)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($nameOnly->getName(), $crawler->text());
+        $this->assertStringContainsString($subjectOnly->getName(), $crawler->text());
+    }
+
     public function testMixedSearchOperatorsEvaluateAndBeforeOr(): void
     {
         $first  = $this->createEmail('boolean-first', 'First', 'template', 'blank', 'First');

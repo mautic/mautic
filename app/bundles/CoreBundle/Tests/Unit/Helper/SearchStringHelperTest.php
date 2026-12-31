@@ -34,6 +34,20 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertSame(1, $literal->not);
     }
 
+    public function testExplicitCommandsOverrideInheritedScopeWithoutReparsingValueColons(): void
+    {
+        $terms = SearchStringHelper::parseSearchString('subject:(alpha OR !name:beta OR subject:alpha:beta OR https://example.invalid:8443/path)')->root[0]->children;
+        $this->assertSame('subject', $terms[0]->command);
+        $this->assertSame('name', $terms[1]->command);
+        $this->assertSame('beta', $terms[1]->string);
+        $this->assertSame(1, $terms[1]->not);
+        $this->assertSame('subject', $terms[1]->inheritedCommand);
+        $this->assertSame('subject', $terms[2]->command);
+        $this->assertSame('alpha:beta', $terms[2]->string);
+        $this->assertSame('subject', $terms[3]->command);
+        $this->assertSame('https://example.invalid:8443/path', $terms[3]->string);
+    }
+
     public function testNegativeGroup(): void
     {
         $result = SearchStringHelper::parseSearchString('email:!(test@example.%)');

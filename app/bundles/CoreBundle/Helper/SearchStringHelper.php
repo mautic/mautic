@@ -114,6 +114,7 @@ final class SearchStringHelper
         $chars                                    = str_split($input);
         $pos                                      = 0;
         $string                                   = '';
+        $explicitCommandKeys = [];
 
         // Iterate through every character to ensure that the search string is properly parsed from left to right while
         // considering quotes, parenthesis, and commands
@@ -126,8 +127,12 @@ final class SearchStringHelper
 
             $isUrlScheme = ':' === $char && preg_match('/^[!+]?[!+]?[a-z][a-z0-9+.-]*:$/i', $string)
                 && '/' === ($chars[$pos] ?? null) && '/' === ($chars[$pos + 1] ?? null);
-            if (':' === $char && '' === $overrideCommand && '' === $filters->{$baseName}[$keyCount]->command
+            if (':' === $char && !isset($explicitCommandKeys[$keyCount])
                 && !$isUrlScheme && !str_contains($string, '://')) {
+                $explicitCommandKeys[$keyCount] = true;
+                if ('' !== $overrideCommand) {
+                    $filters->{$baseName}[$keyCount]->inheritedCommand = $overrideCommand;
+                }
                 // the string is a command
                 $command = trim(substr($string, 0, -1));
                 // does this have a negative?
