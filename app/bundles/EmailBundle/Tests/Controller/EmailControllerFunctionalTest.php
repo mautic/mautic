@@ -933,7 +933,11 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString($rejected->getName(), $crawler->text());
         $this->assertStringContainsString($other->getName(), $crawler->text());
         $this->assertStringContainsString($alpha->getName(), $crawler->text());
-        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:(clock:12:30)'));
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:(alpha OR clock: OR name:beta)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($rejected->getName(), $crawler->text());
+        $this->assertStringContainsString($alpha->getName(), $crawler->text());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:(clock:12:30 OR name:scope-no-such-entry)'));
         $this->assertResponseIsSuccessful();
         $this->assertStringNotContainsString($nameOnly->getName(), $crawler->text());
         $this->assertStringContainsString($subjectOnly->getName(), $crawler->text());

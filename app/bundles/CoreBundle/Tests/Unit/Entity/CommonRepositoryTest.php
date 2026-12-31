@@ -143,6 +143,26 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    public function testUnsupportedExplicitCommandFallsBackWithinItsInheritedScope(): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+            ->onlyMethods(['isSupportedSearchCommand', 'addSearchCommandWhereClause', 'addCatchAllWhereClause'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturnCallback(static fn (&$command, &$value): bool => 'subject' === $command);
+        $repository->expects($this->never())->method('addCatchAllWhereClause');
+        $repository->expects($this->once())->method('addSearchCommandWhereClause')->willReturnCallback(function ($qb, $filter): array {
+            $this->assertSame('subject', $filter->command);
+            $this->assertSame('clock:12:30', $filter->string);
+
+            return ['subject literal', []];
+        });
+        $filter = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('subject:(clock:12:30 OR name:absent)')->root[0]->children[0];
+        $this->assertSame('clock', $filter->command);
+        $this->assertSame('subject', $filter->inheritedCommand);
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        $method->invoke($repository, $this->qb, $filter);
+        $this->assertSame('clock', $filter->command);
+    }
+
     public static function mixedGroupBuilders(): iterable
     {
         yield 'ORM' => [false];

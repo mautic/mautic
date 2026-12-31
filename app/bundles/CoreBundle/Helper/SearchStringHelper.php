@@ -151,6 +151,15 @@ final class SearchStringHelper
                     $string                                   = '';
                 }
             } elseif (' ' === $char) {
+                if (isset($explicitCommandKeys[$keyCount]) && '' === trim($string)
+                    && preg_match('/^(?:OR|AND)(?:\s|$)/', ltrim(implode('', $chars)))
+                ) {
+                    $filters->{$baseName}[$keyCount]->missingValue = true;
+                    $this->addFilterCommand($filters, $filters->{$baseName}[$keyCount]);
+                    // Finalize the empty command before consuming the operator;
+                    // the next term gets its own command state and inherited scope.
+                    $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, false);
+                }
                 // arrived at the end of a single word that is not within a quote or parenthesis so add it as standalone
                 if (' ' !== $string) {
                     $string = trim($string);

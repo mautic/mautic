@@ -48,6 +48,20 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertSame('https://example.invalid:8443/path', $terms[3]->string);
     }
 
+    public function testValuelessPrefixesDoNotConsumeFollowingCommands(): void
+    {
+        foreach (['subject:(alpha OR clock: OR name:beta)', 'subject:(alpha OR clock: AND name:beta)'] as $query) {
+            $terms = SearchStringHelper::parseSearchString($query)->root[0]->children;
+            $this->assertTrue($terms[1]->missingValue ?? false, $query);
+            $this->assertSame('clock', $terms[1]->command);
+            $this->assertSame('name', $terms[2]->command);
+            $this->assertSame('beta', $terms[2]->string);
+        }
+        $terms = SearchStringHelper::parseSearchString('(email: OR name:beta)')->root[0]->children;
+        $this->assertTrue($terms[0]->missingValue ?? false);
+        $this->assertSame('name', $terms[1]->command);
+    }
+
     public function testNegativeGroup(): void
     {
         $result = SearchStringHelper::parseSearchString('email:!(test@example.%)');
