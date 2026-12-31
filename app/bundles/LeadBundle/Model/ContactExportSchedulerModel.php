@@ -69,6 +69,9 @@ final class ContactExportSchedulerModel extends AbstractCommonModel
     {
         $search     = $this->requestStack->getSession()->get('mautic.lead.filter', '');
         $orderBy    = $this->requestStack->getSession()->get('mautic.lead.orderby', 'l.last_active');
+        // Add an id field to orderBy. Prevent Null-value ordering
+        $orderById  = 'l.id' !== $orderBy ? ', l.id' : '';
+        $orderBy .= $orderById;
         $orderByDir = $this->requestStack->getSession()->get('mautic.lead.orderbydir', 'DESC');
         $indexMode  = $this->requestStack->getSession()->get('mautic.lead.indexmode', 'list');
 
