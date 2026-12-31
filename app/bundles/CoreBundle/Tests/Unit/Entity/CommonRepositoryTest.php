@@ -57,7 +57,8 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
             ->willReturn(new ExpressionBuilder($this->connectionMock));
     }
 
-    public function testMixedGroupsCallTheRepositorySearchOverride(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('mixedGroupBuilders')]
+    public function testMixedGroupsCallTheRepositorySearchOverride(bool $dbal): void
     {
         $repository = $this->getMockBuilder(CommonRepository::class)
             ->disableOriginalConstructor()
@@ -73,12 +74,18 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
             });
         $method = (new \ReflectionClass(CommonRepository::class))->getMethod('addAdvancedSearchWhereClause');
         $filters = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('alpha AND beta OR gamma');
-        [$expression, $parameters] = $method->invoke($repository, $this->qb, $filters);
+        [$expression, $parameters] = $method->invoke($repository, $dbal ? new \Doctrine\DBAL\Query\QueryBuilder($this->connectionMock) : $this->qb, $filters);
 
         $this->assertSame([['alpha', 'beta'], ['gamma']], $groups);
         $this->assertSame(2, substr_count((string) $expression, 'e.plugin_enabled = 1'));
         $this->assertStringContainsString(' OR ', (string) $expression);
         $this->assertSame(['plugin' => 1], $parameters);
+    }
+
+    public static function mixedGroupBuilders(): iterable
+    {
+        yield 'ORM' => [false];
+        yield 'DBAL' => [true];
     }
 
     #[TestDox('Check that the query is being build without providing any order statements')]

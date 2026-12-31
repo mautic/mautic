@@ -1115,9 +1115,13 @@ class CommonRepository extends ServiceEntityRepository
 
         $andGroups = [];
         foreach ($filterGroups as $group) {
-            $expression = $qb->expr()->andX();
-            // Repository/plugin overrides must also parse mixed-operator groups.
-            $this->parseSearchFilters($group, $qb, $expression, $parameters);
+            // The leading OR belongs to the outer group, not its first term.
+            $group[0]       = clone $group[0];
+            $group[0]->type = 'and';
+            // Reuse the homogeneous path, including its ORM/DBAL expression
+            // builder and repository/plugin parseSearchFilters() extension point.
+            [$expression, $groupParameters] = $this->addAdvancedSearchWhereClause($qb, (object) ['children' => $group]);
+            $parameters = array_merge($parameters, $groupParameters);
             if ($expression->count() > 0) {
                 $andGroups[] = $expression;
             }
