@@ -2773,11 +2773,12 @@ Mautic.setPublishedButtonToYes = function (el) {
 
 /**
  * Onclick Callback to show the confirmation modal during toggling campaign status.
+ * The toggle deactivates every campaign that is not already inactive, also one that has ended or has not started yet.
  */
 Mautic.confirmationCampaignPublishStatus = function (el) {
     let element = mQuery(el);
 
-    if (element.data('status') === 'published') {
+    if (element.data('status') !== 'unpublished') {
         Mautic.showConfirmation(element, element.data('message-unpublish'));
     } else {
         Mautic.showConfirmation(element, element.data('message-publish'));
