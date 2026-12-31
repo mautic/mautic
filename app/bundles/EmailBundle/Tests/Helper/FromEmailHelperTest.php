@@ -122,14 +122,10 @@ final class FromEmailHelperTest extends TestCase
 
     public function testDefaultIsReturnedWhenOwnerNotFound(): void
     {
-        $this->coreParametersHelper->expects($this->exactly(3))->method('get')
-            ->willReturnMap(
-                [
-                    ['mailer_from_email', null, 'someone@somewhere.com'],
-                    ['mailer_from_name', null, 'Someone'],
-                    ['mailer_is_owner', null, true],
-                ]
-            );
+        $this->coreParametersHelper->expects($this->once())
+            ->method('get')
+            ->with('mailer_is_owner')
+            ->willReturn(true);
 
         $defaultFrom = new AddressDTO('someone@somewhere.com', 'Someone');
         $contact     = ['owner_id' => 1];
@@ -687,14 +683,10 @@ final class FromEmailHelperTest extends TestCase
 
     public function testEmptySignatureIsReturnedWhenOwnerIsNotFound(): void
     {
-        $this->coreParametersHelper->expects($this->exactly(3))->method('get')
-            ->willReturnMap(
-                [
-                    ['mailer_from_email', null, 'someone@somewhere.com'],
-                    ['mailer_from_name', null, 'Someone'],
-                    ['mailer_is_owner', null, true],
-                ]
-            );
+        $this->coreParametersHelper->expects($this->once())
+            ->method('get')
+            ->with('mailer_is_owner')
+            ->willReturn(true);
 
         $this->leadRepository->expects($this->once())
             ->method('getLeadOwner')
