@@ -213,7 +213,14 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             // escaped openers. Later token results are restored in one pass and
             // cannot be rescanned as one of these markers.
             // Entity references can spell a literal marker after HTML parsing.
-            $escapedPrefix = $this->getOpaqueMarkerPrefix(html_entity_decode(implode(' ', $rawInputs), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            // Reserve against what the same HTML parsers actually produce,
+            // including numeric references without a trailing semicolon.
+            $markerInputs = [$content, $dom->saveHTML(), ...array_values($slotContents)];
+            $html5 = new HTML5(['disable_html_ns' => true]);
+            foreach ($slotContents as $slotContent) {
+                $markerInputs[] = $html5->saveHTML($html5->loadHTMLFragment($slotContent));
+            }
+            $escapedPrefix = $this->getOpaqueMarkerPrefix(implode(' ', $markerInputs));
             $protected = $this->protectEscapedOpeningBraces($content, $escapedPrefix, $escapedOpeners);
             if (null === $protected) {
                 $event->setContent($content);
@@ -298,7 +305,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                 $parts = '';
                 $position = 0;
                 foreach ($matches as $match) {
-                    $replacement = $attributeReplacements[strtolower($match['value'])] ?? null;
+                    $replacement = $attributeReplacements[strtolower($match['token'])] ?? null;
                     if (null === $replacement) {
                         continue;
                     }
@@ -427,14 +434,16 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                     $raw = substr($value, $start, $knownEnd - $start);
                 }
             }
-            if (!$literal && $recoverEncodedOpeners && !isset($encodedLookup[strtolower($raw)])) {
+            $token = $literal ? $raw : ($encodedLookup[strtolower($raw)] ?? '{dwc='.str_ireplace('%7B', '{', substr($raw, strlen('%7Bdwc='), -strlen('%7D'))).'}');
+            $resolved = $literal ? null : ($encodedLookup[strtolower(str_replace(['{', '}'], ['%7B', '%7D'], $token))] ?? null);
+            if (!$literal && $recoverEncodedOpeners && null === $resolved && !isset($encodedLookup[strtolower($raw)])) {
                 $inner = substr($raw, strlen('%7Bdwc='));
                 if (false !== stripos($inner, '%7Bdwc=') || false !== stripos($inner, '{dwc=')) {
                     $offset = $start + strlen('%7Bdwc=');
                     continue;
                 }
             }
-            $token = $literal ? $raw : ($encodedLookup[strtolower($raw)] ?? '{dwc='.str_ireplace('%7B', '{', substr($raw, strlen('%7Bdwc='), -strlen('%7D'))).'}');
+            $token = $resolved ?? $token;
             $protectedStart = $this->getProtectedOffset($start, $logical['offsets']);
             $protectedEnd = $this->getProtectedOffset($start + strlen($raw), $logical['offsets']);
             $result[] = ['value' => $raw, 'token' => $token, 'offset' => $protectedStart, 'length' => $protectedEnd - $protectedStart];
