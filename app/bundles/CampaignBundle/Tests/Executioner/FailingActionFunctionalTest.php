@@ -8,6 +8,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Exception\NotNullConstraintViolationException;
 use Doctrine\ORM\Exception\EntityManagerClosed;
 use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\Lead as CampaignMember;
@@ -256,17 +257,45 @@ final class FailingActionFunctionalTest extends MauticMysqlTestCase
     public function testActionOfAnotherWorkerStaysLockedWhenEntityManagerIsClosed(): void
     {
         $this->createCampaignWithContacts('lead.changepoints', true);
-        $logs = $this->em->getRepository(LeadEventLog::class)->findBy(['event' => $this->action->getId()]);
         $this->connection->executeStatement(
             'UPDATE '.$this->em->getClassMetadata(LeadEventLog::class)->getTableName().' SET version = 2 WHERE event_id = ? AND lead_id = ?',
             [$this->action->getId(), $this->contactIds['failing']]
         );
+
+        $this->executeActionWithClosedEntityManager();
+
+        $this->assertSame(['before' => 'due', 'failing' => 'locked', 'after' => 'due'], $this->getSteps());
+    }
+
+    /**
+     * The next run skips locked actions, so an error of a listener must not keep them locked.
+     */
+    public function testActionsAreUnlockedBeforeListenersAreNotified(): void
+    {
+        $this->createCampaignWithContacts('lead.changepoints', true);
+        $error = new \RuntimeException('Made up');
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(CampaignEvents::ON_EVENT_SCHEDULED_BATCH, static fn () => throw $error);
+
+        try {
+            $this->executeActionWithClosedEntityManager();
+            $this->fail('The error of the listener is hidden.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame($error, $exception);
+        }
+
+        $this->assertSame(['before' => 'due', 'failing' => 'due', 'after' => 'due'], $this->getSteps());
+    }
+
+    /**
+     * Executes the action for all its contacts, after an earlier error closed the entity manager.
+     */
+    private function executeActionWithClosedEntityManager(): void
+    {
+        $logs = $this->em->getRepository(LeadEventLog::class)->findBy(['event' => $this->action->getId()]);
         self::getContainer()->get(EventCollector::class)->getEventConfig($this->action);
         $this->em->close();
 
         self::getContainer()->get(EventExecutioner::class)->executeLogs($this->action, new ArrayCollection($logs));
-
-        $this->assertSame(['before' => 'due', 'failing' => 'locked', 'after' => 'due'], $this->getSteps());
     }
 
     private function createCampaignWithContacts(string $actionType, bool $isScheduled): void
