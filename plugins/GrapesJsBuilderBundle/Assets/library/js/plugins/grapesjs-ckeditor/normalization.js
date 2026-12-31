@@ -73,7 +73,7 @@ export const normalizationMixin = {
       });
 
       const familiesInBlock = new Set(
-        candidates.map(({ value }) => value.toLowerCase().replace(/\s+/g, ' '))
+        candidates.map(({ value }) => value.toLowerCase())
       );
       if (familiesInBlock.size > 1) {
         return { conflict: true };
@@ -86,7 +86,7 @@ export const normalizationMixin = {
 
       return {
         descriptor: {
-          normalized: source.value.toLowerCase().replace(/\s+/g, ' '),
+          normalized: source.value.toLowerCase(),
           value: source.value,
           priority: source.priority,
         },

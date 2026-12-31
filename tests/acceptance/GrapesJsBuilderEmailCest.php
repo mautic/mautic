@@ -205,7 +205,23 @@ JS, [$example['offset']]);
             $expected = 2 === $example['offset'] ? ['InFirst', 'Second', 'Thirdtro'] : ['IntroFirst', 'Second', 'Third'];
             $I->assertSame($expected, array_map(static fn (DOMNode $node): string => trim($node->textContent), iterator_to_array($blocks)));
             $I->assertSame(0, $xpath->query('//p[contains(., "First") or contains(., "Third")]/descendant-or-self::*[contains(@style, "font-family")][contains(., "Intro") or contains(., "In") or contains(., "tro")]')->length);
-            $I->assertSame(1, $xpath->query('//span[contains(@style, "font-family") and contains(., "First")]')->length);
+            foreach (['First', 'Second', 'Third'] as $index => $text) {
+                $nodes = $xpath->query('.//text()[normalize-space(.)="'.$text.'"]', $blocks->item($index));
+                $I->assertSame(1, $nodes->length);
+                $element = $nodes->item(0)->parentNode;
+                $family = '';
+                while ($element instanceof DOMElement) {
+                    if (preg_match('/(?:^|;)\s*font-family:\s*([^;]+)/i', $element->getAttribute('style'), $match)) {
+                        $family = trim(preg_replace('/!\s*important\s*$/i', '', $match[1]), " \"'");
+                        break;
+                    }
+                    if ($element === $blocks->item($index)) {
+                        break;
+                    }
+                    $element = $element->parentNode;
+                }
+                $I->assertSame('Arial', $family, 'Expected Arial on the authored '.$text.' run');
+            }
         }
     }
 
@@ -230,6 +246,30 @@ JS, [$example['offset']]);
             }
             $I->assertStringContainsString('!important', str_replace(' ', '', $xpath->query('//h2[text()="Second"]')->item(0)->getAttribute('style')));
             $I->assertStringNotContainsString('!important', str_replace(' ', '', $xpath->query('//p[text()="Third"]')->item(0)->getAttribute('style')));
+        }
+    }
+
+    #[Examples(tag: 'p')]
+    #[Examples(tag: 'h2')]
+    public function quotedFontNamesPreserveInternalSpaces(AcceptanceTester $I, Example $example): void
+    {
+        $this->openFontPasteEditor($I);
+        $tag = $example['tag'];
+        $I->assertTrue($this->pasteCanvasHtml($I, '<p>First</p><'.$tag.' style="font-family:&quot;Sales  Snap&quot;">Second</'.$tag.'><p style="font-family:&quot;Sales Snap&quot;">Third</p>'));
+        $I->waitForJS("return document.querySelectorAll('[contenteditable=\"true\"] > p, [contenteditable=\"true\"] > h2').length === 3;", AcceptanceTester::TIMEOUT);
+        $html = (string) $I->executeJS('return window.grapesjsCkeditorData.editor.getData();');
+        $I->switchToIFrame();
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+        $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
+        foreach ([$html, $savedHtml] as $content) {
+            $document = new DOMDocument();
+            $document->loadHTML($content, LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new DOMXPath($document);
+            $first = $xpath->query('//p[text()="First"]')->item(0);
+            $I->assertStringNotContainsString('font-family', $first->getAttribute('style'));
+            $I->assertStringContainsString('Sales  Snap', $xpath->query('//*[self::p or self::h2][text()="Second"]')->item(0)->getAttribute('style'));
+            $I->assertStringContainsString('Sales Snap', $xpath->query('//p[text()="Third"]')->item(0)->getAttribute('style'));
         }
     }
 

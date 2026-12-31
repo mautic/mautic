@@ -500,7 +500,7 @@ export const editorLifecycleMixin = {
       const families = [];
       collectFontFamilies(data.content, families);
       const distinctFamilies = new Set(
-        families.map((family) => family.replace(/!\s*important\s*$/i, '').trim().toLowerCase().replace(/\s+/g, ' '))
+        families.map((family) => family.replace(/!\s*important\s*$/i, '').trim().toLowerCase())
       );
       if (distinctFamilies.size !== 1) {
         return;
@@ -916,7 +916,7 @@ export const editorLifecycleMixin = {
 
     return value
       .replace(/\u00a0/g, ' ')
-      .replace(/\s+/g, ' ')
+
       .trim();
   },
 
