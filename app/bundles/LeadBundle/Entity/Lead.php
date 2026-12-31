@@ -1906,7 +1906,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 
     public function getPreviousId(): int
     {
-        return end($this->previousIds) ?: 0;
+        return array_slice($this->previousIds, -1)[0] ?? 0;
     }
 
     /**
