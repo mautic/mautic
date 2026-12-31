@@ -415,6 +415,19 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         }
         $encodedTrie = $this->buildEncodedTokenTrie($knownLookup);
         foreach ($nodes as $node) {
+            if (!$node instanceof \DOMAttr) {
+                // Text replacement only expands literal tokens. Encoded text is
+                // displayed unchanged and must not render/count hidden content.
+                if (false === preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $node->nodeValue, $literalMatches)) {
+                    return '';
+                }
+                foreach ($literalMatches[0] as $token) {
+                    if (!in_array($token, $resolvedTokens, true)) {
+                        $tokens[] = $token;
+                    }
+                }
+                continue;
+            }
             $matches = $this->getDwcTokenMatches($node->nodeValue, $knownLookup, $recoverEncodedOpeners, $encodedTrie);
             if (null === $matches) {
                 return '';

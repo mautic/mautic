@@ -772,6 +772,41 @@ HTML;
         yield [false];
     }
 
+    public function testEncodedPlainTextDoesNotRenderAnUnreplacedToken(): void
+    {
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+        $rendered = [];
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
+            $dwc = new DynamicContent();
+            $dwc->setSlotName($name);
+            $dwc->setIsCampaignBased(false);
+
+            return [$dwc];
+        });
+        $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static function (string $name) use (&$rendered): string {
+            $rendered[] = $name;
+
+            return 'https://example.invalid/'.$name;
+        });
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<p>%7Bdwc=hidden%7D</p><a href="%7Bdwc=visible%7D">visible</a><p>{dwc=literal}</p>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $content): void {
+            self::assertStringContainsString('%7Bdwc=hidden%7D', $content);
+            self::assertStringContainsString('https://example.invalid/visible', $content);
+            self::assertStringContainsString('https://example.invalid/literal', $content);
+            self::assertStringNotContainsString('https://example.invalid/hidden', $content);
+        });
+        $subscriber->decodeTokens($event);
+        $this->assertSame(['visible', 'literal'], $rendered);
+    }
+
     public function testSlotDiscoveryAndReplacementKeepCompleteNestedNames(): void
     {
         $helper = $this->getMockBuilder(DynamicContentHelper::class)
