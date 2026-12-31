@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\ApiBundle\Tests\Helper;
 
 use Mautic\ApiBundle\Helper\BatchIdToEntityHelper;
+use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
 use PHPUnit\Framework\TestCase;
 
@@ -87,6 +88,34 @@ final class BatchIdToEntityHelperTest extends TestCase
 
         $this->assertTrue($helper->hasErrors());
         $this->assertSame([1 => 'mautic.api.call.id_missing'], $helper->getErrors());
+    }
+
+    public function testEntitiesKeepTheirKeysAfterAnItemWithoutAnId(): void
+    {
+        $company       = $this->createStub(Company::class);
+        $mergedContact = $this->createStub(Lead::class);
+        $company->method('getId')->willReturn(1);
+        $mergedContact->method('getId')->willReturn(2);
+        $mergedContact->method('getPreviousId')->willReturn(3);
+
+        $helper = new BatchIdToEntityHelper([['foo' => 'bar'], ['id' => 1], ['foo' => 'bar'], ['id' => 3]]);
+        $helper->setIsAssociative(true);
+
+        $this->assertSame([1 => $company, 3 => $mergedContact], $helper->orderByOriginalKey([$company, $mergedContact]));
+    }
+
+    public function testMissingIdsHaveNoEntity(): void
+    {
+        $company = $this->createStub(Company::class);
+        $contact = $this->createStub(Lead::class);
+        $company->method('getId')->willReturn(1);
+        $contact->method('getId')->willReturn(2);
+        $contact->method('getPreviousId')->willReturn(0);
+
+        $helper = new BatchIdToEntityHelper([['id' => 0], ['id' => 1], ['id' => 99], ['id' => 2]]);
+        $helper->setIsAssociative(true);
+
+        $this->assertSame([1 => $company, 3 => $contact], $helper->orderByOriginalKey([$company, $contact]));
     }
 
     public function testOriginalKeyOrderingForIdKeyArray(): void
