@@ -41,6 +41,7 @@ export const normalizationMixin = {
           else if (char === quote) quote = '';
           continue;
         }
+        if (char === '\\') { i++; continue; }
         if (char === '/' && css[i + 1] === '*') { comment = true; i++; }
         else if (char === '"' || char === "'") quote = char;
         else if (char === '(') depth++;
@@ -54,7 +55,7 @@ export const normalizationMixin = {
       const normalized = declarations.map((declaration) => {
         const match = /^(\s*font-family\s*:\s*)([\s\S]*)$/i.exec(declaration);
         if (!match) return declaration;
-        const value = match[2].replace(/\/\*[\s\S]*?\*\/|"((?:\\[\s\S]|[^"\\])*)"/g, (string, family) => {
+        const value = match[2].replace(/\/\*[\s\S]*?\*\/|'(?:\\[\s\S]|[^'\\])*'|\\[\s\S]|"((?:\\[\s\S]|[^"\\])*)"/g, (string, family) => {
           if (family === undefined) return string;
           const escaped = family.replace(/\\[\s\S]|'/g, (token) => {
             if (token === '\\"') return '\\22 ';

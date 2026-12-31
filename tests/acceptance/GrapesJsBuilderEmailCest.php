@@ -273,6 +273,29 @@ JS, [$example['offset']]);
         }
     }
 
+    public function fontNameWithLiteralQuotesSurvivesExport(AcceptanceTester $I): void
+    {
+        $this->openFontPasteEditor($I);
+        $I->assertTrue($this->pasteCanvasHtml($I, '<p style="font-family:\'Studio &quot;Display&quot;\', Arial">Quoted family</p>'));
+        $I->waitForJS("return document.querySelector('[contenteditable=\"true\"]')?.textContent === 'Quoted family';", AcceptanceTester::TIMEOUT);
+        $liveHtml = (string) $I->executeJS('return window.grapesjsCkeditorData.editor.getData();');
+        $I->switchToIFrame();
+        $I->click('.gjs-pn-btn[title="Close"]');
+        $I->waitForElementNotVisible(self::ACTIVE_BUILDER, AcceptanceTester::TIMEOUT);
+        $savedHtml = (string) $I->executeJS("return document.querySelector('textarea.builder-html').value;");
+        foreach ([$liveHtml, $savedHtml] as $content) {
+            $font = $I->executeJS(<<<'JS'
+const expected = document.createElement('span');
+expected.style.fontFamily = `'Studio "Display"', Arial`;
+const doc = new DOMParser().parseFromString(arguments[0], 'text/html');
+const authored = [...doc.querySelectorAll('p')].find((node) => node.textContent === 'Quoted family');
+return {expected: expected.style.fontFamily, actual: authored?.style.fontFamily};
+JS, [$content]);
+            $I->assertNotEmpty($font['expected']);
+            $I->assertSame($font['expected'], $font['actual']);
+        }
+    }
+
     public function pastedGeneralHtmlSupportLinkFontPreventsPropagation(AcceptanceTester $I): void
     {
         $this->openFontPasteEditor($I);
