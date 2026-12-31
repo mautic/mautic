@@ -101,8 +101,8 @@ final class CustomFieldHelper
                 if ($parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
-                if (!$parsed['is_localtime'] && preg_match('/^(?:\d{4}-\d{2}-\d{2}[ T])?\d{1,2}:\d{2}:\d{2}\.\d+$/Di', $value)) {
-                    // A fractional local clock still has no instant to shift
+                if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !isset($parsed['relative'])) {
+                    // A parsed local clock has no instant to shift
                     // through a DST gap. Storage intentionally keeps seconds.
                     return sprintf('%02d:%02d:%02d', $parsed['hour'], $parsed['minute'], $parsed['second']);
                 }
