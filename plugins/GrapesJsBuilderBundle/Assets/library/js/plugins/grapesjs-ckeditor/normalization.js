@@ -45,6 +45,14 @@ export const normalizationMixin = {
         if (char === '\\') { i++; continue; }
         if (char === '/' && css[i + 1] === '*') { comment = true; i++; }
         else if (char === '"' || char === "'") quote = char;
+        else if (char === '(' && /(?:^|[^\w-])url$/i.test(css.slice(0, i)) && !/^\s*['"]/.test(css.slice(i + 1))) {
+          // Unquoted URL tokens may contain braces and semicolons. Their
+          // closing parenthesis, not nested CSS blocks, ends this value.
+          while (++i < css.length) {
+            if (css[i] === '\\') i++;
+            else if (css[i] === ')') break;
+          }
+        }
         else if (closingBlocks[char]) blocks.push(closingBlocks[char]);
         else if (blocks[blocks.length - 1] === char) blocks.pop();
         else if (char === ';' && blocks.length === 0) {
