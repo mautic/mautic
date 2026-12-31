@@ -109,6 +109,14 @@ class FromEmailHelper
         throw new OwnerNotFoundException();
     }
 
+    /**
+     * Returns the email address of the owner found for the last contact.
+     */
+    public function getLastOwnerEmail(): ?string
+    {
+        return $this->lastOwner['email'] ?? null;
+    }
+
     public function hasSignature(): bool
     {
         return (bool) $this->lastOwner;
