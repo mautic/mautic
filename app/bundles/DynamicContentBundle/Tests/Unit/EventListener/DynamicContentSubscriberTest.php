@@ -1034,6 +1034,7 @@ HTML;
         yield 'inserted slot markup' => ['<div data-slot="dwc" data-param-slot-name="outer"></div>', '<pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
         yield 'retained slot fallback' => ['<div data-slot="dwc" data-param-slot-name="outer"><pre id="example">&#123;dwc=real&#125;</pre></div><a id="real" href="{dwc=real}">Link</a>'];
         yield 'source and inserted marker strings stay literal' => ['<p id="preserve">MAUTIC_DWC_OPAQUE_0_escaped_0__</p><pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>', null, 'real', 'MAUTIC_DWC_OPAQUE_1_escaped_0__'];
+        yield 'entity-decoded source marker stays literal' => ['<p id="preserve">MAUTIC&#95;DWC_OPAQUE_0_escaped_0__</p><pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>', null, 'real', 'MAUTIC_DWC_OPAQUE_1_escaped_0__'];
     }
 
     public function testEscapedBraceInsideARealNameIsDecodedOnlyWithinThatToken(): void

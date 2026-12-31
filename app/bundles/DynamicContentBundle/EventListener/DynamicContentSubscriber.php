@@ -212,7 +212,8 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             // Reserve against all original page/slot source before parsing its
             // escaped openers. Later token results are restored in one pass and
             // cannot be rescanned as one of these markers.
-            $escapedPrefix = $this->getOpaqueMarkerPrefix(implode(' ', $rawInputs));
+            // Entity references can spell a literal marker after HTML parsing.
+            $escapedPrefix = $this->getOpaqueMarkerPrefix(html_entity_decode(implode(' ', $rawInputs), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
             $protected = $this->protectEscapedOpeningBraces($content, $escapedPrefix, $escapedOpeners);
             if (null === $protected) {
                 $event->setContent($content);
