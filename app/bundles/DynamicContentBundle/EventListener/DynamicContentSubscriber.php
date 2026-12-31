@@ -301,7 +301,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $lowerValue = strtolower($value);
         while ($offset < strlen($value)) {
             // Constant size: slot names are looked up, never inserted into PCRE.
-            $matched = preg_match('/\{dwc=[^}]*\}|%7Bdwc=[^}]*?%7D/i', $value, $match, PREG_OFFSET_CAPTURE, $offset);
+            $matched = preg_match('/\{dwc=[^\n}]*\}|%7Bdwc=[^}]*?%7D/i', $value, $match, PREG_OFFSET_CAPTURE, $offset);
             if (false === $matched) {
                 return null;
             }
@@ -401,7 +401,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             // Literal occurrences establish exact names before encoded discovery,
             // including percent sequences that are part of the name itself.
             foreach ($nodes as $node) {
-                $matched = preg_match_all('/\{dwc=[^}]*\}/i', $node->nodeValue, $literalTokens);
+                $matched = preg_match_all('/\{dwc=[^\n}]*\}/i', $node->nodeValue, $literalTokens);
                 if (false === $matched) {
                     return '';
                 }
