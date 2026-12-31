@@ -150,6 +150,28 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
         $this->assertSame('name', $terms[1]->command);
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('quotedFinalSegmentGroups')]
+    public function testQuotedFinalTermDoesNotCreateAnEmptyInheritedCommand(string $query): void
+    {
+        $terms = SearchStringHelper::parseSearchString($query)->root[0]->children;
+        $this->assertCount(2, $terms);
+        $this->assertSame('first-list', $terms[0]->string);
+        $this->assertSame('second-list', $terms[1]->string);
+        $this->assertSame('segment', $terms[1]->command);
+        $this->assertSame('or', $terms[1]->type);
+        $explicit = SearchStringHelper::parseSearchString('segment:first-list OR segment:')->root;
+        $this->assertCount(2, $explicit);
+        $this->assertTrue($explicit[1]->missingValue ?? false, 'An explicit valueless command must remain a false predicate');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function quotedFinalSegmentGroups(): iterable
+    {
+        yield 'quote closes at end' => ['segment:(first-list OR "second-list")'];
+        yield 'space before parenthesis' => ['segment:(first-list OR "second-list" )'];
+        yield 'trailing whitespace' => ['segment:(first-list OR "second-list") '];
+    }
+
     public function testNegativeGroup(): void
     {
         $result = SearchStringHelper::parseSearchString('email:!(test@example.%)');

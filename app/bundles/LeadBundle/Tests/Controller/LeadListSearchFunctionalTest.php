@@ -188,6 +188,21 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $this->assertSearchResult(urlencode('!(segment:'.$list->getAlias().') segment_source:manually_removed'), [], [$one, $two, $three]);
     }
 
+    public function testQuotedSegmentAliasAtGroupEndKeepsBothOrBranches(): void
+    {
+        $one = $this->createLead('quote-first');
+        $two = $this->createLead('quote-second');
+        $outside = $this->createLead('quote-outside');
+        $first = $this->createLeadList('quote-first-list', [], $one);
+        $second = $this->createLeadList('quote-second-list', [], $two);
+        $this->em->flush();
+        $this->em->clear();
+        $group = 'segment:('.$first->getAlias().' OR "'.$second->getAlias().'"';
+        foreach ([$group.')', $group.' )', $group.') '] as $query) {
+            $this->assertSearchResult(urlencode($query), [$one, $two], [$outside]);
+        }
+    }
+
     public function testSegmentSearchWithSeveralMatchingSegmentIds(): void
     {
         $one   = $this->createLead('one');

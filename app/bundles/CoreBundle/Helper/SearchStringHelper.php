@@ -234,7 +234,7 @@ final class SearchStringHelper
                             }
                         }
 
-                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, !$neededParsing, null, !$neededParsing || [] !== $chars, '"' !== $c);
+                        $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, !$neededParsing, null, [] !== $chars, '"' !== $c);
 
                         break;
                     }
@@ -250,6 +250,15 @@ final class SearchStringHelper
                 $filters->{$baseName}[$keyCount]->command = $command;
                 $this->setFilter($filters, $baseName, $keyCount, $string, $command, $overrideCommand, true, null, false, !isset($explicitCommandKeys[$keyCount]), isset($commandValueKeys[$keyCount]));
             }// else keep concocting chars
+        }
+
+        if ($keyCount > 0 && isset($filters->{$baseName}[$keyCount])) {
+            $last = $filters->{$baseName}[$keyCount];
+            if ('' === ($last->string ?? null) && !isset($last->children)
+                && !($last->missingValue ?? false) && !isset($explicitCommandKeys[$keyCount])) {
+                // A next-term slot after trailing whitespace is not a predicate.
+                unset($filters->{$baseName}[$keyCount]);
+            }
         }
 
         return $filters;
