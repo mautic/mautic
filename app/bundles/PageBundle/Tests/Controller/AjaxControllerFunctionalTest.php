@@ -36,7 +36,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
 
         $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame(1, $response['success']);
-        $this->assertStringContainsString('name="page[variantSettings][properties]"', $response['html']);
+        $this->assertStringContainsString('name="page[variantSettings][properties]"', (string) $response['html']);
     }
 
     public function testGetBuilderTokensAction(): void
