@@ -58,7 +58,7 @@ final class PasswordResetConfirmType extends AbstractType
                     'required'       => true,
                     'error_bubbling' => false,
                     'constraints'    => [
-                        new Assert\NotBlank(message: 'mautic.user.user.passwordreset.notblank'),
+                        new Assert\NotBlank(message: 'mautic.user.user.password.notblank'),
                         new Assert\Length(min: 6, minMessage: 'mautic.user.user.password.minlength'),
                         new NotWeak(message: 'mautic.user.user.password.weak'),
                     ],
@@ -77,10 +77,10 @@ final class PasswordResetConfirmType extends AbstractType
                     'required'       => true,
                     'error_bubbling' => false,
                     'constraints'    => [
-                        new Assert\NotBlank(message: 'mautic.user.user.passwordreset.notblank'),
+                        new Assert\NotBlank(message: 'mautic.user.user.password.notblank'),
                     ],
                 ],
-                'type'            => PasswordType::class,
+                'type'           => PasswordType::class,
                 'invalid_message' => 'mautic.user.user.password.mismatch',
                 'required'        => true,
                 'error_bubbling'  => false,
