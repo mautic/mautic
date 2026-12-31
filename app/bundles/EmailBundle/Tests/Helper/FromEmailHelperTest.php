@@ -202,6 +202,7 @@ final class FromEmailHelperTest extends TestCase
     {
         yield 'a field with a value' => ['other@somewhere.com', '"Sender" <other@somewhere.com>'];
         yield 'a field without a value' => ['', '"First Last" <user@somewhere.com>'];
+        yield 'a field with a value that is no email address' => ['Madrid', '"First Last" <user@somewhere.com>'];
     }
 
     public function testDefaultOfAFieldIsUsedWithoutAnOwner(): void

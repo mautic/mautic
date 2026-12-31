@@ -131,7 +131,7 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * All contacts have the same value in the field of the from address, and the second one has another owner.
+     * All contacts have the same address in their first address field, and the second one has another owner.
      *
      * @return iterable<string, array{array<string, string>, array<string, string|bool|null>, array<string, string[]>}>
      */
@@ -156,6 +156,15 @@ final class EmailSenderFunctionalTest extends MauticMysqlTestCase
                 'one@example.com'   => ['shared@example.com', 'reply@example.com', 'Signature of Admin'],
                 'three@example.com' => ['shared@example.com', 'reply@example.com', 'Signature of Admin'],
                 'two@example.com'   => ['shared@example.com', 'reply@example.com', 'Signature of Sales'],
+            ],
+        ];
+        yield 'a field whose value is no email address' => [
+            $system,
+            ['fromAddress' => '{contactfield=firstname|info@example.com}', 'fromName' => 'Sender', 'replyToAddress' => null, 'useOwnerAsMailer' => true],
+            [
+                'one@example.com'   => ['admin@yoursite.com', 'admin@yoursite.com', 'Signature of Admin'],
+                'three@example.com' => ['admin@yoursite.com', 'admin@yoursite.com', 'Signature of Admin'],
+                'two@example.com'   => ['sales@yoursite.com', 'sales@yoursite.com', 'Signature of Sales'],
             ],
         ];
     }
