@@ -664,7 +664,7 @@ HTML;
         $this->subscriber->decodeTokens($event);
     }
 
-    public function testOpaqueGenerationAvoidsPrefixesInSourceAndReplacementValues(): void
+    public function testOpaqueGenerationPreservesSourceAndInsertedMarkerText(): void
     {
         $event = $this->createMock(PageDisplayEvent::class);
         $event->method('getLead')->willReturn(new Lead());
