@@ -268,9 +268,24 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
     private function getTokenDiscoveryContent(string $content): string
     {
-        // Literal tokens take precedence: percent escapes inside a slot name
-        // are data. Only an encoded token's outer delimiters are normalized.
-        return preg_replace_callback('/(\{dwc=[^}]*\})|%7Bdwc=(.*?)%7D/i', static fn (array $match): string => '' !== $match[1] ? $match[1] : '{dwc='.$match[2].'}', $content) ?? $content;
+        // Discover each actual text/attribute value independently: an incomplete
+        // opener cannot consume markup or a complete token in another node.
+        $fragment = (new HTML5(['disable_html_ns' => true]))->loadHTMLFragment($content);
+        $xpath = new \DOMXPath($fragment->ownerDocument);
+        $nodes = $xpath->query('.//text() | .//@*', $fragment);
+        $tokens = [];
+        if (false === $nodes) {
+            return '';
+        }
+        foreach ($nodes as $node) {
+            preg_match_all('/\{dwc=([^{}]*)\}|%7Bdwc=((?:(?!%7Bdwc=)[^{}])*?)%7D/i', $node->nodeValue, $matches, PREG_SET_ORDER);
+            foreach ($matches as $match) {
+                // Literal names retain their percent escapes byte-for-byte.
+                $tokens[] = str_starts_with($match[0], '{') ? $match[0] : '{dwc='.$match[2].'}';
+            }
+        }
+
+        return implode(' ', array_unique($tokens));
     }
 
     private function getOpaquePlaceholder(string $type, string $content, string $replacement, int $index): string

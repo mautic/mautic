@@ -166,7 +166,7 @@ HTML;
 
         $this->dynamicContentHelper->expects($this->once())
             ->method('findDwcTokens')
-            ->with($content, $contact)
+            ->with('', $contact)
             ->willReturn([]);
 
         $this->dynamicContentHelper->expects($this->once())
@@ -234,7 +234,7 @@ HTML;
 
         $this->dynamicContentHelper->expects($this->once())
             ->method('findDwcTokens')
-            ->with($content, $contact)
+            ->with('{dwc=test-token}', $contact)
             ->willReturn([
                 '{dwc=test-token}'  => [
                     'content' => $dwcContent,
@@ -307,7 +307,7 @@ HTML;
 
         $this->dynamicContentHelper->expects($this->once())
             ->method('findDwcTokens')
-            ->with($content, $contact)
+            ->with('{dwc=link-token}', $contact)
             ->willReturn([
                 '{dwc=link-token}' => [
                     'content' => $dwcContent,
@@ -422,7 +422,7 @@ HTML;
 
         $this->dynamicContentHelper->expects($this->once())
             ->method('findDwcTokens')
-            ->with($content, $contact)
+            ->with('{dwc=link-token}', $contact)
             ->willReturn([
                 '{dwc=link-token}' => [
                     'content' => $dwcContent,
@@ -459,7 +459,7 @@ HTML;
 
         $this->dynamicContentHelper->expects($this->once())
             ->method('findDwcTokens')
-            ->with($content, $contact)
+            ->with('{dwc=outer} {dwc=inner}', $contact)
             ->willReturn([
                 '{dwc=outer}' => [
                     'content' => '<p>{dwc=inner}</p>',
@@ -718,17 +718,19 @@ HTML;
         $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $result): void {
             $dom = new \DOMDocument();
             $dom->loadHTML($result, LIBXML_NOERROR);
-            $link = $dom->getElementsByTagName('a')->item(0);
+            $link = $dom->getElementById('target') ?? $dom->getElementsByTagName('a')->item(0);
             self::assertInstanceOf(\DOMElement::class, $link);
             self::assertSame('https://example.com/?a=1&b=2', $link->getAttribute('href'));
             self::assertStringNotContainsString('{dwc=', $result);
-            self::assertStringNotContainsString('%7Bdwc=', $result);
+            self::assertStringNotContainsString('%7Bdwc=link%7D', $result);
         });
         $subscriber->decodeTokens($event);
     }
 
     public static function discoveryOnlyTokens(): iterable
     {
+        yield 'incomplete encoded opener cannot cross elements' => ['<a href="%7Bdwc=broken">broken</a><a id="target" href="{dwc=link}">link</a><span title="tail%7D"></span>', null];
+        yield 'incomplete opener cannot consume next-line encoded token' => ["<span title=\"%7Bdwc=broken\n%7Bdwc=link%7D\"></span><a id=\"target\" href=\"%7Bdwc=link%7D\">link</a>", null];
         yield 'literal name retains encoded brace text' => ['<a href="{dwc=link%7Darchive}">link</a>', null, 'link%7Darchive'];
         yield 'encoded token is the only page occurrence' => ['<a href="%7Bdwc=link%7D">link</a>', null];
         yield 'literal token exists only in inserted slot' => ['<div data-slot="dwc" data-param-slot-name="slot"></div>', '<a href="{dwc=link}">link</a>'];
