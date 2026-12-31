@@ -38,6 +38,21 @@ final readonly class ApiKeyDsnTransformer implements DataTransformerInterface
      */
     public function reverseTransform($value): Dsn
     {
-        return $this->transportFactory->normalizeSingleCredentialDsn($value) ?? $value;
+        $canonical = $this->transportFactory->normalizeSingleCredentialDsn($value);
+        if (null === $canonical) {
+            return $value;
+        }
+
+        // A submitted password is an explicit replacement, while User may still
+        // contain the previous transport's login. Prefer it only when the actual
+        // factory confirms that this is a single-credential transport.
+        if (null !== $value->getPassword() && '' !== $value->getPassword()) {
+            $passwordOnly = $this->transportFactory->normalizeSingleCredentialDsn($value->setUser(null));
+            if (null !== $passwordOnly) {
+                return $passwordOnly;
+            }
+        }
+
+        return $canonical;
     }
 }

@@ -120,6 +120,42 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
     }
 
     #[DataProvider('transportChanges')]
+    public function testNewPasswordKeyReplacesInheritedUserWhenChangingTransport(string $previous, string $scheme): void
+    {
+        $form               = $this->createDsnForm($previous);
+        $values             = $this->inputValues($form);
+        $values['scheme']   = $scheme;
+        $values['password'] = 'NEW_KEY';
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame($this->nativeDsn($scheme, 'NEW_KEY'), $form->getData());
+    }
+
+    public function testChangingOnlyPortCannotReuseThePasswordMask(): void
+    {
+        $form           = $this->createDsnForm('future+api://OLD_KEY@default:443?region=eu');
+        $values         = $this->inputValues($form);
+        $values['port'] = '8443';
+        $form->submit($values);
+
+        $this->assertFalse($form->isSynchronized());
+        $this->assertSame('future+api://OLD_KEY@default:443?region=eu', $this->savedDsn);
+    }
+
+    public function testFreshPasswordCanReplaceTheKeyWhenOnlyPortChanges(): void
+    {
+        $form               = $this->createDsnForm('future+api://OLD_KEY@default:443?region=eu');
+        $values             = $this->inputValues($form);
+        $values['port']     = '8443';
+        $values['password'] = 'NEW_KEY';
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame('future+api://NEW_KEY@default:8443?region=eu', $form->getData());
+    }
+
+    #[DataProvider('transportChanges')]
     public function testAnInheritedUserIsNotAReplacementApiKey(string $previous, string $scheme): void
     {
         $form             = $this->createDsnForm($previous);
