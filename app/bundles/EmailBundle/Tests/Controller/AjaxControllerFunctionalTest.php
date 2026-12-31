@@ -13,6 +13,7 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Event\EmailOnBuildEvent;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Hit;
@@ -22,12 +23,37 @@ use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Mime\Email as EmailMime;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
 {
+    public function testGetAbTestFormRendersForm(): void
+    {
+        $this->getService(EventDispatcherInterface::class)
+            ->addListener(EmailOnBuildEvent::class, static function (EmailOnBuildEvent $event): void {
+                $event->addAbTestWinnerCriteria('test.criteria', [
+                    'group'    => 'test',
+                    'label'    => 'test',
+                    'event'    => 'test.event',
+                    'formType' => TextType::class,
+                ]);
+            });
+
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest(Request::METHOD_POST, '/s/ajax', [
+            'action' => 'email:getAbTestForm',
+            'abKey'  => 'test.criteria',
+        ]);
+        $this->assertResponseIsSuccessful();
+
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(1, $response['success']);
+        $this->assertStringContainsString('name="emailform[variantSettings][properties]"', $response['html']);
+    }
+
     #[DataProvider('provideSendToDncStatus')]
     public function testGetEmailSendToDncStatusAction(bool $sendToDnc, string $expectedTranslationKey): void
     {
