@@ -1254,27 +1254,18 @@ class CommonRepository extends ServiceEntityRepository
             }
         }
 
-        $ormQb = true;
-
-        if ($q instanceof QueryBuilder) {
-            $xFunc    = 'orX';
-            $exprFunc = 'like';
-        } else {
-            $ormQb = false;
-            if ($filter->not) {
-                $xFunc    = 'andX';
-                $exprFunc = 'notLike';
-            } else {
-                $xFunc    = 'orX';
-                $exprFunc = 'like';
-            }
-        }
-
-        $expr = $q->expr()->{$xFunc}();
+        $ormQb = $q instanceof QueryBuilder;
+        $exprFunc = !$ormQb && $filter->not ? 'notLike' : 'like';
+        $expr = $q instanceof DbalQueryBuilder
+            ? ($filter->not ? $q->expr()->and(null) : $q->expr()->or(null))
+            : $q->expr()->orX();
         foreach ($columns as $col) {
-            $expr->add(
-                $q->expr()->{$exprFunc}($col, ":{$unique}")
-            );
+            $comparison = $q->expr()->{$exprFunc}($col, ":{$unique}");
+            if ($expr instanceof CompositeExpression) {
+                $expr = $expr->with($comparison);
+            } else {
+                $expr->add($comparison);
+            }
         }
 
         if ($ormQb && $filter->not) {
