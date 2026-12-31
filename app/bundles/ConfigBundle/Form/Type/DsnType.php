@@ -173,13 +173,15 @@ final class DsnType extends AbstractType
             return null;
         }
 
-        $dsn = $credentialTransformer?->transform($dsn) ?? $dsn;
-
-        if (null !== $dsn->getPassword()) {
-            $dsn = $dsn->setPassword('SECRET');
+        $displayDsn = $credentialTransformer?->transform($dsn) ?? $dsn;
+        // Establish native credential positions using the actual saved key. A
+        // placeholder may deliberately fail a provider's key-format validation.
+        $dsn = $credentialTransformer?->reverseTransform($displayDsn) ?? $displayDsn;
+        if (null === $displayDsn->getUser() && null !== $displayDsn->getPassword()
+            && null !== $dsn->getUser() && null === $dsn->getPassword()) {
+            return $dsn->setUser('SECRET');
         }
 
-        // The preview must retain the native credential position as well as hide it.
-        return $credentialTransformer?->reverseTransform($dsn) ?? $dsn;
+        return null !== $dsn->getPassword() ? $dsn->setPassword('SECRET') : $dsn;
     }
 }
