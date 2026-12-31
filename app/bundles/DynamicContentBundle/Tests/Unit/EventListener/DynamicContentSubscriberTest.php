@@ -140,7 +140,7 @@ HTML;
     <head></head>
     <body>
         <h2>Hello there!</h2>
-        <a href="https://john.doe&son">Link</a>
+        <a href="https://john.doe&amp;son">Link</a>
     </body>
 </html>
 
@@ -725,6 +725,51 @@ HTML;
             self::assertStringNotContainsString('%7Bdwc=link%7D', $result);
         });
         $subscriber->decodeTokens($event);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('slotFallbackStates')]
+    public function testDiscoveryDoesNotRenderReplacedFallbackContent(bool $replace): void
+    {
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead'])->getMock();
+        $rendered = [];
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
+            $dwc = new DynamicContent();
+            $dwc->setSlotName($name);
+            $dwc->setIsCampaignBased(false);
+
+            return [$dwc];
+        });
+        $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static function (string $name) use (&$rendered): string {
+            $rendered[] = $name;
+
+            return 'https://example.invalid/'.$name;
+        });
+        $helper->method('getDynamicContentForLead')->willReturn($replace ? '<a href="%7Bdwc=visible%7D">visible</a>' : '');
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<a href="%7Bdwc=outside%7D">outside</a><div data-slot="dwc" data-param-slot-name="slot"><a href="%7Bdwc=hidden%7D">fallback</a></div>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $content) use ($replace): void {
+            self::assertStringContainsString('https://example.invalid/outside', $content);
+            self::assertStringContainsString('https://example.invalid/'.($replace ? 'visible' : 'hidden'), $content);
+            if ($replace) {
+                self::assertStringNotContainsString('hidden', $content);
+            }
+        });
+        $subscriber->decodeTokens($event);
+        $this->assertSame(['outside', $replace ? 'visible' : 'hidden'], $rendered);
+    }
+
+    /** @return iterable<array{bool}> */
+    public static function slotFallbackStates(): iterable
+    {
+        yield [true];
+        yield [false];
     }
 
     public function testSlotDiscoveryAndReplacementKeepCompleteNestedNames(): void

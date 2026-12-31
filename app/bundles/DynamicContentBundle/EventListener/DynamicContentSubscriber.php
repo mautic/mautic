@@ -155,8 +155,6 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $tokens = $this->findContentTokens($content, $lead, resolveEmpty: true);
-
         // replace slots
         $dom = new \DOMDocument('1.0', 'utf-8');
         $dom->loadHTML(mb_encode_numericentity($content, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8'), LIBXML_NOERROR);
@@ -177,23 +175,12 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                 continue;
             }
 
-            // Discover tokens introduced only by this slot, including URL-encoded
-            // braces, without resolving already discovered tokens a second time.
-            $tokens = $this->findContentTokens($slotContent, $lead, $tokens);
-
+            // Insert actual slot markup before discovering tokens. Fallback
+            // content that is replaced must not render or count impressions.
             $newnode = $dom->createDocumentFragment();
-            if ([] !== $tokens) {
-                // Slot markup must participate in the same attribute-aware
-                // token pass as the surrounding page, rather than raw CDATA.
-                // Parse actual HTML5 structure, including raw script text,
-                // comments and quoted attributes, before escaping token values.
-                // HTML5 is an existing production DomCrawler dependency.
-                $fragment = (new HTML5(['disable_html_ns' => true]))->loadHTMLFragment($slotContent);
-                foreach ($fragment->childNodes as $child) {
-                    $newnode->appendChild($dom->importNode($child, true));
-                }
-            } else {
-                $newnode->appendXML('<![CDATA['.mb_encode_numericentity($slotContent, [0x80, 0x10FFFF, 0, 0xFFFFF], 'UTF-8').']]>');
+            $fragment = (new HTML5(['disable_html_ns' => true]))->loadHTMLFragment($slotContent);
+            foreach ($fragment->childNodes as $child) {
+                $newnode->appendChild($dom->importNode($child, true));
             }
             if ($slot->parentNode instanceof \DOMNode) {
                 $slot->parentNode->replaceChild($newnode, $slot);
@@ -201,6 +188,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         }
 
         $content = $dom->saveHTML();
+        $tokens = $this->findContentTokens($dom, $lead, resolveEmpty: true);
 
         // These tokens need to be replaced after the content, because otherwise the replaced tokens will have encoded
         // HTML entities, which do not conform the tests.
@@ -284,7 +272,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
      *
      * @return array<string, array{content: string, filters: mixed}>
      */
-    private function findContentTokens(string $content, Lead $lead, array $knownTokens = [], bool $resolveEmpty = false): array
+    private function findContentTokens(string|\DOMNode $content, Lead $lead, array $knownTokens = [], bool $resolveEmpty = false): array
     {
         $source = $this->getTokenDiscoveryContent($content, resolvedTokens: array_keys($knownTokens));
         preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $source, $matches);
@@ -397,11 +385,11 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     /**
      * @param list<string> $resolvedTokens
      */
-    private function getTokenDiscoveryContent(string $content, bool $recoverEncodedOpeners = false, array $resolvedTokens = []): string
+    private function getTokenDiscoveryContent(string|\DOMNode $content, bool $recoverEncodedOpeners = false, array $resolvedTokens = []): string
     {
         // Scan actual text/attributes independently; never join their values.
-        $fragment = (new HTML5(['disable_html_ns' => true]))->loadHTMLFragment($content);
-        $xpath = new \DOMXPath($fragment->ownerDocument);
+        $fragment = $content instanceof \DOMNode ? $content : (new HTML5(['disable_html_ns' => true]))->loadHTMLFragment($content);
+        $xpath = new \DOMXPath($fragment instanceof \DOMDocument ? $fragment : $fragment->ownerDocument);
         $nodes = $xpath->query('.//text() | .//@*', $fragment);
         $tokens = [];
         if (false === $nodes) {
