@@ -6,6 +6,7 @@ namespace Mautic\StageBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\StageBundle\Event\StageBuilderEvent;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -16,6 +17,7 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * Separate process, as StageModel::getStageActions() keeps the actions in a static variable.
      */
+    #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
     public function testGetActionFormRendersForm(): void
     {
