@@ -300,6 +300,9 @@ final class CustomFieldHelperTest extends TestCase
 
         try {
             $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025-03-30 02:30:00'));
+            foreach (['2025-03-30T02:30:00.500', '2025-03-30 02:30:00.000001', '02:30:00.999999'] as $value) {
+                $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
+            }
             $this->assertSame('2025-03-30 01:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'datetime'], '2025-03-30 02:30:00'));
         } finally {
             $property->setValue(null, $previousTimezone);
