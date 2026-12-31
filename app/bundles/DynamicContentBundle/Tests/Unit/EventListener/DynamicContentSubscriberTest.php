@@ -1182,7 +1182,7 @@ HTML;
         $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
             ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
         $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
-            if (!in_array($name, ['first{brace', 'second'], true)) {
+            if (!in_array($name, ['first%7Dtail{brace', 'second'], true)) {
                 return [];
             }
             $dwc = new DynamicContent();
@@ -1194,7 +1194,7 @@ HTML;
         $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static function (string $name) use (&$rendered): string {
             $rendered[] = $name;
 
-            return 'first{brace' === $name ? 'FIRST' : 'SECOND';
+            return 'first%7Dtail{brace' === $name ? 'FIRST' : 'SECOND';
         });
         $subscriber = new DynamicContentSubscriber(
             $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
@@ -1203,26 +1203,73 @@ HTML;
         );
         $event = $this->createMock(PageDisplayEvent::class);
         $event->method('getLead')->willReturn(new Lead());
-        $event->method('getContent')->willReturn('<a href="%7Bdwc=first&#123;brace%7D-%7Bdwc=second%7D">Link</a>');
+        $event->method('getContent')->willReturn('<a href="%7Bdwc=first%7Dtail&#123;brace%7D-%7Bdwc=second%7D">Link</a>');
         $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output): void {
             $dom = new \DOMDocument();
             $dom->loadHTML($output, LIBXML_NOERROR);
             self::assertSame('FIRST-SECOND', $dom->getElementsByTagName('a')->item(0)->getAttribute('href'));
         });
         $subscriber->decodeTokens($event);
-        $this->assertSame(['first{brace', 'second'], $rendered);
+        $this->assertSame(['first%7Dtail{brace', 'second'], $rendered);
+    }
+
+    public function testRecoveredOuterNameWinsWithoutRenderingItsInnerAlias(): void
+    {
+        $outer = 'outer%7Dtail{part%7Bdwc=inner';
+        $contents = [$outer => 'OUTER', 'inner' => 'INNER', 'last' => 'LAST'];
+        $rendered = [];
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name) use ($contents): array {
+            if (!isset($contents[$name])) {
+                return [];
+            }
+            $dwc = new DynamicContent();
+            $dwc->setSlotName($name);
+            $dwc->setIsCampaignBased(false);
+
+            return [$dwc];
+        });
+        $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static function (string $name) use ($contents, &$rendered): string {
+            $rendered[] = $name;
+
+            return $contents[$name];
+        });
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<a href="%7Bdwc=outer%7Dtail&#123;part%7Bdwc=inner%7D-%7Bdwc=last%7D">Link</a>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR);
+            self::assertSame('OUTER-LAST', $dom->getElementsByTagName('a')->item(0)->getAttribute('href'));
+        });
+        $subscriber->decodeTokens($event);
+        $this->assertSame([$outer, 'last'], $rendered);
+    }
+
+    public function testRecoveryLengthMatchesPersistedSlotNameLength(): void
+    {
+        $metadata = new \Doctrine\ORM\Mapping\ClassMetadata(DynamicContent::class);
+        DynamicContent::loadMetadata($metadata);
+        $this->assertSame(255, DynamicContent::SLOT_NAME_MAX_LENGTH);
+        $this->assertSame(DynamicContent::SLOT_NAME_MAX_LENGTH, $metadata->getFieldMapping('slotName')['length']);
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('unfinishedMixedPrefixes')]
-    public function testUnfinishedMixedPrefixCannotHideALaterCompleteEncodedToken(string $href, string $prefix): void
+    public function testUnfinishedMixedPrefixCannotHideALaterCompleteEncodedToken(string $href, string $prefix, string $slotName = 'link'): void
     {
         $dwc = new DynamicContent();
-        $dwc->setSlotName('link');
+        $dwc->setSlotName($slotName);
         $dwc->setIsCampaignBased(false);
         $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
             ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
-        $helper->method('getDwcsBySlotName')->willReturnCallback(static fn (string $name): array => 'link' === $name ? [$dwc] : []);
-        $helper->expects($this->once())->method('getDynamicContentSlotForLead')->with('link')->willReturn('https://example.com/real');
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static fn (string $name): array => $slotName === $name ? [$dwc] : []);
+        $helper->expects($this->once())->method('getDynamicContentSlotForLead')->with($slotName)->willReturn('https://example.com/real');
         $subscriber = new DynamicContentSubscriber(
             $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
             $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
@@ -1242,6 +1289,12 @@ HTML;
     /** @return iterable<string, array{string, string}> */
     public static function unfinishedMixedPrefixes(): iterable
     {
+        yield 'recovered name keeps an internal percent closer' => ['%7Bdwc=broken&#123;prefix%7Bdwc=archive%7Dtail&#123;name%7D', '{dwc=broken{prefix', 'archive%7Dtail{name'];
+        yield 'nested recovered name keeps percent closers' => ['%7Bdwc=broken&#123;prefix%7Bdwc=missing%7Bdwc=archive%7Dtail&#123;name%7D', '{dwc=broken{prefix{dwc=missing', 'archive%7Dtail{name'];
+        foreach (['ASCII' => 'a', 'Unicode' => '語'] as $label => $character) {
+            $name = str_repeat($character, 243).'%7Dtail{name';
+            yield $label.' recovered name at persisted length limit' => ['%7Bdwc=broken&#123;prefix%7Bdwc='.htmlspecialchars($name).'%7D', '{dwc=broken{prefix', $name];
+        }
         yield 'real brace in incomplete outer name' => ['%7Bdwc=broken&#123;tail%7Bdwc=link%7D', '{dwc=broken{tail'];
         yield 'raw inner opener-like name' => ['%7Bdwc=broken&#123;dwc=oops%7Bdwc=link%7D', '{dwc=broken{dwc=oops'];
         yield 'several unfinished encoded openers' => ['%7Bdwc=broken&#123;tail%7Bdwc=missing%7Bdwc=link%7D', '{dwc=broken{tail{dwc=missing'];

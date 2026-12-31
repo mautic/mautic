@@ -69,6 +69,8 @@ class DynamicContent extends FormEntity implements VariantEntityInterface, Trans
 
     public const ENTITY_NAME = 'dynamic_content';
 
+    public const SLOT_NAME_MAX_LENGTH = 255;
+
     /**
      * @var int
      */
@@ -216,6 +218,7 @@ class DynamicContent extends FormEntity implements VariantEntityInterface, Trans
                 ->build();
 
         $builder->createField('slotName', 'string')
+                ->length(self::SLOT_NAME_MAX_LENGTH)
                 ->columnName('slot_name')
                 ->nullable()
                 ->build();
