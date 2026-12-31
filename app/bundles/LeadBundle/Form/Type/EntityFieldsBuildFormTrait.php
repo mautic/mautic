@@ -14,6 +14,7 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Exception\FieldNotFoundException;
 use Mautic\LeadBundle\Form\FieldAliasToFqcnMap;
 use Mautic\LeadBundle\Form\Validator\Constraints\EmailAddress;
+use Mautic\LeadBundle\Helper\CustomFieldHelper;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Validator\Constraints\Length;
 use Mautic\LeadBundle\Validator\Constraints\SafeUrl;
@@ -200,21 +201,17 @@ trait EntityFieldsBuildFormTrait
                             if (!is_string($value) || '' === $value) {
                                 return;
                             }
-                            if (null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($value))) {
-                                $event->setData($normalizedTime);
-
-                                return;
+                            // Share campaign parsing, including ordinal dates and
+                            // offset/relative syntax, instead of diverging validation.
+                            try {
+                                $normalizedTime = CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value);
+                            } catch (\Exception $exception) {
+                                throw new TransformationFailedException('Invalid time input.', 0, $exception, $event->getForm()->getConfig()->getOption('invalid_message'));
                             }
-                            $parts = date_parse($value);
-                            if ($parts['error_count'] || $parts['warning_count']) {
-                                $error = new TransformationFailedException('Invalid clock or calendar rollover.');
-                                $error->setInvalidMessage($event->getForm()->getConfig()->getOption('invalid_message'));
-                                throw $error;
+                            if (null === $normalizedTime) {
+                                throw new TransformationFailedException('Invalid clock or calendar rollover.', 0, null, $event->getForm()->getConfig()->getOption('invalid_message'));
                             }
-                            if (false !== ($timestamp = strtotime($value))) {
-                                $date = new DateTimeHelper(date('Y-m-d H:i:s', $timestamp), null, 'local');
-                                $event->setData($date->toLocalString('H:i:s'));
-                            }
+                            $event->setData($normalizedTime);
                         }, 100);
                     }
                     break;

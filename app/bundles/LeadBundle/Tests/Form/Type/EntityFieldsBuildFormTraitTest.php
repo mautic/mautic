@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\Form\Type;
 
+use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Form\Type\EntityFieldsBuildFormTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -23,9 +24,12 @@ final class EntityFieldsBuildFormTraitTest extends TestCase
     public function testMappedFormPreservesClockTimeOnDstGap(string $submitted, string $expected): void
     {
         $timezone = date_default_timezone_get();
+        $localTimezone = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousLocalTimezone = $localTimezone->getValue();
         ClockMock::register(EntityFieldsBuildFormTrait::class);
         ClockMock::withClockMock((new \DateTimeImmutable('2018-11-04 12:00:00 UTC'))->getTimestamp());
         date_default_timezone_set('America/Sao_Paulo');
+        DateTimeHelper::setLocalTimezone('America/Sao_Paulo');
 
         try {
             $this->assertSame('01:30:00', \date('H:i:s', ClockMock::strtotime('00:30')));
@@ -59,6 +63,7 @@ final class EntityFieldsBuildFormTraitTest extends TestCase
             $this->assertTrue($form->isValid(), (string) $form->getErrors(true));
             $this->assertSame(['custom_time' => $expected], $form->getData());
         } finally {
+            $localTimezone->setValue(null, $previousLocalTimezone);
             ClockMock::withClockMock(false);
             date_default_timezone_set($timezone);
         }
@@ -100,6 +105,8 @@ final class EntityFieldsBuildFormTraitTest extends TestCase
         yield ['10:60:00'];
         yield ['10:30:60'];
         yield ['2025-02-31 10:30:00'];
+        yield ['2025-366, 02:30'];
+        yield ['2025-089, 24:00'];
     }
 
     /** @return iterable<array{string, string}> */
@@ -108,5 +115,8 @@ final class EntityFieldsBuildFormTraitTest extends TestCase
         yield ['00:30', '00:30:00'];
         yield ['00:00:00', '00:00:00'];
         yield ['2018-11-04T14:30:00+00:00', '12:30:00'];
+        yield ['2025-089, 02:30', '02:30:00'];
+        yield ["2025-089\t02:30", '02:30:00'];
+        yield ['2024-366 02:30', '02:30:00'];
     }
 }
