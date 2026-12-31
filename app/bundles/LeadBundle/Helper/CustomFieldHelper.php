@@ -93,13 +93,14 @@ final class CustomFieldHelper
         }
 
         if ('time' === $type) {
-            // Offset-qualified clocks use the instant-aware parser below, but must
-            // not let DateTime silently roll invalid hours, dates or seconds over.
-            if (is_string($value) && preg_match('/^(?:(\d{4})-(\d{2})-(\d{2})[ T])?(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/Di', $value, $clockParts)
-                && ((int) $clockParts[4] > 23 || (int) $clockParts[5] > 59 || (int) ($clockParts[6] ?? 0) > 59
-                    || ('' !== $clockParts[1] && !checkdate((int) $clockParts[2], (int) $clockParts[3], (int) $clockParts[1])))
-            ) {
-                return null;
+            // Use the same parser as the fallback for every accepted offset
+            // syntax. Timelib warnings identify silent date/clock rollover,
+            // without narrowing valid offsets or relative expressions to a regex.
+            if (is_string($value)) {
+                $parsed = date_parse($value);
+                if ($parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
+                    return null;
+                }
             }
 
             $normalizedTime = DateTimeHelper::normalizeTimeValue($value);

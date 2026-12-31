@@ -505,6 +505,8 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         yield 'zero datetime' => ['0000-00-00 00:00:00'];
         yield 'clock rollover' => ['24:00:00'];
         yield 'dated clock rollover' => ['2025-03-30 24:00:00'];
+        yield 'spaced offset clock rollover' => ['2025-03-30 24:00:00 +00:00'];
+        yield 'short offset clock rollover' => ['2025-03-30T24:00:00+02'];
         yield 'invalid local date' => ['2025-02-31 12:00:00'];
     }
 

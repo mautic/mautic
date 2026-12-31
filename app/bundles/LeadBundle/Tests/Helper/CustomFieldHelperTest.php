@@ -320,11 +320,11 @@ final class CustomFieldHelperTest extends TestCase
         $property->setValue(null, 'UTC');
 
         try {
-            foreach (['2025-03-30T24:00:00Z', '2025-03-30T24:00:00+02:00', '24:00:00Z', '2025-03-30T12:60:00Z', '2025-03-30T12:00:60.5+0200', '2025-02-31T12:00:00Z'] as $value) {
+            foreach (['2025-03-30 24:00:00 +00:00', '2025-03-30T24:00:00+02', '2025-03-30T24:00:00Z', '2025-03-30T24:00:00+02:00', '24:00:00Z', '2025-03-30T12:60:00Z', '2025-03-30T12:00:60.5+0200', '2025-02-31T12:00:00Z'] as $value) {
                 $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
             }
 
-            foreach (['2025-03-30T12:30:00Z' => '12:30:00', '2025-03-30T12:30:00+02:00' => '10:30:00', '2025-03-30T12:30:00.5-0230' => '15:00:00', '12:30:00Z' => '12:30:00'] as $value => $expected) {
+            foreach (['2025-03-30 12:30:00 +00:00' => '12:30:00', '2025-03-30T12:30:00+02' => '10:30:00', '2025-03-30T12:30:00Z' => '12:30:00', '2025-03-30T12:30:00+02:00' => '10:30:00', '2025-03-30T12:30:00.5-0230' => '15:00:00', '12:30:00Z' => '12:30:00'] as $value => $expected) {
                 $this->assertSame($expected, CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
             }
         } finally {
