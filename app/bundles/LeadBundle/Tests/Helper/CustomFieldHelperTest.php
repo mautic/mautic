@@ -351,6 +351,8 @@ final class CustomFieldHelperTest extends TestCase
             foreach (['+2025001 seconds' => '13:00:01', '2025001 seconds' => '13:00:01', '-2025001 seconds' => '15:59:59'] as $relative => $expected) {
                 $this->assertSame($expected, CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025-01-01 02:30 '.$relative), $relative);
             }
+            $this->assertSame('13:00:01', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025001 seconds 2025-001 02:30'));
+            $this->assertSame('13:00:01', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025001 seconds 2025-089 02:30'));
         } finally {
             $property->setValue(null, $previousTimezone);
         }

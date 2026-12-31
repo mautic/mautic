@@ -105,10 +105,11 @@ final class CustomFieldHelper
                 // can warn about a valid date. Recognize that parsed date token,
                 // independently of separators/position; never repair syntax errors
                 // or reinterpret a relative numeric amount as a calendar date.
-                if (preg_match('/(?<!\d)(\d{4})-?(\d{3})(?!\d)/', $value, $ordinal, PREG_OFFSET_CAPTURE)
-                    && (int) $parsed['year'] === (int) $ordinal[1][0]
-                    && 1 === $parsed['month'] && (int) $parsed['day'] === (int) $ordinal[2][0]
-                ) {
+                preg_match_all('/(?<!\d)(\d{4})-?(\d{3})(?!\d)/', $value, $ordinals, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+                foreach ($ordinals as $ordinal) {
+                    if ((int) $parsed['year'] !== (int) $ordinal[1][0] || 1 !== $parsed['month'] || (int) $parsed['day'] !== (int) $ordinal[2][0]) {
+                        continue;
+                    }
                     $year = (int) $ordinal[1][0];
                     $day = (int) $ordinal[2][0];
                     $daysInYear = checkdate(2, 29, $year) ? 366 : 365;
@@ -127,6 +128,7 @@ final class CustomFieldHelper
                         }
                         $value = $candidate;
                         $parsed = $candidateParsed;
+                        break;
                     }
                 }
                 if ($parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
