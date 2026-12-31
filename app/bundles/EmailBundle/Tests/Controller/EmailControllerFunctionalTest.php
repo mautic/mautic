@@ -965,6 +965,8 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
     public static function opaqueColonValues(): iterable
     {
         yield 'signed timezone value' => ['(!+UTC:+03:00)', 'UTC:+03:00', 'UTC:03:00', true];
+        yield 'modifier-only opaque value' => ['(!+UTC:+)', 'UTC:+', 'UTC:', true];
+        yield 'nested modifier-only opaque value' => ['((!+UTC:+))', 'UTC:+', 'UTC:', true];
         yield 'empty prefix' => ['(+:30)', ':30', '30', false];
         yield 'negated empty prefix' => ['(!+:30)', ':30', '30', true];
         yield 'zero literal' => ['(+0)', '0', '30', false];

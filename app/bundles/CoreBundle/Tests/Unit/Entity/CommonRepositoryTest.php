@@ -239,6 +239,39 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         $this->assertSame([], $parameters);
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('mixedGroupBuilders')]
+    public function testWrappedModifierOnlyUnknownValueRetainsLiteralMeaning(bool $dbal): void
+    {
+        $qb = $dbal ? new \Doctrine\DBAL\Query\QueryBuilder($this->connectionMock) : $this->qb;
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        foreach (['(!+UTC:+)', '((!+UTC:+))'] as $query) {
+            $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+                ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
+            $repository->method('isSupportedSearchCommand')->willReturn(false);
+            $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($builder, $literal): array {
+                $this->assertSame('UTC:+', $literal->string);
+                $this->assertSame(1, $literal->strict);
+                $this->assertSame(1, $literal->not);
+
+                return [$builder->expr()->neq('e.subject', ':subject'), ['subject' => 'UTC:+']];
+            });
+            $root = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0];
+            [$expression, $parameters] = $method->invoke($repository, $qb, $root);
+            $this->assertStringNotContainsString('1 = 0', (string) $expression);
+            $this->assertSame(['subject' => 'UTC:+'], $parameters);
+        }
+        foreach (['!(subject:+)', '!((subject:+))'] as $query) {
+            $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+                ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause', 'addSearchCommandWhereClause'])->getMock();
+            $repository->method('isSupportedSearchCommand')->willReturn(true);
+            $repository->expects($this->never())->method('addCatchAllWhereClause');
+            $repository->expects($this->never())->method('addSearchCommandWhereClause');
+            [$expression, $parameters] = $method->invoke($repository, $qb, \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0]);
+            $this->assertSame('1 = 0', (string) $expression);
+            $this->assertSame([], $parameters);
+        }
+    }
+
     public function testUnsupportedExplicitCommandFallsBackWithinItsInheritedScope(): void
     {
         $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
