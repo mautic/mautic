@@ -231,6 +231,20 @@ final class RequestTraitTest extends \PHPUnit\Framework\TestCase
         yield ['', null];
         yield ['not-a-time', null];
         yield [[], null];
+        yield ['24:00:00', null];
+        yield ['10:60:00', null];
+        yield ['10:30:60', null];
+        yield ['2025-02-31 10:30:00', null];
+        yield ['2025-366, 02:30', null];
+        yield ['2025-089, 02:30', '02:30:00'];
+    }
+
+    #[DataProvider('midnightTimeProvider')]
+    public function testCleanFieldsUsesTheSameClockValidation(mixed $input, ?string $expected): void
+    {
+        $data = ['time' => $input];
+        $this->cleanFields($data, ['alias' => 'time', 'type' => 'time']);
+        $this->assertSame(null === $expected ? [] : ['time' => $expected], $data);
     }
 
     public function testEmptyArrayTimeIsOmittedBySharedSanitizer(): void

@@ -497,6 +497,20 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         $this->assertSame('12:00:00', $lead->getFields()['core']['custom_time']['value']);
     }
 
+    #[DataProvider('transformedInvalidClockProvider')]
+    public function testRequestSanitizerCannotNormalizeRolloverBeforeFieldUpdate(string $invalidTime): void
+    {
+        $sanitizer = new class() {
+            use \Mautic\CoreBundle\Form\RequestTrait;
+        };
+        $values = ['custom_time' => $invalidTime];
+        $sanitizer->cleanFields($values, ['alias' => 'custom_time', 'type' => 'time']);
+        $lead = new Lead();
+        $lead->setFields(['core' => ['custom_time' => ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00']]]);
+        $this->leadModel->setFieldValues($lead, $values, false, false);
+        $this->assertSame('12:00:00', $lead->getFields()['core']['custom_time']['value']);
+    }
+
     /**
      * @return iterable<string, array{string}>
      */

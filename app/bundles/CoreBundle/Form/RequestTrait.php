@@ -13,9 +13,9 @@ use Mautic\CoreBundle\Form\Type\SelectType;
 use Mautic\CoreBundle\Form\Type\TimezoneType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
 use Mautic\CoreBundle\Helper\ArrayHelper;
-use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\LeadBundle\Form\Type\HtmlType;
+use Mautic\LeadBundle\Helper\CustomFieldHelper;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
@@ -119,8 +119,13 @@ trait RequestTrait
                 case PublishUpDateType::class:
                 case PublishDownDateType::class:
                     // Prevent zero based date placeholders
-                    if (TimeType::class === $type::class && null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($params[$name]))) {
-                        $params[$name] = $normalizedTime;
+                    if (TimeType::class === $type::class) {
+                        $normalizedTime = is_string($params[$name]) ? CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $params[$name]) : null;
+                        if (null === $normalizedTime) {
+                            unset($params[$name]);
+                        } else {
+                            $params[$name] = $normalizedTime;
+                        }
                         break;
                     }
                     $dateTest = (int) str_replace(['/', '-', ' '], '', $params[$name]);
@@ -148,9 +153,6 @@ trait RequestTrait
                             break;
                         case DateType::class:
                             $params[$name] = (new \DateTime(date('Y-m-d', $timestamp)))->format('Y-m-d');
-                            break;
-                        case TimeType::class:
-                            $params[$name] = (new \DateTime(date('H:i:s', $timestamp)))->format('H:i:s');
                             break;
                     }
                     break;
@@ -193,8 +195,14 @@ trait RequestTrait
             case 'date':
             case 'time':
                 // Prevent zero based date placeholders
-                if ('time' === $leadField['type'] && null !== ($normalizedTime = DateTimeHelper::normalizeTimeValue($fieldData[$leadField['alias']]))) {
-                    $fieldData[$leadField['alias']] = $normalizedTime;
+                if ('time' === $leadField['type']) {
+                    $value = $fieldData[$leadField['alias']];
+                    $normalizedTime = is_string($value) ? CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value) : null;
+                    if (null === $normalizedTime) {
+                        unset($fieldData[$leadField['alias']]);
+                    } else {
+                        $fieldData[$leadField['alias']] = $normalizedTime;
+                    }
                     break;
                 }
                 $dateTest = (int) str_replace(['/', '-', ' '], '', $fieldData[$leadField['alias']]);
@@ -212,9 +220,6 @@ trait RequestTrait
                                 break;
                             case 'date':
                                 $fieldData[$leadField['alias']] = (new \DateTime(date('Y-m-d', $timestamp)))->format('Y-m-d');
-                                break;
-                            case 'time':
-                                $fieldData[$leadField['alias']] = (new \DateTime(date('H:i:s', $timestamp)))->format('H:i:s');
                                 break;
                         }
                     }
