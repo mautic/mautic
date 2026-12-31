@@ -1024,6 +1024,8 @@ HTML;
     public static function mixedEscapedExamples(): iterable
     {
         yield 'same name' => ['<pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
+        yield 'escaped outer delimiter owns inner raw opener' => ['<pre id="example">&#123;dwc=archive{dwc=link}</pre><a id="real" href="{dwc=real}">Link</a>', null, 'archive{dwc=link', 'https://example.com/real'];
+        yield 'encoded protocol character' => ['<pre id="example">&#123;&#100;wc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
         yield 'an incomplete token in another node does not own the example' => ['<span>{dwc=broken</span><pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
         yield 'different name' => ['<pre id="example">&#123;dwc=example&#125;</pre><a id="real" href="{dwc=real}">Link</a>', null, 'example', 'https://example.com/real'];
         yield 'hexadecimal' => ['<pre id="example">&#x7B;dwc=real&#x7D;</pre><a id="real" href="{dwc=real}">Link</a>'];
@@ -1058,6 +1060,34 @@ HTML;
             self::assertSame('{dwc=archive{dwc=link}', $dom->getElementById('example')->textContent);
             self::assertSame('https://example.com/nested', $dom->getElementById('target')->getAttribute('href'));
             self::assertSame('https://example.com/nested', $dom->getElementById('body')->textContent);
+        });
+        $subscriber->decodeTokens($event);
+    }
+
+    public function testEscapedSourceOffsetsBeforeAndInsideRealTokensRemainCorrect(): void
+    {
+        $name = 'archive{dwc=link';
+        $dwc = new DynamicContent();
+        $dwc->setSlotName($name);
+        $dwc->setIsCampaignBased(false);
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+        $helper->expects($this->once())->method('getDwcsBySlotName')->with($name)->willReturn([$dwc]);
+        $helper->expects($this->once())->method('getDynamicContentSlotForLead')->with($name)->willReturn('<b>VALUE</b>');
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<span id="target" title="&#123;x{dwc=archive&#123;dwc=link}tail"></span><p id="body">&#123;x{dwc=archive&#123;dwc=link}tail</p>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR);
+            self::assertSame('{xVALUEtail', $dom->getElementById('target')->getAttribute('title'));
+            self::assertSame('{xVALUEtail', $dom->getElementById('body')->textContent);
+            self::assertSame(1, $dom->getElementById('body')->getElementsByTagName('b')->length);
         });
         $subscriber->decodeTokens($event);
     }

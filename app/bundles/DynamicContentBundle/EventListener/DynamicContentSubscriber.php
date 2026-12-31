@@ -203,7 +203,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $rawInputs = [$content, ...array_values($slotContents)];
         $hasEscapedInput = false;
         foreach ($rawInputs as $rawInput) {
-            if (str_contains($rawInput, '&') && false !== stripos($rawInput, 'dwc=')) {
+            if (str_contains($rawInput, '&')) {
                 $hasEscapedInput = true;
                 break;
             }
@@ -213,7 +213,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             // escaped openers. Later token results are restored in one pass and
             // cannot be rescanned as one of these markers.
             $escapedPrefix = $this->getOpaqueMarkerPrefix(implode(' ', $rawInputs));
-            $protected = $this->protectEscapedDwcOpeners($content, $escapedPrefix, $escapedOpeners);
+            $protected = $this->protectEscapedOpeningBraces($content, $escapedPrefix, $escapedOpeners);
             if (null === $protected) {
                 $event->setContent($content);
 
@@ -225,7 +225,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                 $contentSlots = $xpath->query('//*[@data-slot="dwc"]');
             }
             foreach ($slotContents as $i => $slotContent) {
-                $protected = $this->protectEscapedDwcOpeners($slotContent, $escapedPrefix, $escapedOpeners);
+                $protected = $this->protectEscapedOpeningBraces($slotContent, $escapedPrefix, $escapedOpeners);
                 if (null === $protected) {
                     $event->setContent($content);
 
@@ -251,9 +251,8 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             }
         }
 
-        $this->restoreEscapedOpenersWithinRealTokens($dom, $escapedOpeners);
         $content = $dom->saveHTML();
-        $tokens = $this->findContentTokens($dom, $lead);
+        $tokens = $this->findContentTokens($dom, $lead, $escapedOpeners);
         if ([] === $tokens) {
             $event->setContent(strtr($content, $escapedOpeners));
 
@@ -291,7 +290,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                     continue;
                 }
                 $value = $attribute->nodeValue;
-                $matches = $this->getDwcTokenMatches($value, $encodedLookup, true, $encodedTrie);
+                $matches = $this->getDwcTokenMatches($value, $encodedLookup, true, $encodedTrie, $escapedOpeners);
                 if (null === $matches) {
                     continue;
                 }
@@ -305,7 +304,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                     $placeholder = $markerPrefix.'attribute_'.count($opaqueReplacements).'__';
                     $opaqueReplacements[$placeholder] = $replacement;
                     $parts .= substr($value, $position, $match['offset'] - $position).$placeholder;
-                    $position = $match['offset'] + strlen($match['value']);
+                    $position = $match['offset'] + $match['length'];
                 }
                 $value = $parts.substr($value, $position);
                 if ($value !== $attribute->nodeValue) {
@@ -328,8 +327,24 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $textNodes = $xpath->query('//text()');
         if (false !== $textNodes) {
             foreach ($textNodes as $textNode) {
-                $updatedText = preg_replace_callback(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, static fn (array $match): string => $textReplacements[$match[0]] ?? $match[0], $textNode->nodeValue);
-                if (null !== $updatedText) {
+                $value = $textNode->nodeValue;
+                $matches = $this->getDwcTokenMatches($value, [], false, $encodedTrie, $escapedOpeners, 'text');
+                if (null === $matches) {
+                    continue;
+                }
+                $parts = [];
+                $position = 0;
+                foreach ($matches as $match) {
+                    $replacement = $textReplacements[$match['value']] ?? null;
+                    if (null === $replacement) {
+                        continue;
+                    }
+                    $parts[] = substr($value, $position, $match['offset'] - $position);
+                    $parts[] = $replacement;
+                    $position = $match['offset'] + $match['length'];
+                }
+                $updatedText = implode('', $parts).substr($value, $position);
+                if ($updatedText !== $value) {
                     $textNode->nodeValue = $updatedText;
                 }
             }
@@ -339,11 +354,13 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     }
 
     /**
+     * @param array<string, string> $escapedOpeners
+     *
      * @return array<string, array{content: string, filters: mixed}>
      */
-    private function findContentTokens(\DOMDocument $content, Lead $lead): array
+    private function findContentTokens(\DOMDocument $content, Lead $lead, array $escapedOpeners): array
     {
-        $source = $this->getTokenDiscoveryContent($content);
+        $source = $this->getTokenDiscoveryContent($content, escapedOpeners: $escapedOpeners);
         preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $source, $matches);
         if ([] === $matches[0]) {
             return [];
@@ -352,7 +369,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
         // Resolve complete encoded names first. Only unresolved encoded text may
         // fall back to a later opener, without rendering either slot twice.
-        preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens)), $fallback);
+        preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens), escapedOpeners: $escapedOpeners), $fallback);
         $unresolved = array_diff($fallback[0], $matches[0], array_keys($tokens));
         if ([] !== $unresolved) {
             $tokens += $this->dynamicContentHelper->findDwcTokens(implode(' ', $unresolved), $lead);
@@ -364,17 +381,29 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     /**
      * @param array<string, string>                                                   $encodedLookup
      * @param array{children: array<int, array<string, int>>, ends: array<int, true>} $encodedTrie
+     * @param array<string, string>                                                   $escapedOpeners
+     * @param 'attribute'|'literal'|'text'                                            $context
      *
-     * @return list<array{value: string, token: string, offset: int}>|null
+     * @return list<array{value: string, token: string, offset: int, length: int}>|null
      */
-    private function getDwcTokenMatches(string $value, array $encodedLookup, bool $recoverEncodedOpeners, array $encodedTrie): ?array
+    private function getDwcTokenMatches(string $value, array $encodedLookup, bool $recoverEncodedOpeners, array $encodedTrie, array $escapedOpeners = [], string $context = 'attribute'): ?array
     {
+        $logical = $this->getEscapedValueContext($value, $escapedOpeners);
+        if (null === $logical) {
+            return null;
+        }
+        $value = $logical['value'];
+        $pattern = match ($context) {
+            'text' => DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX,
+            'literal' => '/\{dwc=[^\r\n}]*\}/i',
+            default => '/\{dwc=[^\r\n}]*\}|%7Bdwc=[^}]*?%7D/i',
+        };
         $result = [];
         $offset = 0;
         $lowerValue = strtolower($value);
         while ($offset < strlen($value)) {
             // Constant size: slot names are looked up, never inserted into PCRE.
-            $matched = preg_match('/\{dwc=[^\r\n}]*\}|%7Bdwc=[^}]*?%7D/i', $value, $match, PREG_OFFSET_CAPTURE, $offset);
+            $matched = preg_match($pattern, $value, $match, PREG_OFFSET_CAPTURE, $offset);
             if (false === $matched) {
                 return null;
             }
@@ -383,6 +412,12 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             }
             [$raw, $start] = $match[0];
             $literal = str_starts_with($raw, '{');
+            if ($literal && isset($logical['escaped'][$start])) {
+                // An escaped opener owns the whole literal example, including
+                // nested raw openers. Never recover a token from inside it.
+                $offset = $start + strlen($raw);
+                continue;
+            }
             if (!$literal) {
                 // A known name can contain literal percent-closing text. Match
                 // its longest complete prefix before treating %7D as a delimiter.
@@ -399,7 +434,9 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                 }
             }
             $token = $literal ? $raw : ($encodedLookup[strtolower($raw)] ?? '{dwc='.str_ireplace('%7B', '{', substr($raw, strlen('%7Bdwc='), -strlen('%7D'))).'}');
-            $result[] = ['value' => $raw, 'token' => $token, 'offset' => $start];
+            $protectedStart = $this->getProtectedOffset($start, $logical['offsets']);
+            $protectedEnd = $this->getProtectedOffset($start + strlen($raw), $logical['offsets']);
+            $result[] = ['value' => $raw, 'token' => $token, 'offset' => $protectedStart, 'length' => $protectedEnd - $protectedStart];
             $offset = $start + strlen($raw);
         }
 
@@ -451,9 +488,10 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @param list<string> $resolvedTokens
+     * @param list<string>          $resolvedTokens
+     * @param array<string, string> $escapedOpeners
      */
-    private function getTokenDiscoveryContent(\DOMDocument $content, bool $recoverEncodedOpeners = false, array $resolvedTokens = []): string
+    private function getTokenDiscoveryContent(\DOMDocument $content, bool $recoverEncodedOpeners = false, array $resolvedTokens = [], array $escapedOpeners = []): string
     {
         // Scan actual text/attributes independently; never join their values.
         $xpath = new \DOMXPath($content);
@@ -469,15 +507,17 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             $encodedLookup[strtolower(str_replace(['{', '}'], ['%7B', '%7D'], $token))] ??= $token;
         }
         $knownLookup = $encodedLookup;
+        $emptyTrie = $this->buildEncodedTokenTrie([]);
         if (!$recoverEncodedOpeners) {
             // Literal occurrences establish exact names before encoded discovery,
             // including percent sequences that are part of the name itself.
             foreach ($nodes as $node) {
-                $matched = preg_match_all('/\{dwc=[^\r\n}]*\}/i', $node->nodeValue, $literalTokens);
-                if (false === $matched) {
+                $literalTokens = $this->getDwcTokenMatches($node->nodeValue, [], false, $emptyTrie, $escapedOpeners, 'literal');
+                if (null === $literalTokens) {
                     return '';
                 }
-                foreach ($literalTokens[0] as $token) {
+                foreach ($literalTokens as $match) {
+                    $token = $match['token'];
                     $knownLookup[strtolower(str_replace(['{', '}'], ['%7B', '%7D'], $token))] ??= $token;
                 }
             }
@@ -487,17 +527,19 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             if (!$node instanceof \DOMAttr) {
                 // Text replacement only expands literal tokens. Encoded text is
                 // displayed unchanged and must not render/count hidden content.
-                if (false === preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $node->nodeValue, $literalMatches)) {
+                $literalMatches = $this->getDwcTokenMatches($node->nodeValue, [], false, $emptyTrie, $escapedOpeners, 'text');
+                if (null === $literalMatches) {
                     return '';
                 }
-                foreach ($literalMatches[0] as $token) {
+                foreach ($literalMatches as $match) {
+                    $token = $match['token'];
                     if (!isset($resolvedLookup[$token])) {
                         $tokens[] = $token;
                     }
                 }
                 continue;
             }
-            $matches = $this->getDwcTokenMatches($node->nodeValue, $knownLookup, $recoverEncodedOpeners, $encodedTrie);
+            $matches = $this->getDwcTokenMatches($node->nodeValue, $knownLookup, $recoverEncodedOpeners, $encodedTrie, $escapedOpeners);
             if (null === $matches) {
                 return '';
             }
@@ -513,45 +555,70 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
     /**
      * @param array<string, string> $escapedOpeners
+     *
+     * @return array{value: string, escaped: array<int, true>, offsets: list<array{logical: int, delta: int}>}|null
      */
-    private function restoreEscapedOpenersWithinRealTokens(\DOMDocument $document, array $escapedOpeners): void
+    private function getEscapedValueContext(string $value, array $escapedOpeners): ?array
     {
         if ([] === $escapedOpeners) {
-            return;
+            return ['value' => $value, 'escaped' => [], 'offsets' => []];
         }
-        $nodes = (new \DOMXPath($document))->query('//text() | //@*');
-        if (false === $nodes) {
-            return;
+        if (false === preg_match_all('/MAUTIC_DWC_OPAQUE_\d+_escaped_\d+__/', $value, $markers, PREG_OFFSET_CAPTURE)) {
+            return null;
         }
-        foreach ($nodes as $node) {
-            // Decide within each actual value, never across markup or nodes.
-            // An unescaped opener owns its complete name; an escaped opener
-            // outside that token remains a literal example until final output.
-            $pattern = $node instanceof \DOMAttr ? '/\{dwc=[^\r\n}]*\}|%7Bdwc=[^}]*?%7D/i'
-                : DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX;
-            $updated = preg_replace_callback($pattern,
-                static fn (array $token): string => preg_replace_callback('/MAUTIC_DWC_OPAQUE_\d+_escaped_\d+__/',
-                    static fn (array $marker): string => isset($escapedOpeners[$marker[0]]) ? '{' : $marker[0], $token[0]) ?? $token[0], $node->nodeValue);
-            if (null === $updated || $updated === $node->nodeValue) {
+        $parts = [];
+        $escaped = [];
+        $offsets = [];
+        $position = 0;
+        $logicalLength = 0;
+        foreach ($markers[0] as [$marker, $start]) {
+            if (!isset($escapedOpeners[$marker])) {
                 continue;
             }
-            if ($node instanceof \DOMAttr) {
-                while ($node->firstChild) {
-                    $node->removeChild($node->firstChild);
-                }
-                $node->appendChild($document->createTextNode($updated));
+            $part = substr($value, $position, $start - $position);
+            $parts[] = $part;
+            $logicalLength += strlen($part);
+            $escaped[$logicalLength] = true;
+            $parts[] = '{';
+            ++$logicalLength;
+            $position = $start + strlen($marker);
+            $offsets[] = ['logical' => $logicalLength, 'delta' => $position - $logicalLength];
+        }
+        if ([] === $offsets) {
+            return ['value' => $value, 'escaped' => [], 'offsets' => []];
+        }
+        $parts[] = substr($value, $position);
+
+        return ['value' => implode('', $parts), 'escaped' => $escaped, 'offsets' => $offsets];
+    }
+
+    /**
+     * @param list<array{logical: int, delta: int}> $offsets
+     */
+    private function getProtectedOffset(int $position, array $offsets): int
+    {
+        $low = 0;
+        $high = count($offsets) - 1;
+        $delta = 0;
+        while ($low <= $high) {
+            $middle = intdiv($low + $high, 2);
+            if ($offsets[$middle]['logical'] <= $position) {
+                $delta = $offsets[$middle]['delta'];
+                $low = $middle + 1;
             } else {
-                $node->nodeValue = $updated;
+                $high = $middle - 1;
             }
         }
+
+        return $position + $delta;
     }
 
     /**
      * @param array<string, string> $escapedOpeners
      */
-    private function protectEscapedDwcOpeners(string $content, string $prefix, array &$escapedOpeners): ?string
+    private function protectEscapedOpeningBraces(string $content, string $prefix, array &$escapedOpeners): ?string
     {
-        return preg_replace_callback('/&(?:\#[xX][0-9a-f]+;?|\#[0-9]+;?|[a-z][a-z0-9]+;)(?=dwc=)/i',
+        return preg_replace_callback('/&(?:\#[xX][0-9a-f]+;?|\#[0-9]+;?|[a-z][a-z0-9]+;)/i',
             static function (array $match) use ($prefix, &$escapedOpeners): string {
                 $entity = $match[0];
                 $decoded = html_entity_decode($entity.(str_ends_with($entity, ';') ? '' : ';'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
