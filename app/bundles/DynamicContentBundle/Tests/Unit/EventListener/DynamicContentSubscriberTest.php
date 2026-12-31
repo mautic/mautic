@@ -798,6 +798,52 @@ HTML;
         $this->assertSame(['known'], $rendered, 'Recovery must not render a phantom slot absent from the original values');
     }
 
+    public function testThousandsOfResolvedSlotsDoNotGrowTheMatcherPattern(): void
+    {
+        $tokens = [];
+        for ($i = 0; $i < 3000; ++$i) {
+            $tokens['{dwc=slot_'.$i.'}'] = ['content' => 'https://example.invalid/'.$i, 'filters' => []];
+        }
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturn($tokens);
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<a href="{dwc=slot_2999}">link</a>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $content): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($content, LIBXML_NOERROR);
+            self::assertSame('https://example.invalid/2999', $dom->getElementsByTagName('a')->item(0)->getAttribute('href'));
+        });
+        $this->subscriber->decodeTokens($event);
+    }
+
+    public function testMatchingFailureLeavesTheOriginalAttributeValue(): void
+    {
+        $calls = 0;
+        $originalLimit = ini_get('pcre.backtrack_limit');
+        $this->dynamicContentHelper->method('findDwcTokens')->willReturnCallback(static function () use (&$calls): array {
+            if (1 === ++$calls) {
+                return [];
+            }
+            ini_set('pcre.backtrack_limit', '1');
+
+            return ['{dwc=one}' => ['content' => 'https://example.invalid/one', 'filters' => []]];
+        });
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<a href="%7Bdwc=broken%7Bdwc=one%7D">link</a>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $content): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($content, LIBXML_NOERROR);
+            self::assertSame('%7Bdwc=broken%7Bdwc=one%7D', $dom->getElementsByTagName('a')->item(0)->getAttribute('href'));
+        });
+        try {
+            $this->subscriber->decodeTokens($event);
+            $this->assertSame(2, $calls);
+        } finally {
+            ini_set('pcre.backtrack_limit', $originalLimit);
+        }
+    }
+
     public static function discoveryOnlyTokens(): iterable
     {
         yield 'incomplete encoded opener cannot cross elements' => ['<a href="%7Bdwc=broken">broken</a><a id="target" href="{dwc=link}">link</a><span title="tail%7D"></span>', null];

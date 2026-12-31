@@ -214,9 +214,14 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         // content cannot be parsed again or collide with a restored attribute.
         $opaqueReplacements = [];
         $collisionContent = $content.implode('', $result);
-        // Prefer complete known encoded names before recovering from an
-        // incomplete opener. A valid name may itself contain opener-like text.
-        $attributePattern = $this->getDwcTokenPattern(array_keys($result));
+        $attributeReplacements = [];
+        $encodedLookup = [];
+        foreach ($result as $token => $replacement) {
+            $encoded = str_replace(['{', '}'], ['%7B', '%7D'], $token);
+            $attributeReplacements[strtolower($token)] ??= $replacement;
+            $attributeReplacements[strtolower($encoded)] ??= $replacement;
+            $encodedLookup[strtolower($encoded)] ??= $token;
+        }
         $attributes = $xpath->query('//@*');
         if (false !== $attributes) {
             foreach ($attributes as $attribute) {
@@ -224,25 +229,24 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                     continue;
                 }
                 $value = $attribute->nodeValue;
-                $value = preg_replace_callback(
-                    $attributePattern,
-                    function (array $match) use ($result, &$collisionContent, &$opaqueReplacements): string {
-                        foreach ($result as $token => $replacement) {
-                            $encodedToken = str_replace(['{', '}'], ['%7B', '%7D'], $token);
-                            if (0 !== strcasecmp($match[0], $token) && 0 !== strcasecmp($match[0], $encodedToken)) {
-                                continue;
-                            }
-                            $placeholder = $this->getOpaquePlaceholder('attribute', $collisionContent, $replacement, count($opaqueReplacements));
-                            $opaqueReplacements[$placeholder] = htmlspecialchars(strip_tags($replacement), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
-                            $collisionContent .= $placeholder;
-
-                            return $placeholder;
-                        }
-
-                        return $match[0];
-                    },
-                    $value
-                );
+                $matches = $this->getDwcTokenMatches($value, $encodedLookup, true);
+                if (null === $matches) {
+                    continue;
+                }
+                $parts = '';
+                $position = 0;
+                foreach ($matches as $match) {
+                    $replacement = $attributeReplacements[strtolower($match['value'])] ?? null;
+                    if (null === $replacement) {
+                        continue;
+                    }
+                    $placeholder = $this->getOpaquePlaceholder('attribute', $collisionContent, $replacement, count($opaqueReplacements));
+                    $opaqueReplacements[$placeholder] = htmlspecialchars(strip_tags($replacement), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+                    $collisionContent .= $placeholder;
+                    $parts .= substr($value, $position, $match['offset'] - $position).$placeholder;
+                    $position = $match['offset'] + strlen($match['value']);
+                }
+                $value = $parts.substr($value, $position);
                 if ($value !== $attribute->nodeValue) {
                     // Mutate the existing attribute rather than looking it up by
                     // local name, which can address a different SVG namespace.
@@ -264,7 +268,10 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $textNodes = $xpath->query('//text()');
         if (false !== $textNodes) {
             foreach ($textNodes as $textNode) {
-                $textNode->nodeValue = preg_replace_callback(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, static fn (array $match): string => $textReplacements[$match[0]] ?? $match[0], $textNode->nodeValue);
+                $updatedText = preg_replace_callback(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, static fn (array $match): string => $textReplacements[$match[0]] ?? $match[0], $textNode->nodeValue);
+                if (null !== $updatedText) {
+                    $textNode->nodeValue = $updatedText;
+                }
             }
         }
 
@@ -298,18 +305,38 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @param list<string> $knownTokens
+     * @param array<string, string> $encodedLookup
+     *
+     * @return list<array{value: string, token: string, offset: int}>|null
      */
-    private function getDwcTokenPattern(array $knownTokens, bool $recoverEncodedOpeners = true): string
+    private function getDwcTokenMatches(string $value, array $encodedLookup, bool $recoverEncodedOpeners): ?array
     {
-        $encodedTokens = array_map(static fn (string $token): string => str_replace(['{', '}'], ['%7B', '%7D'], $token), $knownTokens);
-        usort($encodedTokens, static fn (string $left, string $right): int => strlen($right) <=> strlen($left));
-        $encodedPatterns = array_map(static fn (string $token): string => preg_quote($token, '/'), $encodedTokens);
-        $prefix = [] !== $encodedPatterns ? implode('|', $encodedPatterns).'|' : '';
+        $result = [];
+        $offset = 0;
+        while ($offset < strlen($value)) {
+            // Constant size: slot names are looked up, never inserted into PCRE.
+            $matched = preg_match('/\{dwc=[^}]*\}|%7Bdwc=[^}]*?%7D/i', $value, $match, PREG_OFFSET_CAPTURE, $offset);
+            if (false === $matched) {
+                return null;
+            }
+            if (0 === $matched) {
+                break;
+            }
+            [$raw, $start] = $match[0];
+            $literal = str_starts_with($raw, '{');
+            if (!$literal && $recoverEncodedOpeners && !isset($encodedLookup[strtolower($raw)])) {
+                $inner = substr($raw, strlen('%7Bdwc='));
+                if (false !== stripos($inner, '%7Bdwc=') || false !== stripos($inner, '{dwc=')) {
+                    $offset = $start + strlen('%7Bdwc=');
+                    continue;
+                }
+            }
+            $token = $literal ? $raw : '{dwc='.str_ireplace('%7B', '{', substr($raw, strlen('%7Bdwc='), -strlen('%7D'))).'}';
+            $result[] = ['value' => $raw, 'token' => $token, 'offset' => $start];
+            $offset = $start + strlen($raw);
+        }
 
-        return '/'.$prefix.($recoverEncodedOpeners
-            ? '\{dwc=([^}]*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D'
-            : '\{dwc=([^}]*)\}|%7Bdwc=([^}]*?)%7D').'/i';
+        return $result;
     }
 
     /**
@@ -317,8 +344,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
      */
     private function getTokenDiscoveryContent(string $content, bool $recoverEncodedOpeners = false, array $resolvedTokens = []): string
     {
-        // Discover each actual text/attribute value independently: an incomplete
-        // opener cannot consume markup or a complete token in another node.
+        // Scan actual text/attributes independently; never join their values.
         $fragment = (new HTML5(['disable_html_ns' => true]))->loadHTMLFragment($content);
         $xpath = new \DOMXPath($fragment->ownerDocument);
         $nodes = $xpath->query('.//text() | .//@*', $fragment);
@@ -326,24 +352,19 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         if (false === $nodes) {
             return '';
         }
-        $pattern = $this->getDwcTokenPattern($resolvedTokens, $recoverEncodedOpeners);
+        $encodedLookup = [];
+        foreach ($resolvedTokens as $token) {
+            $encodedLookup[strtolower(str_replace(['{', '}'], ['%7B', '%7D'], $token))] ??= $token;
+        }
         foreach ($nodes as $node) {
-            preg_match_all($pattern, $node->nodeValue, $matches, PREG_SET_ORDER);
+            $matches = $this->getDwcTokenMatches($node->nodeValue, $encodedLookup, $recoverEncodedOpeners);
+            if (null === $matches) {
+                return '';
+            }
             foreach ($matches as $match) {
-                $resolved = false;
-                foreach ($resolvedTokens as $token) {
-                    if (0 === strcasecmp($match[0], str_replace(['{', '}'], ['%7B', '%7D'], $token))) {
-                        $resolved = true;
-                        break;
-                    }
+                if (!isset($encodedLookup[strtolower($match['value'])])) {
+                    $tokens[] = $match['token'];
                 }
-                if ($resolved) {
-                    // Consume the original span without deleting it or joining
-                    // surrounding text into a token that was never present.
-                    continue;
-                }
-                // Literal names retain their percent escapes byte-for-byte.
-                $tokens[] = str_starts_with($match[0], '{') ? $match[0] : '{dwc='.str_ireplace('%7B', '{', $match[2]).'}';
             }
         }
 
