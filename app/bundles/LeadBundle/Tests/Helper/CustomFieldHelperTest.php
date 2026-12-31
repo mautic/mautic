@@ -342,6 +342,20 @@ final class CustomFieldHelperTest extends TestCase
         }
     }
 
+    public function testOrdinalRecognitionDoesNotRewriteRelativeAmounts(): void
+    {
+        $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousTimezone = $property->getValue();
+        $property->setValue(null, 'UTC');
+        try {
+            foreach (['+2025001 seconds' => '13:00:01', '2025001 seconds' => '13:00:01', '-2025001 seconds' => '15:59:59'] as $relative => $expected) {
+                $this->assertSame($expected, CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025-01-01 02:30 '.$relative), $relative);
+            }
+        } finally {
+            $property->setValue(null, $previousTimezone);
+        }
+    }
+
     public function testPaddedTimeValuesAreNormalizedBeforeParsing(): void
     {
         $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');

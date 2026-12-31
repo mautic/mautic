@@ -112,12 +112,22 @@ final class CustomFieldHelper
                     $year = (int) $ordinal[1][0];
                     $day = (int) $ordinal[2][0];
                     $daysInYear = checkdate(2, 29, $year) ? 366 : 365;
-                    if ($year < 1 || $day < 1 || $day > $daysInYear) {
+                    if ($year < 1 || $day < 1) {
                         return null;
                     }
                     $date = (new \DateTimeImmutable($ordinal[1][0].'-01-01', new \DateTimeZone('UTC')))->add(new \DateInterval('P'.($day - 1).'D'));
-                    $value = substr($value, 0, $ordinal[0][1]).$date->format('Y-m-d').substr($value, $ordinal[0][1] + strlen($ordinal[0][0]));
-                    $parsed = date_parse($value);
+                    $candidate = substr($value, 0, $ordinal[0][1]).$date->format('Y-m-d').substr($value, $ordinal[0][1] + strlen($ordinal[0][0]));
+                    $candidateParsed = date_parse($candidate);
+                    // A numeric relative amount can resemble year+ordinal and
+                    // coincide with the date elsewhere in the input. Rewriting
+                    // a date must preserve the complete relative specification.
+                    if (0 === $candidateParsed['error_count'] && ($candidateParsed['relative'] ?? []) === ($parsed['relative'] ?? [])) {
+                        if ($day > $daysInYear) {
+                            return null;
+                        }
+                        $value = $candidate;
+                        $parsed = $candidateParsed;
+                    }
                 }
                 if ($parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
