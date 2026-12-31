@@ -33,6 +33,8 @@ final class UploadValidatorTest extends ConstraintValidatorTestCase
 
         // The first four entries are [Content_Types].xml, _rels/.rels and two docProps files.
         yield 'workbook' => ['office.xlsx', $xlsx, true];
+        // The same workbook written to a non-seekable stream, with sizes in data descriptors.
+        yield 'streamed workbook' => ['streamed.xlsx', $xlsx, true];
         yield 'document' => ['office.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', true];
         yield 'presentation' => ['office.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', true];
         yield 'renamed ZIP' => ['archive.xlsx', $xlsx, false];
