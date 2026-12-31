@@ -2,21 +2,36 @@
 
 namespace Mautic\CoreBundle\Controller;
 
+use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Validator\Exception\ValidationException;
 use Mautic\ApiBundle\Helper\RequestHelper;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotAcceptableHttpException;
+use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
 use Symfony\Component\HttpKernel\Log\DebugLoggerInterface;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 final class ExceptionController extends CommonController
 {
+    private RequestStack $requestStack;
+
+    #[Required]
+    public function autowireExceptionController(
+        RequestStack $requestStack,
+    ): void {
+        $this->requestStack = $requestStack;
+    }
+
     public function showAction(Request $request, \Throwable $exception, ThemeHelper $themeHelper, ?DebugLoggerInterface $logger = null): JsonResponse|Response
     {
         $rejectedFields = $exception instanceof ValidationException ? $this->getMessagesByField($exception->getConstraintViolationList()) : [];
+        $formatMessage  = $this->getFormatMessage($exception);
         $exception      = FlattenException::createFromThrowable($exception, $exception->getCode(), $request->headers->all());
         $class          = $exception->getClass();
         $currentContent = $this->getAndCleanOutputBuffering((int) $request->headers->get('X-Php-Ob-Level', -1));
@@ -41,16 +56,14 @@ final class ExceptionController extends CommonController
                 || [] !== $rejectedFields
                 || str_contains($class, 'UnexpectedValueException')
                 || str_contains($class, 'NotFoundHttpException')
-                || str_contains($class, 'AccessDeniedHttpException')
-                || str_contains($class, 'UnsupportedMediaTypeHttpException')
-                || str_contains($class, 'NotAcceptableHttpException');
+                || str_contains($class, 'AccessDeniedHttpException');
 
-            $message   = $allowRealMessage
+            $message   = $formatMessage ?? ($allowRealMessage
                 ? $exception->getMessage()
                 : $this->translator->trans(
                     'mautic.core.error.generic',
                     ['%code%' => $code]
-                );
+                ));
             $dataArray = [
                 'errors' => [
                     [
@@ -120,6 +133,32 @@ final class ExceptionController extends CommonController
                 'responseCode'    => $code,
             ]
         );
+    }
+
+    /**
+     * Returns the message for a request whose format, or the format it asks for, is not supported in the v2 API. The
+     * message of API Platform repeats the header of the request, which may not be valid in JSON.
+     */
+    private function getFormatMessage(\Throwable $exception): ?string
+    {
+        $operation = $this->requestStack->getParentRequest()?->attributes->get('_api_operation');
+        if (!$operation instanceof HttpOperation) {
+            return null;
+        }
+
+        return match (true) {
+            $exception instanceof UnsupportedMediaTypeHttpException => $this->translator->trans('mautic.core.error.unsupported_media_type', ['%formats%' => $this->getMimeTypes($operation->getInputFormats())]),
+            $exception instanceof NotAcceptableHttpException        => $this->translator->trans('mautic.core.error.not_acceptable', ['%formats%' => $this->getMimeTypes($operation->getOutputFormats())]),
+            default                                                 => null,
+        };
+    }
+
+    /**
+     * @param array<int|string, string|string[]>|null $formats
+     */
+    private function getMimeTypes(?array $formats): string
+    {
+        return implode(', ', array_merge(...array_map(static fn (array|string $mimeTypes): array => (array) $mimeTypes, array_values($formats ?? []))));
     }
 
     /**
