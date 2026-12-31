@@ -15,6 +15,7 @@ use Mautic\FormBundle\Entity\SubmissionRepository;
 use Mautic\FormBundle\Model\SubmissionModel;
 use Mautic\FormBundle\Tests\FormTestHelperTrait;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyChangeLog;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\RoleRepository;
@@ -897,6 +898,59 @@ final class SubmissionFunctionalTest extends MauticMysqlTestCase
         // Cleanup:
         $this->client->request(Request::METHOD_DELETE, "/api/forms/{$form->getId()}/delete");
         $this->assertResponseIsSuccessful();
+    }
+
+    /**
+     * The points are given with a second save of the contact in the same request.
+     */
+    public function testFormWithACompanyAndPointsAddsOneCompanyHistoryEntry(): void
+    {
+        $form = $this->createFormViaApi([
+            'name'       => 'Submission test form',
+            'formType'   => 'standalone',
+            'fields'     => [
+                [
+                    'label'        => 'Email',
+                    'type'         => 'email',
+                    'alias'        => 'email',
+                    'mappedObject' => 'contact',
+                    'mappedField'  => 'email',
+                ],
+                [
+                    'label'        => 'Company',
+                    'type'         => 'text',
+                    'alias'        => 'company',
+                    'mappedObject' => 'company',
+                    'mappedField'  => 'companyname',
+                ],
+                [
+                    'label' => 'Submit',
+                    'type'  => 'button',
+                ],
+            ],
+            'actions'    => [
+                [
+                    'name'       => 'Give points',
+                    'type'       => 'lead.pointschange',
+                    'properties' => ['operator' => 'plus', 'points' => 5],
+                ],
+            ],
+            'postAction' => 'return',
+        ]);
+
+        $crawler  = $this->client->request(Request::METHOD_GET, "/form/{$form['id']}");
+        $htmlForm = $crawler->filter('form[id=mauticform_submissiontestform]')->form();
+        $htmlForm->setValues([
+            'mauticform[email]'   => 'leeloo@fifth.element',
+            'mauticform[company]' => 'Acquia',
+        ]);
+        $this->client->submit($htmlForm);
+        $this->assertResponseIsSuccessful();
+
+        $contact = $this->em->getRepository(Submission::class)->findOneBy(['form' => $form['id']])->getLead();
+        $this->assertInstanceOf(\Mautic\LeadBundle\Entity\Lead::class, $contact);
+        $this->assertSame(5, $contact->getPoints());
+        $this->assertSame(1, $this->em->getRepository(CompanyChangeLog::class)->count(['lead' => $contact->getId()]));
     }
 
     public function testSendSubmissionWhenFieldHaveMysqlReservedWords(): void
