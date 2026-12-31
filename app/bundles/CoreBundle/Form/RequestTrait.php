@@ -120,7 +120,7 @@ trait RequestTrait
                 case PublishDownDateType::class:
                     // Prevent zero based date placeholders
                     if (TimeType::class === $type::class) {
-                        $normalizedTime = is_string($params[$name]) ? CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $params[$name]) : null;
+                        $normalizedTime = CustomFieldHelper::normalizeExplicitTimeValue($params[$name]);
                         if (null === $normalizedTime) {
                             unset($params[$name]);
                         } else {
@@ -197,7 +197,7 @@ trait RequestTrait
                 // Prevent zero based date placeholders
                 if ('time' === $leadField['type']) {
                     $value = $fieldData[$leadField['alias']];
-                    $normalizedTime = is_string($value) ? CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value) : null;
+                    $normalizedTime = CustomFieldHelper::normalizeExplicitTimeValue($value);
                     if (null === $normalizedTime) {
                         unset($fieldData[$leadField['alias']]);
                     } else {

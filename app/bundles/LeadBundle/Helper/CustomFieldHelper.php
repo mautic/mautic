@@ -166,6 +166,29 @@ final class CustomFieldHelper
     }
 
     /**
+     * Request/bulk updates require an actual clock or relative clock component;
+     * calendar-only input must not imply midnight and erase an existing time.
+     */
+    public static function normalizeExplicitTimeValue(mixed $value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $parts = date_parse($value);
+        $relativeClock = array_intersect_key($parts['relative'] ?? [], array_flip(['hour', 'minute', 'second']));
+        // Timelib also supplies zero clock components for calendar-only words
+        // such as tomorrow. A zero clock needs an explicit lexical marker.
+        $hasClock = false !== $parts['hour'] && ($parts['hour'] || $parts['minute'] || $parts['second'] || $parts['fraction']
+            || preg_match('/(?<![\d:+-])\d{1,2}:\d{2}|\b(?:midnight|(?:12|0)\s*a\.?m\.?)\b|(?:^|[T\s])0{2}(?:0{2}){0,2}(?=$|[Z+\s]|-\d{4}\b)/i', $value));
+        if (!$hasClock && !array_filter($relativeClock)) {
+            return null;
+        }
+        $normalized = self::fieldValueTransformer(['type' => 'time'], $value);
+
+        return is_string($normalized) ? $normalized : null;
+    }
+
+    /**
      * Transform all fields values.
      *
      * @param mixed[] $fields

@@ -237,6 +237,14 @@ final class RequestTraitTest extends \PHPUnit\Framework\TestCase
         yield ['2025-02-31 10:30:00', null];
         yield ['2025-366, 02:30', null];
         yield ['2025-089, 02:30', '02:30:00'];
+        yield ['tomorrow', null];
+        yield ['today', null];
+        yield ['tomorrow +00:00', null];
+        yield ['tomorrow 00:00', '00:00:00'];
+        yield ['midnight', '00:00:00'];
+        yield ['12am', '00:00:00'];
+        yield ['0000', '00:00:00'];
+        yield ['2025-03-30', null];
     }
 
     #[DataProvider('midnightTimeProvider')]

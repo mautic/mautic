@@ -524,6 +524,55 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         yield 'invalid local date' => ['2025-02-31 12:00:00'];
     }
 
+    #[DataProvider('bulkTimeReplacements')]
+    public function testOverwriteWithBlankCannotTurnRejectedTimeIntoAClear(mixed $value, string $expected, int $updates): void
+    {
+        $lead = new Lead();
+        $lead->setFields(['core' => ['custom_time' => ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00']]]);
+        $this->leadModel->setFieldValues($lead, ['custom_time' => $value], true, false);
+        $this->assertSame($expected, $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    #[DataProvider('bulkTimeReplacements')]
+    public function testBulkTimeReplacementSkipsRejectedValuesAndReportsOnlyRealUpdates(mixed $value, string $expected, int $updates): void
+    {
+        $field = new LeadField();
+        $field->setAlias('custom_time');
+        $field->setType('time');
+        $field->setObject('lead');
+        $field->setIsPublished(true);
+        $repository = $this->createMock(\Mautic\LeadBundle\Entity\LeadFieldRepository::class);
+        $repository->method('findOneBy')->willReturn($field);
+        $replace = new \Mautic\LeadBundle\Field\CustomFieldFindReplace($this->createStub(\Mautic\LeadBundle\Field\FieldList::class), $repository);
+        $lead = new Lead();
+        $lead->setFields(['core' => ['custom_time' => ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00']]]);
+        $calls = 0;
+        $updated = $replace->replace(
+            new \Mautic\LeadBundle\Field\DTO\CustomFieldFindReplaceCriteria('lead', 'custom_time', '12:00:00', $value),
+            [$lead],
+            function (Lead $entity, array $values) use (&$calls): void {
+                ++$calls;
+                $this->leadModel->setFieldValues($entity, $values, true, false);
+            },
+        );
+        $this->assertSame($updates, $calls);
+        $this->assertCount($updates, $updated);
+        $this->assertSame($expected, $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    /** @return iterable<array{mixed, string, int}> */
+    public static function bulkTimeReplacements(): iterable
+    {
+        yield ['24:00:00', '12:00:00', 0];
+        yield ['tomorrow', '12:00:00', 0];
+        yield [[], '12:00:00', 0];
+        yield ['', '', 1];
+        yield [null, '', 1];
+        yield ['00:30', '00:30:00', 1];
+        yield ['00:00:00', '00:00:00', 1];
+        yield ['12:00', '12:00:00', 0];
+    }
+
     public function testSetFieldValuesWithStage(): void
     {
         $lead = new Lead();
