@@ -155,7 +155,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $tokens = $this->dynamicContentHelper->findDwcTokens($this->getTokenDiscoveryContent($content), $lead);
+        $tokens = $this->findContentTokens($content, $lead, resolveEmpty: true);
 
         // replace slots
         $dom = new \DOMDocument('1.0', 'utf-8');
@@ -179,12 +179,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
             // Discover tokens introduced only by this slot, including URL-encoded
             // braces, without resolving already discovered tokens a second time.
-            $slotTokenSource = $this->getTokenDiscoveryContent($slotContent);
-            preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $slotTokenSource, $slotTokens);
-            $undiscoveredTokens = array_diff($slotTokens[0], array_keys($tokens));
-            if ([] !== $undiscoveredTokens) {
-                $tokens += $this->dynamicContentHelper->findDwcTokens(implode(' ', $undiscoveredTokens), $lead);
-            }
+            $tokens = $this->findContentTokens($slotContent, $lead, $tokens);
 
             $newnode = $dom->createDocumentFragment();
             if ([] !== $tokens) {
@@ -279,7 +274,36 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $event->setContent(strtr($dom->saveHTML(), $opaqueReplacements));
     }
 
-    private function getTokenDiscoveryContent(string $content): string
+    /**
+     * @param array<string, array{content: string, filters: mixed}> $knownTokens
+     *
+     * @return array<string, array{content: string, filters: mixed}>
+     */
+    private function findContentTokens(string $content, Lead $lead, array $knownTokens = [], bool $resolveEmpty = false): array
+    {
+        $source = $this->getTokenDiscoveryContent($content);
+        preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $source, $matches);
+        $pending = array_diff($matches[0], array_keys($knownTokens));
+        $tokens = $knownTokens;
+        if ($resolveEmpty || [] !== $pending) {
+            $tokens += $this->dynamicContentHelper->findDwcTokens(implode(' ', $pending), $lead);
+        }
+
+        // Resolve complete encoded names first. Only unresolved encoded text may
+        // fall back to a later opener, without rendering either slot twice.
+        $encodedTokens = array_map(static fn (string $token): string => str_replace(['{', '}'], ['%7B', '%7D'], $token), array_keys($tokens));
+        usort($encodedTokens, static fn (string $left, string $right): int => strlen($right) <=> strlen($left));
+        $remaining = str_ireplace($encodedTokens, '', $content);
+        preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $this->getTokenDiscoveryContent($remaining, recoverEncodedOpeners: true), $fallback);
+        $unresolved = array_diff($fallback[0], $matches[0], array_keys($tokens));
+        if ([] !== $unresolved) {
+            $tokens += $this->dynamicContentHelper->findDwcTokens(implode(' ', $unresolved), $lead);
+        }
+
+        return $tokens;
+    }
+
+    private function getTokenDiscoveryContent(string $content, bool $recoverEncodedOpeners = false): string
     {
         // Discover each actual text/attribute value independently: an incomplete
         // opener cannot consume markup or a complete token in another node.
@@ -291,10 +315,13 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             return '';
         }
         foreach ($nodes as $node) {
-            preg_match_all('/\{dwc=([^}]*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D/i', $node->nodeValue, $matches, PREG_SET_ORDER);
+            $pattern = $recoverEncodedOpeners
+                ? '/\{dwc=([^}]*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D/i'
+                : '/\{dwc=([^}]*)\}|%7Bdwc=([^}]*?)%7D/i';
+            preg_match_all($pattern, $node->nodeValue, $matches, PREG_SET_ORDER);
             foreach ($matches as $match) {
                 // Literal names retain their percent escapes byte-for-byte.
-                $tokens[] = str_starts_with($match[0], '{') ? $match[0] : '{dwc='.$match[2].'}';
+                $tokens[] = str_starts_with($match[0], '{') ? $match[0] : '{dwc='.str_ireplace('%7B', '{', $match[2]).'}';
             }
         }
 

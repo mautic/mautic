@@ -704,7 +704,7 @@ HTML;
         $dwc = new DynamicContent();
         $dwc->setSlotName($slotName);
         $dwc->setIsCampaignBased(false);
-        $helper->method('getDwcsBySlotName')->with($slotName)->willReturn([$dwc]);
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static fn (string $name): array => $name === $slotName ? [$dwc] : []);
         $helper->method('getDynamicContentSlotForLead')->with($slotName)->willReturn('<b>https://example.com/?a=1&b=2</b>');
         $helper->method('getDynamicContentForLead')->willReturn($slotContent ?? '');
         $subscriber = new DynamicContentSubscriber(
@@ -773,6 +773,8 @@ HTML;
         yield 'literal opening brace remains part of slot name' => ['<a href="{dwc=link{archive}">link</a>', null, 'link{archive'];
         yield 'literal name retains encoded opener text' => ['<a href="{dwc=link%7Bdwc=archive}">link</a>', null, 'link%7Bdwc=archive'];
         yield 'literal name retains encoded brace text' => ['<a href="{dwc=link%7Darchive}">link</a>', null, 'link%7Darchive'];
+        yield 'complete nested encoded name is the only occurrence' => ['<a href="%7Bdwc=archive%7Bdwc=link%7D">link</a>', null, 'archive{dwc=link'];
+        yield 'unknown complete encoded name falls back to inner token' => ['<a href="%7Bdwc=broken%7Bdwc=link%7D">link</a>', null, 'link', '%7Bdwc=brokenhttps://example.com/?a=1&b=2'];
         yield 'encoded token is the only page occurrence' => ['<a href="%7Bdwc=link%7D">link</a>', null];
         yield 'literal token exists only in inserted slot' => ['<div data-slot="dwc" data-param-slot-name="slot"></div>', '<a href="{dwc=link}">link</a>'];
         yield 'encoded token exists only in inserted slot' => ['<div data-slot="dwc" data-param-slot-name="slot"></div>', '<a href="%7bdwc=link%7d">link</a>'];
