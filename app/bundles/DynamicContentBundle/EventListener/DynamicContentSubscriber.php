@@ -251,6 +251,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             }
         }
 
+        $this->restoreEscapedOpenersWithinRealTokens($dom, $escapedOpeners);
         $content = $dom->saveHTML();
         $tokens = $this->findContentTokens($dom, $lead);
         if ([] === $tokens) {
@@ -508,6 +509,41 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         }
 
         return implode(' ', array_unique($tokens));
+    }
+
+    /**
+     * @param array<string, string> $escapedOpeners
+     */
+    private function restoreEscapedOpenersWithinRealTokens(\DOMDocument $document, array $escapedOpeners): void
+    {
+        if ([] === $escapedOpeners) {
+            return;
+        }
+        $nodes = (new \DOMXPath($document))->query('//text() | //@*');
+        if (false === $nodes) {
+            return;
+        }
+        foreach ($nodes as $node) {
+            // Decide within each actual value, never across markup or nodes.
+            // An unescaped opener owns its complete name; an escaped opener
+            // outside that token remains a literal example until final output.
+            $pattern = $node instanceof \DOMAttr ? '/\{dwc=[^\r\n}]*\}|%7Bdwc=[^}]*?%7D/i'
+                : DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX;
+            $updated = preg_replace_callback($pattern,
+                static fn (array $token): string => preg_replace_callback('/MAUTIC_DWC_OPAQUE_\d+_escaped_\d+__/',
+                    static fn (array $marker): string => isset($escapedOpeners[$marker[0]]) ? '{' : $marker[0], $token[0]) ?? $token[0], $node->nodeValue);
+            if (null === $updated || $updated === $node->nodeValue) {
+                continue;
+            }
+            if ($node instanceof \DOMAttr) {
+                while ($node->firstChild) {
+                    $node->removeChild($node->firstChild);
+                }
+                $node->appendChild($document->createTextNode($updated));
+            } else {
+                $node->nodeValue = $updated;
+            }
+        }
     }
 
     /**

@@ -1024,6 +1024,7 @@ HTML;
     public static function mixedEscapedExamples(): iterable
     {
         yield 'same name' => ['<pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
+        yield 'an incomplete token in another node does not own the example' => ['<span>{dwc=broken</span><pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
         yield 'different name' => ['<pre id="example">&#123;dwc=example&#125;</pre><a id="real" href="{dwc=real}">Link</a>', null, 'example', 'https://example.com/real'];
         yield 'hexadecimal' => ['<pre id="example">&#x7B;dwc=real&#x7D;</pre><a id="real" href="{dwc=real}">Link</a>'];
         yield 'numeric without semicolon' => ['<pre id="example">&#123dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
@@ -1031,6 +1032,34 @@ HTML;
         yield 'inserted slot markup' => ['<div data-slot="dwc" data-param-slot-name="outer"></div>', '<pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>'];
         yield 'retained slot fallback' => ['<div data-slot="dwc" data-param-slot-name="outer"><pre id="example">&#123;dwc=real&#125;</pre></div><a id="real" href="{dwc=real}">Link</a>'];
         yield 'source and inserted marker strings stay literal' => ['<p id="preserve">MAUTIC_DWC_OPAQUE_0_escaped_0__</p><pre id="example">&#123;dwc=real&#125;</pre><a id="real" href="{dwc=real}">Link</a>', null, 'real', 'MAUTIC_DWC_OPAQUE_1_escaped_0__'];
+    }
+
+    public function testEscapedBraceInsideARealNameIsDecodedOnlyWithinThatToken(): void
+    {
+        $name = 'archive{dwc=link';
+        $dwc = new DynamicContent();
+        $dwc->setSlotName($name);
+        $dwc->setIsCampaignBased(false);
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+        $helper->expects($this->once())->method('getDwcsBySlotName')->with($name)->willReturn([$dwc]);
+        $helper->expects($this->once())->method('getDynamicContentSlotForLead')->with($name)->willReturn('<b>https://example.com/nested</b>');
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<pre id="example">&#123;dwc=archive&#123;dwc=link&#125;</pre><a id="target" href="{dwc=archive&#123;dwc=link}">Link</a><p id="body">{dwc=archive&#123;dwc=link}</p>');
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR);
+            self::assertSame('{dwc=archive{dwc=link}', $dom->getElementById('example')->textContent);
+            self::assertSame('https://example.com/nested', $dom->getElementById('target')->getAttribute('href'));
+            self::assertSame('https://example.com/nested', $dom->getElementById('body')->textContent);
+        });
+        $subscriber->decodeTokens($event);
     }
 
     public function testTokenFreePageRetainsInsertedSlotMarkup(): void
@@ -1108,6 +1137,7 @@ HTML;
         yield 'literal opener cannot consume next-line encoded token' => ["<a id=\"target\" href=\"{dwc=broken\n%7Bdwc=link%7D\">link</a>", null, 'link', '%7Bdwc=broken%0Ahttps://example.com/?a=1&b=2'];
         yield 'encoded opener cannot consume next-line literal token' => ["<a id=\"target\" href=\"%7Bdwc=broken\n{dwc=link}\">link</a>", null, 'link', '%7Bdwc=broken%0Ahttps://example.com/?a=1&b=2'];
         yield 'literal name retains opener-like text' => ['<a href="{dwc=link{dwc=archive}">link</a>', null, 'link{dwc=archive'];
+        yield 'escaped inner opener remains part of a real name' => ['<a href="{dwc=archive&#123;dwc=link}">link</a>', null, 'archive{dwc=link'];
         yield 'literal opening brace remains part of slot name' => ['<a href="{dwc=link{archive}">link</a>', null, 'link{archive'];
         yield 'literal name retains encoded opener text' => ['<a href="{dwc=link%7Bdwc=archive}">link</a>', null, 'link%7Bdwc=archive'];
         yield 'literal name retains encoded brace text' => ['<a href="{dwc=link%7Darchive}">link</a>', null, 'link%7Darchive'];
