@@ -101,37 +101,15 @@ final class CustomFieldHelper
                 if ($parsed['error_count'] > 0) {
                     return null;
                 }
-                // Timelib stores an ordinal as January plus its day number and
-                // can warn about a valid date. Recognize that parsed date token,
-                // independently of separators/position; never repair syntax errors
-                // or reinterpret a relative numeric amount as a calendar date.
-                preg_match_all('/(?<!\d)(\d{4})-?(\d{3})(?!\d)/', $value, $ordinals, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
-                foreach ($ordinals as $ordinal) {
-                    if ((int) $parsed['year'] !== (int) $ordinal[1][0] || 1 !== $parsed['month'] || (int) $parsed['day'] !== (int) $ordinal[2][0]) {
-                        continue;
-                    }
-                    $year = (int) $ordinal[1][0];
-                    $day = (int) $ordinal[2][0];
-                    $daysInYear = checkdate(2, 29, $year) ? 366 : 365;
-                    if ($year < 1 || $day < 1) {
-                        return null;
-                    }
-                    $date = (new \DateTimeImmutable($ordinal[1][0].'-01-01', new \DateTimeZone('UTC')))->add(new \DateInterval('P'.($day - 1).'D'));
-                    $candidate = substr($value, 0, $ordinal[0][1]).$date->format('Y-m-d').substr($value, $ordinal[0][1] + strlen($ordinal[0][0]));
-                    $candidateParsed = date_parse($candidate);
-                    // A numeric relative amount can resemble year+ordinal and
-                    // coincide with the date elsewhere in the input. Rewriting
-                    // a date must preserve the complete relative specification.
-                    if (0 === $candidateParsed['error_count'] && ($candidateParsed['relative'] ?? []) === ($parsed['relative'] ?? [])) {
-                        if ($day > $daysInYear) {
-                            return null;
-                        }
-                        $value = $candidate;
-                        $parsed = $candidateParsed;
-                        break;
-                    }
+                $normalized = self::normalizeOrdinalDate($value, $parsed);
+                if (null === $normalized) {
+                    return null;
                 }
-                if (self::hasInvalidClockBeforeReset($value) || $parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
+                if ($normalized !== $value) {
+                    $value = $normalized;
+                    $parsed = date_parse($value);
+                }
+                if (self::hasInvalidDateOrClockBeforeReset($value) || $parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
                 if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($parsed['relative'] ?? [], array_flip(['hour', 'minute', 'second'])))) {
@@ -165,16 +143,76 @@ final class CustomFieldHelper
         };
     }
 
-    private static function hasInvalidClockBeforeReset(string $value): bool
+    /**
+     * @param array<string, mixed> $parsed
+     */
+    private static function normalizeOrdinalDate(string $value, array $parsed): ?string
     {
-        // Timelib may erase an earlier rollover warning with a named clock,
-        // compound phrase or timestamp. Inspect the preceding clock only when
-        // the complete suffix is itself a valid clock/reset expression. A bare
-        // relative unit is not such an expression, so numeric amounts stay valid.
+        // Timelib stores an ordinal as January plus its day number and
+        // can warn about a valid date. Recognize that parsed date token,
+        // independently of separators/position; never repair syntax errors
+        // or reinterpret a relative numeric amount as a calendar date.
+        preg_match_all('/(?<!\d)(\d{4})-?(\d{3})(?!\d)/', $value, $ordinals, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        foreach ($ordinals as $ordinal) {
+            if ((int) $parsed['year'] !== (int) $ordinal[1][0] || 1 !== $parsed['month'] || (int) $parsed['day'] !== (int) $ordinal[2][0]) {
+                continue;
+            }
+            $year = (int) $ordinal[1][0];
+            $day = (int) $ordinal[2][0];
+            $daysInYear = checkdate(2, 29, $year) ? 366 : 365;
+            if ($year < 1 || $day < 1) {
+                return null;
+            }
+            $date = (new \DateTimeImmutable($ordinal[1][0].'-01-01', new \DateTimeZone('UTC')))->add(new \DateInterval('P'.($day - 1).'D'));
+            $candidate = substr($value, 0, $ordinal[0][1]).$date->format('Y-m-d').substr($value, $ordinal[0][1] + strlen($ordinal[0][0]));
+            $candidateParsed = date_parse($candidate);
+            // A numeric relative amount can resemble year+ordinal and
+            // coincide with the date elsewhere in the input. Rewriting
+            // a date must preserve the complete relative specification.
+            if (0 === $candidateParsed['error_count'] && ($candidateParsed['relative'] ?? []) === ($parsed['relative'] ?? [])) {
+                if ($day > $daysInYear) {
+                    return null;
+                }
+
+                return $candidate;
+            }
+        }
+
+        return $value;
+    }
+
+    private static function hasInvalidDateOrClockBeforeReset(string $value): bool
+    {
+        // Inspect complete prefixes before a valid reset expression can erase
+        // their date/clock warnings. Numeric relative amounts belong to their
+        // following unit, not to an earlier clock/calendar token.
         preg_match_all('/[a-z]+|@/i', $value, $starts, PREG_OFFSET_CAPTURE);
-        foreach ($starts[0] as [, $offset]) {
-            $prefix = date_parse(substr($value, 0, $offset));
-            if ($prefix['hour'] <= 23 && $prefix['minute'] <= 59 && $prefix['second'] <= 59) {
+        $relativeUnits = [];
+        foreach ($starts[0] as [$word, $offset]) {
+            $rawPrefix = substr($value, 0, $offset);
+            if ('@' !== $word && preg_match('/(?:^|\s)[+-]?\d+\s*$/D', $rawPrefix)) {
+                $word = strtolower($word);
+                if (!array_key_exists($word, $relativeUnits)) {
+                    $one = date_parse('1200 '.$word);
+                    $two = date_parse('1300 '.$word);
+                    $relativeUnits[$word] = 0 === $one['error_count'] && 0 === $two['error_count']
+                        && 0 === $one['warning_count'] && 0 === $two['warning_count']
+                        && isset($one['relative'], $two['relative']) && $one['relative'] !== $two['relative']
+                        && $one['hour'] === $two['hour'] && $one['minute'] === $two['minute'] && $one['second'] === $two['second'];
+                }
+                if ($relativeUnits[$word]) {
+                    continue;
+                }
+            }
+            $prefix = date_parse($rawPrefix);
+            $normalized = self::normalizeOrdinalDate($rawPrefix, $prefix);
+            if (null !== $normalized && $normalized !== $rawPrefix) {
+                $prefix = date_parse($normalized);
+            }
+            $invalid = null === $normalized || $prefix['warning_count'] > 0
+                || $prefix['hour'] > 23 || $prefix['minute'] > 59 || $prefix['second'] > 59
+                || ('@' === $word && '' !== trim($rawPrefix) && $prefix['error_count'] > 0);
+            if (!$invalid) {
                 continue;
             }
             $suffix = date_parse(substr($value, $offset));
