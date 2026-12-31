@@ -326,8 +326,8 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         if (false === $nodes) {
             return '';
         }
+        $pattern = $this->getDwcTokenPattern($resolvedTokens, $recoverEncodedOpeners);
         foreach ($nodes as $node) {
-            $pattern = $this->getDwcTokenPattern($resolvedTokens, $recoverEncodedOpeners);
             preg_match_all($pattern, $node->nodeValue, $matches, PREG_SET_ORDER);
             foreach ($matches as $match) {
                 $resolved = false;
