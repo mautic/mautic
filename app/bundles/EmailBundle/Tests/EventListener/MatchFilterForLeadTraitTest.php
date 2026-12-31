@@ -211,6 +211,70 @@ final class MatchFilterForLeadTraitTest extends TestCase
         $this->assertFalse($this->matchFilterForLeadTrait->match($this->filter, $this->lead));
     }
 
+    /**
+     * @see https://github.com/acquia/mc-cs/pull/3135
+     */
+    #[DataProvider('numberNullAndZeroProvider')]
+    public function testMatchFilterForLeadTraitNumberTreatsNullAndZeroLikeSegments(
+        ?string $value,
+        string $operator,
+        ?string $filterValue,
+        bool $expect,
+    ): void {
+        $filters = [
+            [
+                'glue'     => 'and',
+                'field'    => 'distance',
+                'object'   => 'lead',
+                'type'     => 'number',
+                'filter'   => $filterValue,
+                'display'  => null,
+                'operator' => $operator,
+            ],
+        ];
+
+        $lead = [
+            'id'       => 1,
+            'distance' => $value,
+        ];
+
+        $this->assertSame($expect, $this->matchFilterForLeadTrait->match($filters, $lead));
+    }
+
+    /**
+     * @return iterable<string, array{0: ?string, 1: string, 2: ?string, 3: bool}>
+     */
+    public static function numberNullAndZeroProvider(): iterable
+    {
+        // NULL must never satisfy a comparison operator, the way SQL behaves for segments.
+        yield 'null gte 0'     => [null, OperatorOptions::GREATER_THAN_OR_EQUAL, '0', false];
+        yield 'null lte 10'    => [null, OperatorOptions::LESS_THAN_OR_EQUAL, '10', false];
+        yield 'null gt 0'      => [null, OperatorOptions::GREATER_THAN, '0', false];
+        yield 'null lt 10'     => [null, OperatorOptions::LESS_THAN, '10', false];
+
+        // Zero is a real value and must still be compared numerically.
+        yield 'zero gte 0'     => ['0', OperatorOptions::GREATER_THAN_OR_EQUAL, '0', true];
+        yield 'zero lte 10'    => ['0', OperatorOptions::LESS_THAN_OR_EQUAL, '10', true];
+        yield 'zero gt 0'      => ['0', OperatorOptions::GREATER_THAN, '0', false];
+        yield 'five gte 0'     => ['5', OperatorOptions::GREATER_THAN_OR_EQUAL, '0', true];
+        yield 'five lte 10'    => ['5', OperatorOptions::LESS_THAN_OR_EQUAL, '10', true];
+
+        // NULL is not equal to 0, and the segment neq handler ORs in IS NULL.
+        yield 'null eq 0'      => [null, OperatorOptions::EQUAL_TO, '0', false];
+        yield 'null neq 0'     => [null, OperatorOptions::NOT_EQUAL_TO, '0', true];
+        yield 'zero eq 0'      => ['0', OperatorOptions::EQUAL_TO, '0', true];
+        yield 'zero neq 0'     => ['0', OperatorOptions::NOT_EQUAL_TO, '0', false];
+        yield 'zero neq 5'     => ['0', OperatorOptions::NOT_EQUAL_TO, '5', true];
+
+        // Zero is not "empty" for a numeric field.
+        yield 'zero notEmpty'  => ['0', '!empty', null, true];
+        yield 'zero empty'     => ['0', 'empty', null, false];
+        yield 'null notEmpty'  => [null, '!empty', null, false];
+        yield 'null empty'     => [null, 'empty', null, true];
+        yield 'blank empty'    => ['', 'empty', null, true];
+        yield 'blank notEmpty' => ['', '!empty', null, false];
+    }
+
     #[DataProvider('dateMatchTestProvider')]
     public function testMatchFilterForLeadTraitForDate(?string $value, string $operator, bool $expect): void
     {
@@ -252,6 +316,308 @@ final class MatchFilterForLeadTraitTest extends TestCase
     }
 
     /**
+     * @return mixed[]
+     */
+    public static function segmentMembershipFilterProvider(): iterable
+    {
+        yield 'Classic Segment Membership Filter With In Country' => [
+            'leadlist',
+            [
+                'name'  => 'field_country',
+                'type'  => 'country',
+                'value' => 'Some country',
+            ],
+            [
+                'operator' => OperatorOptions::IN,
+                'value'    => 'Some country',
+            ],
+            true,
+        ];
+        yield 'Static Segment Membership Filter With In Country' => [
+            'leadlist_static',
+            [
+                'name'  => 'field_country',
+                'type'  => 'country',
+                'value' => 'Some country',
+            ],
+            [
+                'operator' => OperatorOptions::IN,
+                'value'    => 'Some country',
+            ],
+            true,
+        ];
+        yield 'Classic Segment Membership Filter With Not In Country' => [
+            'leadlist',
+            [
+                'name'  => 'field_country',
+                'type'  => 'country',
+                'value' => 'Some country',
+            ],
+            [
+                'operator' => OperatorOptions::NOT_IN,
+                'value'    => 'Some country',
+            ],
+            false,
+        ];
+        yield 'Static Segment Membership Filter With Not In Country' => [
+            'leadlist_static',
+            [
+                'name'  => 'field_country',
+                'type'  => 'country',
+                'value' => 'Some country',
+            ],
+            [
+                'operator' => OperatorOptions::NOT_IN,
+                'value'    => 'Some country',
+            ],
+            false,
+        ];
+    }
+
+    /**
+     * @param array<mixed> $fieldDetails
+     * @param array<mixed> $filterDetails
+     */
+    #[DataProvider('segmentMembershipFilterProvider')]
+    public function testIsContactSegmentRelationshipValidEmpty(string $leadListFilterField, array $fieldDetails, array $filterDetails, bool $expected): void
+    {
+        $lead = [
+            'id'                  => 1,
+            $fieldDetails['name'] => $fieldDetails['value'],
+        ];
+        $segmentId  = 1;
+        $operator   = OperatorOptions::EMPTY;
+
+        $segmentRepository = $this->createMock(LeadListRepository::class);
+        $segmentRepository->expects($this->once())
+            ->method('isNotContactInAnySegment')
+            ->with($lead['id'])
+            ->willReturn(true);
+
+        $filter = [
+            0 => [
+                'display' => 'Segment Membership',
+                'field'   => $leadListFilterField,
+                'filter'  => [
+                    0 => $segmentId,
+                ],
+                'glue'     => 'and',
+                'object'   => 'lead',
+                'operator' => $operator,
+                'type'     => 'leadlist',
+            ],
+            1 => [
+                'display'  => null,
+                'field'    => $fieldDetails['name'],
+                'filter'   => $filterDetails['value'],
+                'glue'     => 'and',
+                'object'   => 'lead',
+                'operator' => $filterDetails['operator'],
+                'type'     => $fieldDetails['type'],
+            ],
+        ];
+
+        $trait = new MatchFilterForLeadTraitTestable();
+        $trait->setRepository($segmentRepository);
+
+        $this->assertSame($expected, $trait->match($filter, $lead));
+    }
+
+    /**
+     * @param array<mixed> $fieldDetails
+     * @param array<mixed> $filterDetails
+     */
+    #[DataProvider('segmentMembershipFilterProvider')]
+    public function testIsContactSegmentRelationshipValidNotEmpty(string $leadListFilterField, array $fieldDetails, array $filterDetails, bool $expected): void
+    {
+        $lead = [
+            'id'                  => 1,
+            $fieldDetails['name'] => $fieldDetails['value'],
+        ];
+        $segmentId  = 1;
+        $operator   = OperatorOptions::NOT_EMPTY;
+
+        $segmentRepository = $this->createMock(LeadListRepository::class);
+        $segmentRepository->expects($this->once())
+            ->method('isContactInAnySegment')
+            ->with($lead['id'])
+            ->willReturn(true);
+
+        $filter = [
+            0 => [
+                'display' => 'Segment Membership',
+                'field'   => $leadListFilterField,
+                'filter'  => [
+                    0 => $segmentId,
+                ],
+                'glue'     => 'and',
+                'object'   => 'lead',
+                'operator' => $operator,
+                'type'     => 'leadlist',
+            ],
+            1 => [
+                'display'  => null,
+                'field'    => $fieldDetails['name'],
+                'filter'   => $filterDetails['value'],
+                'glue'     => 'and',
+                'object'   => 'lead',
+                'operator' => $filterDetails['operator'],
+                'type'     => $fieldDetails['type'],
+            ],
+        ];
+
+        $trait = new MatchFilterForLeadTraitTestable();
+        $trait->setRepository($segmentRepository);
+
+        $this->assertSame($expected, $trait->match($filter, $lead));
+    }
+
+    /**
+     * @param array<mixed> $fieldDetails
+     * @param array<mixed> $filterDetails
+     */
+    #[DataProvider('segmentMembershipFilterProvider')]
+    public function testIsContactSegmentRelationshipValidIn(string $leadListFilterField, array $fieldDetails, array $filterDetails, bool $expected): void
+    {
+        $lead = [
+            'id'                  => 1,
+            $fieldDetails['name'] => $fieldDetails['value'],
+        ];
+        $segmentId  = 1;
+        $operator   = OperatorOptions::IN;
+
+        $segmentRepository = $this->createMock(LeadListRepository::class);
+        $segmentRepository->expects($this->once())
+            ->method('isContactInSegments')
+            ->with($lead['id'], [0 => $segmentId])
+            ->willReturn(true);
+
+        $filter = [
+            0 => [
+                'display' => 'Segment Membership',
+                'field'   => $leadListFilterField,
+                'filter'  => [
+                    0 => $segmentId,
+                ],
+                'glue'     => 'and',
+                'object'   => 'lead',
+                'operator' => $operator,
+                'type'     => 'leadlist',
+            ],
+            1 => [
+                'display'  => null,
+                'field'    => $fieldDetails['name'],
+                'filter'   => $filterDetails['value'],
+                'glue'     => 'and',
+                'object'   => 'lead',
+                'operator' => $filterDetails['operator'],
+                'type'     => $fieldDetails['type'],
+            ],
+        ];
+
+        $trait = new MatchFilterForLeadTraitTestable();
+        $trait->setRepository($segmentRepository);
+
+        $this->assertSame($expected, $trait->match($filter, $lead));
+    }
+
+    /**
+     * @param array<mixed> $fieldDetails
+     * @param array<mixed> $filterDetails
+     */
+    #[DataProvider('segmentMembershipFilterProvider')]
+    public function testIsContactSegmentRelationshipValidNotIn(string $leadListFilterField, array $fieldDetails, array $filterDetails, bool $expected): void
+    {
+        $lead = [
+            'id'                  => 1,
+            $fieldDetails['name'] => $fieldDetails['value'],
+        ];
+        $segmentId  = 1;
+        $operator   = OperatorOptions::NOT_IN;
+
+        $segmentRepository = $this->createMock(LeadListRepository::class);
+        $segmentRepository->expects($this->once())
+            ->method('isNotContactInSegments')
+            ->with($lead['id'], [0 => $segmentId])
+            ->willReturn(true);
+
+        $filter = [
+            0 => [
+                'display' => 'Segment Membership',
+                'field'   => $leadListFilterField,
+                'filter'  => [
+                    0 => $segmentId,
+                ],
+                'glue'     => 'and',
+                'object'   => 'lead',
+                'operator' => $operator,
+                'type'     => 'leadlist',
+            ],
+            1 => [
+                'display'  => null,
+                'field'    => $fieldDetails['name'],
+                'filter'   => $filterDetails['value'],
+                'glue'     => 'and',
+                'object'   => 'lead',
+                'operator' => $filterDetails['operator'],
+                'type'     => $fieldDetails['type'],
+            ],
+        ];
+
+        $trait = new MatchFilterForLeadTraitTestable();
+        $trait->setRepository($segmentRepository);
+
+        $this->assertSame($expected, $trait->match($filter, $lead));
+    }
+
+    /**
+     * @param array<mixed> $fieldDetails
+     * @param array<mixed> $filterDetails
+     */
+    #[DataProvider('segmentMembershipFilterProvider')]
+    public function testIsContactSegmentRelationshipValidInvalidOperator(string $leadListFilterField, array $fieldDetails, array $filterDetails, bool $expected): void
+    {
+        $lead = [
+            'id'                  => 1,
+            $fieldDetails['name'] => $fieldDetails['value'],
+        ];
+        $segmentId  = 1;
+        $operator   = 'invalid';
+
+        $segmentRepository = $this->createStub(LeadListRepository::class);
+
+        $filter = [
+            0 => [
+                'display' => 'Segment Membership',
+                'field'   => $leadListFilterField,
+                'filter'  => [
+                    0 => $segmentId,
+                ],
+                'glue'     => 'and',
+                'object'   => 'lead',
+                'operator' => $operator,
+                'type'     => 'leadlist',
+            ],
+            1 => [
+                'display'  => null,
+                'field'    => $fieldDetails['name'],
+                'filter'   => $filterDetails['value'],
+                'glue'     => 'and',
+                'object'   => 'lead',
+                'operator' => $filterDetails['operator'],
+                'type'     => $fieldDetails['type'],
+            ],
+        ];
+
+        $trait = new MatchFilterForLeadTraitTestable();
+        $trait->setRepository($segmentRepository);
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $trait->match($filter, $lead);
+    }
+
+    /**
      * @param array<string,string> $fieldDetails
      * @param array<string,string> $filterDetails
      */
@@ -278,48 +644,6 @@ final class MatchFilterForLeadTraitTest extends TestCase
         $trait = new MatchFilterForLeadTraitTestable();
 
         $this->assertSame($expected, $trait->match($filter, $lead));
-    }
-
-    /**
-     * @return iterable<string, string[]>
-     */
-    public static function segmentMembershipFilterProvider(): iterable
-    {
-        yield 'Classic Segment Membership Filter' => ['leadlist'];
-        yield 'Static Segment Membership Filter' => ['leadlist_static'];
-    }
-
-    #[DataProvider('segmentMembershipFilterProvider')]
-    public function testIsContactSegmentRelationshipValidEmpty(string $filterField): void
-    {
-        $lead['id'] = 1;
-        $segmentId  = 1;
-        $operator   = OperatorOptions::EMPTY;
-
-        $segmentRepository = $this->createMock(LeadListRepository::class);
-        $segmentRepository->expects($this->once())
-            ->method('isNotContactInAnySegment')
-            ->with($lead['id'])
-            ->willReturn(true);
-
-        $filter = [
-            0 => [
-                'display' => 'Segment Membership',
-                'field'   => $filterField,
-                'filter'  => [
-                    0 => $segmentId,
-                ],
-                'glue'     => 'and',
-                'object'   => 'lead',
-                'operator' => $operator,
-                'type'     => 'leadlist',
-            ],
-        ];
-
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
-
-        $this->assertTrue($trait->match($filter, $lead));
     }
 
     /**
@@ -489,104 +813,6 @@ final class MatchFilterForLeadTraitTest extends TestCase
         }
     }
 
-    public function testIsContactSegmentRelationshipValidNotEmpty(): void
-    {
-        $lead['id'] = 1;
-        $segmentId  = 1;
-        $operator   = OperatorOptions::NOT_EMPTY;
-
-        $segmentRepository = $this->createMock(LeadListRepository::class);
-        $segmentRepository->expects($this->once())
-            ->method('isContactInAnySegment')
-            ->with($lead['id'])
-            ->willReturn(true);
-
-        $filter = [
-            0 => [
-                'display' => 'Segment Membership',
-                'field'   => 'leadlist',
-                'filter'  => [
-                    0 => $segmentId,
-                ],
-                'glue'     => 'and',
-                'object'   => 'lead',
-                'operator' => $operator,
-                'type'     => 'leadlist',
-            ],
-        ];
-
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
-
-        $this->assertTrue($trait->match($filter, $lead));
-    }
-
-    public function testIsContactSegmentRelationshipValidIn(): void
-    {
-        $lead['id'] = 1;
-        $segmentId  = 1;
-        $operator   = OperatorOptions::INCLUDING_ANY;
-
-        $segmentRepository = $this->createMock(LeadListRepository::class);
-        $segmentRepository->expects($this->once())
-            ->method('isContactInSegments')
-            ->with($lead['id'], [0 => $segmentId, 1 => 2])
-            ->willReturn(true);
-
-        $filter = [
-            0 => [
-                'display' => 'Segment Membership',
-                'field'   => 'leadlist',
-                'filter'  => [
-                    0 => $segmentId,
-                    1 => 2,
-                ],
-                'glue'     => 'and',
-                'object'   => 'lead',
-                'operator' => $operator,
-                'type'     => 'leadlist',
-            ],
-        ];
-
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
-
-        $this->assertTrue($trait->match($filter, $lead));
-    }
-
-    public function testIsContactSegmentRelationshipValidNotIn(): void
-    {
-        $lead['id'] = 1;
-        $segmentId  = 1;
-        $operator   = OperatorOptions::EXCLUDING_ANY;
-
-        $segmentRepository = $this->createMock(LeadListRepository::class);
-        $segmentRepository->expects($this->once())
-            ->method('isNotContactInSegments')
-            ->with($lead['id'], [0 => $segmentId, 1 => 2])
-            ->willReturn(true);
-
-        $filter = [
-            0 => [
-                'display' => 'Segment Membership',
-                'field'   => 'leadlist',
-                'filter'  => [
-                    0 => $segmentId,
-                    1 => 2,
-                ],
-                'glue'     => 'and',
-                'object'   => 'lead',
-                'operator' => $operator,
-                'type'     => 'leadlist',
-            ],
-        ];
-
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
-
-        $this->assertTrue($trait->match($filter, $lead));
-    }
-
     public function testIsContactSegmentRelationshipValidInAll(): void
     {
         $lead['id'] = 1;
@@ -651,36 +877,6 @@ final class MatchFilterForLeadTraitTest extends TestCase
         $trait->setRepository($segmentRepository);
 
         $this->assertTrue($trait->match($filter, $lead));
-    }
-
-    public function testIsContactSegmentRelationshipValidInvalidOperator(): void
-    {
-        $lead['id'] = 1;
-        $segmentId  = 1;
-        $operator   = 'invalid';
-
-        $segmentRepository = $this->createStub(LeadListRepository::class);
-
-        $filter = [
-            0 => [
-                'display' => 'Segment Membership',
-                'field'   => 'leadlist',
-                'filter'  => [
-                    0 => $segmentId,
-                ],
-                'glue'     => 'and',
-                'object'   => 'lead',
-                'operator' => $operator,
-                'type'     => 'leadlist',
-            ],
-        ];
-
-        $trait = new MatchFilterForLeadTraitTestable();
-        $trait->setRepository($segmentRepository);
-
-        $this->expectException(\InvalidArgumentException::class);
-
-        $trait->match($filter, $lead);
     }
 }
 

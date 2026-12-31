@@ -3,20 +3,16 @@
 }
 
     .toolbar--toolbar-content {
-    .input-group .twitter-typeahead:last-child .tt-input, .input-group .twitter-typeahead:last-child .tt-hint,
     .form-control.search,
     .search-scope-select,
-    .input-group .input-group-btn button,
     .btn,
     div {
       height: 48px;
       border-radius: unset;
       margin: 0;
     }
-    .input-group .twitter-typeahead:last-child .tt-input, .input-group .twitter-typeahead:last-child .tt-hint,
     .form-control.search,
     .search-scope-select,
-    .input-group .input-group-btn button,
     .btn-ghost {
         border: var(--border-no-width);
         &:hover { background-color: var(--field-hover); }
@@ -68,6 +64,11 @@
       max-inline-size: 210px;
       min-inline-size: 210px;
       position: relative;
+
+      // Cover the list below only while open, so the closed control stays under the batch actions bar.
+      &:has(.chosen-with-drop) {
+        z-index: $zindex-dropdown;
+      }
     }
 
     .search-scope-mobile-trigger {
@@ -193,7 +194,8 @@
 
             input[type="text"] {
               background-color: var(--field);
-              background-image: none;
+              // Override Chosen's high-DPI legacy search sprite; this component renders a Remix icon above.
+              background-image: none !important;
               border: none;
               border-bottom: var(--border-no-width);
               border-color: var(--border-strong);

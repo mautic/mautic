@@ -102,6 +102,12 @@ class FieldModel extends CommonFormModel
     {
         $alias = $this->cleanAlias($label, 'f_', 25);
 
+        // Prevent internally used identifiers in the form HTML from colliding with the generated field's ID
+        $internalUse = ['message', 'error', 'id', 'return', 'name', 'messenger'];
+        if (in_array($alias, $internalUse)) {
+            $alias = 'f_'.$alias;
+        }
+
         // make sure alias is not already taken
         $testAlias = $alias;
 
@@ -112,12 +118,6 @@ class FieldModel extends CommonFormModel
             $testAlias = $alias.$aliasTag;
             $count     = (int) in_array($testAlias, $aliases);
             ++$aliasTag;
-        }
-
-        // Prevent internally used identifiers in the form HTML from colliding with the generated field's ID
-        $internalUse = ['message', 'error', 'id', 'return', 'name', 'messenger'];
-        if (in_array($testAlias, $internalUse)) {
-            $testAlias = 'f_'.$testAlias;
         }
 
         $aliases[] = $testAlias;

@@ -18,7 +18,8 @@ label {
 
 // control label
 // -------------------------
-.control-label {
+.control-label,
+.form-label {
   color: var(--text-secondary);
 
   &.text-left {
@@ -501,7 +502,9 @@ input[type=file] {@include outline();}
 
 input[type="checkbox"] {
   --mtc-checkbox-size: 14px;
+  --mtc-checkbox-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.2 5.7 9.9 11 3.9' fill='none' stroke='%23000' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   aspect-ratio: 1 / 1;
+  width: var(--mtc-checkbox-size);
   height: var(--mtc-checkbox-size);
   vertical-align: -3px;
   background-color: transparent;
@@ -512,29 +515,56 @@ input[type="checkbox"] {
   align-items: center;
   display: flex;
   justify-content: center;
-  @include transition(var(--transition-all-productive));
+  position: relative;
+  transition: transform 300ms cubic-bezier(.34, 1.56, .64, 1), background-color 200ms ease, border-color 200ms ease;
   @include outline-noff();
 
+  &:hover:not(:disabled) {
+    transform: scale(1.05);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(.92);
+  }
+
   &:after {
-    position: static;
-    block-size: 5px;
     content: "";
-    inline-size: 9px;
-    margin-block-start: -2px;
-    transform: scale(0.5) rotate(-45deg);
-    transition: var(--transition-all-productive);
-    background: none;
-    border-block-end: 2px solid transparent;
-    border-inline-start: 2px solid transparent;
+    position: absolute;
+    inset: 0;
+    background: var(--icon-inverse);
+    pointer-events: none;
+    -webkit-mask: var(--mtc-checkbox-tick) center / 100% 100% no-repeat;
+    mask: var(--mtc-checkbox-tick) center / 100% 100% no-repeat;
+    clip-path: inset(0 100% 0 0);
+    transition: clip-path 80ms linear;
   }
 
   &:checked {
     background-color: var(--icon-primary);
 
     &:after {
-      transform: scale(1) rotate(-45deg);
-      border-color: var(--icon-inverse);
-      @include transition(var(--transition-all-productive));
+      animation: mtc-checkbox-tick 330ms ease-out forwards;
+    }
+  }
+}
+
+@keyframes mtc-checkbox-tick {
+  0% { clip-path: inset(0 100% 0 0); }
+  45% { clip-path: inset(0 62% 0 0); }
+  100% { clip-path: inset(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"] {
+    transition: none;
+
+    &:after {
+      transition: none;
+    }
+
+    &:checked:after {
+      animation: none;
+      clip-path: inset(0);
     }
   }
 }

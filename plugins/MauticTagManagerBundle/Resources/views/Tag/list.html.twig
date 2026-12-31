@@ -16,6 +16,7 @@
     <div id="page-list-wrapper" class="{% if items|length > 0 or searchValue is not empty %}panel {% endif %}panel-default">
         {{- include('@MauticCore/Helper/list_toolbar.html.twig', {
             'searchValue': searchValue,
+            'searchPlaceholder': 'mautic.tagmanager.search.placeholder',
             'searchScopes': searchScopes|default([]),
             'searchScopeHint': searchScopeHint|default(null),
             'action': currentRoute,
@@ -121,11 +122,18 @@
                                     {% endif %}
                                 </td>
                                 <td class="visible-md visible-lg">
-                                    <a size="sm" class="label label-gray" href="{{-  path('mautic_contact_index', {
-                                        'search' : "#{'mautic.tagmanager.lead.searchcommand.list'|trans}:\"#{item.getTag()}\"",
-                                    }) -}}" data-toggle="ajax" {{- 0 == tagsCount[item.getId()] ? 'disabled=disabled' : '' -}}>
-                                    {{- 'mautic.lead.list.viewleads_count'|trans({'%count%': tagsCount[item.getId()]}) -}}
-                                    </a>
+                                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                                        tags: [{
+                                            label: 'mautic.lead.list.viewleads_count'|trans({'%count%': tagsCount[item.getId()]}),
+                                            color: 'gray',
+                                            size: 'sm',
+                                            attributes: {
+                                                id: 'tag-contacts-count-' ~ item.getId(),
+                                                href: path('mautic_contact_index', {'search': 'mautic.tagmanager.lead.searchcommand.list'|trans ~ ':"' ~ item.getTag() ~ '"'}),
+                                                'data-toggle': 'ajax'
+                                            }|filter((v, k) => 0 != (tagsCount[item.getId()]) or (k != 'href' and k != 'data-toggle'))
+                                        }]
+                                    } %}
                                 </td>
                                 <td class="visible-md visible-lg">{{ item.getId() }}</td>
                             </tr>
@@ -146,23 +154,7 @@
                 {% if searchValue is not empty %}
                     {{- include('@MauticCore/Helper/noresults.html.twig') -}}
                 {% else %}
-                    <div class="mt-80 col-md-offset-2 col-lg-offset-3 col-md-8 col-lg-5 height-auto">
-                        {% set childContainer %}
-                            <div class="mt-32 mb-md">
-                                {% include '@MauticCore/Components/pictogram.html.twig' with {
-                                    'pictogram': 'tags',
-                                    'size': '80'
-                                } %}
-                            </div>
-                        {% endset %}
-            
-                        {{ include('@MauticCore/Components/content-block.html.twig', {
-                            heading: 'mautic.tagmanager.contentblock.heading',
-                            subheading: 'mautic.tagmanager.contentblock.subheading',
-                            copy: 'mautic.tagmanager.contentblock.copy',
-                            childContainer: childContainer,
-                        }) }}
-                    </div>
+                    {{ include('@MauticTagManager/Tag/List/introduction.html.twig') }}
                 {% endif %}
             {% endif %}
         </div>

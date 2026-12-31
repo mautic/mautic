@@ -1,3 +1,17 @@
+.type-heading-01,
+.type-heading-02,
+.type-heading-03,
+.type-heading-04,
+.type-heading-05,
+.type-heading-06,
+.type-heading-07,
+.type-fluid-heading-03,
+.type-fluid-heading-04,
+.type-fluid-heading-05,
+.type-fluid-heading-06 {
+  font-family: $headings-font-family;
+}
+
 //
 // Typography
 // --------------------------------------------------
@@ -388,7 +402,11 @@ blockquote {
   border-width: 0px;
 }
 
-.help-block {
+.help-block,
+.form-text {
+  display: block;
+  margin-top: 5px;
+  margin-bottom: 10px;
   font-size: 12px;
   color: var(--text-helper);
 }

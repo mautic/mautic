@@ -18,6 +18,7 @@ use Mautic\CampaignBundle\Executioner\Result\EvaluatedContacts;
 use Mautic\CampaignBundle\Executioner\Result\Responses;
 use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\CampaignBundle\Helper\RemovedContactTracker;
+use Mautic\CoreBundle\Service\OptimisticLockServiceInterface;
 use Mautic\LeadBundle\Entity\Lead;
 use Psr\Log\LoggerInterface;
 
@@ -36,6 +37,7 @@ class EventExecutioner
         private readonly LoggerInterface $logger,
         private readonly EventScheduler $scheduler,
         private readonly RemovedContactTracker $removedContactTracker,
+        private readonly OptimisticLockServiceInterface $optimisticLockService,
     ) {
         // Be sure that all events are compared using the exact same \DateTime
         $this->executionDate = new \DateTime();
@@ -124,7 +126,21 @@ class EventExecutioner
 
         switch ($event->getEventType()) {
             case Event::TYPE_ACTION:
-                $evaluatedContacts = $this->actionExecutioner->execute($config, $logs);
+                try {
+                    $evaluatedContacts = $this->actionExecutioner->execute($config, $logs);
+                } catch (\Exception $e) {
+                    $this->logger->error('CAMPAIGN: Error executing action ID '.$event->getId().' - '.$e->getMessage());
+
+                    // reset version for failed jobs and reschedule it in raceCondition
+                    foreach ($logs as $log) {
+                        if (!$log->isExecuted()) {
+                            $this->optimisticLockService->resetVersion($log);
+                        }
+                    }
+
+                    throw $e;
+                }
+
                 $this->persistLogs($logs);
                 $this->executeConditionEventsForContacts($event, $evaluatedContacts->getPassed(), $counter);
                 $this->executeActionEventsForContacts($event, $evaluatedContacts->getPassed(), $counter);
@@ -194,7 +210,15 @@ class EventExecutioner
     public function recordLogsAsExecutedForEvent(Event $event, ArrayCollection $contacts, $isInactiveEvent = false): void
     {
         $config = $this->collector->getEventConfig($event);
-        $logs   = $this->eventLogger->generateLogsFromContacts($event, $config, $contacts, $isInactiveEvent);
+        // The campaign rotation may have been incremented immediately before this call
+        // (for example when processing a redirect from a deleted decision). Refresh the
+        // cached rotations so the execution log is written for the current rotation.
+        $logs = $this->eventLogger->fetchRotationAndGenerateLogsFromContacts(
+            $event,
+            $config,
+            $contacts,
+            $isInactiveEvent
+        );
 
         // Save updated log entries and clear from memory
         if (!$logs->isEmpty()) {

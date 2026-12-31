@@ -207,4 +207,52 @@ class StageModel extends CommonFormModel implements GlobalSearchInterface
 
         return $this->stageRepository->getStages($user);
     }
+
+    /**
+     * Fetch stage entities together with per-stage contact counts.
+     *
+     * Returns a tuple: Stage objects for the current page, a map of
+     * stage ID to contact count, and the total item count across all pages.
+     *
+     * @param array<string, mixed> $args
+     *
+     * @return array{0: array<int, Stage>, 1: array<int, int>, 2: int}
+     */
+    public function getEntitiesWithContactCounts(array $args = []): array
+    {
+        $args['withContactCount'] = true;
+        $paginator                = $this->getEntities($args);
+
+        $entities      = [];
+        $contactCounts = [];
+
+        foreach ($paginator as $row) {
+            /** @var Stage $stage */
+            $stage                          = $row[0];
+            $entities[]                     = $stage;
+            $contactCounts[$stage->getId()] = (int) $row['contactCount'];
+        }
+
+        return [$entities, $contactCounts, count($paginator)];
+    }
+
+    /**
+     * Fetch every published stage with its contact count, independent of list paging and filters.
+     *
+     * @return array{0: array<int, Stage>, 1: array<int, int>}
+     */
+    public function getPublishedEntitiesWithContactCounts(): array
+    {
+        $entities      = [];
+        $contactCounts = [];
+
+        foreach ($this->getRepository()->getPublishedWithContactCounts(new \DateTime()) as $row) {
+            /** @var Stage $stage */
+            $stage                          = $row[0];
+            $entities[]                     = $stage;
+            $contactCounts[$stage->getId()] = (int) $row['contactCount'];
+        }
+
+        return [$entities, $contactCounts];
+    }
 }

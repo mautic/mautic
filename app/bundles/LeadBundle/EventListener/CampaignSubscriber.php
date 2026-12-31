@@ -299,7 +299,8 @@ final class CampaignSubscriber implements EventSubscriberInterface
             $log->setType('campaign');
             $log->setEventName($pointsLogEventName);
             $log->setActionName($pointsLogActionName);
-            $log->setIpAddress($this->ipLookupHelper->getIpAddress());
+            // No IP for a form submitter Mautic doesn't track
+            $log->setIpAddress($this->ipLookupHelper->isVisitorUntracked() ? null : $this->ipLookupHelper->getIpAddress());
             $log->setDateAdded(new \DateTime());
             if ($pointGroup) {
                 $log->setGroup($pointGroup);
@@ -515,7 +516,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
             $result = $this->validateContactDevice($event, $lead, $this->leadModel->getDeviceRepository());
         } elseif ($event->checkContext('lead.tags')) {
             $tagRepo = $this->leadModel->getTagRepository();
-            $result  = $tagRepo->checkLeadByTags($lead, $event->getConfig()['tags']);
+            $result  = $tagRepo->checkLeadByTags($lead, $tagRepo->getCampaignEventTagNames($event->getConfig()));
         } elseif ($event->checkContext('lead.segments')) {
             $result = $this->leadListRepository->checkLeadSegmentsByIds($lead, $event->getConfig()['segments']);
         } elseif ($event->checkContext('lead.stages')) {

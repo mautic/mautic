@@ -45,7 +45,7 @@ final class CompanyType extends AbstractType
                 UserListType::class,
                 [
                     'label'      => 'mautic.lead.company.field.owner',
-                    'label_attr' => ['class' => 'control-label'],
+                    'label_attr' => ['class' => 'form-label'],
                     'attr'       => [
                         'class' => 'form-control',
                     ],
@@ -60,9 +60,16 @@ final class CompanyType extends AbstractType
             'score',
             NumberType::class,
             [
-                'label'      => 'mautic.company.score',
-                'attr'       => ['class' => 'form-control'],
-                'label_attr' => ['class' => 'control-label'],
+                'label'        => 'mautic.company.score',
+                'block_prefix' => 'quantity_stepper',
+                'html5'        => true,
+                'attr'         => [
+                    'min'    => 0,
+                    'digits' => 5,
+                    'size'   => 'sm',
+                    'step'   => 1,
+                ],
+                'label_attr' => ['class' => 'form-label'],
                 'scale'      => 0,
                 'required'   => false,
             ]
