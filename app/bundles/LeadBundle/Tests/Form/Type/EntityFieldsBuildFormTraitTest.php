@@ -94,7 +94,7 @@ final class EntityFieldsBuildFormTraitTest extends TestCase
         $this->assertFalse($form->isValid());
         $this->assertFalse($form->get('custom_time')->isSynchronized());
         $this->assertCount(1, $form->get('custom_time')->getErrors());
-        $this->assertSame('Please enter a valid time.', $form->get('custom_time')->getErrors()[0]->getMessage());
+        $this->assertSame($form->get('custom_time')->getConfig()->getOption('invalid_message'), $form->get('custom_time')->getErrors()[0]->getMessageTemplate());
         $this->assertSame('12:00:00', $form->getData()['custom_time']);
     }
 

@@ -189,11 +189,24 @@ final class CustomFieldHelper
         preg_match_all('/[a-z]+|@/i', $value, $starts, PREG_OFFSET_CAPTURE);
         foreach ($starts[0] as [$word, $offset]) {
             $rawPrefix = substr($value, 0, $offset);
+            $invalidBeforeAmount = false;
             if ('@' !== $word && preg_match('/(?:^|[\s,.])([+-]?\d+)\s*$/D', $rawPrefix, $amount, PREG_OFFSET_CAPTURE)) {
                 // Probe this complete lexical context, not a bare number+unit.
                 // After a dot the digits may be fractional clock seconds;
                 // changing them does not change a relative quantity or date.
                 $beforeAmount = substr($rawPrefix, 0, $amount[1][1]);
+                $beforeValue = rtrim($beforeAmount, " \t\r\n,.");
+                $normalizedBefore = self::normalizeOrdinalDate($beforeValue, date_parse($beforeValue));
+                if (null === $normalizedBefore) {
+                    $invalidBeforeAmount = true;
+                } else {
+                    $parsedBefore = date_parse($normalizedBefore);
+                    $invalidBeforeAmount = $parsedBefore['warning_count'] > 0
+                        || $parsedBefore['hour'] > 23 || $parsedBefore['minute'] > 59 || $parsedBefore['second'] > 59;
+                    // Preserve the actual separator after normalizing a valid
+                    // ordinal in the preceding context. Never hide its warnings.
+                    $beforeAmount = $normalizedBefore.substr($beforeAmount, strlen($beforeValue));
+                }
                 $one = date_parse($beforeAmount.'1200 '.$word);
                 $two = date_parse($beforeAmount.'1300 '.$word);
                 $isNumericContext = 0 === $one['error_count'] && 0 === $two['error_count']
@@ -201,7 +214,7 @@ final class CustomFieldHelper
                     && (($one['relative'] ?? []) !== ($two['relative'] ?? [])
                         || array_intersect_key($one, array_flip(['year', 'month', 'day'])) !== array_intersect_key($two, array_flip(['year', 'month', 'day'])))
                     && $one['hour'] === $two['hour'] && $one['minute'] === $two['minute'] && $one['second'] === $two['second'];
-                if ($isNumericContext) {
+                if ($isNumericContext && !$invalidBeforeAmount) {
                     continue;
                 }
             }
@@ -210,7 +223,7 @@ final class CustomFieldHelper
             if (null !== $normalized && $normalized !== $rawPrefix) {
                 $prefix = date_parse($normalized);
             }
-            $invalid = null === $normalized || $prefix['warning_count'] > 0
+            $invalid = $invalidBeforeAmount || null === $normalized || $prefix['warning_count'] > 0
                 || $prefix['hour'] > 23 || $prefix['minute'] > 59 || $prefix['second'] > 59
                 || ('@' === $word && '' !== trim($rawPrefix) && $prefix['error_count'] > 0);
             if (!$invalid) {
