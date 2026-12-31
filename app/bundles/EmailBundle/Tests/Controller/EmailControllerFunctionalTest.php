@@ -995,6 +995,19 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'compound group' => ['subject:(!beta AND gamma)', false];
     }
 
+    public function testOuterNegationSurvivesAnInnerExactMatch(): void
+    {
+        $exact = $this->createEmail('negated-exact-match', 'beta', 'template', 'blank', 'Content');
+        $partial = $this->createEmail('negated-partial-match', 'beta update', 'template', 'blank', 'Content');
+        $other = $this->createEmail('negated-unrelated-match', 'gamma', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:!(+beta)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($exact->getName(), $crawler->text());
+        $this->assertStringContainsString($partial->getName(), $crawler->text());
+        $this->assertStringContainsString($other->getName(), $crawler->text());
+    }
+
     #[DataProvider('literalOperatorSearches')]
     public function testOperatorWordsInsideValuesRemainSearchable(string $query, string $subject): void
     {

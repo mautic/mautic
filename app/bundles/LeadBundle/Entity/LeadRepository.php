@@ -744,7 +744,10 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         if (0 === $this->searchFilterDepth) {
             if (!$this->searchSegmentContextInitialized) {
                 $this->searchSegmentIdsByAlias = $this->getSearchSegmentIdsByAlias($filters);
-                $this->activeSearchSegmentIds = array_values(array_unique(array_merge([], ...array_values($this->searchSegmentIdsByAlias))));
+                // Negated groups retain their own pairings but do not supply a
+                // positive segment context to source filters outside the group.
+                $positiveAliases = $this->getSearchSegmentIdsByAlias($filters, false);
+                $this->activeSearchSegmentIds = array_values(array_unique(array_merge([], ...array_values($positiveAliases))));
                 $this->searchSegmentContextInitialized = true;
             }
             $this->fusedSegmentFilters = [];
@@ -1626,10 +1629,10 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     /**
      * @return array<string, list<int>>
      */
-    private function getSearchSegmentIdsByAlias(mixed $filters): array
+    private function getSearchSegmentIdsByAlias(mixed $filters, bool $includeNegatedGroups = true): array
     {
         $segmentIdsByAlias = [];
-        $this->collectSearchSegmentIdsByAlias($filters, $segmentIdsByAlias);
+        $this->collectSearchSegmentIdsByAlias($filters, $segmentIdsByAlias, $includeNegatedGroups);
 
         return $segmentIdsByAlias;
     }
@@ -1637,7 +1640,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     /**
      * @param array<string, list<int>> $segmentIdsByAlias
      */
-    private function collectSearchSegmentIdsByAlias(mixed $filters, array &$segmentIdsByAlias): void
+    private function collectSearchSegmentIdsByAlias(mixed $filters, array &$segmentIdsByAlias, bool $includeNegatedGroups): void
     {
         $listCommands = [
             $this->translator->trans(self::LIST_SEARCH_COMMAND),
@@ -1645,6 +1648,9 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         ];
 
         if ($filters instanceof \stdClass) {
+            if (!$includeNegatedGroups && isset($filters->children) && !empty($filters->not)) {
+                return;
+            }
             if (isset($filters->command, $filters->string) && in_array($filters->command, $listCommands, true)) {
                 if ($filters->not ?? false) {
                     return;
@@ -1652,7 +1658,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
                 $alias = (string) $filters->string;
                 if (!array_key_exists($alias, $segmentIdsByAlias)) {
-                    $segmentIdsByAlias[$alias] = $this->getListIdsByAlias($alias) ?: [0];
+                    $segmentIdsByAlias[$alias] = $this->searchSegmentIdsByAlias[$alias] ?? ($this->getListIdsByAlias($alias) ?: [0]);
                 }
 
                 return;
@@ -1666,7 +1672,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         }
 
         foreach ($filters as $filter) {
-            $this->collectSearchSegmentIdsByAlias($filter, $segmentIdsByAlias);
+            $this->collectSearchSegmentIdsByAlias($filter, $segmentIdsByAlias, $includeNegatedGroups);
         }
     }
 

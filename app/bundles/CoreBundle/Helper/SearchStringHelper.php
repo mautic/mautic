@@ -300,11 +300,9 @@ final class SearchStringHelper
                 } elseif (0 === $strictPos && false === $notPos) {
                     // +
                     $filters->{$baseName}[$keyCount]->strict = 1;
-                    $filters->{$baseName}[$keyCount]->not    = 0;
                     $string                                  = substr($string, 1);
                 } elseif (false === $strictPos && 0 === $notPos) {
                     // !
-                    $filters->{$baseName}[$keyCount]->strict = 0;
                     $filters->{$baseName}[$keyCount]->not    = 1;
                     $string                                  = substr($string, 1);
                 }

@@ -114,6 +114,7 @@ final class SearchStringHelperTest extends \PHPUnit\Framework\TestCase
     {
         yield 'negated group term' => ['subject:(!beta)', 'beta', 1, 0];
         yield 'exact group term' => ['subject:(+beta)', 'beta', 0, 1];
+        yield 'outer negation and inner exact' => ['subject:!(+beta)', 'beta', 1, 1];
         yield 'quoted literal' => ['subject:"!beta"', '!beta', 0, 0];
     }
 
