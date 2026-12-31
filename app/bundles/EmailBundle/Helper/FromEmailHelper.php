@@ -37,7 +37,7 @@ class FromEmailHelper
     }
 
     /**
-     * The contact's owner comes before the given address, unless the email's own from address holds a contact field that has a value for the contact.
+     * The contact's owner comes before the given address, unless the email's own from address holds a contact field that gives a valid address for the contact.
      * The owner is kept for the signature and the reply-to address in both cases.
      *
      * @param mixed[] $contact
@@ -58,8 +58,13 @@ class FromEmailHelper
         }
 
         $isOwnFromAddress = !$email || $email->getFromAddress();
+        if (!$isOwnFromAddress || !$address->hasEmailFieldValues($contact)) {
+            return $ownerAddress;
+        }
 
-        return $isOwnFromAddress && $address->hasEmailFieldValues($contact) ? $this->getEmailFromToken($address, $contact) : $ownerAddress;
+        $fieldAddress = $this->getEmailFromToken($address, $contact);
+
+        return filter_var($fieldAddress->getEmail(), FILTER_VALIDATE_EMAIL) ? $fieldAddress : $ownerAddress;
     }
 
     /**
