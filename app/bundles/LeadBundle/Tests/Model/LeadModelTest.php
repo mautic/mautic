@@ -550,7 +550,8 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         $updated = $replace->replace(
             new \Mautic\LeadBundle\Field\DTO\CustomFieldFindReplaceCriteria('lead', 'custom_time', '12:00:00', $value),
             [$lead],
-            function (Lead $entity, array $values) use (&$calls): void {
+            function (\Mautic\LeadBundle\Entity\CustomFieldEntityInterface $entity, array $values) use (&$calls): void {
+                $this->assertInstanceOf(Lead::class, $entity);
                 ++$calls;
                 $this->leadModel->setFieldValues($entity, $values, true, false);
             },
