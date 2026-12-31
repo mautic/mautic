@@ -89,8 +89,8 @@ final readonly class DsnTransformer implements DataTransformerInterface
         $dsn = $dsn->setEncodedPath($value['path']);
 
         if (self::PASSWORD_MASK === $dsn->getPassword()) {
-            $previousDsn = Dsn::fromString($this->coreParametersHelper->get($this->configKey));
-            $previousDsn = $this->credentialTransformer?->transform($previousDsn) ?? $previousDsn;
+            $savedNativeDsn = Dsn::fromString($this->coreParametersHelper->get($this->configKey));
+            $previousDsn = $this->credentialTransformer?->transform($savedNativeDsn) ?? $savedNativeDsn;
             $userOnly    = $dsn->setPassword(null);
             $userInput   = $this->credentialTransformer?->transform($userOnly);
             $hasNewApiKey = null !== $dsn->getUser() && $dsn->getUser() !== $previousDsn->getUser() && null !== $userInput && null === $userInput->getUser() && null !== $userInput->getPassword();
@@ -125,6 +125,12 @@ final readonly class DsnTransformer implements DataTransformerInterface
                 // factory accepting either slot; do not turn it into a pair.
                 $savedSingleInput = $this->credentialTransformer?->transform($previousDsn->setUser($savedKey)->setPassword(null));
                 $wasSingleKeyDisplay = null === $previousDsn->getUser() && null !== $savedSingleInput && null === $savedSingleInput->getUser() && null !== $savedSingleInput->getPassword();
+                if (!$hasEditedUser && null === $previousDsn->getUser() && null !== $savedNativeDsn->getUser() && null === $savedNativeDsn->getPassword()) {
+                    // The masked display does not identify a native position for
+                    // ambiguous factories. Keep the saved User slot on no-op save;
+                    // unique factories can still normalize it on the next step.
+                    $restored = $restored->setUser($savedNativeDsn->getUser())->setPassword(null);
+                }
                 $dsn = $hasEditedUser && ($hasSavedSingleKeyPair || $wasSingleKeyDisplay) ? $userOnly : $restored;
             }
         }

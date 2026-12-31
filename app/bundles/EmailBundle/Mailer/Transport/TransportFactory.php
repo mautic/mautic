@@ -97,6 +97,12 @@ class TransportFactory
             return null;
         }
 
+        if (2 === count($accepted)) {
+            // No unique native position was established. Preserve the explicit
+            // position of a one-key input instead of guessing another slot.
+            return null !== $dsn->getUser() ? $accepted[0] : $accepted[1];
+        }
+
         return $accepted[0] ?? null;
     }
 

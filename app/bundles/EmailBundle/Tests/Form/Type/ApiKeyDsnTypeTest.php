@@ -273,6 +273,19 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
         }
     }
 
+    #[DataProvider('ambiguousSingleKeyConfigurations')]
+    public function testUneditedAmbiguousSingleKeyKeepsItsSavedNativeSlot(string $saved): void
+    {
+        $form = $this->createDsnForm($saved);
+        $values = $this->inputValues($form);
+        $this->assertSame('', $values['user']);
+        $this->assertSame('🔒', $values['password']);
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame($saved, $form->getData());
+    }
+
     public function testAmbiguousTwoFieldUserEditRetainsItsSavedPassword(): void
     {
         $form = $this->createDsnForm('either+api://first:second@default');
