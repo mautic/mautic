@@ -121,7 +121,10 @@ final readonly class DsnTransformer implements DataTransformerInterface
                 $savedInput = null !== $savedCanonical ? $this->credentialTransformer?->transform($savedCanonical) : null;
                 $hasSavedSingleKeyPair = null !== $savedInput && null === $savedInput->getUser() && null !== $savedInput->getPassword();
                 $hasEditedUser = null !== $dsn->getUser() && $dsn->getUser() !== $previousDsn->getUser();
-                $dsn = $hasEditedUser && $hasSavedSingleKeyPair ? $userOnly : $restored;
+                // A previously normalized one-key display may also come from a
+                // factory accepting either slot; do not turn it into a pair.
+                $wasSingleKeyDisplay = null === $previousDsn->getUser() && $hasNewApiKey;
+                $dsn = $hasEditedUser && ($hasSavedSingleKeyPair || $wasSingleKeyDisplay) ? $userOnly : $restored;
             }
         }
 

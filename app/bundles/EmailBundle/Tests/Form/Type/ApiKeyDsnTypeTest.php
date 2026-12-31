@@ -225,6 +225,26 @@ final class ApiKeyDsnTypeTest extends TypeTestCase
         $this->assertSame('either+api://second:second@default', $form->getData());
     }
 
+    #[DataProvider('ambiguousSingleKeyConfigurations')]
+    public function testSingleSavedKeyInAmbiguousTransportIsReplacedFromUser(string $saved): void
+    {
+        $form = $this->createDsnForm($saved);
+        $values = $this->inputValues($form);
+        $this->assertSame('', $values['user']);
+        $this->assertSame('🔒', $values['password']);
+        $values['user'] = 'NEW_KEY';
+        $form->submit($values);
+
+        $this->assertTrue($form->isSynchronized());
+        $this->assertSame('either+api://NEW_KEY@default', $form->getData());
+    }
+
+    public static function ambiguousSingleKeyConfigurations(): iterable
+    {
+        yield 'saved User only' => ['either+api://OLD_KEY@default'];
+        yield 'saved Password only' => ['either+api://:OLD_KEY@default'];
+    }
+
     public function testAmbiguousTwoFieldUserEditRetainsItsSavedPassword(): void
     {
         $form = $this->createDsnForm('either+api://first:second@default');
