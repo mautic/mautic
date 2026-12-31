@@ -46,7 +46,13 @@ final class FieldAliasKeywordValidator extends ConstraintValidator
      */
     public function validate($field, Constraint $constraint): void
     {
-        $oldValue = $this->em->getUnitOfWork()->getOriginalEntityData($field);
+        $storedField = $this->findStoredField($field);
+        $oldValue    = $this->em->getUnitOfWork()->getOriginalEntityData($storedField ?? $field);
+
+        if ($storedField) {
+            $field->setAlias($oldValue['alias']);
+        }
+
         $this->aliasHelper->makeAliasUnique($field);
 
         // If empty it's a new object else it's an edit
@@ -68,5 +74,17 @@ final class FieldAliasKeywordValidator extends ConstraintValidator
                 $this->context->addViolation($constraint->message, ['%keyword%' => $field->getAlias()]);
             }
         }
+    }
+
+    /**
+     * Finds the stored field for an object that has its ID but is not managed, as in a PUT request of the API.
+     */
+    private function findStoredField(LeadField $field): ?LeadField
+    {
+        if (!$field->getId() || $this->em->contains($field)) {
+            return null;
+        }
+
+        return $this->em->find(LeadField::class, $field->getId());
     }
 }
