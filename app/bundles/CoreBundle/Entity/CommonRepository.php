@@ -1093,7 +1093,14 @@ class CommonRepository extends ServiceEntityRepository
     private function buildHomogeneousSearchExpression(array $parseFilters, QueryBuilder|DbalQueryBuilder $qb, string $type): array
     {
         $parameters  = [];
-        $expressions = $qb->expr()->{"{$type}X"}();
+        if ($qb instanceof DbalQueryBuilder) {
+            // DBAL 3 ignores null parts. Keep the composite empty and mutable
+            // for existing repository overrides without deprecated factories.
+            // @phpstan-ignore argument.type (DBAL 3 accepts and discards null at runtime.)
+            $expressions = $qb->expr()->{$type}(null);
+        } else {
+            $expressions = $qb->expr()->{"{$type}X"}();
+        }
         if ($parseFilters) {
             $this->parseSearchFilters($parseFilters, $qb, $expressions, $parameters);
         }

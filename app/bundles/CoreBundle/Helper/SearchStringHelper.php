@@ -124,7 +124,7 @@ final class SearchStringHelper
             unset($chars[$pos]);
             ++$pos;
 
-            $isUrlScheme = ':' === $char && preg_match('/^[a-z][a-z0-9+.-]*:$/i', $string)
+            $isUrlScheme = ':' === $char && preg_match('/^[!+]?[!+]?[a-z][a-z0-9+.-]*:$/i', $string)
                 && '/' === ($chars[$pos] ?? null) && '/' === ($chars[$pos + 1] ?? null);
             if (':' === $char && '' === $overrideCommand && '' === $filters->{$baseName}[$keyCount]->command
                 && !$isUrlScheme && !str_contains($string, '://')) {

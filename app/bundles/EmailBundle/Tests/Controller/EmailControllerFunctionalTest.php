@@ -902,6 +902,11 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString($matching->getName(), $crawler->text());
         $this->assertStringNotContainsString($other->getName(), $crawler->text());
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(!https://example.invalid:8443/path)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($matching->getName(), $crawler->text());
+        $this->assertStringContainsString($other->getName(), $crawler->text());
     }
 
     public function testMixedSearchOperatorsEvaluateAndBeforeOr(): void

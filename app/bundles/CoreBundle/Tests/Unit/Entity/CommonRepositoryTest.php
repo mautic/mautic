@@ -65,6 +65,8 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
             ->onlyMethods(['parseSearchFilters', 'addCatchAllWhereClause'])
             ->getMock();
         $repository->method('addCatchAllWhereClause')->willReturn([$this->qb->expr()->eq('e.original', 1), []]);
+        \Doctrine\Deprecations\Deprecation::enableTrackingDeprecations();
+        $before = \Doctrine\Deprecations\Deprecation::getTriggeredDeprecations();
         $groups = [];
         $seenFilters = [];
         $repository->expects($this->exactly(2))->method('parseSearchFilters')
@@ -83,6 +85,9 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         $this->assertSame(2, substr_count((string) $expression, 'e.plugin_enabled = 1'));
         $this->assertStringContainsString(' OR ', (string) $expression);
         $this->assertSame(['plugin' => 1], $parameters);
+        $after = \Doctrine\Deprecations\Deprecation::getTriggeredDeprecations();
+        $id = 'https://github.com/doctrine/dbal/pull/3851';
+        $this->assertSame($before[$id] ?? 0, $after[$id] ?? 0, 'No deprecated andX()/orX() factory calls');
     }
 
     public static function mixedGroupBuilders(): iterable
