@@ -1079,6 +1079,57 @@ HTML;
         yield 'mixed-escape name without body occurrence' => ['%7Bdwc=archive&#123;dwc=link%7D', false];
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('mixedBraceOccurrences')]
+    public function testMixedBraceNameStaysDistinctFromLiteralPercentName(bool $includeBody): void
+    {
+        $rendered = [];
+        $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+        $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
+            $dwc = new DynamicContent();
+            $dwc->setSlotName($name);
+            $dwc->setIsCampaignBased(false);
+
+            return [$dwc];
+        });
+        $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static function (string $name) use (&$rendered): string {
+            $rendered[] = $name;
+
+            return match ($name) {
+                'archive{dwc=link' => 'https://example.com/brace',
+                'archive%7Bdwc=link' => 'https://example.com/percent',
+                default => throw new \RuntimeException('Unexpected token '.$name),
+            };
+        });
+        $subscriber = new DynamicContentSubscriber(
+            $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
+            $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
+            $helper, $this->dynamicContentModel, $this->security, $this->contactTracker, $this->companyModel,
+        );
+        $event = $this->createMock(PageDisplayEvent::class);
+        $event->method('getLead')->willReturn(new Lead());
+        $event->method('getContent')->willReturn('<p id="percent">{dwc=archive%7Bdwc=link}</p><a id="target" href="%7Bdwc=archive&#123;dwc=link%7D">Link</a>'.($includeBody ? '<p id="body">{dwc=archive&#123;dwc=link}</p>' : ''));
+        $event->expects($this->once())->method('setContent')->willReturnCallback(static function (string $output) use ($includeBody): void {
+            $dom = new \DOMDocument();
+            $dom->loadHTML($output, LIBXML_NOERROR);
+            self::assertSame('https://example.com/percent', $dom->getElementById('percent')->textContent);
+            self::assertSame('https://example.com/brace', $dom->getElementById('target')->getAttribute('href'));
+            if ($includeBody) {
+                self::assertSame('https://example.com/brace', $dom->getElementById('body')->textContent);
+            }
+        });
+        $subscriber->decodeTokens($event);
+        sort($rendered);
+        $this->assertSame(['archive%7Bdwc=link', 'archive{dwc=link'], $rendered);
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function mixedBraceOccurrences(): iterable
+    {
+        yield 'separate brace body occurrence' => [true];
+        yield 'mixed link is sole brace occurrence' => [false];
+    }
+
     public function testEscapedSourceOffsetsBeforeAndInsideRealTokensRemainCorrect(): void
     {
         $name = 'archive{dwc=link';
