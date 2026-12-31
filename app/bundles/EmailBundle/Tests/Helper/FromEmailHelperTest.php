@@ -10,6 +10,7 @@ use Mautic\EmailBundle\Helper\DTO\AddressDTO;
 use Mautic\EmailBundle\Helper\Exception\OwnerNotFoundException;
 use Mautic\EmailBundle\Helper\FromEmailHelper;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -169,6 +170,71 @@ final class FromEmailHelperTest extends TestCase
         $fromEmail = $this->getHelper()->getFromAddressConsideringOwner($defaultFrom, $contact);
 
         $this->assertSame(['user@somewhere.com' => 'First Last'], $fromEmail->getAddressArray());
+    }
+
+    /**
+     * The owner is kept for the signature and the reply-to address also when the contact field wins.
+     */
+    #[DataProvider('provideSendersOfContactWithOwner')]
+    public function testOwnerComesBeforeTheDefaultOfAField(string $otherEmail, string $expectedSender): void
+    {
+        $this->coreParametersHelper->expects($this->once())
+            ->method('get')
+            ->with('mailer_is_owner')
+            ->willReturn(true);
+
+        $this->leadRepository->expects($this->once())
+            ->method('getLeadOwner')
+            ->with(1)
+            ->willReturn(['id' => 1, 'first_name' => 'First', 'last_name' => 'Last', 'email' => 'user@somewhere.com', 'signature' => 'hello there']);
+
+        $helper    = $this->getHelper();
+        $fromEmail = $helper->getFromAddressConsideringOwner(
+            new AddressDTO('{contactfield=other_email|default@somewhere.com}', 'Sender'),
+            ['owner_id' => 1, 'other_email' => $otherEmail]
+        );
+
+        $this->assertSame($expectedSender, $fromEmail->toMailerAddress()->toString());
+        $this->assertSame('user@somewhere.com', $helper->getLastOwnerEmail());
+        $this->assertSame('hello there', $helper->getSignature());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideSendersOfContactWithOwner(): iterable
+    {
+        yield 'a field with a value' => ['other@somewhere.com', '"Sender" <other@somewhere.com>'];
+        yield 'a field without a value' => ['', '"First Last" <user@somewhere.com>'];
+    }
+
+    public function testDefaultOfAFieldIsUsedWithoutAnOwner(): void
+    {
+        $helper    = $this->getHelper();
+        $fromEmail = $helper->getFromAddressConsideringOwner(
+            new AddressDTO('{contactfield=other_email|default@somewhere.com}', 'Sender'),
+            ['owner_id' => 0, 'other_email' => '']
+        );
+
+        $this->assertSame(['default@somewhere.com' => 'Sender'], $fromEmail->getAddressArray());
+        $this->assertNull($helper->getLastOwnerEmail());
+    }
+
+    public function testFieldInTheSystemNameIsReplacedWhenTheSystemAddressHasNoValue(): void
+    {
+        $this->coreParametersHelper->expects($this->exactly(2))
+            ->method('get')
+            ->willReturnMap([
+                ['mailer_from_email', null, '{contactfield=system_email}'],
+                ['mailer_from_name', null, '{contactfield=firstname|System}'],
+            ]);
+
+        $fromEmail = $this->getHelper()->getFromAddressDto(
+            new AddressDTO('{contactfield=email}', '{contactfield=city}'),
+            ['email' => 'alice@somewhere.com', 'firstname' => 'Alice', 'city' => '', 'system_email' => '']
+        );
+
+        $this->assertSame(['alice@somewhere.com' => 'Alice'], $fromEmail->getAddressArray());
     }
 
     public function testTokenizedEmailIsReplacedWithSystemDefaultWhenFieldEmptyAndDefaultNotOverriddenAndMailAsOwnerDisabled(): void
