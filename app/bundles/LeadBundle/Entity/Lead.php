@@ -54,6 +54,8 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
 {
     use CustomFieldEntityTrait;
 
+    public const TABLE_NAME      = 'leads';
+
     public const FIELD_ALIAS     = '';
 
     public const POINTS_ADD      = 'plus';
@@ -300,7 +302,7 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     {
         $builder = new ClassMetadataBuilder($metadata);
 
-        $builder->setTable('leads')
+        $builder->setTable(self::TABLE_NAME)
             ->setCustomRepositoryClass(LeadRepository::class)
             ->addLifecycleEvent('checkDateIdentified', 'preUpdate')
             ->addLifecycleEvent('checkDateIdentified', 'prePersist')
