@@ -1096,7 +1096,6 @@ class CommonRepository extends ServiceEntityRepository
         if ($qb instanceof DbalQueryBuilder) {
             // DBAL 3 ignores null parts. Keep the composite empty and mutable
             // for existing repository overrides without deprecated factories.
-            // @phpstan-ignore argument.type (DBAL 3 accepts and discards null at runtime.)
             $expressions = $qb->expr()->{$type}(null);
         } else {
             $expressions = $qb->expr()->{"{$type}X"}();
