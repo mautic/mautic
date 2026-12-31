@@ -222,6 +222,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             $attributeReplacements[strtolower($encoded)] ??= $replacement;
             $encodedLookup[strtolower($encoded)] ??= $token;
         }
+        $encodedTrie = $this->buildEncodedTokenTrie($encodedLookup);
         $attributes = $xpath->query('//@*');
         if (false !== $attributes) {
             foreach ($attributes as $attribute) {
@@ -229,7 +230,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                     continue;
                 }
                 $value = $attribute->nodeValue;
-                $matches = $this->getDwcTokenMatches($value, $encodedLookup, true);
+                $matches = $this->getDwcTokenMatches($value, $encodedLookup, true, $encodedTrie);
                 if (null === $matches) {
                     continue;
                 }
@@ -285,7 +286,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
      */
     private function findContentTokens(string $content, Lead $lead, array $knownTokens = [], bool $resolveEmpty = false): array
     {
-        $source = $this->getTokenDiscoveryContent($content);
+        $source = $this->getTokenDiscoveryContent($content, resolvedTokens: array_keys($knownTokens));
         preg_match_all(DynamicContentHelper::DYNAMIC_WEB_CONTENT_REGEX, $source, $matches);
         $pending = array_diff($matches[0], array_keys($knownTokens));
         $tokens = $knownTokens;
@@ -305,14 +306,16 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @param array<string, string> $encodedLookup
+     * @param array<string, string>   $encodedLookup
+     * @param array<array-key, mixed> $encodedTrie
      *
      * @return list<array{value: string, token: string, offset: int}>|null
      */
-    private function getDwcTokenMatches(string $value, array $encodedLookup, bool $recoverEncodedOpeners): ?array
+    private function getDwcTokenMatches(string $value, array $encodedLookup, bool $recoverEncodedOpeners, array $encodedTrie): ?array
     {
         $result = [];
         $offset = 0;
+        $lowerValue = strtolower($value);
         while ($offset < strlen($value)) {
             // Constant size: slot names are looked up, never inserted into PCRE.
             $matched = preg_match('/\{dwc=[^}]*\}|%7Bdwc=[^}]*?%7D/i', $value, $match, PREG_OFFSET_CAPTURE, $offset);
@@ -324,6 +327,14 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             }
             [$raw, $start] = $match[0];
             $literal = str_starts_with($raw, '{');
+            if (!$literal) {
+                // A known name can contain literal percent-closing text. Match
+                // its longest complete prefix before treating %7D as a delimiter.
+                $knownEnd = $this->getKnownEncodedTokenEnd($encodedTrie, $lowerValue, $start);
+                if (null !== $knownEnd) {
+                    $raw = substr($value, $start, $knownEnd - $start);
+                }
+            }
             if (!$literal && $recoverEncodedOpeners && !isset($encodedLookup[strtolower($raw)])) {
                 $inner = substr($raw, strlen('%7Bdwc='));
                 if (false !== stripos($inner, '%7Bdwc=') || false !== stripos($inner, '{dwc=')) {
@@ -331,12 +342,53 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                     continue;
                 }
             }
-            $token = $literal ? $raw : '{dwc='.str_ireplace('%7B', '{', substr($raw, strlen('%7Bdwc='), -strlen('%7D'))).'}';
+            $token = $literal ? $raw : ($encodedLookup[strtolower($raw)] ?? '{dwc='.str_ireplace('%7B', '{', substr($raw, strlen('%7Bdwc='), -strlen('%7D'))).'}');
             $result[] = ['value' => $raw, 'token' => $token, 'offset' => $start];
             $offset = $start + strlen($raw);
         }
 
         return $result;
+    }
+
+    /**
+     * @param array<string, string> $encodedLookup
+     *
+     * @return array<array-key, mixed>
+     */
+    private function buildEncodedTokenTrie(array $encodedLookup): array
+    {
+        $root = [];
+        foreach ($encodedLookup as $encoded => $token) {
+            $node = &$root;
+            for ($i = 0; $i < strlen($encoded); ++$i) {
+                $node[$encoded[$i]] ??= [];
+                $node = &$node[$encoded[$i]];
+            }
+            $node[''] = true;
+            unset($node);
+        }
+
+        return $root;
+    }
+
+    /**
+     * @param array<array-key, mixed> $trie
+     */
+    private function getKnownEncodedTokenEnd(array $trie, string $value, int $start): ?int
+    {
+        $node = $trie;
+        $end = null;
+        for ($i = $start; $i < strlen($value); ++$i) {
+            if (!isset($node[$value[$i]]) || !is_array($node[$value[$i]])) {
+                break;
+            }
+            $node = $node[$value[$i]];
+            if (isset($node[''])) {
+                $end = $i + 1;
+            }
+        }
+
+        return $end;
     }
 
     /**
@@ -356,8 +408,23 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         foreach ($resolvedTokens as $token) {
             $encodedLookup[strtolower(str_replace(['{', '}'], ['%7B', '%7D'], $token))] ??= $token;
         }
+        $knownLookup = $encodedLookup;
+        if (!$recoverEncodedOpeners) {
+            // Literal occurrences establish exact names before encoded discovery,
+            // including percent sequences that are part of the name itself.
+            foreach ($nodes as $node) {
+                $matched = preg_match_all('/\{dwc=[^}]*\}/i', $node->nodeValue, $literalTokens);
+                if (false === $matched) {
+                    return '';
+                }
+                foreach ($literalTokens[0] as $token) {
+                    $knownLookup[strtolower(str_replace(['{', '}'], ['%7B', '%7D'], $token))] ??= $token;
+                }
+            }
+        }
+        $encodedTrie = $this->buildEncodedTokenTrie($knownLookup);
         foreach ($nodes as $node) {
-            $matches = $this->getDwcTokenMatches($node->nodeValue, $encodedLookup, $recoverEncodedOpeners);
+            $matches = $this->getDwcTokenMatches($node->nodeValue, $knownLookup, $recoverEncodedOpeners, $encodedTrie);
             if (null === $matches) {
                 return '';
             }
