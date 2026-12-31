@@ -930,6 +930,21 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString($matching->getName(), $crawler->text());
     }
 
+    public function testZeroColonPrefixKeepsTheWholeExactSubject(): void
+    {
+        $clock = $this->createEmail('zero-clock-exact', '0:30', 'template', 'blank', 'Content');
+        $seconds = $this->createEmail('zero-clock-seconds', '30', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(+0:30)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($clock->getName(), $crawler->text());
+        $this->assertStringNotContainsString($seconds->getName(), $crawler->text());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(!+0:30)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($clock->getName(), $crawler->text());
+        $this->assertStringContainsString($seconds->getName(), $crawler->text());
+    }
+
     public function testExplicitAndUnsupportedCommandsInsideSubjectScope(): void
     {
         $rejected = $this->createEmail('scope-beta-rejected', 'Unrelated', 'template', 'blank', 'Content');

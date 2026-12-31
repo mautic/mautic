@@ -1905,7 +1905,7 @@ class CommonRepository extends ServiceEntityRepository
             return [$expression, $parameters];
         }
 
-        if (!empty($filter->command)) {
+        if (isset($filter->command) && '' !== $filter->command) {
             // The command normalizer uses references. Keep them local so a
             // later clone cannot share referenced properties with the parser.
             $command = $filter->command;

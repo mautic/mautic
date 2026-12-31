@@ -169,6 +169,25 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         yield [true];
     }
 
+    public function testZeroColonPrefixRemainsPartOfTheExactLiteral(): void
+    {
+        foreach (['(+0:30)' => 0, '(!+0:30)' => 1] as $query => $negated) {
+            $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
+                ->onlyMethods(['isSupportedSearchCommand', 'addCatchAllWhereClause'])->getMock();
+            $repository->method('isSupportedSearchCommand')->willReturn(false);
+            $repository->expects($this->once())->method('addCatchAllWhereClause')->willReturnCallback(function ($qb, $literal) use ($negated): array {
+                $this->assertSame('0:30', $literal->string);
+                $this->assertSame(1, $literal->strict);
+                $this->assertSame($negated, $literal->not);
+
+                return ['literal', []];
+            });
+            $root = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString($query)->root[0];
+            $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+            $method->invoke($repository, $this->qb, $root->children[0] ?? $root);
+        }
+    }
+
     public function testUnsupportedExplicitCommandFallsBackWithinItsInheritedScope(): void
     {
         $repository = $this->getMockBuilder(CommonRepository::class)->disableOriginalConstructor()
