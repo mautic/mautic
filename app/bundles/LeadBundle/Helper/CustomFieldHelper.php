@@ -187,21 +187,21 @@ final class CustomFieldHelper
         // their date/clock warnings. A number consumed by a following relative
         // unit or month name is not an earlier standalone clock.
         preg_match_all('/[a-z]+|@/i', $value, $starts, PREG_OFFSET_CAPTURE);
-        $numericContexts = [];
         foreach ($starts[0] as [$word, $offset]) {
             $rawPrefix = substr($value, 0, $offset);
-            if ('@' !== $word && preg_match('/(?:^|[\s,.])[+-]?\d+\s*$/D', $rawPrefix)) {
-                $word = strtolower($word);
-                if (!array_key_exists($word, $numericContexts)) {
-                    $one = date_parse('1200 '.$word);
-                    $two = date_parse('1300 '.$word);
-                    $numericContexts[$word] = 0 === $one['error_count'] && 0 === $two['error_count']
-                        && 0 === $one['warning_count'] && 0 === $two['warning_count']
-                        && (($one['relative'] ?? []) !== ($two['relative'] ?? [])
-                            || array_intersect_key($one, array_flip(['year', 'month', 'day'])) !== array_intersect_key($two, array_flip(['year', 'month', 'day'])))
-                        && $one['hour'] === $two['hour'] && $one['minute'] === $two['minute'] && $one['second'] === $two['second'];
-                }
-                if ($numericContexts[$word]) {
+            if ('@' !== $word && preg_match('/(?:^|[\s,.])([+-]?\d+)\s*$/D', $rawPrefix, $amount, PREG_OFFSET_CAPTURE)) {
+                // Probe this complete lexical context, not a bare number+unit.
+                // After a dot the digits may be fractional clock seconds;
+                // changing them does not change a relative quantity or date.
+                $beforeAmount = substr($rawPrefix, 0, $amount[1][1]);
+                $one = date_parse($beforeAmount.'1200 '.$word);
+                $two = date_parse($beforeAmount.'1300 '.$word);
+                $isNumericContext = 0 === $one['error_count'] && 0 === $two['error_count']
+                    && 0 === $one['warning_count'] && 0 === $two['warning_count']
+                    && (($one['relative'] ?? []) !== ($two['relative'] ?? [])
+                        || array_intersect_key($one, array_flip(['year', 'month', 'day'])) !== array_intersect_key($two, array_flip(['year', 'month', 'day'])))
+                    && $one['hour'] === $two['hour'] && $one['minute'] === $two['minute'] && $one['second'] === $two['second'];
+                if ($isNumericContext) {
                     continue;
                 }
             }
