@@ -1676,8 +1676,12 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         }
     }
 
-    private function prepareSegmentSourceBranches(mixed $filters): void
+    /**
+     * @param list<int>|null $sourceContext
+     */
+    private function prepareSegmentSourceBranches(mixed $filters, ?array $sourceContext = null): void
     {
+        $sourceContext ??= $this->activeSearchSegmentIds;
         if ($filters instanceof \stdClass) {
             $filters = $filters->root ?? $filters->children ?? [];
         }
@@ -1714,7 +1718,17 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             // predicates must not be rebound by an outer conjunction.
             foreach ($branch as $filter) {
                 if (isset($filter->children)) {
-                    $this->prepareSegmentSourceBranches($filter->children);
+                    $groupContext = $sourceContext;
+                    if (!empty($filter->not)) {
+                        // A NOT group owns its positive segment aliases. They
+                        // may scope an OR source inside, but cannot escape NOT.
+                        $groupAliases = $this->getSearchSegmentIdsByAlias($filter->children, false);
+                        $groupIds = array_values(array_unique(array_merge([], ...array_values($groupAliases))));
+                        if ([] !== $groupIds) {
+                            $groupContext = $groupIds;
+                        }
+                    }
+                    $this->prepareSegmentSourceBranches($filter->children, $groupContext);
                 }
             }
             $lists = [];
@@ -1733,7 +1747,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             foreach ($sources as $source) {
                 $this->sourceSegmentIds[spl_object_id($source)] = [] !== $segmentIds
                     ? array_values(array_unique($segmentIds))
-                    : $this->activeSearchSegmentIds;
+                    : $sourceContext;
             }
             if (1 === count($lists) && 1 === count($sources) && empty($lists[0]->not) && empty($sources[0]->not)) {
                 $this->fusedSegmentFilters[spl_object_id($lists[0])] = true;

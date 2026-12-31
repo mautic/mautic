@@ -182,6 +182,7 @@ final class LeadListSearchFunctionalTest extends MauticMysqlTestCase
         $this->assertSearchResult(urlencode('!(email:'.$one->getEmail().' OR email:'.$two->getEmail().')'), [$three], [$one, $two]);
         $this->assertSearchResult(urlencode('!(!email:'.$one->getEmail().')'), [$one], [$two, $three]);
         $this->assertSearchResult(urlencode('!(segment:'.$list->getAlias().' segment_source:manually_removed)'), [$one, $three], [$two]);
+        $this->assertSearchResult(urlencode('!(segment:'.$list->getAlias().' OR segment_source:manually_removed)'), [$three], [$one, $two]);
         // A segment inside NOT is not a positive context for an outer source.
         $this->assertSearchResult(urlencode('!(segment:'.$list->getAlias().') segment_source:manually_removed'), [], [$one, $two, $three]);
     }
