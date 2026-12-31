@@ -109,7 +109,7 @@ final class CustomFieldHelper
                     $value = $normalized;
                     $parsed = date_parse($value);
                 }
-                if (self::hasInvalidDateOrClockBeforeReset($value) || $parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
+                if (self::hasInvalidDateOrClockBeforeReset($value, $parsed) || $parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
                 if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($parsed['relative'] ?? [], array_flip(['hour', 'minute', 'second'])))) {
@@ -181,7 +181,8 @@ final class CustomFieldHelper
         return $value;
     }
 
-    private static function hasInvalidDateOrClockBeforeReset(string $value): bool
+    /** @param array<string, mixed> $complete */
+    private static function hasInvalidDateOrClockBeforeReset(string $value, array $complete): bool
     {
         // Inspect complete prefixes before a valid reset expression can erase
         // their date/clock warnings. A number consumed by a following relative
@@ -224,6 +225,19 @@ final class CustomFieldHelper
             $normalized = self::normalizeOrdinalDate($rawPrefix, $prefix);
             if (null !== $normalized && $normalized !== $rawPrefix) {
                 $prefix = date_parse($normalized);
+            }
+            // A textual date can obtain its explicit year after the clock word.
+            // Validate that incomplete date in the complete input's year without
+            // altering explicit years, clocks or relative quantities.
+            if ($prefix['warning_count'] > 0 && false === $prefix['year'] && false !== $complete['year']
+                && false !== $prefix['month'] && false !== $prefix['day']) {
+                $withYear = date_parse($rawPrefix.' '.$complete['year']);
+                $preserved = array_flip(['month', 'day', 'hour', 'minute', 'second', 'fraction']);
+                if (0 === $withYear['error_count'] && 0 === $withYear['warning_count'] && $withYear['year'] === $complete['year']
+                    && array_intersect_key($withYear, $preserved) === array_intersect_key($prefix, $preserved)
+                    && ($withYear['relative'] ?? []) === ($prefix['relative'] ?? [])) {
+                    $prefix = $withYear;
+                }
             }
             $invalid = $invalidBeforeAmount || null === $normalized || $prefix['warning_count'] > 0
                 || $prefix['hour'] > 23 || $prefix['minute'] > 59 || $prefix['second'] > 59
