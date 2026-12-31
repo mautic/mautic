@@ -109,7 +109,7 @@ final class CustomFieldHelper
                     $value = $normalized;
                     $parsed = date_parse($value);
                 }
-                if (self::hasInvalidDateOrClockBeforeReset($value, $parsed) || $parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
+                if (self::hasInvalidDateOrClockBeforeReset($value) || $parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
                 if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($parsed['relative'] ?? [], array_flip(['hour', 'minute', 'second'])))) {
@@ -181,13 +181,23 @@ final class CustomFieldHelper
         return $value;
     }
 
-    /** @param array<string, mixed> $complete */
-    private static function hasInvalidDateOrClockBeforeReset(string $value, array $complete): bool
+    private static function hasInvalidDateOrClockBeforeReset(string $value): bool
     {
         // Inspect complete prefixes before a valid reset expression can erase
         // their date/clock warnings. A number consumed by a following relative
         // unit or month name is not an earlier standalone clock.
         preg_match_all('/[a-z]+|@/i', $value, $starts, PREG_OFFSET_CAPTURE);
+        // A later timestamp/calendar reset can replace the final year. Keep
+        // the first valid completed calendar context before such a reset,
+        // rather than borrowing only the final parser result's year.
+        $calendarYears = [];
+        foreach ([...array_column($starts[0], 1), strlen($value)] as $end) {
+            $context = date_parse(substr($value, 0, $end));
+            if (0 === $context['error_count'] && 0 === $context['warning_count']
+                && false !== $context['year'] && false !== $context['month'] && false !== $context['day']) {
+                $calendarYears[$context['month'].'-'.$context['day']] ??= $context['year'];
+            }
+        }
         foreach ($starts[0] as [$word, $offset]) {
             $rawPrefix = substr($value, 0, $offset);
             $invalidBeforeAmount = false;
@@ -227,13 +237,14 @@ final class CustomFieldHelper
                 $prefix = date_parse($normalized);
             }
             // A textual date can obtain its explicit year after the clock word.
-            // Validate that incomplete date in the complete input's year without
+            // Validate that incomplete date in its completed context's year without
             // altering explicit years, clocks or relative quantities.
-            if ($prefix['warning_count'] > 0 && false === $prefix['year'] && false !== $complete['year']
+            if ($prefix['warning_count'] > 0 && false === $prefix['year'] && isset($calendarYears[$prefix['month'].'-'.$prefix['day']])
                 && false !== $prefix['month'] && false !== $prefix['day']) {
-                $withYear = date_parse($rawPrefix.' '.$complete['year']);
+                $year = $calendarYears[$prefix['month'].'-'.$prefix['day']];
+                $withYear = date_parse($rawPrefix.' '.$year);
                 $preserved = array_flip(['month', 'day', 'hour', 'minute', 'second', 'fraction']);
-                if (0 === $withYear['error_count'] && 0 === $withYear['warning_count'] && $withYear['year'] === $complete['year']
+                if (0 === $withYear['error_count'] && 0 === $withYear['warning_count'] && $withYear['year'] === $year
                     && array_intersect_key($withYear, $preserved) === array_intersect_key($prefix, $preserved)
                     && ($withYear['relative'] ?? []) === ($prefix['relative'] ?? [])) {
                     $prefix = $withYear;
@@ -277,6 +288,20 @@ final class CustomFieldHelper
             || preg_match('/\bmidnight\b/i', $value)
             || date_parse($value.' 12:34:56')['error_count'] > 0
             || date_parse('12:34:56 '.$value)['error_count'] > 0);
+        if (!$hasClock) {
+            // A trailing reset can hide even a named clock from both duplicate
+            // probes. Inspect actual parsed prefixes, without a clock-word list
+            // and without turning calendar-only resets into explicit midnight.
+            preg_match_all('/[a-z]+|@/i', $value, $words, PREG_OFFSET_CAPTURE);
+            foreach ($words[0] as [$word, $offset]) {
+                $prefix = date_parse(substr($value, 0, $offset + strlen($word)));
+                if (0 === $prefix['error_count'] && false !== $prefix['hour']
+                    && ($prefix['hour'] || $prefix['minute'] || $prefix['second'] || $prefix['fraction'])) {
+                    $hasClock = true;
+                    break;
+                }
+            }
+        }
         if (!$hasClock && !array_filter($relativeClock)) {
             return null;
         }
