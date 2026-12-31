@@ -7,11 +7,13 @@ namespace Mautic\CoreBundle\Tests\Unit\Helper;
 use Mautic\CoreBundle\Helper\PRedisConnectionHelper;
 use Mautic\CoreBundle\Predis\Command\Unlink;
 use Mautic\CoreBundle\Predis\Replication\MasterOnlyStrategy;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Predis\Cluster\ClusterStrategy;
 use Predis\Command\Processor\KeyPrefixProcessor;
 use Predis\Connection\Cluster\PredisCluster;
 use Predis\Connection\Cluster\RedisCluster;
+use Predis\Connection\NodeConnectionInterface;
 use Predis\Connection\Replication\SentinelReplication;
 
 final class PRedisConnectionHelperTest extends TestCase
@@ -36,8 +38,45 @@ final class PRedisConnectionHelperTest extends TestCase
             $this->assertMatchesRegularExpression('/^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)(?:[.](?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)){3}$/', $c['host']);
             $this->assertSame('tcp', $c['scheme']);
             $this->assertSame(8888, $c['port']);
-            $this->assertSame('test=car', $c['query']);
+            $this->assertSame('car', $c['test']);
         }
+    }
+
+    public function testSocketAddressStaysAsItIs(): void
+    {
+        $this->assertSame(['unix:/run/redis.sock'], PRedisConnectionHelper::getRedisEndpoints('unix:/run/redis.sock'));
+    }
+
+    /**
+     * @param array<string, string> $expectedSettings
+     */
+    #[DataProvider('provideAddressesWithSettings')]
+    public function testClusterNodeKeepsTheSettingsOfATextAddress(string $address, array $expectedSettings): void
+    {
+        $connection = PRedisConnectionHelper::createClient($address, ['cluster' => 'predis'])->getConnection();
+
+        $this->assertInstanceOf(PredisCluster::class, $connection);
+        $node = $connection->getConnectionById('127.0.0.1:6380');
+        $this->assertInstanceOf(NodeConnectionInterface::class, $node);
+        $this->assertSame($expectedSettings, array_intersect_key($node->getParameters()->toArray(), $expectedSettings));
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function provideAddressesWithSettings(): iterable
+    {
+        yield 'password and database' => ['redis://:secret@127.0.0.1:6380/2', ['password' => 'secret', 'database' => '2']];
+        yield 'user name' => ['redis://mautic:secret@127.0.0.1:6380', ['username' => 'mautic', 'password' => 'secret']];
+        yield 'timeout' => ['redis://127.0.0.1:6380?timeout=7', ['timeout' => '7']];
+    }
+
+    public function testSentinelKeepsThePasswordOfATextAddress(): void
+    {
+        $connection = PRedisConnectionHelper::createClient('redis://:secret@127.0.0.1:26379', ['replication' => 'sentinel'])->getConnection();
+
+        $this->assertInstanceOf(SentinelReplication::class, $connection);
+        $this->assertSame('secret', $connection->getSentinelConnection()->getParameters()->password);
     }
 
     public function testRedisOptions(): void
@@ -103,5 +142,54 @@ final class PRedisConnectionHelperTest extends TestCase
         $sentinelReplication = ($options->aggregate)(['tcp://1.1.1.1'], $options);
         $this->assertInstanceOf(SentinelReplication::class, $sentinelReplication);
         $this->assertInstanceOf(MasterOnlyStrategy::class, $sentinelReplication->getReplicationStrategy());
+    }
+
+    #[DataProvider('providePrimaryOnly')]
+    public function testSentinelClientReadsFromReplicasOnlyWhenAllowed(bool $isPrimaryOnly): void
+    {
+        $client = PRedisConnectionHelper::createClient(['tcp://1.1.1.1'], ['replication' => 'sentinel', 'primaryOnly' => $isPrimaryOnly]);
+
+        $connection = $client->getConnection();
+        $this->assertInstanceOf(SentinelReplication::class, $connection);
+        $this->assertSame(!$isPrimaryOnly, $connection->getReplicationStrategy()->isReadOperation($client->createCommand('GET', ['key'])));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function providePrimaryOnly(): iterable
+    {
+        yield 'primary only' => [true];
+        yield 'primary and replicas' => [false];
+    }
+
+    public function testClientTakesAResolvedAddress(): void
+    {
+        $client = PRedisConnectionHelper::createClient(PRedisConnectionHelper::getRedisEndpoints('redis://127.0.0.1:6380'), []);
+
+        $connection = $client->getConnection();
+        $this->assertInstanceOf(NodeConnectionInterface::class, $connection);
+        $this->assertSame('127.0.0.1:6380', (string) $connection);
+    }
+
+    /**
+     * @param array<string, int|string> $parameters
+     */
+    #[DataProvider('provideSingleParameter')]
+    public function testClientTakesASingleParameter(array $parameters, string $expectedAddress): void
+    {
+        $connection = PRedisConnectionHelper::createClient($parameters, [])->getConnection();
+
+        $this->assertInstanceOf(NodeConnectionInterface::class, $connection);
+        $this->assertSame($expectedAddress, (string) $connection);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, int|string>, string}>
+     */
+    public static function provideSingleParameter(): iterable
+    {
+        yield 'only a port' => [['port' => 6380], '127.0.0.1:6380'];
+        yield 'only a host' => [['host' => 'my-redis'], 'my-redis:6379'];
     }
 }

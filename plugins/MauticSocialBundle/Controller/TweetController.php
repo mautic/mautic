@@ -103,7 +103,7 @@ final class TweetController extends FormController
     protected function getTemplateName($file): string
     {
         if (('form.html.twig' === $file) && 1 == $this->getCurrentRequest()->get('modal')) {
-            return '@MauticSocial/Tweet/form_modal.html.twig';
+            return '@MauticSocial/Tweet/form.modal.html.twig';
         }
 
         return AbstractStandardFormController::getTemplateName($file);
