@@ -13,12 +13,6 @@ parameters:
 			path: app/bundles/ApiBundle/Controller/CommonApiController.php
 
 		-
-			message: '#^Parameter \#1 \$key of method Mautic\\ApiBundle\\Controller\\FetchCommonApiController\<E of object\>\:\:setBatchError\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 4
-			path: app/bundles/ApiBundle/Controller/CommonApiController.php
-
-		-
 			message: '#^Parameter \#3 \$referenceType of method Symfony\\Bundle\\FrameworkBundle\\Controller\\AbstractController\:\:generateUrl\(\) expects int, true given\.$#'
 			identifier: argument.type
 			count: 1

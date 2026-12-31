@@ -654,11 +654,11 @@ class FetchCommonApiController extends AbstractFOSRestController implements Maut
     }
 
     /**
-     * @param array<int, array<string|int>> $errors
-     * @param E|null                        $entity
-     * @param array<int, E|null>            $entities
+     * @param array<int|string, array<string|int>> $errors
+     * @param E|null                               $entity
+     * @param array<int|string, E|null>            $entities
      */
-    protected function setBatchError(int $key, string $msg, int $code, array &$errors, array &$entities = [], ?object $entity = null): void
+    protected function setBatchError(int|string $key, string $msg, int $code, array &$errors, array &$entities = [], ?object $entity = null): void
     {
         unset($entities[$key]);
         if ($entity) {
