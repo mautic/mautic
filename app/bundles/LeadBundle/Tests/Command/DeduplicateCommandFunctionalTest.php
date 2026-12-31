@@ -137,13 +137,10 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
     public function testDeduplicateCommandFailsWhenOneOfItsProcessesFails(): void
     {
         $contactRepository = $this->em->getRepository(Lead::class);
-        $contactIds        = [];
-
-        foreach (['john@doe.email', 'john@doe.email', 'anna@munic.email', 'anna@munic.email'] as $email) {
-            $contact = $this->saveContact($email);
-            $this->em->flush();
-            $contactIds[$email][] = $contact->getId();
-        }
+        $blockedContacts   = [$this->saveContact('john@doe.email'), $this->saveContact('john@doe.email')];
+        $this->saveContact('anna@munic.email');
+        $this->saveContact('anna@munic.email');
+        $this->em->flush();
 
         $contactTable   = $this->em->getClassMetadata(Lead::class)->getTableName();
         $referenceTable = $contactTable.'_reference';
@@ -151,8 +148,8 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
         $this->connection->executeStatement("CREATE TABLE {$referenceTable} (lead_id BIGINT UNSIGNED NOT NULL, FOREIGN KEY (lead_id) REFERENCES {$contactTable} (id)) ENGINE=InnoDB");
 
         try {
-            foreach ($contactIds['john@doe.email'] as $contactId) {
-                $this->connection->insert($referenceTable, ['lead_id' => $contactId]);
+            foreach ($blockedContacts as $contact) {
+                $this->connection->insert($referenceTable, ['lead_id' => $contact->getId()]);
             }
 
             $output = $this->testSymfonyCommand(DeduplicateCommand::NAME, ['--batch' => 1]);
