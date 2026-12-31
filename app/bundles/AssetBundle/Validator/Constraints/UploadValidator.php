@@ -46,7 +46,7 @@ final class UploadValidator extends ConstraintValidator
 
     private function validateLocal(Asset $asset): void
     {
-        if ($asset->isNew() && null === $asset->getTempName() && null === $asset->getPath()) {
+        if (null === $asset->getTempName() && null === $asset->getPath()) {
             $this->context->buildViolation('mautic.asset.asset.error.missing.file')
                 ->atPath('tempName')
                 ->addViolation();
