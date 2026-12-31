@@ -70,12 +70,13 @@ final class UploadValidatorTest extends ConstraintValidatorTestCase
     {
         yield 'large manifest' => ['late-workbook.xlsx'];
         yield 'streamed manifest and relationships each over 16 KiB' => ['late-streamed-workbook.xlsx'];
+        yield 'streamed core properties before relationships' => ['reordered-streamed.xlsx'];
     }
 
     #[DataProvider('completeWorkbooks')]
     public function testRemoteWorkbookWhenServerIgnoresRange(string $filename): void
     {
-        // The PHP server returns the complete workbook, including the xl/ entries beyond the range.
+        // The PHP server returns each workbook in full regardless of the requested range.
         $asset = new Asset();
         $asset->setStorageLocation('remote');
         $asset->setRemotePath($this->serveRemoteFile($filename));

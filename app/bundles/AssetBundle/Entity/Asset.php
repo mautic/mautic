@@ -1392,9 +1392,11 @@ class Asset extends FormEntity implements UuidInterface
 
     private function detectOfficeMimeType(string $chunk, \finfo $finfo): ?string
     {
-        $offset   = 0;
-        $required = ['[Content_Types].xml', '_rels/.rels'];
-        for ($entry = 0; null !== $offset && $offset + 30 <= strlen($chunk); ++$entry) {
+        $offset           = 0;
+        $officeOffset     = null;
+        $hasManifest      = false;
+        $hasRelationships = false;
+        while (null !== $offset && $offset + 30 <= strlen($chunk)) {
             $header = unpack('a4signature/x2/vflags/x10/Vsize/x4/vnameLength/vextraLength', $chunk, $offset);
             if (!$header || "PK\x03\x04" !== $header['signature']) {
                 return null;
@@ -1406,13 +1408,17 @@ class Asset extends FormEntity implements UuidInterface
             }
 
             $name = substr($chunk, $offset + 30, $header['nameLength']);
-            if (isset($required[$entry]) && $required[$entry] !== $name) {
-                return null;
+            if ('[Content_Types].xml' === $name) {
+                $hasManifest = true;
+            } elseif ('_rels/.rels' === $name) {
+                $hasRelationships = true;
+            } elseif (str_starts_with($name, 'xl/') || str_starts_with($name, 'word/') || str_starts_with($name, 'ppt/')) {
+                $officeOffset ??= $offset;
             }
 
-            if (str_starts_with($name, 'xl/') || str_starts_with($name, 'word/') || str_starts_with($name, 'ppt/')) {
-                // Follow entries throughout the response, but only sample the Office part for fileinfo.
-                $candidate = (string) $finfo->buffer(substr($chunk, $offset, self::REMOTE_MIME_SAMPLE_SIZE));
+            // ZIP entries can appear in any order, including the Office part before its metadata.
+            if ($hasManifest && $hasRelationships && null !== $officeOffset) {
+                $candidate = (string) $finfo->buffer(substr($chunk, $officeOffset, self::REMOTE_MIME_SAMPLE_SIZE));
 
                 return str_starts_with($candidate, 'application/vnd.openxmlformats-officedocument.') ? $candidate : null;
             }
