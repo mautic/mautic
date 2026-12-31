@@ -185,6 +185,11 @@ class CommonApiController extends FetchCommonApiController
 
             $statusCode = Response::HTTP_OK;
             if (null === $entity || !$entity->getId()) {
+                if (isset($errors[$key])) {
+                    $statusCodes[$key] = $errors[$key]['code'];
+                    continue;
+                }
+
                 if ('PATCH' === $method) {
                     // PATCH requires that an entity exists
                     $this->setBatchError($key, 'mautic.core.error.notfound', Response::HTTP_NOT_FOUND, $errors, $entities, $entity);
