@@ -291,6 +291,7 @@ final class LeadRepositoryTest extends \PHPUnit\Framework\TestCase
         });
         $this->connection->method('createQueryBuilder')->willReturnCallback(fn (): QueryBuilder => new QueryBuilder($this->connection));
         $this->entityManager->method('isOpen')->willReturn(true);
+        $this->entityManager->method('contains')->willReturn(true);
         $this->entityManager->method('getUnitOfWork')->willReturn($this->createStub(UnitOfWork::class));
         $this->classMetadata->name = Lead::class;
 

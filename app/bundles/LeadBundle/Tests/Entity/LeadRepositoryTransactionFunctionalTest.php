@@ -75,23 +75,60 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return iterable<string, array{bool, int|null, int}>
+     * @return iterable<string, array{bool, int|null, int, int, int[]}>
      */
     public static function provideRepeatedSaves(): iterable
     {
-        yield 'the same contact is saved again' => [false, null, 15];
-        yield 'the contact is loaded again' => [true, null, 15];
-        yield 'the same contact is saved again, after its points were set' => [false, 20, 30];
-        yield 'the contact is loaded again, after its points were set' => [true, 20, 30];
+        yield 'the same contact is saved again' => [false, null, 10, 15, [10]];
+        yield 'the contact is loaded again' => [true, null, 10, 15, [10]];
+        yield 'the same contact is saved again, after its points were set' => [false, 20, 10, 30, [10]];
+        yield 'the contact is loaded again, after its points were set' => [true, 20, 10, 30, [10]];
+        yield 'the same contact is saved again, its points were only set' => [false, 20, 0, 20, []];
     }
 
+    /**
+     * @param int[] $expectedHistory
+     */
     #[DataProvider('provideRepeatedSaves')]
-    public function testRepeatedSaveAfterAFailedCustomFieldAddsThePointsOnce(bool $isLoadedAgain, ?int $pointsToSet, int $expectedPoints): void
+    public function testRepeatedSaveAfterAFailedCustomFieldAddsThePointsOnce(bool $isLoadedAgain, ?int $pointsToSet, int $pointsToAdd, int $expectedPoints, array $expectedHistory): void
     {
         $contact = $this->createContact();
-        $this->changePoints($contact, $pointsToSet);
+        $this->changePoints($contact, $pointsToSet, $pointsToAdd);
         $contact->addUpdatedField('fax', str_repeat('1', 1000));
 
+        $this->assertNothingIsSaved($contact);
+        $this->assertNothingIsSaved($contact);
+
+        if ($isLoadedAgain) {
+            $this->em->clear();
+            $contact = $this->leadModel->getEntity($contact->getId());
+            $this->changePoints($contact, $pointsToSet, $pointsToAdd);
+        }
+
+        $contact->addUpdatedField('fax', '1');
+        $this->leadModel->saveEntity($contact);
+
+        $this->assertPointsAndHistory($expectedPoints, $expectedHistory);
+        $this->assertSame('1', $this->connection->fetchOne('SELECT fax FROM '.MAUTIC_TABLE_PREFIX.'leads'));
+    }
+
+    /**
+     * Sets the points when a number is given, and adds the other points.
+     */
+    private function changePoints(Lead $contact, ?int $pointsToSet, int $pointsToAdd): void
+    {
+        if (null !== $pointsToSet) {
+            $contact->setPoints($pointsToSet);
+        }
+
+        $this->addPoints($contact, $pointsToAdd);
+    }
+
+    /**
+     * Saves a contact with 5 stored points and a fax number that does not fit in its column.
+     */
+    private function assertNothingIsSaved(Lead $contact): void
+    {
         try {
             $this->leadModel->saveEntity($contact);
             $this->fail('The value does not fit in the column.');
@@ -100,30 +137,6 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
         }
 
         $this->assertPointsAndHistory(5, []);
-
-        if ($isLoadedAgain) {
-            $this->em->clear();
-            $contact = $this->leadModel->getEntity($contact->getId());
-            $this->changePoints($contact, $pointsToSet);
-        }
-
-        $contact->addUpdatedField('fax', '1');
-        $this->leadModel->saveEntity($contact);
-
-        $this->assertPointsAndHistory($expectedPoints, [10]);
-        $this->assertSame('1', $this->connection->fetchOne('SELECT fax FROM '.MAUTIC_TABLE_PREFIX.'leads'));
-    }
-
-    /**
-     * Sets the points when a number is given, and adds 10 points.
-     */
-    private function changePoints(Lead $contact, ?int $pointsToSet): void
-    {
-        if (null !== $pointsToSet) {
-            $contact->setPoints($pointsToSet);
-        }
-
-        $this->addPoints($contact, 10);
     }
 
     public function testPointsOfANewContactAreSavedWithTheirHistoryEntry(): void
@@ -145,6 +158,19 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
 
         $this->assertPointsAndHistory(30, [10]);
         $this->assertSame(30, $contact->getPoints());
+    }
+
+    public function testPointsAddedAfterASaveCountBeforeTheNextOne(): void
+    {
+        $contact = $this->createContact();
+        $contact->setPoints(20);
+        $this->leadModel->saveEntity($contact);
+        $this->addPoints($contact, 10);
+        $this->assertSame(30, $contact->getPoints());
+
+        $this->leadModel->saveEntity($contact);
+
+        $this->assertPointsAndHistory(30, [10]);
     }
 
     /**
