@@ -113,8 +113,8 @@ trait EntityContactsTrait
         /** @var LeadRepository $repo */
         $repo = $this->getModel('lead')->getRepository();
 
-        $isWholeList = $entityJoinTable && $entityId && $entityIdColumnName && !$search && !$contactFilter && !$additionalJoins && !$dateFrom && !$dateTo;
-        if (null === $count && $isWholeList) {
+        $isFiltered = $this->isContactListFiltered($search, $contactFilter, $additionalJoins, $dateFrom, $dateTo);
+        if (null === $count && $entityJoinTable && $entityId && $entityIdColumnName && !$isFiltered) {
             $count = $repo->getEntityContactCount($entityJoinTable, (int) $entityId, $entityIdColumnName, $contactColumnName);
         }
 
@@ -202,5 +202,14 @@ trait EntityContactsTrait
                 ],
             ]
         );
+    }
+
+    /**
+     * @param mixed[]|null $contactFilter
+     * @param mixed[]|null $additionalJoins
+     */
+    private function isContactListFiltered(?string $search, ?array $contactFilter, ?array $additionalJoins, ?\DateTimeInterface $dateFrom, ?\DateTimeInterface $dateTo): bool
+    {
+        return $search || $contactFilter || $additionalJoins || $dateFrom || $dateTo;
     }
 }
