@@ -219,6 +219,12 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         // content cannot be parsed again or collide with a restored attribute.
         $opaqueReplacements = [];
         $collisionContent = $content.implode('', $result);
+        // Prefer complete known encoded names before recovering from an
+        // incomplete opener. A valid name may itself contain opener-like text.
+        $encodedTokens = array_map(static fn (string $token): string => str_replace(['{', '}'], ['%7B', '%7D'], $token), array_keys($result));
+        usort($encodedTokens, static fn (string $left, string $right): int => strlen($right) <=> strlen($left));
+        $encodedPatterns = array_map(static fn (string $token): string => preg_quote($token, '/'), $encodedTokens);
+        $attributePattern = '/'.('' !== implode('|', $encodedPatterns) ? implode('|', $encodedPatterns).'|' : '').'\{dwc=([^}]*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D/i';
         $attributes = $xpath->query('//@*');
         if (false !== $attributes) {
             foreach ($attributes as $attribute) {
@@ -227,7 +233,7 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
                 }
                 $value = $attribute->nodeValue;
                 $value = preg_replace_callback(
-                    '/\{dwc=([^}]*)\}|%7Bdwc=((?:(?!%7Bdwc=|\{dwc=)[^}])*?)%7D/i',
+                    $attributePattern,
                     function (array $match) use ($result, &$collisionContent, &$opaqueReplacements): string {
                         foreach ($result as $token => $replacement) {
                             $encodedToken = str_replace(['{', '}'], ['%7B', '%7D'], $token);

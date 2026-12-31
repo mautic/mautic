@@ -743,7 +743,7 @@ HTML;
             return [$dwc];
         });
         $helper->method('getDynamicContentSlotForLead')->willReturnCallback(static fn (string $name): string => 'link' === $name ? 'https://example.com/short' : 'https://example.com/archive');
-        $helper->method('getDynamicContentForLead')->willReturn('<a id="archive" href="{dwc=archive{dwc=link}">archive</a><p>{dwc=archive{dwc=link}</p>');
+        $helper->method('getDynamicContentForLead')->willReturn('<a id="archive" href="{dwc=archive{dwc=link}">archive</a><p>{dwc=archive{dwc=link}</p><a id="encoded-archive" href="%7Bdwc=archive%7Bdwc=link%7D">encoded archive</a>');
         $subscriber = new DynamicContentSubscriber(
             $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
             $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
@@ -757,6 +757,7 @@ HTML;
             $dom->loadHTML($result, LIBXML_NOERROR);
             self::assertSame('https://example.com/short', $dom->getElementById('short')->getAttribute('href'));
             self::assertSame('https://example.com/archive', $dom->getElementById('archive')->getAttribute('href'));
+            self::assertSame('https://example.com/archive', $dom->getElementById('encoded-archive')->getAttribute('href'));
             self::assertSame('https://example.com/archive', $dom->getElementsByTagName('p')->item(0)->textContent);
             self::assertStringNotContainsString('{dwc=', $result);
         });
