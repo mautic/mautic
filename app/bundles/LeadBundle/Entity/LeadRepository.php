@@ -5,9 +5,11 @@ namespace Mautic\LeadBundle\Entity;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Order;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder;
+use Doctrine\ORM\PersistentCollection;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\SearchStringHelper;
@@ -26,6 +28,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 {
     use CustomFieldRepositoryTrait {
         prepareDbalFieldsForSave as defaultPrepareDbalFieldsForSave;
+        saveEntity as private saveEntityWithCustomFields;
     }
     use ExpressionHelperTrait;
     use OperatorListTrait;
@@ -1487,11 +1490,113 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
+     * Saves new points of a stored contact together with their history entries and the custom fields, so that a save that
+     * failed can be repeated without adding the points twice. A new contact needs its ID before its custom fields can be
+     * saved. Points that the flush writes are rounded as the database rounds them, and they include the points that were
+     * added to them.
+     *
+     * @param Lead $entity
+     * @param bool $flush
+     */
+    public function saveEntity($entity, $flush = true): void
+    {
+        if (!$flush) {
+            $this->saveEntityWithCustomFields($entity, false);
+
+            return;
+        }
+
+        $this->preSaveEntity($entity);
+
+        $isFlushWritingPoints = $this->doesFlushWritePoints($entity);
+        if ($isFlushWritingPoints && $entity->getPointChanges()) {
+            $entity->setPoints((int) round($entity->getPoints()));
+        }
+
+        $entityManager = $this->getEntityManager();
+        $isStored      = $entity->getId() && $entityManager->contains($entity);
+        if ($isStored && ($isFlushWritingPoints || $entity->getPointChanges() || $this->hasUnsavedPointsHistory($entity))) {
+            $this->saveInOneTransaction($entity);
+        } else {
+            $entityManager->persist($entity);
+            $entityManager->flush();
+            $this->saveCustomFields($entity);
+        }
+
+        $this->postSaveEntity($entity);
+    }
+
+    /**
+     * Checks if the flush adds history entries of the points. There can be some without new points, when changes of the
+     * points add up to nothing.
+     */
+    private function hasUnsavedPointsHistory(Lead $contact): bool
+    {
+        $historyEntries = $contact->getPointsChangeLog();
+
+        return $historyEntries instanceof PersistentCollection && $historyEntries->isDirty();
+    }
+
+    /**
+     * Checks if the flush writes the points column. It does for a new contact, and when the points were set.
+     */
+    private function doesFlushWritePoints(Lead $contact): bool
+    {
+        $entityManager = $this->getEntityManager();
+        $storedPoints  = $entityManager->getUnitOfWork()->getOriginalEntityData($contact)['points'] ?? null;
+
+        return $entityManager->getClassMetadata(Lead::class)->getFieldValue($contact, 'points') !== $storedPoints;
+    }
+
+    /**
+     * Adds the points and saves the custom fields before the flush, in one transaction. When one of these queries fails
+     * nothing has been flushed yet, so the same contact can be saved again. The points query also locks the contact.
+     * Without that, two saves that both added a history entry would wait for each other.
+     *
+     * @throws DriverException
+     */
+    private function saveInOneTransaction(Lead $contact, int $tries = 1): void
+    {
+        $entityManager = $this->getEntityManager();
+        $connection    = $entityManager->getConnection();
+
+        try {
+            $newPoints = $connection->transactional(function () use ($contact, $entityManager): ?int {
+                $pointChanges = $contact->getPointChanges();
+                $newPoints    = [] === $pointChanges ? null : $this->updateContactPoints($pointChanges, $contact->getId());
+                $this->saveCustomFields($contact);
+                $entityManager->persist($contact);
+                $entityManager->flush();
+
+                return $newPoints;
+            });
+        } catch (DeadlockException $exception) {
+            if ($tries > 3 || $connection->isTransactionActive() || !$entityManager->isOpen()) {
+                throw $exception;
+            }
+
+            $this->saveInOneTransaction($contact, $tries + 1);
+
+            return;
+        }
+
+        if (null !== $newPoints) {
+            $this->setNewPoints($contact, $newPoints);
+        }
+    }
+
+    /**
+     * A deadlock is retried only outside of a transaction. In a transaction the database has already rolled back all
+     * queries before this one, so the code that started the transaction has to get the error.
+     *
      * @param int $tries
+     *
+     * @throws DriverException
      */
     protected function updateContactPoints(array $changes, $id, $tries = 1): int
     {
-        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
+        $connection = $this->getEntityManager()->getConnection();
+        $qb         = $connection->createQueryBuilder()
             ->update(MAUTIC_TABLE_PREFIX.'leads')
             ->where('id = '.$id);
 
@@ -1507,18 +1612,16 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
 
         try {
             $qb->executeStatement();
-        } catch (DriverException $exception) {
-            $message = $exception->getMessage();
-
-            if (str_contains($message, 'Deadlock') && $tries <= 3) {
-                ++$tries;
-
-                $this->updateContactPoints($changes, $id, $tries);
+        } catch (DeadlockException $exception) {
+            if ($tries > 3 || $connection->isTransactionActive()) {
+                throw $exception;
             }
+
+            return $this->updateContactPoints($changes, $id, $tries + 1);
         }
 
         // Query new points
-        return (int) $this->getEntityManager()->getConnection()->createQueryBuilder()
+        return (int) $connection->createQueryBuilder()
             ->select('l.points')
             ->from(MAUTIC_TABLE_PREFIX.'leads', 'l')
             ->where('l.id = '.$id)
@@ -1533,18 +1636,28 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     {
         // Check if points need to be appended
         if ($entity->getPointChanges()) {
-            $newPoints = $this->updateContactPoints($entity->getPointChanges(), $entity->getId());
+            $this->setNewPoints($entity, $this->updateContactPoints($entity->getPointChanges(), $entity->getId()));
+        }
+    }
 
-            // Set actual points so that code using getPoints knows the true value
-            $entity->setActualPoints($newPoints);
+    /**
+     * Gives the contact the points that are in the database now, so that getPoints() and the change log are right. The
+     * entity manager gets them too, because it only writes points that differ from the stored ones it knows.
+     */
+    private function setNewPoints(Lead $contact, int $newPoints): void
+    {
+        if (!$this->doesFlushWritePoints($contact)) {
+            $entityManager = $this->getEntityManager();
+            $entityManager->getClassMetadata(Lead::class)->setFieldValue($contact, 'points', $newPoints);
+            $entityManager->getUnitOfWork()->setOriginalEntityProperty(spl_object_id($contact), 'points', $newPoints);
+        }
 
-            $changes = $entity->getChanges();
+        $contact->setActualPoints($newPoints);
+        $changes = $contact->getChanges();
 
-            if (isset($changes['points'])) {
-                // Let's adjust the points to be more accurate in the change log
-                $changes['points'][1] = $newPoints;
-                $entity->setChanges($changes);
-            }
+        if (isset($changes['points'])) {
+            $changes['points'][1] = $newPoints;
+            $contact->setChanges($changes);
         }
     }
 

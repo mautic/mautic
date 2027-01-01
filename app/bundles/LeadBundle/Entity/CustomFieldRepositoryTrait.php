@@ -270,6 +270,17 @@ trait CustomFieldRepositoryTrait
             $this->getEntityManager()->flush();
         }
 
+        $this->saveCustomFields($entity);
+        $this->postSaveEntity($entity);
+    }
+
+    /**
+     * Saves the changed custom fields of a stored entity with a query of their own, because Doctrine does not know them.
+     *
+     * @param object $entity
+     */
+    private function saveCustomFields($entity): void
+    {
         // Includes prefix
         $table  = $this->getEntityManager()->getClassMetadata($this->getClassName())->getTableName();
         $fields = $entity->getUpdatedFields();
@@ -285,8 +296,6 @@ trait CustomFieldRepositoryTrait
         if (!empty($fields)) {
             $this->getEntityManager()->getConnection()->update($table, $fields, ['id' => $entity->getId()]);
         }
-
-        $this->postSaveEntity($entity);
     }
 
     /**

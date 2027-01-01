@@ -2,6 +2,7 @@
 
 namespace Mautic\PointBundle\Controller\Api;
 
+use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\ApiBundle\Controller\CommonApiController;
 use Mautic\ApiBundle\Helper\EntityResultHelper;
@@ -16,6 +17,7 @@ use Mautic\LeadBundle\Controller\LeadAccessTrait;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\PointBundle\Entity\Point;
 use Mautic\PointBundle\Model\PointModel;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -81,7 +83,7 @@ final class PointApiController extends CommonApiController
      * @param string $operator
      * @param int    $delta
      */
-    public function adjustPointsAction(Request $request, IpLookupHelper $ipLookupHelper, $leadId, $operator, $delta): Response
+    public function adjustPointsAction(Request $request, IpLookupHelper $ipLookupHelper, LoggerInterface $mauticLogger, $leadId, $operator, $delta): Response
     {
         $lead = $this->checkLeadAccess($leadId, 'edit');
         if ($lead instanceof Response) {
@@ -90,6 +92,10 @@ final class PointApiController extends CommonApiController
 
         try {
             $this->logApiPointChange($request, $ipLookupHelper, $lead, $delta, $operator);
+        } catch (DBALException $e) {
+            $mauticLogger->error("The points of contact {$lead->getId()} could not be saved.", ['exception' => $e]);
+
+            return $this->returnError('mautic.point.error.save', Response::HTTP_INTERNAL_SERVER_ERROR);
         } catch (\Exception $e) {
             return $this->returnError($e->getMessage(), Response::HTTP_BAD_REQUEST);
         }
