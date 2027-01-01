@@ -726,7 +726,7 @@ final class MailHelper
 
     public function setBody(?string $content, string $contentType = 'text/html', ?string $charset = null, bool $ignoreTrackingPixel = false): void
     {
-        if (!$ignoreTrackingPixel && $this->coreParametersHelper->get('mailer_append_tracking_pixel')) {
+        if (!$ignoreTrackingPixel && '' !== trim((string) $content) && $this->coreParametersHelper->get('mailer_append_tracking_pixel')) {
             // Append tracking pixel
             $trackingImg = '<img height="1" width="1" src="{tracking_pixel}" alt="" />';
             if (str_contains((string) $content, '</body>')) {
@@ -1192,8 +1192,9 @@ final class MailHelper
 
         $template   = $email->getTemplate();
         $customHtml = $email->getCustomHtml();
-        // Process emails created by Mautic v1
-        if (empty($customHtml) && $template) {
+        // Process emails created by Mautic v1. Code mode is not a theme, so an
+        // empty HTML body there means a plain text email, not a v1 email.
+        if (empty($customHtml) && $template && 'mautic_code_mode' !== $template) {
             $logicalName = $this->themeHelper->checkForTwigTemplate('@themes/'.$template.'/html/email.html.twig');
 
             $customHtml = $this->themeHelper->renderThemeTemplate($logicalName, [

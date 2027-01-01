@@ -1057,6 +1057,26 @@ final class MailHelperTest extends TestCase
         $this->assertSame($expectedHtml, $mailer->getBody(), $mailer->getBody());
     }
 
+    public function testPlainTextCodeModeEmailDoesNotGetHtmlBody(): void
+    {
+        $params   = [
+            ['mailer_from_email', null, 'nobody@nowhere.com'],
+            ['mailer_append_tracking_pixel', null, true],
+        ];
+        $this->coreParametersHelper->method('get')->willReturnMap($params);
+        $mailer = $this->createMailHelperWithTransport(new SmtpTransport());
+
+        $email = new Email();
+        $email->setSubject('Subject');
+        $email->setTemplate('mautic_code_mode');
+        $email->setCustomHtml('');
+        $email->setPlainText('Hello plain text');
+        $mailer->setEmail($email);
+
+        $this->assertSame('', $mailer->getBody());
+        $this->assertSame('Hello plain text', $mailer->getPlainText());
+    }
+
     /**
      * @return \Iterator<(int|string), array<(bool|int|string)>>
      */
