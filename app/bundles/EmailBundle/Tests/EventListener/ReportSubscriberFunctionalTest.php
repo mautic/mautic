@@ -489,6 +489,202 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         ], $result['data']);
     }
 
+    public function testGroupedEmailsSentSortsThroughReportModel(): void
+    {
+        [, $contacts] = $this->createGroupedEmailsSentFixture();
+
+        // Contact 2 receives a second send (Email 3) and clicks one link,
+        // so its group holds two sends carrying unique_hits 2 and 1: the
+        // displayed value is empty (no single distinct value) and COUNT
+        // covers both sends. Flush before using the new email's ID. A
+        // third, smaller group (contact 3, one send, unique_hits 1) makes
+        // the largest group come after a smaller one in the grouped-by-
+        // email order a dropped sort would produce (test1, test2, test3),
+        // so this fixture fails if the count sort is dropped, and the
+        // mixed group's NULL value coming last fails it if either Unique
+        // clicks sort is dropped.
+        $email3 = $this->createEmail('Email 3');
+        $contact3 = $this->createContact('test3@example.com');
+        $email4 = $this->createEmail('Email 4');
+        $this->em->flush();
+        $trackable4 = $this->createTrackable('https://example.com/4', $email3->getId());
+        $trackable5 = $this->createTrackable('https://example.com/5', $email4->getId());
+        $this->em->flush();
+        $this->emulateEmailSend($email3, [$contacts[1]]);
+        $this->emulateLinkClick($email3, $trackable4, $contacts[1]);
+        $this->emulateEmailSend($email4, [$contact3]);
+        $this->emulateLinkClick($email4, $trackable5, $contact3);
+        $this->em->flush();
+
+        // Order by the Unique clicks header: contact 2's mixed clicks make
+        // its aggregate-safe value NULL, and MySQL puts NULL last on DESC,
+        // so the two single-value groups come first and contact 2 last.
+        $report = new Report();
+        $report->setName('Grouped emails sent sorted by unique clicks');
+        $report->setSource('email.stats');
+        $report->setColumns(['l.email', 'unique_hits']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([['column' => 'unique_hits', 'function' => 'COUNT']]);
+        $report->setTableOrder([['column' => 'unique_hits', 'direction' => 'DESC']]);
+        $this->em->persist($report);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, "/api/reports/{$report->getId()}");
+        $this->assertResponseIsSuccessful();
+        $result = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertCount(3, $result['data']);
+        $this->assertSame('test2@example.com', $result['data'][2]['email']);
+        $this->assertSame([1, 1, 2], array_map(intval(...), array_column($result['data'], 'COUNT unique_hits')));
+        // The alias stays present with an empty value; assertEmpty would also
+        // pass if the key had been dropped from the row entirely.
+        $this->assertArrayHasKey('unique_hits', $result['data'][2]);
+        $this->assertSame('', $result['data'][2]['unique_hits']);
+
+        // Order by the count header separately: contact 2's two sends
+        // first, ahead of the smaller groups.
+        $report = new Report();
+        $report->setName('Grouped emails sent sorted by unique clicks count');
+        $report->setSource('email.stats');
+        $report->setColumns(['l.email', 'unique_hits']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([['column' => 'unique_hits', 'function' => 'COUNT']]);
+        $report->setTableOrder([['column' => 'COUNT unique_hits', 'direction' => 'DESC']]);
+        $this->em->persist($report);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, "/api/reports/{$report->getId()}");
+        $this->assertResponseIsSuccessful();
+        $result = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertCount(3, $result['data']);
+        $this->assertSame('test2@example.com', $result['data'][0]['email']);
+        $this->assertSame([2, 1, 1], array_map(intval(...), array_column($result['data'], 'COUNT unique_hits')));
+
+        // Hidden Unique clicks sort: not displayed, still ordered through
+        // ReportModel instead of being dropped after the builder rewrite.
+        // Same NULL-last order as the visible sort: contact 2 last.
+        $report = new Report();
+        $report->setName('Grouped emails sent sorted by hidden unique clicks');
+        $report->setSource('email.stats');
+        $report->setColumns(['l.email']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([['column' => 'unique_hits', 'function' => 'COUNT']]);
+        $report->setTableOrder([['column' => 'unique_hits', 'direction' => 'DESC']]);
+        $this->em->persist($report);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, "/api/reports/{$report->getId()}");
+        $this->assertResponseIsSuccessful();
+        $result = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertCount(3, $result['data']);
+        $this->assertSame('test2@example.com', $result['data'][2]['email']);
+        $this->assertSame([1, 1, 2], array_map(intval(...), array_column($result['data'], 'COUNT unique_hits')));
+    }
+
+    public function testGroupedEmailsSentEmailIdSortThroughReportModel(): void
+    {
+        // Own fixture: no third email/send exists here, so the grouped
+        // report returns exactly the two contact groups.
+        [$emails] = $this->createGroupedEmailsSentFixture();
+
+        $report = new Report();
+        $report->setName('Grouped emails sent sorted by email id');
+        $report->setSource('email.stats');
+        $report->setColumns(['l.email', 'e.name', 'e.id']);
+        $report->setGroupBy(['l.email']);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+        $report->setTableOrder([['column' => 'e.id', 'direction' => 'DESC']]);
+        $this->em->persist($report);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, "/api/reports/{$report->getId()}");
+        $this->assertResponseIsSuccessful();
+        $result = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertCount(2, $result['data']);
+        $this->assertSame(['Email 2', 'Email 1'], array_column($result['data'], 'e_name'));
+        $this->assertSame(
+            [$emails[1]->getId(), $emails[0]->getId()],
+            array_map(intval(...), array_column($result['data'], 'e_id'))
+        );
+        $this->assertSame([1, 1], array_map(intval(...), array_column($result['data'], 'COUNT e.id')));
+    }
+
+    public function testGroupedEmailsSentDateSentSortThroughReportModel(): void
+    {
+        [, , $dateSent] = $this->createGroupedEmailsSentFixture();
+
+        $report = new Report();
+        $report->setName('Grouped emails sent sorted by date sent');
+        $report->setSource('email.stats');
+        $report->setColumns(['es.date_sent', 'e.name']);
+        $report->setGroupBy(['es.date_sent']);
+        $report->setAggregators([['column' => 'e.id', 'function' => 'COUNT']]);
+        $report->setTableOrder([['column' => 'es.date_sent', 'direction' => 'DESC']]);
+        $this->em->persist($report);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, "/api/reports/{$report->getId()}");
+        $this->assertResponseIsSuccessful();
+        $result = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertCount(2, $result['data']);
+        $this->assertSame(['Email 2', 'Email 1'], array_column($result['data'], 'e_name'));
+        $this->assertSame(
+            [$dateSent[1]->format('Y-m-d'), $dateSent[0]->format('Y-m-d')],
+            array_column($result['data'], 'date_sent')
+        );
+        $this->assertSame([1, 1], array_map(intval(...), array_column($result['data'], 'COUNT e.id')));
+    }
+
+    /**
+     * Two emails, two contacts, one send each on distinct dates, contact 2
+     * clicking two links and contact 1 one link.
+     *
+     * @return array{0: Email[], 1: Lead[], 2: \DateTime[]}
+     */
+    private function createGroupedEmailsSentFixture(): array
+    {
+        $emails = [
+            $this->createEmail('Email 1'),
+            $this->createEmail('Email 2'),
+        ];
+        $contacts = [
+            $this->createContact('test1@example.com'),
+            $this->createContact('test2@example.com'),
+        ];
+        $this->em->flush();
+
+        $trackables = [
+            $this->createTrackable('https://example.com/1', $emails[0]->getId()),
+            $this->createTrackable('https://example.com/2', $emails[1]->getId()),
+            $this->createTrackable('https://example.com/3', $emails[1]->getId()),
+        ];
+        $this->em->flush();
+
+        $stats = [
+            $this->emulateEmailSend($emails[0], [$contacts[0]]),
+            $this->emulateEmailSend($emails[1], [$contacts[1]]),
+        ];
+        // Distinct send dates so the Date sent sort cannot tie. Midday keeps
+        // the calendar date stable across timezone conversions, and the new
+        // dates are persisted and flushed explicitly: setting them on the
+        // managed entities alone left the original send date in MySQL.
+        $dateSent = [
+            new \DateTime('-2 days')->setTime(12, 0),
+            new \DateTime('-1 day')->setTime(12, 0),
+        ];
+        $stats[0][0]->setDateSent($dateSent[0]);
+        $stats[1][0]->setDateSent($dateSent[1]);
+        $this->em->persist($stats[0][0]);
+        $this->em->persist($stats[1][0]);
+        $this->em->flush();
+
+        $this->emulateLinkClick($emails[0], $trackables[0], $contacts[0]);
+        $this->emulateLinkClick($emails[1], $trackables[1], $contacts[1]);
+        $this->emulateLinkClick($emails[1], $trackables[2], $contacts[1]);
+        $this->em->flush();
+
+        return [$emails, $contacts, $dateSent];
+    }
+
     private function createContact(string $email): Lead
     {
         $contact = new Lead();
