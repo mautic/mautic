@@ -33,6 +33,7 @@ setup_mautic() {
     printf "🚀 Run \"ddev exec composer test\" to run PHPUnit tests.\n"
     printf "🚀 Run \"ddev exec composer e2e-test\" to run End-to-End Test Suite.\n"
     printf "🚀 Run \"ddev exec bin/console COMMAND\" (like mautic:segments:update) to use the Mautic CLI. For an overview of all available CLI commands, go to https://mau.tc/cli\n"
+    printf "🚀 Run \"ddev saml on\" to test SAML login with a local identity provider.\n"
     printf "🔴 If you want to stop the instance, simply run \"ddev stop\".\n"
     tput sgr0
 }

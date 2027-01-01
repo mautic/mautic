@@ -1,0 +1,51 @@
+#!/bin/bash
+
+## Description: Turn SAML login on or off, using a local identity provider
+## Usage: saml [on|off]
+## Example: "ddev saml on" or "ddev saml off"
+
+set -e
+
+cd "$DDEV_APPROOT"
+
+remove_provider() {
+    # Remove the container instead of stopping it, because "ddev start" fails if it finds a stopped one.
+    container=$(docker ps -aq --filter "name=^ddev-${DDEV_SITENAME}-saml$")
+    if [ -n "$container" ] && ! docker rm -f "$container" > /dev/null; then
+        echo "Could not stop the SAML identity provider. Remove the container ddev-${DDEV_SITENAME}-saml yourself." >&2
+        exit 1
+    fi
+
+    # Normally already removed, but not if a start was interrupted.
+    rm -f .ddev/docker-compose.saml.yaml
+}
+
+case "$1" in
+    on)
+        was_running=false
+        if [ -n "$(docker ps -q --filter "name=^ddev-${DDEV_SITENAME}-saml$")" ]; then
+            was_running=true
+        fi
+
+        if ! bash .ddev/saml/start-provider.sh || ! ddev exec php .ddev/saml/configure.php on; then
+            # Mautic may still use a provider that was already running.
+            if [ "$was_running" = false ]; then
+                remove_provider
+            fi
+            exit 1
+        fi
+        echo "SAML login is on. Open Mautic in a private window and log in as:"
+        echo "  user1 / password  (new user, Mautic creates it)"
+        echo "  admin / password  (existing Mautic administrator)"
+        echo "Edit the users in .ddev/saml/authsources.php. Run \"ddev saml off\" to turn it off."
+        ;;
+    off)
+        ddev exec php .ddev/saml/configure.php off
+        remove_provider
+        echo "SAML login is off."
+        ;;
+    *)
+        echo "Usage: ddev saml [on|off]"
+        exit 1
+        ;;
+esac

@@ -26,6 +26,16 @@ No emails are being actually sent from this development environment if you are t
 
 If there is a pull request that needs you to check a database table then you can use PhpMyAdmin for that. It is a user interface that will show you all the tables and allow you to browse the data and execute raw SQL queries if you'll ever need that.
 
+### SAML login
+
+To test a pull request that changes SAML login, run
+
+`ddev saml on`
+
+in the terminal. It starts a local identity provider and turns SAML login on in Mautic. Open Mautic in a private window and log in as `user1` (a new user, which Mautic creates) or `admin` (the existing administrator). The password is `password` for both. Run `ddev saml off` to turn SAML login off again.
+
+If your Codespace was already running when you switched to a branch with `ddev saml`, run `ddev restart` first.
+
 ### CLI
 
 This environment allows you to run all the Mautic command lines which can get handy if you need to emulate a cron job.

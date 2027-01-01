@@ -7,12 +7,18 @@ database:
     type: mariadb
     version: "10.11"
 hooks:
+    pre-start:
+        # Remove a stopped SAML identity provider, because the start fails if DDEV finds one. A running one is kept.
+        - exec-host: docker rm "ddev-${DDEV_SITENAME}-saml" > /dev/null 2>&1 || true
+        # Load the service of a running one, because DDEV removes containers of unknown services.
+        - exec-host: if [ -n "$(docker ps -q --filter "name=^ddev-${DDEV_SITENAME}-saml$")" ]; then cp .ddev/saml/docker-compose.saml.yaml .ddev/docker-compose.saml.yaml; fi
     post-start:
         - exec: sed -i -e 's/\r$//' ./.ddev/mautic-setup.sh
         - exec: sed -i -e 's/\r$//' ./.git/hooks/*
         - exec: chmod +x ./.ddev/mautic-setup.sh
         - exec: yes | ./.ddev/mautic-setup.sh
         - composer: motd
+        - exec-host: bash .ddev/saml/start-if-enabled.sh
 upload_dirs:
     - media/files
     - media/images

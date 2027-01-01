@@ -18,6 +18,9 @@
         "8036": {
             "label": "phpMyAdmin"
         },
+        "8087": {
+            "label": "SAML identity provider"
+        },
         "8443": {
             "label": "Mautic (HTTPS)"
         }
