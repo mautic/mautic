@@ -9,6 +9,7 @@ use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder;
+use Doctrine\ORM\PersistentCollection;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\SearchStringHelper;
@@ -1510,11 +1511,23 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             $entity->setPoints((int) round($entity->getPoints()));
         }
 
-        if ($this->getEntityManager()->contains($entity) && $entity->getId() && ($isFlushWritingPoints || $entity->getPointChanges())) {
+        $isStored = $entity->getId() && $this->getEntityManager()->contains($entity);
+        if ($isStored && ($isFlushWritingPoints || $entity->getPointChanges() || $this->hasUnsavedPointsHistory($entity))) {
             $this->saveInOneTransaction($entity);
         } else {
             $this->saveEntityWithCustomFields($entity);
         }
+    }
+
+    /**
+     * Checks if the flush adds history entries of the points. There can be some without new points, when changes of the
+     * points add up to nothing.
+     */
+    private function hasUnsavedPointsHistory(Lead $contact): bool
+    {
+        $historyEntries = $contact->getPointsChangeLog();
+
+        return $historyEntries instanceof PersistentCollection && $historyEntries->isDirty();
     }
 
     /**
