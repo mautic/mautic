@@ -26,6 +26,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[AllowMockObjectsWithoutExpectations]
 final class ContactRequestHelperTest extends TestCase
 {
+    use ContactTrackingPreferenceHelperTrait;
+
     /**
      * @var MockObject&LeadModel
      */
@@ -143,7 +145,8 @@ final class ContactRequestHelperTest extends TestCase
             $this->dispatcher,
             $this->contactMerger,
             $this->createStub(StatRepository::class),
-            $this->createStub(BotRatioHelper::class)
+            $this->createStub(BotRatioHelper::class),
+            $this->createTrackingPreferenceHelper()
         );
     }
 }

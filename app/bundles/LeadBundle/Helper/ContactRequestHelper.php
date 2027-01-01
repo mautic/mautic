@@ -2,6 +2,7 @@
 
 namespace Mautic\LeadBundle\Helper;
 
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\EmailBundle\Entity\Stat;
@@ -38,6 +39,7 @@ final class ContactRequestHelper
         private readonly ContactMerger $contactMerger,
         private readonly StatRepository $statRepository,
         private readonly BotRatioHelper $botRatioHelper,
+        private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ) {
     }
 
@@ -65,7 +67,10 @@ final class ContactRequestHelper
         if (isset($queryFields['ct']['stat'])) {
             /** @var Stat $stat */
             $stat = $this->statRepository->findOneBy(['trackingHash' => $queryFields['ct']['stat']]);
-            if (null !== $stat && $this->botRatioHelper->isHitByBot($stat, $dateTime, $ipAddress, (string) $userAgent)) {
+            // Checked with the address of the request, on an entity that is never saved: the one that is saved
+            // matches no scanner when addresses are anonymised
+            $requestAddress = new IpAddress((string) $this->ipLookupHelper->getIpAddressFromRequest());
+            if (null !== $stat && $this->botRatioHelper->isHitByBot($stat, $dateTime, $requestAddress, (string) $userAgent)) {
                 return null;
             }
         }
@@ -74,7 +79,22 @@ final class ContactRequestHelper
         $this->queryFields    = $queryFields;
 
         try {
-            $foundContact         = $this->getContactFromUrl();
+            $foundContact = $this->getContactFromUrl();
+
+            if (!$this->contactTrackingPreferenceHelper->allowsActivityTracking($foundContact)) {
+                // A link or a field value still tells who the contact is, so the caller can leave them alone.
+                // Nothing of the request is written to their profile: no IP address, field value or tag, and the
+                // visitor counts as untracked for whatever else handles the request.
+                $this->ipLookupHelper->markVisitorAsUntracked();
+
+                // What is already saved for them is still read, so a page can show in their language
+                if ($foundContact->getId() && [] === $foundContact->getFields()) {
+                    $foundContact = $this->leadModel->getEntity($foundContact->getId()) ?? $foundContact;
+                }
+
+                return $foundContact;
+            }
+
             $this->trackedContact = $foundContact;
             $this->contactTracker->setTrackedContact($this->trackedContact);
         } catch (ContactNotFoundException) {

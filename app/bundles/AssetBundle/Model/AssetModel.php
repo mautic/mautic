@@ -30,6 +30,7 @@ use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\EmailRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
+use Mautic\LeadBundle\Helper\ContactTrackingPreferenceHelper;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
@@ -84,6 +85,7 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
         private readonly AssetRepository $assetRepository,
         private readonly DownloadRepository $downloadRepository,
         private readonly CategoryRepository $categoryRepository,
+        private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
     ) {
         $this->maxAssetSize           = $coreParametersHelper->get('max_size');
 
@@ -92,7 +94,7 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
 
     #[Required]
     public function autowireAssetModel(
-        AggregateAnalyticsHelper $aggregateAnalyticsHelper
+        AggregateAnalyticsHelper $aggregateAnalyticsHelper,
     ): void
     {
         $this->aggregateAnalyticsHelper = $aggregateAnalyticsHelper;
@@ -170,6 +172,19 @@ final class AssetModel extends FormModel implements GlobalSearchInterface
 
                 if (!empty($clickthrough['lead'])) {
                     $lead = $this->leadModel->getEntity($clickthrough['lead']);
+
+                    if ($lead instanceof Lead && !$this->contactTrackingPreferenceHelper->allowsActivityTracking($lead)) {
+                        // The download of a contact who turned tracking off isn't recorded on their profile. It is still
+                        // counted, with nothing that links it to them, so it can't count as unique.
+                        $this->ipLookupHelper->markVisitorAsUntracked();
+
+                        if ($countsAsDownload && $this->ipLookupHelper->isRequestCountable()) {
+                            $this->upDownloadCount($asset, 1, false);
+                        }
+
+                        return;
+                    }
+
                     if ($lead instanceof Lead) {
                         $wasTrackedAlready                    = $this->deviceTrackingService->isTracked();
                         $deviceDetector                       = $this->deviceDetectorFactory->create($request->server->get('HTTP_USER_AGENT'));
