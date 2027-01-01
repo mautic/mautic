@@ -233,10 +233,36 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
         }
     }
 
+    public function testSendOfWinnersStopsUntilTheQueueIsBack(): void
+    {
+        $firstWinner  = $this->createEmailWithWinningVariant();
+        $secondWinner = $this->createEmailWithWinningVariant();
+        $this->em->clear();
+
+        $commandTester = $this->testSymfonyCommand('mautic:email:sendwinner');
+
+        $this->assertSame(Command::FAILURE, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertStringContainsString($this->translate('mautic.email.send.stopped.queue_unavailable'), $commandTester->getDisplay());
+        $this->assertSame(1, $this->queueCallCount, 'The second winner is not tried.');
+        $this->assertPendingContactCount(1, $this->em->find(Email::class, $firstWinner->getId()));
+        $this->assertPendingContactCount(1, $this->em->find(Email::class, $secondWinner->getId()));
+
+        $this->setEmailQueue(2);
+        $commandTester = $this->testSymfonyCommand('mautic:email:sendwinner');
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertPendingContactCount(0, $this->em->find(Email::class, $secondWinner->getId()));
+
+        $this->testSymfonyCommand('mautic:broadcasts:send', ['--channel' => 'email']);
+
+        $this->assertPendingContactCount(0, $this->em->find(Email::class, $firstWinner->getId()));
+    }
+
     /**
-     * The first contact got the email and the second one its variant, which wins because it was opened. The third contact waits for the winner.
+     * Creates an email with three contacts. The first one got the email and the second one its variant, which wins because it was opened. The
+     * third contact waits for the winner.
      */
-    public function testSendOfAWinnerEndsWithAnError(): void
+    private function createEmailWithWinningVariant(): Email
     {
         $email   = $this->createSegmentEmail(3);
         $variant = $this->createEmail('Newsletter with an offer');
@@ -249,20 +275,14 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
         $testStartDate = new \DateTime('-3 hours');
         foreach ([1 => $email, 2 => $variant] as $contactNumber => $sentEmail) {
             $sentEmail->setVariantStartDate($testStartDate);
-            $contact = $this->em->getRepository(Lead::class)->findOneBy(['email' => "contact{$contactNumber}@example.com"]);
+            $contact = $this->em->getRepository(Lead::class)->findOneBy(['email' => "contact{$contactNumber}@example.com"], ['id' => 'DESC']);
             $this->assertInstanceOf(Lead::class, $contact);
             $this->em->persist($sentEmail);
             $this->createStat($sentEmail, $contact, $testStartDate, $sentEmail === $variant);
         }
         $this->em->flush();
-        $this->em->clear();
 
-        $commandTester = $this->testSymfonyCommand('mautic:email:sendwinner');
-
-        $this->assertSame(Command::FAILURE, $commandTester->getStatusCode(), $commandTester->getDisplay());
-        $this->assertStringContainsString($this->translate('mautic.email.send.stopped.queue_unavailable'), $commandTester->getDisplay());
-        $this->assertSame(1, $this->queueCallCount);
-        $this->assertPendingContactCount(1, $this->em->find(Email::class, $variant->getId()));
+        return $variant;
     }
 
     private function createStat(Email $email, Lead $contact, \DateTime $dateSent, bool $isRead): void
