@@ -1918,7 +1918,10 @@ class CommonRepository extends ServiceEntityRepository
                 }
             }
             if (null !== $literalTerm) {
-                [$expression, $parameters] = $this->getSearchFilterExpression($qb, $literalTerm);
+                // Route the opaque literal through the overridable parser
+                // hook. Plugins may preserve or extend literal handling; a
+                // direct private-method call would silently bypass them.
+                [$expression, $parameters] = $this->buildHomogeneousSearchExpression([$literalTerm], $qb, 'and');
             } else {
                 [$expression, $parameters] = $this->addAdvancedSearchWhereClause($qb, $filter);
             }

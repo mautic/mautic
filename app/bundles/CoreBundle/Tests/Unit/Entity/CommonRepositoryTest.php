@@ -363,6 +363,7 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
             yield $builder.' negated known command' => ['!subject://release', '//release', 1, $dbal];
             yield $builder.' parenthesized known command' => ['(subject://release)', '//release', 0, $dbal];
             yield $builder.' inherited scope' => ['subject:(subject://release)', '//release', 0, $dbal];
+            yield $builder.' quoted tail keeps URL-like scope' => ['subject://release"tail"', '//release"tail"', 0, $dbal];
             yield $builder.' explicit value is not reinterpreted' => ['subject:subject://release', 'subject://release', 0, $dbal];
         }
     }
@@ -385,6 +386,25 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
         $method->invoke($repository, $this->qb, $filter);
         $this->assertSame('clock', $filter->command);
+    }
+
+    public function testSingleUnsupportedLiteralUsesTheRepositorySearchOverride(): void
+    {
+        $repository = $this->getMockBuilder(CommonRepository::class)
+            ->disableOriginalConstructor()->onlyMethods(['parseSearchFilters'])->getMock();
+        $repository->expects($this->once())->method('parseSearchFilters')
+            ->willReturnCallback(function ($filters, $qb, $expressions, array &$parameters): void {
+                $this->assertCount(1, $filters);
+                $this->assertSame('clock', $filters[0]->command);
+                $this->assertSame('a', $filters[0]->string);
+                $this->assertSame('"a"b', $filters[0]->literalCommandValue);
+                $expressions->add('e.subject = 1');
+            });
+
+        $method = (new \ReflectionClass(CommonRepository::class))->getMethod('getSearchFilterExpression');
+        [$expression] = $method->invoke($repository, $this->qb, \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('(!clock:"a"b)')->root[0]);
+
+        $this->assertStringContainsString('e.subject = 1', (string) $expression);
     }
 
     public static function mixedGroupBuilders(): iterable

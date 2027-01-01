@@ -329,7 +329,10 @@ final class SearchStringHelper
             // The repository owns the supported command vocabulary. A URL
             // remains literal unless its prefix is a supported command. Apply
             // this to an unquoted single group too, preserving explicit values.
-            if ($parseTermSyntax && preg_match('/^[!+]{0,2}[a-z][a-z0-9+.-]*:\/\//i', $string)) {
+            // A URL-like literal can end in a quoted fragment. The quote is
+            // syntax for the outer parser, but it must not prevent a supported
+            // URL scheme such as subject:// from retaining its field scope.
+            if (preg_match('/^[!+]{0,2}[a-z][a-z0-9+.-]*:\/\//i', $string)) {
                 $filters->{$baseName}[$keyCount]->urlLikeLiteral = true;
             }
 
