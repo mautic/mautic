@@ -12,8 +12,10 @@ use Mautic\CoreBundle\Exception\SchemaException;
 use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Field\Exception\AbortColumnCreateException;
 use Mautic\LeadBundle\Model\FieldModel;
+use Symfony\Component\Validator\Constraints\EqualTo;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * Saves a contact or company field together with its column in the database.
@@ -25,6 +27,7 @@ final readonly class LeadFieldProcessor implements ProcessorInterface
     public function __construct(
         private ProcessorInterface $persistProcessor,
         private FieldModel $fieldModel,
+        private ValidatorInterface $validator,
     ) {
     }
 
@@ -40,7 +43,9 @@ final readonly class LeadFieldProcessor implements ProcessorInterface
             return $data;
         }
 
-        $storedField = $this->persistProcessor->process($data, $operation, $uriVariables, $context);
+        $this->rejectAnotherObject($data, $context['previous_data']);
+
+        $storedField =$this->persistProcessor->process($data, $operation, $uriVariables, $context);
         $this->fieldModel->saveEntity($storedField);
 
         return $storedField;
@@ -57,6 +62,22 @@ final readonly class LeadFieldProcessor implements ProcessorInterface
         } catch (AbortColumnCreateException) {
         } catch (SchemaException $exception) {
             throw new ValidationException(new ConstraintViolationList([new ConstraintViolation($exception->getMessage(), null, [], $field, 'alias', $field->getAlias())]), previous: $exception);
+        }
+    }
+
+    /**
+     * The values of a field stay in the table of its object, so a saved field cannot change its object. Only a field that
+     * was saved without an object can get one.
+     */
+    private function rejectAnotherObject(LeadField $field, LeadField $previousField): void
+    {
+        $violations = $this->validator->startContext()
+            ->atPath('object')
+            ->validate($field->getObject(), new EqualTo($previousField->getObject() ?? $field->getObject()))
+            ->getViolations();
+
+        if (0 !== $violations->count()) {
+            throw new ValidationException($violations);
         }
     }
 }
