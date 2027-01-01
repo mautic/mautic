@@ -24,6 +24,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class EmailContactGridTest extends MauticMysqlTestCase
 {
@@ -130,7 +131,7 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
 
         $this->assertResponseIsSuccessful();
-        $this->assertSame('3 items', $this->getTotal($crawler));
+        $this->assertTotal(3, $crawler);
         $this->assertCount(1, $this->getContactStatements(), 'Only the contacts of the page are read.');
     }
 
@@ -144,7 +145,8 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
 
         $this->assertResponseIsSuccessful();
-        $this->assertStringContainsString('No Contacts Found', $crawler->text());
+        $this->assertCount(1, $crawler->filter('.alert-warning h4'), 'The page says that there are no contacts.');
+        $this->assertCount(0, $crawler->filter('.pagination-wrapper'));
         $this->assertSame([], $this->getContactStatements());
     }
 
@@ -169,22 +171,10 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         [$email, $contactOne, $contactTwo] = $this->setupData();
         $contactWithoutEmail               = $this->createLead('Ada', '', 'ada@contact.email');
         $this->em->flush();
-        self::getContainer()->get(EventDispatcherInterface::class)->addListener(KernelEvents::CONTROLLER, static function (ControllerEvent $event): void {
-            $controller = is_array($event->getController()) ? $event->getController()[0] : null;
-            if ($controller instanceof EmailController) {
-                $pageHelperFactory = self::getContainer()->get(PageHelperFactoryInterface::class);
-                $event->setController(\Closure::bind(
-                    fn (Request $request, int $objectId): Response => $this->generateContactsGrid($request, $pageHelperFactory, $objectId, 1, [], 'email', ''),
-                    $controller,
-                    $controller
-                ));
-            }
-        });
 
-        $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
+        $crawler = $this->requestContactsGrid((int) $email->getId(), '');
 
-        $this->assertResponseIsSuccessful();
-        $this->assertSame('3 items', $this->getTotal($crawler));
+        $this->assertTotal(3, $crawler);
         $this->assertSame([$contactWithoutEmail->getId(), $contactTwo->getId(), $contactOne->getId()], $this->getContactIds($crawler), 'The newest contact comes first.');
     }
 
@@ -196,17 +186,44 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1?search=John");
 
         $this->assertResponseIsSuccessful();
-        $this->assertSame('1 item', $this->getTotal($crawler));
+        $this->assertTotal(1, $crawler);
         $this->assertStringContainsString($contactOne->getName(), $crawler->text());
         $this->assertStringNotContainsString($contactTwo->getName(), $crawler->text());
     }
 
     /**
-     * @return string|false the total below the list, for example "3 items"
+     * Opens the contacts of an email, but with the join table of another controller, as a plugin could show them.
      */
-    private function getTotal(Crawler $crawler): string|false
+    private function requestContactsGrid(int $entityId, string $joinTable, string $entityColumnName = 'id', ?string $contactColumnName = null): Crawler
     {
-        return strstr($crawler->filter('.pagination-wrapper small')->text(), ',', true);
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(KernelEvents::CONTROLLER, static function (ControllerEvent $event) use ($joinTable, $entityColumnName, $contactColumnName): void {
+            $controller = is_array($event->getController()) ? $event->getController()[0] : null;
+            if ($controller instanceof EmailController) {
+                $pageHelperFactory = self::getContainer()->get(PageHelperFactoryInterface::class);
+                $event->setController(\Closure::bind(
+                    fn (Request $request, int $objectId): Response => $this->generateContactsGrid($request, $pageHelperFactory, $objectId, 1, [], 'email', $joinTable, null, $entityColumnName, null, null, $contactColumnName),
+                    $controller,
+                    $controller
+                ));
+            }
+        });
+
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$entityId}/contact/1");
+
+        $this->assertResponseIsSuccessful();
+
+        return $crawler;
+    }
+
+    /**
+     * Compares the total below the list, for example "3 items, 1 page in total", without its pages.
+     */
+    private function assertTotal(int $expectedCount, Crawler $crawler): void
+    {
+        $this->assertSame(
+            self::getContainer()->get(TranslatorInterface::class)->trans('mautic.core.pagination.items', ['%count%' => $expectedCount]),
+            strstr($crawler->filter('.pagination-wrapper small')->text(), ',', true)
+        );
     }
 
     /**
