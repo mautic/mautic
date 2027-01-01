@@ -56,12 +56,15 @@ trait MatchFilterForLeadTrait
                 continue;
             }
 
+            // A filter without a value to check (no primary company, field not in the contact data) does not match
             if ($isCompanyField) {
                 if (empty($primaryCompany)) {
+                    $groups[$groupNum] = false;
                     continue;
                 }
             } else {
                 if (!array_key_exists($data['field'] ?? '', $lead)) {
+                    $groups[$groupNum] = false;
                     continue;
                 }
             }
@@ -272,10 +275,6 @@ trait MatchFilterForLeadTrait
     }
 
     /**
-     * Duplicate method. Needs refactoring.
-     *
-     * @see \Mautic\LeadBundle\EventListener\DynamicContentSubscriber::isContactSegmentRelationshipValid
-     *
      * @param string $operator   empty, !empty, in, !in
      * @param int[]  $segmentIds
      */

@@ -10,6 +10,7 @@ use Mautic\DynamicContentBundle\Event\ContactFiltersEvaluateEvent;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
 use Mautic\EmailBundle\EventListener\MatchFilterForLeadTrait;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\LeadModel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -27,6 +28,8 @@ final readonly class DynamicContentHelper
         private RealTimeExecutioner $realTimeExecutioner,
         private EventDispatcherInterface $dispatcher,
         private LeadModel $leadModel,
+        // Used by MatchFilterForLeadTrait to evaluate segment membership filters
+        private LeadListRepository $segmentRepository,
     ) {
     }
 

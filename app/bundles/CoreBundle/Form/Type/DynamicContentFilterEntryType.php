@@ -145,6 +145,8 @@ final class DynamicContentFilterEntryType extends AbstractType
                     'dnc_bounced_sms',
                     'dnc_unsubscribed_sms',
                     'hit_url',
+                    'generated_email_domain',
+                    'integration_campaigns',
                 ]
             ),
             ARRAY_FILTER_USE_KEY
