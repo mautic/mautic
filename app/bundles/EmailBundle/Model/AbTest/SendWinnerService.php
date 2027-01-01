@@ -26,6 +26,8 @@ final class SendWinnerService
 
     private bool $tryAgain = false;
 
+    private bool $isBroadcastStopped = false;
+
     public function __construct(
         private readonly EmailModel $emailModel,
         private readonly AbTestResultService $abTestResultService,
@@ -81,7 +83,7 @@ final class SendWinnerService
 
     public function shouldTryAgain(): bool
     {
-        return $this->tryAgain;
+        return $this->tryAgain || $this->isBroadcastStopped;
     }
 
     /**
@@ -171,5 +173,10 @@ final class SendWinnerService
         $event = new ChannelBroadcastEvent('email', $emailId);
         $event->setAbTestWinner(true);
         $this->eventDispatcher->dispatch($event, ChannelEvents::CHANNEL_BROADCAST);
+
+        if (null !== $event->getError()) {
+            $this->isBroadcastStopped = true;
+            $this->addOutputMessage($event->getError());
+        }
     }
 }
