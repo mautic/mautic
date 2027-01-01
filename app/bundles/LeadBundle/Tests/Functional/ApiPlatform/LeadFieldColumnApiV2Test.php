@@ -115,6 +115,44 @@ final class LeadFieldColumnApiV2Test extends MauticMysqlTestCase
         yield 'too long for a column' => [LeadField::MAX_VARCHAR_LENGTH + 1];
     }
 
+    public function testLimitShorterThanASavedValueIsRejected(): void
+    {
+        $fieldId = $this->createField()->getId();
+        $this->client->request(Request::METHOD_POST, '/api/contacts/new', ['firstname' => 'Ann', 'shoe_size' => 'forty-two']);
+        $this->assertResponseStatusCodeSame(Response::HTTP_CREATED);
+
+        $this->sendField(Request::METHOD_PATCH, '/api/v2/lead_fields/'.$fieldId, ['charLengthLimit' => 8]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertSame(20, $this->getField('shoe_size')->getCharLengthLimit());
+        $this->assertSame(20, $this->getTable(Lead::class)->getColumn('shoe_size')->getLength());
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     */
+    #[DataProvider('provideChangesOfTheObject')]
+    public function testAnotherObjectForASavedFieldIsRejected(array $values): void
+    {
+        $fieldId = $this->createField()->getId();
+
+        $this->sendField(Request::METHOD_PATCH, '/api/v2/lead_fields/'.$fieldId, $values);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertSame('lead', $this->getField('shoe_size')->getObject());
+        $this->assertSame(20, $this->getTable(Lead::class)->getColumn('shoe_size')->getLength());
+        $this->assertFalse($this->getTable(Company::class)->hasColumn('shoe_size'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideChangesOfTheObject(): iterable
+    {
+        yield 'object' => [['object' => 'company']];
+        yield 'object and limit' => [['object' => 'company', 'charLengthLimit' => 5]];
+    }
+
     public function testFieldWithoutALimitKeepsItsColumn(): void
     {
         $this->sendField(Request::METHOD_POST, '/api/v2/lead_fields', ['label' => 'Remarks', 'alias' => 'remarks', 'type' => 'textarea']);
