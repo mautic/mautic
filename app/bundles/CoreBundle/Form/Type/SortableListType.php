@@ -68,8 +68,9 @@ final class SortableListType extends AbstractType
 
     public function buildView(FormView $view, FormInterface $form, array $options): void
     {
-        $view->vars['isSortable']     = (!empty($options['sortable']));
-        $view->vars['addValueButton'] = $options['add_value_button'];
+        $view->vars['isSortable']           = (!empty($options['sortable']));
+        $view->vars['addValueButton']       = $options['add_value_button'];
+        $view->vars['addValueButtonClass'] = $options['add_value_button_class'];
     }
 
     public function configureOptions(OptionsResolver $resolver): void
@@ -84,7 +85,8 @@ final class SortableListType extends AbstractType
                 'sortable'            => 'ri-draggable handle',
                 'with_labels'         => false,
                 'entry_type'          => TextType::class,
-                'add_value_button'    => 'mautic.core.form.list.additem',
+                'add_value_button'       => 'mautic.core.form.list.additem',
+                'add_value_button_class' => 'btn-sm',
                 // Stores as [label => value] array instead of [list => [[label => the label, value => the value], ...]]
                 'key_value_pairs'     => false,
                 'option_constraint'   => [],

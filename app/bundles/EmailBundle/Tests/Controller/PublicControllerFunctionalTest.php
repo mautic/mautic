@@ -48,6 +48,12 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->configParams['show_contact_preferred_channels'] = 0;
 
         $this->configParams['show_contact_preferences'] = 1;
+        if ('testLocalizedZeroMessageIsShown' === $this->name()) {
+            $this->configParams['show_contact_preferences'] = 0;
+            $this->configParams['validate_unsubscribe_emails'] = false;
+            $this->configParams['unsubscribe_message_translations'] = ['pt_BR' => '0'];
+            $this->configParams['resubscribe_message_translations'] = ['pt_BR' => '0'];
+        }
         if (in_array($this->name(), self::UNSUBSCRIBE_TESTS)) {
             $this->configParams['show_contact_preferences'] = 0;
         }
@@ -1081,6 +1087,32 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
             '/email/validate/',
             (string) $this->client->getResponse()->getContent()
         );
+    }
+
+    #[DataProvider('localizedMessageActionProvider')]
+    public function testLocalizedZeroMessageIsShown(string $action): void
+    {
+        $stat = $this->getStat(null, $this->createLead());
+        $stat->getEmail()->setLanguage('pt_BR');
+        $email = $stat->getEmailAddress();
+        $this->em->flush();
+
+        $crawler = $this->client->request(
+            Request::METHOD_GET,
+            '/email/'.$action.'/'.$stat->getTrackingHash().'/'.$email.'/'.$this->getSecretHash($email)
+        );
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('0', $crawler->filter('.container span')->text());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function localizedMessageActionProvider(): iterable
+    {
+        yield 'unsubscribe' => ['unsubscribe'];
+        yield 'resubscribe' => ['resubscribe'];
     }
 
     public function testUnsubscribedPageRendersRedIcon(): void

@@ -2357,7 +2357,9 @@ Mautic.activateSortable = function(el) {
             var prototype = mQuery('#' + prefix + '_additem').attr('data-prototype');
             prototype = prototype.replace(/__name__/g, count);
             mQuery(prototype).appendTo(mQuery('#' + prefix + '_list div.list-sortable'));
-            mQuery('#' + prefix + '_list_' + count).focus();
+            const item = mQuery('#' + prefix + '_list_' + count);
+            const firstField = item.find('select, textarea, input:not([type="hidden"])').first();
+            (firstField.length ? firstField : item).focus();
             count++;
             mQuery('#' + prefix + '_itemcount').val(count);
             return false;
@@ -2371,7 +2373,7 @@ Mautic.activateSortable = function(el) {
         containment: '#' + prefix + '_list',
         stop: function (i) {
             var order = 0;
-            mQuery('#' + prefix + '_list div.list-sortable div.input-group input').each(function () {
+            mQuery('#' + prefix + '_list div.list-sortable div.input-group').find('input, select, textarea').each(function () {
                 var name = mQuery(this).attr('name');
                 if (mQuery(this).hasClass('sortable-label')) {
                     name = name.replace(/(\[list\]\[[0-9]+\]\[label\])$/g, '') + '[list][' + order + '][label]';

@@ -7,17 +7,17 @@ namespace Mautic\EmailBundle\EventListener;
 use Mautic\ConfigBundle\Event\ConfigBuilderEvent;
 use Mautic\ConfigBundle\Event\ConfigEvent;
 use Mautic\ConfigBundle\Event\ConfigPreSaveEvent;
+use Mautic\ConfigBundle\Mapper\Helper\RestrictionHelper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\EmailBundle\Form\Type\ConfigType;
+use Mautic\EmailBundle\Helper\LocalizedConfigTextHelper;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 final readonly class ConfigSubscriber
 {
     public function __construct(
-        CoreParametersHelper $coreParametersHelper,
+        private CoreParametersHelper $coreParametersHelper,
     ) {
-        // Keep the legacy constructor signature for third-party plugins.
-        unset($coreParametersHelper);
     }
 
     #[AsEventListener(
@@ -61,6 +61,19 @@ final readonly class ConfigSubscriber
                         $data['monitored_email'][$key]['port']              = '993';
                     }
                 }
+            }
+        }
+
+        $submittedLocale = $event->getConfig('coreconfig')['locale'] ?? null;
+        $locale          = is_string($submittedLocale) && '' !== $submittedLocale ? $submittedLocale : (string) $this->coreParametersHelper->get('locale');
+
+        $restricted = RestrictionHelper::prepareRestrictions((array) $this->coreParametersHelper->get('mautic.security.restrictedConfigFields'));
+        foreach (LocalizedConfigTextHelper::KEYS as $key) {
+            $localizedKey = $key.LocalizedConfigTextHelper::SUFFIX;
+            if (isset($restricted[$key]) || (isset($restricted[$localizedKey]) && !is_array($restricted[$localizedKey]))) {
+                unset($data[$key], $data[$localizedKey]);
+            } elseif (array_key_exists($localizedKey, $data) && null !== ($baseText = LocalizedConfigTextHelper::baseText($data[$localizedKey], $locale))) {
+                $data[$key] = $baseText;
             }
         }
 

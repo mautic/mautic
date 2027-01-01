@@ -285,6 +285,7 @@ final class OwnerSubscriberTest extends TestCase
             $this->createStub(SMimeHelper::class),
             $this->createStub(EmailStatModel::class),
             $this->createStub(CopyRepository::class),
+            $this->createStub(TranslatorInterface::class),
         );
         $mailerHelper->setLead($lead);
 

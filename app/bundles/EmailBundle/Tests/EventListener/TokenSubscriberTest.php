@@ -34,6 +34,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
 #[AllowMockObjectsWithoutExpectations]
@@ -100,6 +101,7 @@ final class TokenSubscriberTest extends TestCase
             $this->createStub(SMimeHelper::class),
             $this->createStub(EmailStatModel::class),
             $this->createStub(CopyRepository::class),
+            $this->createStub(TranslatorInterface::class),
         );
         $mailHelper->setTokens($tokens);
 
