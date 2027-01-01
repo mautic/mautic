@@ -7,12 +7,15 @@ namespace Mautic\LeadBundle\Tests\Entity;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
+use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\PointsChangeLog;
 use Mautic\LeadBundle\Model\LeadModel;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
 {
@@ -233,6 +236,42 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
         $this->leadModel->saveEntity($contact);
 
         $this->assertPointsAndHistory($expectedPoints, []);
+    }
+
+    #[TestWith([10, 15], 'the points change')]
+    #[TestWith([0, 5], 'the points stay the same')]
+    public function testSaveHooksOfAnExtendedRepositoryRunBeforeAndAfterTheSave(int $pointsToAdd, int $expectedPoints): void
+    {
+        $contact = $this->createContact();
+        $contact->adjustPoints($pointsToAdd);
+        $repository = new class(self::getContainer()->get(ManagerRegistry::class), Lead::class) extends LeadRepository {
+            /**
+             * @var array<string, int>
+             */
+            public array $storedPointsByHook = [];
+
+            protected function preSaveEntity(object $entity): void
+            {
+                $this->storedPointsByHook['before the save'] = $this->getStoredPoints();
+                $entity->addUpdatedField('fax', '1');
+            }
+
+            protected function postSaveEntity($entity): void
+            {
+                parent::postSaveEntity($entity);
+                $this->storedPointsByHook['after the save'] = $this->getStoredPoints();
+            }
+
+            private function getStoredPoints(): int
+            {
+                return (int) $this->getEntityManager()->getConnection()->fetchOne('SELECT points FROM '.MAUTIC_TABLE_PREFIX.'leads');
+            }
+        };
+
+        $repository->saveEntity($contact);
+
+        $this->assertSame(['before the save' => 5, 'after the save' => $expectedPoints], $repository->storedPointsByHook);
+        $this->assertSame('1', $this->connection->fetchOne('SELECT fax FROM '.MAUTIC_TABLE_PREFIX.'leads'));
     }
 
     /**
