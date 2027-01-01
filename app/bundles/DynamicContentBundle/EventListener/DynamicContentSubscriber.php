@@ -15,7 +15,6 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\DynamicContentBundle\Helper\DynamicContentHelper;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
-use Mautic\EmailBundle\EventListener\MatchFilterForLeadTrait;
 use Mautic\FormBundle\Helper\TokenHelper as FormTokenHelper;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
@@ -31,8 +30,6 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 final readonly class DynamicContentSubscriber
 {
-    use MatchFilterForLeadTrait;
-
     public function __construct(
         private TrackableModel $trackableModel,
         private PageTokenHelper $pageTokenHelper,

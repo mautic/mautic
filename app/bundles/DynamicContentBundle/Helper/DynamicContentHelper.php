@@ -6,12 +6,11 @@ use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CampaignBundle\Executioner\RealTimeExecutioner;
 use Mautic\CoreBundle\Event\TokenReplacementEvent;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
-use Mautic\DynamicContentBundle\Event\ContactFiltersEvaluateEvent;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
 use Mautic\EmailBundle\EventListener\MatchFilterForLeadTrait;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\Tag;
-use Mautic\LeadBundle\Model\LeadModel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final readonly class DynamicContentHelper
@@ -25,8 +24,9 @@ final readonly class DynamicContentHelper
     public function __construct(
         private DynamicContentModel $dynamicContentModel,
         private RealTimeExecutioner $realTimeExecutioner,
+        // Required by MatchFilterForLeadTrait
         private EventDispatcherInterface $dispatcher,
-        private LeadModel $leadModel,
+        private LeadListRepository $segmentRepository,
     ) {
     }
 
@@ -76,7 +76,7 @@ final readonly class DynamicContentHelper
             if ($dwc->getIsCampaignBased()) {
                 continue;
             }
-            if ($lead && $this->filtersMatchContact($dwc->getFilters(), $leadArray)) {
+            if ($lead && $this->matchFilterForLead($dwc->getFilters(), $leadArray)) {
                 return $this->getRealDynamicContent($dwc->getSlotName(), $lead, $dwc);
             }
         }
@@ -213,30 +213,5 @@ final readonly class DynamicContentHelper
                 ),
             ]
         );
-    }
-
-    /**
-     * @param mixed[]              $filters
-     * @param array<string, mixed> $contactArray
-     */
-    private function filtersMatchContact(array $filters, array $contactArray): bool
-    {
-        if (empty($contactArray['id'])) {
-            return false;
-        }
-
-        //  We attempt even listeners first
-        if ($this->dispatcher->hasListeners(ContactFiltersEvaluateEvent::class)) {
-            /** @var Lead $contact */
-            $contact = $this->leadModel->getEntity($contactArray['id']);
-
-            $event = new ContactFiltersEvaluateEvent($filters, $contact);
-            $this->dispatcher->dispatch($event);
-            if ($event->isMatch()) {
-                return true;
-            }
-        }
-
-        return $this->matchFilterForLead($filters, $contactArray);
     }
 }

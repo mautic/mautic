@@ -3,12 +3,18 @@
 namespace Mautic\EmailBundle\EventListener;
 
 use Mautic\LeadBundle\Entity\LeadListRepository;
+use Mautic\LeadBundle\Event\ContactFilterMatchEvent;
 use Mautic\LeadBundle\Exception\OperatorsNotFoundException;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Segment\OperatorOptions;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 trait MatchFilterForLeadTrait
 {
+    private readonly EventDispatcherInterface $dispatcher;
+
+    private readonly LeadListRepository $segmentRepository;
+
     /**
      * @param array<int, array<string, mixed>> $filter
      * @param array<string, mixed>             $lead
@@ -51,17 +57,28 @@ trait MatchFilterForLeadTrait
              */
             $groups[$groupNum] ??= false;
 
-            if ('leadlist' === $data['type'] && property_exists($this, 'segmentRepository') && $this->segmentRepository instanceof LeadListRepository) {
-                $groups[$groupNum] = $this->isContactSegmentRelationshipValid($this->segmentRepository, (int) $lead['id'], $data['operator'], $data['filter']);
+            if ($this->dispatcher->hasListeners(ContactFilterMatchEvent::class)) {
+                $event = $this->dispatcher->dispatch(new ContactFilterMatchEvent($data, $lead));
+                if ($event->isEvaluated()) {
+                    $groups[$groupNum] = $event->isMatched();
+                    continue;
+                }
+            }
+
+            if ('leadlist' === $data['type']) {
+                $groups[$groupNum] = $this->isContactSegmentRelationshipValid((int) $lead['id'], $data['operator'], $data['filter']);
                 continue;
             }
 
+            // A filter without a value to check (no primary company, field not in the contact data) does not match
             if ($isCompanyField) {
                 if (empty($primaryCompany)) {
+                    $groups[$groupNum] = false;
                     continue;
                 }
             } else {
                 if (!array_key_exists($data['field'] ?? '', $lead)) {
+                    $groups[$groupNum] = false;
                     continue;
                 }
             }
@@ -272,22 +289,18 @@ trait MatchFilterForLeadTrait
     }
 
     /**
-     * Duplicate method. Needs refactoring.
-     *
-     * @see \Mautic\LeadBundle\EventListener\DynamicContentSubscriber::isContactSegmentRelationshipValid
-     *
      * @param string $operator   empty, !empty, in, !in
      * @param int[]  $segmentIds
      */
-    private function isContactSegmentRelationshipValid(LeadListRepository $segmentRepository, int $contactId, string $operator, ?array $segmentIds = null): bool
+    private function isContactSegmentRelationshipValid(int $contactId, string $operator, ?array $segmentIds = null): bool
     {
         return match ($operator) {
-            OperatorOptions::EMPTY         => $segmentRepository->isNotContactInAnySegment($contactId), // Contact is not in any segment
-            OperatorOptions::NOT_EMPTY     => $segmentRepository->isContactInAnySegment($contactId), // Contact is in any segment
-            OperatorOptions::INCLUDING_ANY => $segmentRepository->isContactInSegments($contactId, $segmentIds), // Contact is in one of the segment provided in $segmentsIds
-            OperatorOptions::EXCLUDING_ANY => $segmentRepository->isNotContactInSegments($contactId, $segmentIds), // Contact is not in some segments provided in $segmentsIds
-            OperatorOptions::INCLUDING_ALL => $segmentRepository->isContactInAllSegments($contactId, $segmentIds), // Contact is in all segments provided in $segmentsIds
-            OperatorOptions::EXCLUDING_ALL => $segmentRepository->isNotContactInAllSegments($contactId, $segmentIds), // Contact is not in all segments provided in $segmentsIds
+            OperatorOptions::EMPTY         => $this->segmentRepository->isNotContactInAnySegment($contactId), // Contact is not in any segment
+            OperatorOptions::NOT_EMPTY     => $this->segmentRepository->isContactInAnySegment($contactId), // Contact is in any segment
+            OperatorOptions::INCLUDING_ANY => $this->segmentRepository->isContactInSegments($contactId, $segmentIds), // Contact is in one of the segment provided in $segmentsIds
+            OperatorOptions::EXCLUDING_ANY => $this->segmentRepository->isNotContactInSegments($contactId, $segmentIds), // Contact is not in some segments provided in $segmentsIds
+            OperatorOptions::INCLUDING_ALL => $this->segmentRepository->isContactInAllSegments($contactId, $segmentIds), // Contact is in all segments provided in $segmentsIds
+            OperatorOptions::EXCLUDING_ALL => $this->segmentRepository->isNotContactInAllSegments($contactId, $segmentIds), // Contact is not in all segments provided in $segmentsIds
             default                        => throw new \InvalidArgumentException(sprintf("Unexpected operator '%s'", $operator)),
         };
     }
