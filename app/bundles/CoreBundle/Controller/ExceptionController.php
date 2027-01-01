@@ -137,9 +137,22 @@ final class ExceptionController extends CommonController
 
         return match (true) {
             $exception instanceof UnsupportedMediaTypeHttpException => $this->translator->trans('mautic.core.error.unsupported_media_type', ['%formats%' => $this->getMimeTypes($operation->getInputFormats())]),
-            $exception instanceof NotAcceptableHttpException        => $this->translator->trans('mautic.core.error.not_acceptable', ['%formats%' => $this->getMimeTypes($operation->getOutputFormats())]),
+            $exception instanceof NotAcceptableHttpException        => $this->translator->trans('mautic.core.error.not_acceptable', ['%formats%' => $this->getMimeTypes($this->getOutputFormats($operation, $failedRequest))]),
             default                                                 => null,
         };
+    }
+
+    /**
+     * Returns the formats that a request can ask for. An address that ends in a format, for example ".json", allows only this one.
+     *
+     * @return array<int|string, string|string[]>
+     */
+    private function getOutputFormats(HttpOperation $operation, Request $request): array
+    {
+        $formats     = $operation->getOutputFormats() ?? [];
+        $routeFormat = (string) $request->attributes->get('_format');
+
+        return isset($formats[$routeFormat]) ? [$routeFormat => $formats[$routeFormat]] : $formats;
     }
 
     /**
