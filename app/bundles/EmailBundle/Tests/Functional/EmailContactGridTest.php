@@ -134,6 +134,20 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $this->assertCount(1, $this->getContactStatements(), 'Only the contacts of the page are read.');
     }
 
+    public function testNoContactsAreReadWhenTheCountIsZero(): void
+    {
+        $email = $this->createEmail('Hello');
+        $this->createLead('Ada', '', 'ada@contact.email');
+        $this->em->flush();
+
+        $this->client->enableProfiler();
+        $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('No Contacts Found', $crawler->text());
+        $this->assertSame([], $this->getContactStatements());
+    }
+
     public function testContactsAreSortedByTheIndexOfTheSendRecords(): void
     {
         [$email, $contactOne, $contactTwo] = $this->setupData();
