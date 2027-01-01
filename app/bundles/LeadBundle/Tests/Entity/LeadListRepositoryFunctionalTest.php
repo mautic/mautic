@@ -98,6 +98,50 @@ final class LeadListRepositoryFunctionalTest extends MauticMysqlTestCase
         );
     }
 
+    public function testSaveRebuildStartDateKeepsTheStartOfAnotherRun(): void
+    {
+        $segment            = $this->createSegment();
+        $leadListRepository = $this->getService(LeadListRepository::class);
+        $utc                = new \DateTimeZone('UTC');
+
+        $this->assertTrue($leadListRepository->saveRebuildStartDate($segment, new \DateTime('2026-01-01 10:00:00', $utc)));
+        $this->assertEquals(new \DateTime('2026-01-01 10:00:00', $utc), $segment->getLastRebuildStartDate());
+
+        $this->em->getConnection()->update(
+            MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME,
+            ['last_rebuild_start_date' => '2026-01-01 10:20:00', 'last_built_date' => '2026-01-01 10:21:00'],
+            ['id' => $segment->getId()]
+        );
+
+        $this->assertFalse($leadListRepository->saveRebuildStartDate($segment, new \DateTime('2026-01-01 10:30:00', $utc)));
+        $this->assertEquals(new \DateTime('2026-01-01 10:20:00', $utc), $segment->getLastRebuildStartDate());
+        $this->assertEquals(new \DateTime('2026-01-01 10:21:00', $utc), $segment->getLastBuiltDate(), 'The segment must show what the other run left.');
+        $this->assertTrue($leadListRepository->saveRebuildStartDate($segment, new \DateTime('2026-01-01 10:50:00', $utc)));
+    }
+
+    public function testSaveRebuildStartDateKeepsTheFirstStartOfAnotherRun(): void
+    {
+        $segment = $this->createSegment();
+        $utc     = new \DateTimeZone('UTC');
+
+        $this->em->getConnection()->update(
+            MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME,
+            ['last_rebuild_start_date' => '2026-01-01 10:20:00'],
+            ['id' => $segment->getId()]
+        );
+
+        $this->assertFalse($this->getService(LeadListRepository::class)->saveRebuildStartDate($segment, new \DateTime('2026-01-01 10:30:00', $utc)));
+        $this->assertEquals(new \DateTime('2026-01-01 10:20:00', $utc), $segment->getLastRebuildStartDate());
+    }
+
+    public function testSaveRebuildStartDateOfASegmentDeletedMeanwhile(): void
+    {
+        $segment = $this->createSegment();
+        $this->em->getConnection()->delete(MAUTIC_TABLE_PREFIX.LeadList::TABLE_NAME, ['id' => $segment->getId()]);
+
+        $this->assertFalse($this->getService(LeadListRepository::class)->saveRebuildStartDate($segment, new \DateTime()));
+    }
+
     private function createLead(string $email = 'test@test.com'): Lead
     {
         $lead = new Lead();

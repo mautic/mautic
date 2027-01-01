@@ -17,6 +17,7 @@ use Mautic\LeadBundle\Validator\Constraints\SegmentDate;
 use Mautic\ProjectBundle\Form\Type\ProjectType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
+use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -129,6 +130,23 @@ final class ListType extends AbstractType
 
         $builder->add('projects', ProjectType::class);
         $builder->add('isPublished', YesNoButtonGroupType::class);
+
+        $builder->add(
+            'rebuildIntervalMinutes',
+            IntegerType::class,
+            [
+                'label'      => 'mautic.lead.list.form.rebuild_interval',
+                'label_attr' => ['class' => 'form-label'],
+                'attr'       => [
+                    'class'       => 'form-control',
+                    'tooltip'     => 'mautic.lead.list.form.rebuild_interval.tooltip',
+                    'placeholder' => 'mautic.lead.list.form.rebuild_interval.placeholder',
+                    'min'         => LeadList::MIN_REBUILD_INTERVAL_MINUTES,
+                    'max'         => LeadList::MAX_REBUILD_INTERVAL_MINUTES,
+                ],
+                'required' => false,
+            ]
+        );
 
         $filterModalTransformer = new FieldFilterTransformer($this->translator, $this->relativeDate, ['object' => 'lead']);
         $builder->add(
