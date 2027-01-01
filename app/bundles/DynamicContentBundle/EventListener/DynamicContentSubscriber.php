@@ -392,23 +392,27 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             return false;
         };
         $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true, resolve: $collect);
+        $recoveredTokens = [];
         if ([] !== $candidates) {
             $slotNames = array_map(static fn (string $token): string => substr($token, strlen('{dwc='), -1), array_keys($candidates));
-            $tokens += $this->dynamicContentHelper->findDwcTokensBySlotNames($slotNames, $lead);
+            $recoveredTokens = $this->dynamicContentHelper->findDwcTokensBySlotNames($slotNames, $lead);
         }
-        $selectedTokens = [];
-        $resolve = static function (string $token) use (&$selectedTokens, $tokens): bool {
-            if (!isset($tokens[$token])) {
+        $availableTokens = $tokens + $recoveredTokens;
+        $selectedRecoveredTokens = [];
+        $resolve = static function (string $token) use (&$selectedRecoveredTokens, $availableTokens, $recoveredTokens): bool {
+            if (!isset($availableTokens[$token])) {
                 return false;
             }
 
-            $selectedTokens[$token] = true;
+            if (isset($recoveredTokens[$token])) {
+                $selectedRecoveredTokens[$token] = true;
+            }
 
             return true;
         };
-        $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true, resolve: $resolve);
+        $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($availableTokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true, resolve: $resolve);
 
-        return array_intersect_key($tokens, $selectedTokens);
+        return $tokens + array_intersect_key($recoveredTokens, $selectedRecoveredTokens);
     }
 
     /**
