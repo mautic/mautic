@@ -10,9 +10,11 @@ use LightSaml\Error\LightSamlException;
 use LightSaml\Model\Protocol\Response as LightSamlResponse;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\EventListener\ErrorListener;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -46,11 +48,13 @@ final class ExceptionListener extends ErrorListener
 
     /**
      * @param string|object|mixed[]|null $controller
+     * @param array<class-string, int>   $apiStatusCodes the status codes of the v2 API, by exception class
      */
     public function __construct(
         private readonly RouterInterface $router,
         string|object|array|null $controller,
         LoggerInterface $logger,
+        private readonly array $apiStatusCodes = [],
     ) {
         parent::__construct($controller, $logger);
     }
@@ -109,13 +113,14 @@ final class ExceptionListener extends ErrorListener
             return;
         }
 
+        $thrownException = $event->getThrowable();
+        $request         = $event->getRequest();
+        $exception       = $this->getExceptionWithStatus($thrownException, $request);
         if (!$exception instanceof AccessDeniedHttpException && !$exception instanceof NotFoundHttpException) {
-            $this->logException($exception, sprintf('Uncaught PHP Exception %s: "%s" at %s line %s', $exception::class, $exception->getMessage(), $exception->getFile(), $exception->getLine()));
+            $this->logException($exception, sprintf('Uncaught PHP Exception %s: "%s" at %s line %s', $thrownException::class, $thrownException->getMessage(), $thrownException->getFile(), $thrownException->getLine()));
         }
 
-        $exception = $event->getThrowable();
-        $request   = $event->getRequest();
-        $request   = $this->duplicateRequest($exception, $request);
+        $request = $this->duplicateRequest($exception, $request);
         try {
             $response = $event->getKernel()->handle($request, HttpKernelInterface::SUB_REQUEST, false);
 
@@ -145,5 +150,24 @@ final class ExceptionListener extends ErrorListener
 
             throw $e;
         }
+    }
+
+    /**
+     * Gives an exception of the v2 API the status code of the exception_to_status setting of API Platform. The listener of
+     * API Platform does that too, but this listener answers first.
+     */
+    private function getExceptionWithStatus(\Throwable $exception, Request $request): \Throwable
+    {
+        if (!$request->attributes->has('_api_operation')) {
+            return $exception;
+        }
+
+        foreach ($this->apiStatusCodes as $class => $statusCode) {
+            if ($exception instanceof $class) {
+                return HttpException::fromStatusCode($statusCode, $exception->getMessage(), $exception);
+            }
+        }
+
+        return $exception;
     }
 }
