@@ -59,11 +59,16 @@ final class SendWinnerService
             return;
         }
 
+        $this->isBroadcastStopped = false;
         foreach ($emails as $email) {
             try {
                 $this->processWinnerEmail($email);
             } catch (NotReadyToSendWinnerException $e) {
                 $this->addOutputMessage($e->getMessage());
+            }
+
+            if ($this->isBroadcastStopped) {
+                break;
             }
         }
 
