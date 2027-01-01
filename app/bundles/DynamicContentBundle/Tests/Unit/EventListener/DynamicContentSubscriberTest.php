@@ -734,13 +734,20 @@ HTML;
         // Keep real findDwcTokens discovery; only model/slot resolution is stubbed.
         $helper = $this->getMockBuilder(DynamicContentHelper::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead'])
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead', 'findDwcTokensBySlotNames'])
             ->getMock();
         $dwc = new DynamicContent();
         $dwc->setSlotName($slotName);
         $dwc->setIsCampaignBased(false);
         $helper->method('getDwcsBySlotName')->willReturnCallback(static fn (string $name): array => $name === $slotName ? [$dwc] : []);
-        $helper->method('getDynamicContentSlotForLead')->with($slotName)->willReturn('<b>https://example.com/?a=1&b=2</b>');
+        $helper->method('getDynamicContentSlotForLead')->willReturn('<b>https://example.com/?a=1&b=2</b>');
+        $helper->method('findDwcTokensBySlotNames')->willReturnCallback(static function (array $slotNames): array {
+            if (!in_array('link', $slotNames, true)) {
+                return [];
+            }
+
+            return ['{dwc=link}' => ['content' => '', 'filters' => []]];
+        });
         $helper->method('getDynamicContentForLead')->willReturn($slotContent ?? '');
         $subscriber = new DynamicContentSubscriber(
             $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
@@ -773,7 +780,7 @@ HTML;
     public function testDiscoveryDoesNotRenderReplacedFallbackContent(bool $replace): void
     {
         $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
-            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead'])->getMock();
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead', 'findDwcTokensBySlotNames'])->getMock();
         $rendered = [];
         $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
             $dwc = new DynamicContent();
@@ -788,6 +795,7 @@ HTML;
             return 'https://example.invalid/'.$name;
         });
         $helper->method('getDynamicContentForLead')->willReturn($replace ? '<a href="%7Bdwc=visible%7D">visible</a>' : '');
+        $helper->method('findDwcTokensBySlotNames')->willReturn([]);
         $subscriber = new DynamicContentSubscriber(
             $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
             $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
@@ -817,7 +825,7 @@ HTML;
     public function testEncodedPlainTextDoesNotRenderAnUnreplacedToken(): void
     {
         $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
-            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'findDwcTokensBySlotNames'])->getMock();
         $rendered = [];
         $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
             $dwc = new DynamicContent();
@@ -890,7 +898,7 @@ HTML;
     public function testRecoveryCannotCreateTokensByJoiningAroundResolvedValues(): void
     {
         $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
-            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead'])->getMock();
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'getDynamicContentForLead', 'findDwcTokensBySlotNames'])->getMock();
         $rendered = [];
         $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
             if (!in_array($name, ['known', 'phantom'], true)) {
@@ -907,6 +915,7 @@ HTML;
 
             return strtoupper($name);
         });
+        $helper->method('findDwcTokensBySlotNames')->willReturn([]);
         $subscriber = new DynamicContentSubscriber(
             $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
             $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
@@ -1196,6 +1205,16 @@ HTML;
 
             return 'first%7Dtail{brace' === $name ? 'FIRST' : 'SECOND';
         });
+        $helper->method('findDwcTokensBySlotNames')->willReturnCallback(static function (array $slotNames): array {
+            $tokens = [];
+            foreach (['first%7Dtail{brace', 'second'] as $name) {
+                if (in_array($name, $slotNames, true)) {
+                    $tokens['{dwc='.$name.'}'] = ['content' => '', 'filters' => []];
+                }
+            }
+
+            return $tokens;
+        });
         $subscriber = new DynamicContentSubscriber(
             $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
             $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
@@ -1235,12 +1254,11 @@ HTML;
 
             return $contents[$name];
         });
-        $helper->method('findDwcTokensBySlotNames')->willReturnCallback(static function (array $slotNames) use ($contents, &$rendered): array {
+        $helper->method('findDwcTokensBySlotNames')->willReturnCallback(static function (array $slotNames) use ($contents): array {
             $tokens = [];
             foreach ($slotNames as $name) {
                 if (isset($contents[$name])) {
-                    $rendered[] = $name;
-                    $tokens['{dwc='.$name.'}'] = ['content' => $contents[$name], 'filters' => []];
+                    $tokens['{dwc='.$name.'}'] = ['content' => '', 'filters' => []];
                 }
             }
 

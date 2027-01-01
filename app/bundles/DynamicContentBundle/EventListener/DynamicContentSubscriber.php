@@ -395,12 +395,13 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         $recoveredTokens = [];
         if ([] !== $candidates) {
             $slotNames = array_map(static fn (string $token): string => substr($token, strlen('{dwc='), -1), array_keys($candidates));
-            $recoveredTokens = $this->dynamicContentHelper->findDwcTokensBySlotNames($slotNames, $lead);
+            // Fetch metadata in one query; resolve content only after the
+            // longest recovered token has been selected.
+            $recoveredTokens = $this->dynamicContentHelper->findDwcTokensBySlotNames($slotNames, null);
         }
-        $availableTokens = $tokens + $recoveredTokens;
         $selectedRecoveredTokens = [];
-        $resolve = static function (string $token) use (&$selectedRecoveredTokens, $availableTokens, $recoveredTokens): bool {
-            if (!isset($availableTokens[$token])) {
+        $resolve = static function (string $token) use (&$selectedRecoveredTokens, $tokens, $recoveredTokens): bool {
+            if (!isset($tokens[$token]) && !isset($recoveredTokens[$token])) {
                 return false;
             }
 
@@ -410,9 +411,16 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
 
             return true;
         };
-        $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($availableTokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true, resolve: $resolve);
+        $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true, resolve: $resolve);
 
-        return $tokens + array_intersect_key($recoveredTokens, $selectedRecoveredTokens);
+        $selectedRecoveredTokens = array_intersect_key($recoveredTokens, $selectedRecoveredTokens);
+        foreach ($selectedRecoveredTokens as $token => &$dwc) {
+            $slotName = substr($token, strlen('{dwc='), -1);
+            $dwc['content'] = $this->dynamicContentHelper->getDynamicContentSlotForLead($slotName, $lead);
+        }
+        unset($dwc);
+
+        return $tokens + $selectedRecoveredTokens;
     }
 
     /**
