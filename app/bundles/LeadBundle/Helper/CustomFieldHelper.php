@@ -109,7 +109,20 @@ final class CustomFieldHelper
                     $value = $normalized;
                     $parsed = date_parse($value);
                 }
-                if (self::hasInvalidDateOrClockBeforeReset($value) || $parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
+                if (self::hasInvalidDateOrClockBeforeReset($value)) {
+                    return null;
+                }
+                if ($parsed['warning_count'] > 0) {
+                    // A plain trailing weekday is a relative annotation. Keep
+                    // the already completed date and clock before it instead
+                    // of letting timelib's weekday adjustment erase them.
+                    $weekdayPrefix = self::getValidClockPrefixBeforeWeekday($value);
+                    if (null === $weekdayPrefix) {
+                        return null;
+                    }
+                    $parsed = $weekdayPrefix;
+                }
+                if ($parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
                 if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($parsed['relative'] ?? [], array_flip(['hour', 'minute', 'second'])))) {
@@ -266,6 +279,37 @@ final class CustomFieldHelper
     }
 
     /**
+     * @return array<string, mixed>|null
+     */
+    private static function getValidClockPrefixBeforeWeekday(string $value): ?array
+    {
+        preg_match_all('/[a-z]+|@/i', $value, $words, PREG_OFFSET_CAPTURE);
+        foreach ($words[0] as [$word, $offset]) {
+            $suffix = substr($value, $offset);
+            if (preg_match('/^\s*[a-z]+\s*$/iD', $suffix) !== 1) {
+                continue;
+            }
+            $suffixParsed = date_parse($suffix);
+            if (!array_key_exists('weekday', $suffixParsed['relative'] ?? [])) {
+                continue;
+            }
+            $prefix = date_parse(rtrim(substr($value, 0, $offset)));
+            if (0 === $prefix['error_count'] && 0 === $prefix['warning_count']
+                && false !== $prefix['year'] && false !== $prefix['month'] && false !== $prefix['day']
+                && false !== $prefix['hour']) {
+                return $prefix;
+            }
+        }
+
+        return null;
+    }
+
+    private static function hasCompactMidnight(string $value): bool
+    {
+        return 1 === preg_match('/(?<!\d)0000(?!\d)(?!\s+days?\b)/i', $value);
+    }
+
+    /**
      * Request/bulk updates require an actual clock or relative clock component;
      * calendar-only input must not imply midnight and erase an existing time.
      */
@@ -286,6 +330,7 @@ final class CustomFieldHelper
         // never replacement input. Named midnight is an explicit reset clock.
         $hasClock = false !== $parts['hour'] && ($parts['hour'] || $parts['minute'] || $parts['second'] || $parts['fraction']
             || preg_match('/\bmidnight\b/i', $value)
+            || self::hasCompactMidnight($value)
             || date_parse($value.' 12:34:56')['error_count'] > 0
             || date_parse('12:34:56 '.$value)['error_count'] > 0);
         if (!$hasClock) {

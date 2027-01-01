@@ -107,6 +107,7 @@ final class EntityFieldsBuildFormTraitTest extends TestCase
         yield ['2025-02-31 10:30:00'];
         yield ['2025-366, 02:30'];
         yield ['2025-089, 24:00'];
+        yield ['29 February 2024 tomorrow'];
     }
 
     /** @return iterable<array{string, string}> */
@@ -118,5 +119,7 @@ final class EntityFieldsBuildFormTraitTest extends TestCase
         yield ['2025-089, 02:30', '02:30:00'];
         yield ["2025-089\t02:30", '02:30:00'];
         yield ['2024-366 02:30', '02:30:00'];
+        yield ['29 February noon 2024 Monday', '12:00:00'];
+        yield ['29 February 2024 0000 tomorrow', '00:00:00'];
     }
 }

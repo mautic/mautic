@@ -268,6 +268,8 @@ final class RequestTraitTest extends \PHPUnit\Framework\TestCase
         yield 'completed leap date before timestamp reset' => ['29 February noon 2024 @1743292800', '00:00:00'];
         yield 'completed leap date before calendar reset' => ['29 February noon 2024 tomorrow', '00:00:00'];
         yield 'completed leap date before today reset' => ['29-Feb noon 2024 today', '00:00:00'];
+        yield 'completed leap date before weekday' => ['29 February noon 2024 Monday', '12:00:00'];
+        yield 'compact midnight before calendar reset' => ['29 February 2024 0000 tomorrow', '00:00:00'];
         yield 'invalid explicit date before timestamp reset' => ['29 February noon 2023 @1743292800', null];
         yield 'invalid explicit date before calendar reset' => ['29 February noon 2023 tomorrow', null];
         yield ['29 February noon 2024', '12:00:00'];
