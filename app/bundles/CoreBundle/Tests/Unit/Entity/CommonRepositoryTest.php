@@ -392,7 +392,8 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
     public function testSingleUnsupportedLiteralUsesTheRepositorySearchOverride(): void
     {
         $repository = $this->getMockBuilder(CommonRepository::class)
-            ->disableOriginalConstructor()->onlyMethods(['parseSearchFilters'])->getMock();
+            ->disableOriginalConstructor()->onlyMethods(['parseSearchFilters', 'isSupportedSearchCommand'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturn(false);
         $repository->expects($this->once())->method('parseSearchFilters')
             ->willReturnCallback(function (\Countable|iterable $filters, $qb, $expressions, array &$parameters): void {
                 $this->assertCount(1, $filters);
