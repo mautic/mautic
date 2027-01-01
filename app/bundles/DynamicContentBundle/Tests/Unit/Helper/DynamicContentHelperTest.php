@@ -34,11 +34,6 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
      */
     private MockObject $leadModel;
 
-    /**
-     * @var MockObject&DynamicContentRepository
-     */
-    private MockObject $dynamicContentRepository;
-
     private DynamicContentHelper $helper;
 
     protected function setUp(): void
@@ -46,13 +41,12 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
         $this->mockModel           = $this->createMock(DynamicContentModel::class);
         $this->mockDispatcher      = $this->createMock(EventDispatcher::class);
         $this->leadModel           = $this->createMock(LeadModel::class);
-        $this->dynamicContentRepository = $this->createMock(DynamicContentRepository::class);
         $this->helper              = new DynamicContentHelper(
             $this->mockModel,
             $this->createStub(RealTimeExecutioner::class),
             $this->mockDispatcher,
             $this->leadModel,
-            $this->dynamicContentRepository,
+            $this->createStub(DynamicContentRepository::class),
         );
     }
 

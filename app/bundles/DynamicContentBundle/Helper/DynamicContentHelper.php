@@ -157,6 +157,7 @@ class DynamicContentHelper
      * Resolve a set of slot names with one database query.
      *
      * @param list<string> $slotNames
+     *
      * @return array<string, array{content: string, filters: mixed}>
      */
     public function findDwcTokensBySlotNames(array $slotNames, ?Lead $lead): array
