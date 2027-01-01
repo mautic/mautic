@@ -125,7 +125,7 @@ final class CustomFieldHelper
                 if ($parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
-                if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($parsed['relative'] ?? [], array_flip(['hour', 'minute', 'second'])))) {
+                if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($parsed['relative'] ?? [], array_flip(['year', 'month', 'day', 'hour', 'minute', 'second'])))) {
                     // Calendar-relative components (including ISO week dates) do
                     // not shift a clock; genuine relative clock arithmetic still
                     // uses the fallback. A local clock has no instant to shift
@@ -286,7 +286,7 @@ final class CustomFieldHelper
         preg_match_all('/[a-z]+|@/i', $value, $words, PREG_OFFSET_CAPTURE);
         foreach ($words[0] as [$word, $offset]) {
             $suffix = substr($value, $offset);
-            if (preg_match('/^\s*[a-z]+\s*$/iD', $suffix) !== 1) {
+            if (1 !== preg_match('/^\s*[a-z]+\s*$/iD', $suffix)) {
                 continue;
             }
             $suffixParsed = date_parse($suffix);
