@@ -104,6 +104,11 @@ final class AssetApiController extends CommonApiController
             $parameters['trackDownloads'] = $entity->getTrackDownloads();
         }
 
+        // The same for a PUT without the crawler option, a new asset gets the default of the entity
+        if ('edit' === $action && !array_key_exists('disallow', $this->entityRequestParameters)) {
+            $parameters['disallow'] = $entity->getDisallow();
+        }
+
         return $parameters;
     }
 }

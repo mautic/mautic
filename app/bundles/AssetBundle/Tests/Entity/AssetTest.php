@@ -8,9 +8,20 @@ use Mautic\AssetBundle\Entity\Asset;
 use Mautic\CoreBundle\Test\ReflectionHelper;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\PropertyAccess\PropertyAccess;
 
 final class AssetTest extends TestCase
 {
+    public function testDisallowAcceptsTheNullOfAForm(): void
+    {
+        $asset = new Asset();
+
+        // The way a form writes the field when an API request sends null for it.
+        PropertyAccess::createPropertyAccessor()->setValue($asset, 'disallow', null);
+
+        $this->assertNull($asset->getDisallow());
+    }
+
     public function testGetSlugReturnsUuidWhenPresent(): void
     {
         $asset = new Asset();

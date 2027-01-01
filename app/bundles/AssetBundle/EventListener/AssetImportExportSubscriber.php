@@ -64,7 +64,7 @@ final readonly class AssetImportExportSubscriber
             'extension'              => $asset->getExtension(),
             'mime'                   => $asset->getMime(),
             'size'                   => (int) $asset->getSize(),
-            'disallow'               => $asset->getDisallow(),
+            'disallow'               => (bool) $asset->getDisallow(),
             'uuid'                   => $asset->getUuid(),
         ];
 
