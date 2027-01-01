@@ -94,6 +94,14 @@ class CommonController extends AbstractController implements MauticController
     }
 
     /**
+     * Returns the request that forwarded to the current one. The main request has none.
+     */
+    protected function getParentRequest(): ?Request
+    {
+        return $this->requestStack->getParentRequest();
+    }
+
+    /**
      * Check if a security level is granted.
      */
     protected function accessGranted($level): bool

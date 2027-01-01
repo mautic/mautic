@@ -9,7 +9,6 @@ use Mautic\CoreBundle\Helper\ThemeHelper;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotAcceptableHttpException;
 use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
@@ -18,10 +17,10 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
 
 final class ExceptionController extends CommonController
 {
-    public function showAction(Request $request, \Throwable $exception, ThemeHelper $themeHelper, RequestStack $requestStack, ?DebugLoggerInterface $logger = null): JsonResponse|Response
+    public function showAction(Request $request, \Throwable $exception, ThemeHelper $themeHelper, ?DebugLoggerInterface $logger = null): JsonResponse|Response
     {
         $rejectedFields = $exception instanceof ValidationException ? $this->getMessagesByField($exception->getConstraintViolationList()) : [];
-        $formatMessage  = $this->getFormatMessage($exception, $requestStack->getParentRequest());
+        $formatMessage  = $this->getFormatMessage($exception, $this->getParentRequest());
         $exception      = FlattenException::createFromThrowable($exception, $exception->getCode(), $request->headers->all());
         $class          = $exception->getClass();
         $currentContent = $this->getAndCleanOutputBuffering((int) $request->headers->get('X-Php-Ob-Level', -1));
