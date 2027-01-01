@@ -114,6 +114,12 @@ final readonly class BroadcastSubscriber implements EventSubscriberInterface
                 $failedRecipientsByList
             );
             $this->em->detach($emailEntity);
+
+            if ($this->model->isEmailQueueUnavailable()) {
+                $event->setError($this->translator->trans('mautic.email.send.stopped.queue_unavailable'));
+
+                break;
+            }
         }
     }
 
