@@ -49,6 +49,10 @@ final class FieldAliasKeywordValidator extends ConstraintValidator
         $oldValue = $this->em->getUnitOfWork()->getOriginalEntityData($field);
         $this->aliasHelper->makeAliasUnique($field);
 
+        if ($field->getId() && isset($oldValue['alias'])) {
+            $field->setAlias($oldValue['alias']);
+        }
+
         // If empty it's a new object else it's an edit
         if (!$oldValue || (is_array($oldValue) && $oldValue['alias'] != $field->getAlias())) {
             if (in_array($field->getAlias(), self::RESTRICTED_ALIASES)) {
