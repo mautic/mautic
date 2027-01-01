@@ -254,6 +254,20 @@ final class MenuHelper
 
         if (isset($menuItem['checks']) && is_array($menuItem['checks'])) {
             foreach ($menuItem['checks'] as $checkGroup => $checkConfig) {
+                if ('anySmsIntegration' === $checkGroup) {
+                    $enabled = false;
+                    foreach ($checkConfig as $name => $value) {
+                        if ($this->handleIntegrationChecks($name, $value)) {
+                            $enabled = true;
+                            break;
+                        }
+                    }
+                    if (!$enabled) {
+                        return false;
+                    }
+                    continue;
+                }
+
                 $checkMethod = 'handle'.ucfirst($checkGroup).'Checks';
 
                 if (!method_exists($this, $checkMethod)) {

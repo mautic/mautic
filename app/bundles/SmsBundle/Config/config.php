@@ -24,8 +24,11 @@ return [
                     'access' => ['sms:smses:viewown', 'sms:smses:viewother'],
                     'parent' => 'mautic.core.channels',
                     'checks' => [
-                        'integration' => [
+                        'anySmsIntegration' => [
                             'Twilio' => [
+                                'enabled' => true,
+                            ],
+                            'FarazSms' => [
                                 'enabled' => true,
                             ],
                         ],

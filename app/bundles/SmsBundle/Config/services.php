@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Mautic\CoreBundle\DependencyInjection\MauticCoreExtension;
 use Mautic\SmsBundle\Helper\SmsHelper;
+use Mautic\SmsBundle\Integration\FarazSms\FarazSmsTransport;
+use Mautic\SmsBundle\Integration\FarazSmsIntegration;
 use Mautic\SmsBundle\Integration\Twilio\TwilioCallback;
 use Mautic\SmsBundle\Integration\Twilio\TwilioTransport;
 use Mautic\SmsBundle\Integration\TwilioIntegration;
@@ -32,6 +34,12 @@ return function (ContainerConfigurator $configurator): void {
         ->tag('mautic.sms_transport', ['integrationAlias' => 'Twilio']);
 
     $services->alias('mautic.sms.twilio.transport', TwilioTransport::class);
+    $services->set('mautic.sms.farazsms.transport', FarazSmsTransport::class)
+        ->arg('$logger', service('monolog.logger.mautic'))
+        ->tag('mautic.sms_transport', ['integrationAlias' => 'FarazSms']);
+
+    $services->set('mautic.integration.farazsms', FarazSmsIntegration::class);
+
     $services->set(SmsHelper::class)->tag('twig.helper', ['alias' => 'sms_helper']);
 
     $services->set(TransportChain::class)
