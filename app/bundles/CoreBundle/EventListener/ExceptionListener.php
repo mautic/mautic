@@ -8,13 +8,14 @@ use LightSaml\Context\Profile\ProfileContext;
 use LightSaml\Error\LightSamlContextException;
 use LightSaml\Error\LightSamlException;
 use LightSaml\Model\Protocol\Response as LightSamlResponse;
+use Mautic\ApiBundle\State\ResponseStartProcessor;
 use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\EventListener\ErrorListener;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -28,6 +29,11 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class ExceptionListener extends ErrorListener
 {
+    /**
+     * The attribute of the error request that holds the status code for an invalid request to the v2 API.
+     */
+    public const API_STATUS_CODE = 'apiStatusCode';
+
     /**
      * Mautic handles the exception well before the Symfony error listener does, so onKernelException runs
      * at a high priority instead of the -128 the parent asks for.
@@ -113,14 +119,17 @@ final class ExceptionListener extends ErrorListener
             return;
         }
 
-        $thrownException = $event->getThrowable();
-        $request         = $event->getRequest();
-        $exception       = $this->getExceptionWithStatus($thrownException, $request);
+        $apiStatusCode = $this->getApiStatusCode($exception, $event->getRequest());
+
         if (!$exception instanceof AccessDeniedHttpException && !$exception instanceof NotFoundHttpException) {
-            $this->logException($exception, sprintf('Uncaught PHP Exception %s: "%s" at %s line %s', $thrownException::class, $thrownException->getMessage(), $thrownException->getFile(), $thrownException->getLine()));
+            $logLevel = null !== $apiStatusCode && $apiStatusCode < 500 ? LogLevel::ERROR : null;
+            $this->logException($exception, sprintf('Uncaught PHP Exception %s: "%s" at %s line %s', $exception::class, $exception->getMessage(), $exception->getFile(), $exception->getLine()), $logLevel);
         }
 
-        $request = $this->duplicateRequest($exception, $request);
+        $exception = $event->getThrowable();
+        $request   = $event->getRequest();
+        $request   = $this->duplicateRequest($exception, $request);
+        $request->attributes->set(self::API_STATUS_CODE, $apiStatusCode);
         try {
             $response = $event->getKernel()->handle($request, HttpKernelInterface::SUB_REQUEST, false);
 
@@ -153,21 +162,22 @@ final class ExceptionListener extends ErrorListener
     }
 
     /**
-     * Gives an exception of the v2 API the status code of the exception_to_status setting of API Platform. The listener of
-     * API Platform does that too, but this listener answers first.
+     * Returns the status code that the exception_to_status setting of API Platform has for an error in a request to the v2
+     * API. The listener of API Platform uses that setting too, but this listener answers first. An error while the response
+     * is built is not caused by the request, so it gets none.
      */
-    private function getExceptionWithStatus(\Throwable $exception, Request $request): \Throwable
+    private function getApiStatusCode(\Throwable $exception, Request $request): ?int
     {
-        if (!$request->attributes->has('_api_operation')) {
-            return $exception;
+        if (!$request->attributes->has('_api_operation') || $request->attributes->has(ResponseStartProcessor::REQUEST_ATTRIBUTE)) {
+            return null;
         }
 
         foreach ($this->apiStatusCodes as $class => $statusCode) {
             if ($exception instanceof $class) {
-                return HttpException::fromStatusCode($statusCode, $exception->getMessage(), $exception);
+                return $statusCode;
             }
         }
 
-        return $exception;
+        return null;
     }
 }
