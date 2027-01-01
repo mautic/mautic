@@ -113,12 +113,14 @@ trait EntityContactsTrait
         /** @var LeadRepository $repo */
         $repo = $this->getModel('lead')->getRepository();
 
-        $isFiltered = $this->isContactListFiltered($search, $contactFilter, $additionalJoins, $dateFrom, $dateTo);
+        $isFiltered    = $this->isContactListFiltered($search, $contactFilter, $additionalJoins, $dateFrom, $dateTo);
+        $hasNoContacts = false;
         if (null === $count && $entityJoinTable && $entityId && $entityIdColumnName && !$isFiltered) {
-            $count = $repo->getEntityContactCount($entityJoinTable, (int) $entityId, $entityIdColumnName, $contactColumnName);
+            $count         = $repo->getEntityContactCount($entityJoinTable, (int) $entityId, $entityIdColumnName, $contactColumnName);
+            $hasNoContacts = 0 === $count;
         }
 
-        $contacts = $repo->getEntityContacts(
+        $contacts = $hasNoContacts ? [] : $repo->getEntityContacts(
             [
                 'withTotalCount' => (null === $count),
                 'count'          => $count,
