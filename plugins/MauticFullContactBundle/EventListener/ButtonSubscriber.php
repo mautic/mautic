@@ -4,10 +4,10 @@ namespace MauticPlugin\MauticFullContactBundle\EventListener;
 
 use Mautic\CoreBundle\Event\CustomButtonEvent;
 use Mautic\CoreBundle\Twig\Helper\ButtonHelper;
+use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
+use Mautic\IntegrationsBundle\Helper\IntegrationsHelper;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\PluginBundle\Helper\IntegrationHelper;
-use MauticPlugin\MauticFullContactBundle\Integration\FullContactIntegration;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -15,7 +15,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final readonly class ButtonSubscriber
 {
     public function __construct(
-        private IntegrationHelper $helper,
+        private IntegrationsHelper $integrationsHelper,
         private TranslatorInterface $translator,
         private RouterInterface $router,
     ) {
@@ -26,11 +26,13 @@ final readonly class ButtonSubscriber
     )]
     public function injectViewButtons(CustomButtonEvent $event): void
     {
-        // get api_key from plugin settings
-        /** @var FullContactIntegration $myIntegration */
-        $myIntegration = $this->helper->getIntegrationObject('FullContact');
+        try {
+            $integration = $this->integrationsHelper->getIntegration('FullContact');
+        } catch (IntegrationNotFoundException) {
+            return;
+        }
 
-        if (false === $myIntegration || !$myIntegration->getIntegrationSettings()->getIsPublished()) {
+        if (!$integration->getIntegrationConfiguration()->getIsPublished()) {
             return;
         }
 
