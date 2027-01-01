@@ -394,7 +394,7 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
         $repository = $this->getMockBuilder(CommonRepository::class)
             ->disableOriginalConstructor()->onlyMethods(['parseSearchFilters'])->getMock();
         $repository->expects($this->once())->method('parseSearchFilters')
-            ->willReturnCallback(function ($filters, $qb, $expressions, array &$parameters): void {
+            ->willReturnCallback(function (\Countable|iterable $filters, $qb, $expressions, array &$parameters): void {
                 $this->assertCount(1, $filters);
                 $this->assertSame('clock', $filters[0]->command);
                 $this->assertSame('a', $filters[0]->string);
