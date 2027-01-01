@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
 use Mautic\CoreBundle\Form\Type\SegmentedControlType;
 use Mautic\CoreBundle\Form\Type\SortableListType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
+use Mautic\EmailBundle\Helper\ForwardTokenHelper;
 use Mautic\EmailBundle\Validator\Dsn;
 use Mautic\EmailBundle\Validator\EmailOrEmailTokenList;
 use Mautic\PageBundle\Form\Type\PreferenceCenterListType;
@@ -17,8 +18,11 @@ use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\Email;
+use Symfony\Component\Validator\Constraints\Locale;
 use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -45,6 +49,9 @@ final class ConfigType extends AbstractType
                     'unsubscribe_message'    => 'html',
                     'resubscribe_message'    => 'html',
                     'webview_text'           => 'html',
+                    'forward_text'           => 'html',
+                    'forward_mail_subject'   => 'html',
+                    'forward_mail_body'      => 'html',
                     // Encode special chars to keep congruent with Email entity custom headers
                     'mailer_custom_headers'  => 'clean',
                 ]
@@ -90,6 +97,58 @@ final class ConfigType extends AbstractType
                     ),
             ]
         );
+
+        $builder->add(
+            'forward_text',
+            TextareaType::class,
+            [
+                'label'      => 'mautic.email.config.forward_text',
+                'label_attr' => ['class' => 'form-label'],
+                'attr'       => [
+                    'class'   => 'form-control',
+                    'tooltip' => 'mautic.email.config.forward_text.tooltip',
+                ],
+                'required'   => false,
+                'data'       => (isset($options['data']['forward_text']) && '' !== $options['data']['forward_text'])
+                    ? $options['data']['forward_text']
+                    : $this->translator->trans(
+                        'mautic.email.forward.text',
+                        ['%link%' => '|URL|']
+                    ),
+            ]
+        );
+
+        foreach (['forward_mail_subject', 'forward_mail_body'] as $field) {
+            $builder->add(
+                $field,
+                SortableListType::class,
+                [
+                    'required'            => false,
+                    'label'               => 'mautic.email.config.'.$field,
+                    'attr'                => [
+                        'tooltip' => 'mautic.email.config.'.$field.'.tooltip',
+                    ],
+                    'option_required'     => false,
+                    'with_labels'         => true,
+                    'key_value_pairs'     => true, // the language is the key
+                    'constraint_callback' => new Callback($this->validateLanguagesAreUnique(...)),
+                    'entry_extra_options' => [
+                        'label_placeholder' => 'mautic.email.config.forward_mail.language',
+                        'value_placeholder' => 'mautic.email.config.'.$field.'.value',
+                        // A text made up from the language code would end up in the message
+                        'generate_value'    => false,
+                        // Locale lets an empty language through, and a row without one would be dropped without a word
+                        'label_constraints' => [
+                            new NotBlank(message: 'mautic.email.config.forward_mail.language.invalid'),
+                            new Locale(message: 'mautic.email.config.forward_mail.language.invalid', canonicalize: true),
+                        ],
+                        'value_constraints' => [new NotBlank(message: 'mautic.email.config.forward_mail.text.required')],
+                        // Shown under the row they belong to, so the row doesn't only turn red
+                        'error_bubbling'    => false,
+                    ],
+                ]
+            );
+        }
 
         $builder->add(
             'unsubscribe_message',
@@ -609,6 +668,29 @@ final class ConfigType extends AbstractType
                 'required'   => false,
             ]
         );
+    }
+
+    /**
+     * The languages are compared the way they are read when the message is built, where `pt-BR` and `pt_BR` are one
+     * language. Two rows for one language would leave only the last text, so the later row is the one to change.
+     */
+    private function validateLanguagesAreUnique(mixed $rows, ExecutionContextInterface $context): void
+    {
+        $languages = [];
+        foreach (is_array($rows) ? $rows : [] as $index => $row) {
+            $language = is_array($row) && is_string($row['label'] ?? null) ? ForwardTokenHelper::normalizeLanguage($row['label']) : '';
+            if ('' === $language) {
+                continue;
+            }
+
+            if (isset($languages[$language])) {
+                $context->buildViolation('mautic.email.config.forward_mail.language.duplicate')
+                    ->atPath('['.$index.'][label]')
+                    ->addViolation();
+            }
+
+            $languages[$language] = true;
+        }
     }
 
     public function getBlockPrefix(): string
