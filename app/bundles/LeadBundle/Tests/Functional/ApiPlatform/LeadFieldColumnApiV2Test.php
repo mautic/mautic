@@ -126,12 +126,22 @@ final class LeadFieldColumnApiV2Test extends MauticMysqlTestCase
         $this->assertNotInstanceOf(LeadField::class, $this->em->getRepository(LeadField::class)->findOneBy(['alias' => 'shoe_size']));
     }
 
-    public function testFieldOfAnUnknownObjectIsRejected(): void
+    #[DataProvider('provideInvalidObjects')]
+    public function testFieldOfAnUnknownObjectIsRejected(?string $object): void
     {
-        $this->sendField(Request::METHOD_POST, '/api/v2/lead_fields', ['label' => 'Shoe size', 'alias' => 'shoe_size', 'object' => 'shoe']);
+        $this->sendField(Request::METHOD_POST, '/api/v2/lead_fields', ['label' => 'Shoe size', 'alias' => 'shoe_size', 'object' => $object]);
 
         $this->assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
         $this->assertNotInstanceOf(LeadField::class, $this->em->getRepository(LeadField::class)->findOneBy(['alias' => 'shoe_size']));
+    }
+
+    /**
+     * @return iterable<string, array{?string}>
+     */
+    public static function provideInvalidObjects(): iterable
+    {
+        yield 'unknown object' => ['shoe'];
+        yield 'no object' => [null];
     }
 
     public function testColumnIsCreatedInTheBackground(): void
