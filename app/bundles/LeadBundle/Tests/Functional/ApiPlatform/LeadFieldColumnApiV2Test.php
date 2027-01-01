@@ -79,6 +79,20 @@ final class LeadFieldColumnApiV2Test extends MauticMysqlTestCase
         $this->assertTrue(self::getContainer()->get(CustomFieldIndex::class)->hasIndex($savedField));
     }
 
+    public function testMissingColumnIsCreatedWithTheNextChange(): void
+    {
+        $fieldId = $this->createField()->getId();
+        self::getContainer()->get(ColumnSchemaHelper::class)->setName('leads')->dropColumn('shoe_size')->executeChanges();
+
+        $this->sendField(Request::METHOD_PATCH, '/api/v2/lead_fields/'.$fieldId, ['label' => 'Size', 'isIndex' => true]);
+
+        $this->assertResponseIsSuccessful();
+        $savedField = $this->getField('shoe_size');
+        $this->assertSame('Size', $savedField->getLabel());
+        $this->assertSame(20, $this->getTable(Lead::class)->getColumn('shoe_size')->getLength());
+        $this->assertTrue(self::getContainer()->get(CustomFieldIndex::class)->hasIndex($savedField));
+    }
+
     #[DataProvider('provideInvalidLimits')]
     public function testLimitThatNoColumnCanHaveIsRejected(?int $limit): void
     {

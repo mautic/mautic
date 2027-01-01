@@ -527,10 +527,15 @@ final class CustomFieldColumnTest extends \PHPUnit\Framework\TestCase
             ->method('dispatchPreUpdateColumnEvent')
             ->with($leadField);
 
-        $columnSchemaHelper->expects($this->once())
+        $columnSchemaHelper->expects($this->exactly(2))
             ->method('setName')
             ->with('leads')
             ->willReturn($columnSchemaHelper);
+
+        $columnSchemaHelper->expects($this->once())
+            ->method('checkColumnExists')
+            ->with('IamAlias')
+            ->willReturn(true);
 
         $columnSchemaHelper->expects($this->once())
             ->method('updateColumnLength')
