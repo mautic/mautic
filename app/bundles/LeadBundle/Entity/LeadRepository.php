@@ -701,17 +701,41 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
-     * Counts what getEntityContacts() finds without filters, from the join table alone.
+     * Counts what getEntityContacts() finds without filters.
      *
-     * The contacts table is not needed: the contact ID of a row is empty once its contact is deleted, and COUNT() leaves these rows out.
+     * With a foreign key to the contacts table, the join table is enough: no row has the ID of a deleted contact, and COUNT() leaves out the
+     * rows without an ID. A table of a plugin may have no foreign key, then only the rows whose contact still exists are counted.
      */
     public function getEntityContactCount(string $joinTable, int $entityId, string $entityColumnName, string $contactColumnName = 'lead_id'): int
     {
-        return (int) $this->getEntityManager()->getConnection()->createQueryBuilder()
+        $query = $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select("COUNT(entity.{$contactColumnName})")
             ->from(MAUTIC_TABLE_PREFIX.$joinTable, 'entity')
             ->where("entity.{$entityColumnName} = :entityId")
-            ->setParameter('entityId', $entityId, ParameterType::INTEGER)
+            ->setParameter('entityId', $entityId, ParameterType::INTEGER);
+
+        if (!$this->hasContactForeignKey(MAUTIC_TABLE_PREFIX.$joinTable, $contactColumnName)) {
+            $query->join('entity', MAUTIC_TABLE_PREFIX.'leads', 'l', "l.id = entity.{$contactColumnName}");
+        }
+
+        return (int) $query->executeQuery()->fetchOne();
+    }
+
+    /**
+     * Checks if the database has a foreign key from a column to the contacts table.
+     */
+    private function hasContactForeignKey(string $tableName, string $columnName): bool
+    {
+        return (bool) $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->select('COUNT(*)')
+            ->from('information_schema.KEY_COLUMN_USAGE')
+            ->where('TABLE_SCHEMA = DATABASE()')
+            ->andWhere('TABLE_NAME = :tableName')
+            ->andWhere('COLUMN_NAME = :columnName')
+            ->andWhere('REFERENCED_TABLE_NAME = :contactsTableName')
+            ->setParameter('tableName', $tableName)
+            ->setParameter('columnName', $columnName)
+            ->setParameter('contactsTableName', MAUTIC_TABLE_PREFIX.'leads')
             ->executeQuery()
             ->fetchOne();
     }
