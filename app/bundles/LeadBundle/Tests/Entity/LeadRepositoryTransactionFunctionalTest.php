@@ -84,6 +84,8 @@ final class LeadRepositoryTransactionFunctionalTest extends MauticMysqlTestCase
         yield 'the same contact is saved again, after its points were set' => [false, 20, 10, 30, [10]];
         yield 'the contact is loaded again, after its points were set' => [true, 20, 10, 30, [10]];
         yield 'the same contact is saved again, its points were only set' => [false, 20, 0, 20, []];
+        yield 'the same contact is saved again, its points were set and then changed back' => [false, 20, -15, 5, [-15]];
+        yield 'the contact is loaded again, its points were set and then changed back' => [true, 20, -15, 5, [-15]];
     }
 
     /**
