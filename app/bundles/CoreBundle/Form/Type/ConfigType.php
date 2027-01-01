@@ -776,7 +776,7 @@ final class ConfigType extends AbstractType
 
     public function buildView(FormView $view, FormInterface $form, array $options): void
     {
-        $view->vars['ipLookupAttribution'] = $this->ipLookup?->getAttribution() ?? '';
+        $view->vars['ipLookupAttribution'] = $this->translator->trans($this->ipLookup?->getAttribution() ?? '');
     }
 
     public function getBlockPrefix(): string

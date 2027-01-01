@@ -424,7 +424,7 @@ class AjaxController extends CommonController
             $ipService = $ipServiceFactory->getService($serviceName);
 
             if ($ipService instanceof AbstractLookup) {
-                $dataArray['attribution'] = $ipService->getAttribution();
+                $dataArray['attribution'] = $this->translator->trans($ipService->getAttribution());
                 if ($ipService instanceof IpLookupFormInterface) {
                     if ($formType = $ipService->getConfigFormService()) {
                         $themes   = $ipService->getConfigFormThemes();
