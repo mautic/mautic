@@ -145,6 +145,11 @@ class CustomFieldColumn
     }
 
     /**
+     * Updates the field column. A field that has no column gets it, for example one that was saved without it in the v2 API.
+     *
+     * @throws CustomFieldLimitException
+     * @throws DriverException
+     * @throws \Doctrine\DBAL\Schema\SchemaException
      * @throws SchemaException
      * @throws \OutOfRangeException
      */
@@ -156,6 +161,8 @@ class CustomFieldColumn
         } catch (AbortColumnUpdateException) { // if processing in background
             return;
         }
+
+        $this->processCreateLeadColumn($leadField, false);
 
         $this->processUpdateLeadColumn($leadField);
 
