@@ -1,14 +1,41 @@
 {% block _config_privacyconfig_widget %}
+{% set privacySignalSettings = constant('Mautic\\CoreBundle\\Form\\Type\\ConfigPrivacyType::PRIVACY_SIGNAL_SETTINGS') %}
 <h4 class="fw-semibold mt-48 mb-5">{{ 'mautic.core.config.header.privacyconfig.third_party'|trans }}</h4>
 <div class="text-muted small pb-16">{{ 'mautic.core.config.header.privacyconfig.third_party.description'|trans }}</div>
 <div class="row">
     <div class="panel panel-default mb-16">
         <div class="panel-body">
             <div class="row">
-                {% for child in form.children %}
+                {% for name, child in form.children %}
+                {% if name not in privacySignalSettings %}
                 <div class="col-xs-12">
                     {{ form_row(child) }}
                 </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<h4 class="fw-semibold mt-48 mb-5">{{ 'mautic.core.config.header.privacyconfig.privacy_signals'|trans }}</h4>
+<div class="text-muted small pb-16">{{ 'mautic.core.config.header.privacyconfig.privacy_signals.description'|trans }}</div>
+<div class="row">
+    <div class="panel panel-default mb-16">
+        <div class="panel-body">
+            <div class="row">
+                {% for name in privacySignalSettings %}
+                {% if form.children[name] is defined %}
+                {% set child = form.children[name] %}
+                <div class="col-xs-12">
+                    {{ form_row(child) }}
+                </div>
+                <div class="col-xs-12" id="{{ name|e('html_attr') }}_warning" data-show-on='{"{{ child.vars.id|e('html_attr') }}_0":"checked"}'>
+                    <div class="alert alert-danger" role="alert">
+                        {{ ('mautic.core.config.form.' ~ name ~ '.warning')|trans }}
+                    </div>
+                </div>
+                {% endif %}
                 {% endfor %}
             </div>
         </div>

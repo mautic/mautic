@@ -183,6 +183,8 @@ return [
         'primary_brand_color'             => '000000',
         'rounded_corners'                 => '0',
         'gravatar_enabled'                => false,
+        'respect_global_privacy_control'  => true,
+        'respect_do_not_track'            => true,
         'db_driver'                       => 'pdo_mysql',
         'db_host'                         => '127.0.0.1',
         'db_port'                         => 3306,

@@ -270,6 +270,44 @@ final class IpLookupHelperTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, array<string, string>, array<string, string>, bool}>
+     */
+    public static function signalTurnedOffProvider(): iterable
+    {
+        $gpcHeader = ['Sec-GPC' => '1'];
+        $dntHeader = ['DNT' => '1'];
+        $gpcScript = ['global_privacy_control' => 'true'];
+        $dntScript = ['do_not_track' => 'true'];
+
+        yield 'Global Privacy Control off, its header' => ['respect_global_privacy_control', $gpcHeader, [], true];
+        yield 'Global Privacy Control off, its parameter' => ['respect_global_privacy_control', [], $gpcScript, true];
+        yield 'Global Privacy Control off, the Do Not Track header' => ['respect_global_privacy_control', $dntHeader, [], false];
+        yield 'Global Privacy Control off, the Do Not Track parameter' => ['respect_global_privacy_control', [], $dntScript, false];
+        yield 'Do Not Track off, its header' => ['respect_do_not_track', $dntHeader, [], true];
+        yield 'Do Not Track off, its parameter' => ['respect_do_not_track', [], $dntScript, true];
+        yield 'Do Not Track off, the Global Privacy Control header' => ['respect_do_not_track', $gpcHeader, [], false];
+        yield 'Do Not Track off, the Global Privacy Control parameter' => ['respect_do_not_track', [], $gpcScript, false];
+    }
+
+    /**
+     * @param array<string, string> $headers
+     * @param array<string, string> $parameters
+     */
+    #[DataProvider('signalTurnedOffProvider')]
+    public function testIsRequestTrackableFollowsTheSettingOfEachSignal(string $settingTurnedOff, array $headers, array $parameters, bool $trackable): void
+    {
+        $request = new Request($parameters, [], ['_route' => 'mautic_page_tracker'], [], [], ['REMOTE_ADDR' => '73.77.245.52']);
+        $request->headers->add($headers);
+
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')->willReturnCallback(
+            static fn (string $name): ?bool => $name === $settingTurnedOff ? false : null
+        );
+
+        $this->assertSame($trackable, $this->getIpHelper($request, $coreParametersHelper)->isRequestTrackable());
+    }
+
+    /**
      * @return iterable<string, array{array<string, string>, array<string, string>}>
      */
     public static function signalInOnePlaceOnlyProvider(): iterable
