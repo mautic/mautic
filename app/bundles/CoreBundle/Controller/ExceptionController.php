@@ -15,23 +15,13 @@ use Symfony\Component\HttpKernel\Exception\NotAcceptableHttpException;
 use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
 use Symfony\Component\HttpKernel\Log\DebugLoggerInterface;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
-use Symfony\Contracts\Service\Attribute\Required;
 
 final class ExceptionController extends CommonController
 {
-    private RequestStack $requestStack;
-
-    #[Required]
-    public function autowireExceptionController(
-        RequestStack $requestStack,
-    ): void {
-        $this->requestStack = $requestStack;
-    }
-
-    public function showAction(Request $request, \Throwable $exception, ThemeHelper $themeHelper, ?DebugLoggerInterface $logger = null): JsonResponse|Response
+    public function showAction(Request $request, \Throwable $exception, ThemeHelper $themeHelper, RequestStack $requestStack, ?DebugLoggerInterface $logger = null): JsonResponse|Response
     {
         $rejectedFields = $exception instanceof ValidationException ? $this->getMessagesByField($exception->getConstraintViolationList()) : [];
-        $formatMessage  = $this->getFormatMessage($exception);
+        $formatMessage  = $this->getFormatMessage($exception, $requestStack->getParentRequest());
         $exception      = FlattenException::createFromThrowable($exception, $exception->getCode(), $request->headers->all());
         $class          = $exception->getClass();
         $currentContent = $this->getAndCleanOutputBuffering((int) $request->headers->get('X-Php-Ob-Level', -1));
@@ -139,9 +129,9 @@ final class ExceptionController extends CommonController
      * Returns the message for a request whose format, or the format it asks for, is not supported in the v2 API. The
      * message of API Platform repeats the header of the request, which may not be valid in JSON.
      */
-    private function getFormatMessage(\Throwable $exception): ?string
+    private function getFormatMessage(\Throwable $exception, ?Request $failedRequest): ?string
     {
-        $operation = $this->requestStack->getParentRequest()?->attributes->get('_api_operation');
+        $operation = $failedRequest?->attributes->get('_api_operation');
         if (!$operation instanceof HttpOperation) {
             return null;
         }
