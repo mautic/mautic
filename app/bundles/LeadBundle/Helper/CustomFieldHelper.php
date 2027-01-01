@@ -130,7 +130,7 @@ final class CustomFieldHelper
                 $hasExplicitClock = (false !== $parsed['hour'] && ($parsed['hour'] || $parsed['minute'] || $parsed['second'] || $parsed['fraction']))
                     || preg_match('/\b(?:midnight|noon)\b|(?<!\d)\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?!\d)/i', $value)
                     || self::hasCompactMidnight($value);
-                if ($hasRelativeCalendar && !$hasExplicitClock) {
+                if (!$parsed['is_localtime'] && $hasRelativeCalendar && !$hasExplicitClock) {
                     return null;
                 }
                 if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($relative, array_flip(['hour', 'minute', 'second'])))) {
