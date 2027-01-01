@@ -72,8 +72,8 @@ final class InternetDataLookup extends AbstractRemoteDataLookup
         $this->region    = $this->text($location, 'region');
         $this->city      = $this->text($location, 'city');
         $this->zipcode   = $this->text($location, 'postal_code');
-        $this->latitude  = $this->coordinate($location, 'latitude');
-        $this->longitude = $this->coordinate($location, 'longitude');
+        $this->latitude  = $this->coordinate($location, 'latitude', 90);
+        $this->longitude = $this->coordinate($location, 'longitude', 180);
         $this->timezone  = $this->text($location, 'timezone');
 
         // The network that announces the address, and the company that uses it, which only a paid plan's key answers
@@ -100,12 +100,14 @@ final class InternetDataLookup extends AbstractRemoteDataLookup
     }
 
     /**
+     * A number too large for a float decodes to infinity, which the saved details could not be encoded with.
+     *
      * @param array<mixed> $data
      */
-    private function coordinate(array $data, string $key): string|float
+    private function coordinate(array $data, string $key, int $limit): string|float
     {
         $value = $data[$key] ?? null;
 
-        return is_int($value) || is_float($value) ? (float) $value : '';
+        return (is_int($value) || is_float($value)) && abs($value) <= $limit ? (float) $value : '';
     }
 }

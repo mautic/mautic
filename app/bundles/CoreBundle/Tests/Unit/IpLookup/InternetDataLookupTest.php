@@ -169,6 +169,36 @@ final class InternetDataLookupTest extends \PHPUnit\Framework\TestCase
         $this->assertSame([''], array_values(array_unique($ipService->setIpAddress('146.70.116.130')->getDetails(), SORT_REGULAR)));
     }
 
+    #[DataProvider('coordinates')]
+    public function testCoordinateIsKeptOnlyOnTheMap(string $latitude, string $longitude, string|float $keptLatitude, string|float $keptLongitude): void
+    {
+        $mockHttp = $this->createMock(Client::class);
+        $mockHttp->expects($this->once())
+            ->method('get')
+            ->willReturn(new Response(200, [], sprintf('{"location":{"country_name":"Austria","latitude":%s,"longitude":%s}}', $latitude, $longitude)));
+
+        $ipService = new InternetDataLookup('mockApiKey', null, $this->cacheDir, null, $mockHttp);
+
+        $details = $ipService->setIpAddress('146.70.116.130')->getDetails();
+
+        $this->assertSame('Austria', $details['country']);
+        $this->assertSame($keptLatitude, $details['latitude']);
+        $this->assertSame($keptLongitude, $details['longitude']);
+        $this->assertJson(json_encode($details, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string|float, string|float}>
+     */
+    public static function coordinates(): iterable
+    {
+        yield 'infinite' => ['1e999', '-1e999', '', ''];
+        yield 'past the poles and the date line' => ['90.1', '-180.1', '', ''];
+        yield 'one of the two' => ['48.20849', '200', 48.20849, ''];
+        yield 'at the very edge' => ['-90', '180', -90.0, 180.0];
+        yield 'zero' => ['0', '0', 0.0, 0.0];
+    }
+
     public function testSavedCountryIsEnough(): void
     {
         $ipService = new InternetDataLookup('mockApiKey');

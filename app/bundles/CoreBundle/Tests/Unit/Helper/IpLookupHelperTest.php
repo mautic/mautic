@@ -537,7 +537,7 @@ final class IpLookupHelperTest extends TestCase
      * @param array<string, string>                          $savedDetails
      */
     #[DataProvider('savedDetails')]
-    public function testSavedAddressIsLookedUpAgainOnlyWithoutSufficientDetails(string $service, array $savedDetails, bool $lookedUp): void
+    public function testSavedAddressIsLookedUpAgainOnlyWithoutSufficientDetails(string $service, array $savedDetails, ?string $answer, string $country, string $city): void
     {
         $ipAddress = new IpAddress('8.8.8.8');
         $ipAddress->setIpDetails($savedDetails);
@@ -546,22 +546,25 @@ final class IpLookupHelperTest extends TestCase
         $repository->method('__call')->willReturn($ipAddress);
 
         $client = $this->createMock(Client::class);
-        $client->expects($lookedUp ? $this->once() : $this->never())
+        $client->expects(null === $answer ? $this->never() : $this->once())
             ->method('get')
-            ->willReturn(new Response(200, [], '{}'));
+            ->willReturn(new Response(200, [], (string) $answer));
 
-        $this->getIpHelper(null, null, $repository, new $service('mockApiKey', client: $client))->getIpAddress('8.8.8.8');
+        $details = $this->getIpHelper(null, null, $repository, new $service('mockApiKey', client: $client))->getIpAddress('8.8.8.8')->getIpDetails();
+
+        $this->assertSame($country, $details['country']);
+        $this->assertSame($city, $details['city']);
     }
 
     /**
-     * @return iterable<string, array{class-string<InternetDataLookup|IpstackLookup>, array<string, string>, bool}>
+     * @return iterable<string, array{class-string<InternetDataLookup|IpstackLookup>, array<string, string>, ?string, string, string}>
      */
     public static function savedDetails(): iterable
     {
-        yield 'a country is enough for InternetData' => [InternetDataLookup::class, ['country' => 'United States', 'city' => ''], false];
-        yield 'nothing saved is looked up' => [InternetDataLookup::class, ['country' => '', 'city' => ''], true];
-        yield 'other services still want a city' => [IpstackLookup::class, ['country' => 'United States', 'city' => ''], true];
-        yield 'a city is enough for them' => [IpstackLookup::class, ['country' => 'United States', 'city' => 'Mountain View'], false];
+        yield 'a country is enough for InternetData' => [InternetDataLookup::class, ['country' => 'United States', 'city' => ''], null, 'United States', ''];
+        yield 'nothing saved is looked up' => [InternetDataLookup::class, ['country' => '', 'city' => ''], '{"location":{"country_name":"Austria","city":"Vienna"}}', 'Austria', 'Vienna'];
+        yield 'other services still want a city' => [IpstackLookup::class, ['country' => 'United States', 'city' => ''], '{"country_name":"United States","city":"Mountain View"}', 'United States', 'Mountain View'];
+        yield 'a city is enough for them' => [IpstackLookup::class, ['country' => 'United States', 'city' => 'Mountain View'], null, 'United States', 'Mountain View'];
     }
 
     private function getIpHelper(?Request $request = null, ?CoreParametersHelper $mockCoreParametersHelper = null, ?IpAddressRepository $mockRepository = null, ?AbstractLookup $ipLookup = null): IpLookupHelper
