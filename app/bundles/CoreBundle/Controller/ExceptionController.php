@@ -38,7 +38,8 @@ final class ExceptionController extends CommonController
             $allowRealMessage =
                 'dev' === MAUTIC_ENV
                 || str_contains($class, 'UnexpectedValueException')
-                || (str_contains($class, 'BadRequestHttpException') && '' !== $exception->getMessage())
+                || Response::HTTP_BAD_REQUEST === $apiStatusCode
+                || $this->isUnreadableBody($exception)
                 || str_contains($class, 'NotFoundHttpException')
                 || str_contains($class, 'AccessDeniedHttpException');
 
@@ -124,5 +125,14 @@ final class ExceptionController extends CommonController
         Response::closeOutputBuffers($startObLevel + 1, true);
 
         return ob_get_clean();
+    }
+
+    /**
+     * Tells whether the body listener of FOSRest could not read the request body. Its message is meant for the client.
+     */
+    private function isUnreadableBody(FlattenException $exception): bool
+    {
+        return str_contains($exception->getClass(), 'BadRequestHttpException')
+            && in_array($exception->getMessage(), ['Invalid json message received', 'Invalid xml message received'], true);
     }
 }
