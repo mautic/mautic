@@ -8,6 +8,7 @@ use GuzzleHttp\Psr7\Response;
 use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
@@ -16,6 +17,8 @@ final class DetailControllerTest extends MauticMysqlTestCase
     use ClientMockTrait;
 
     private const string BANNER_URL = 'https://marketplace-api.mautic.org/storage/v1/object/public/package-media/koco/mautic-recaptcha-bundle/banner.png';
+
+    private const string PLACEHOLDER_URL = '/app/assets/images/placeholder-image.png';
 
     #[DataProvider('dataProvider')]
     public function testMarketplaceDetailPage(string $requestedPackage, int $responseCode, string $foundPackageName, string $foundPackageDesc, string $latestVersion = ''): void
@@ -136,11 +139,117 @@ final class DetailControllerTest extends MauticMysqlTestCase
 
     public static function bannerProvider(): iterable
     {
-        yield 'no banner' => [null, '/app/assets/images/placeholder-image.png'];
-        yield 'empty banner' => ['', '/app/assets/images/placeholder-image.png'];
-        yield 'zero banner' => ['0', '/app/assets/images/placeholder-image.png'];
-        yield 'insecure URL' => ['http://marketplace-api.mautic.org/banner.png', '/app/assets/images/placeholder-image.png'];
-        yield 'unsupported URL' => ['javascript:alert(1)', '/app/assets/images/placeholder-image.png'];
+        yield 'no banner' => [null, self::PLACEHOLDER_URL];
+        yield 'empty banner' => ['', self::PLACEHOLDER_URL];
+        yield 'zero banner' => ['0', self::PLACEHOLDER_URL];
+        yield 'insecure URL' => ['http://marketplace-api.mautic.org/banner.png', self::PLACEHOLDER_URL];
+        yield 'unsupported URL' => ['javascript:alert(1)', self::PLACEHOLDER_URL];
+    }
+
+    public function testPackageHeaderLinksToTypeAndSupportedVersionFilters(): void
+    {
+        $payload                    = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['type'] = 'mautic-resource';
+        foreach ($payload['package']['versions'] as &$version) {
+            $version['smv'] = '^5.0.2 || ^7.0|^8.0 || >=7.1 <8.0 || not-a-version';
+        }
+        unset($version);
+
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_resource.json')),
+            new Response(200, [], file_get_contents(__DIR__.'/../../ApiResponse/list_resource.json')),
+        );
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+
+        $tags = $crawler->filter('.leadspace a.label');
+        $this->assertCount(5, $tags);
+        $this->assertSame(['^5.0.2', '^7.0', '^8.0', '>=7.1 <8.0'], $tags->slice(1)->each(static fn (Crawler $tag): string => $tag->text()));
+        $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E5.0.2', $tags->eq(1)->attr('href'));
+        $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E7.0', $tags->eq(2)->attr('href'));
+        $this->assertSame('https://marketplace.mautic.org/browse?mautic%5B0%5D=%5E8.0', $tags->eq(3)->attr('href'));
+        $this->assertStringContainsString('>=7.1 <8.0', (string) $tags->eq(4)->attr('aria-label'));
+        foreach ([1, 2, 3, 4] as $versionTag) {
+            $this->assertSame('_blank', $tags->eq($versionTag)->attr('target'));
+            $this->assertSame('noopener noreferrer', $tags->eq($versionTag)->attr('rel'));
+            $this->assertSame('no-referrer', $tags->eq($versionTag)->attr('referrerpolicy'));
+            $this->assertSame('ltr', $tags->eq($versionTag)->attr('dir'));
+            $this->assertSame($tags->eq($versionTag)->attr('aria-label'), $tags->eq($versionTag)->attr('title'));
+        }
+
+        $list = $this->client->click($tags->first()->link());
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('type:mautic-resource', $list->filter('#list-search')->attr('value'));
+        $this->assertCount(2, $list->filter('a[href*="/marketplace/detail/"]'));
+    }
+
+    public function testLongPlainVersionConstraintKeepsFullTooltip(): void
+    {
+        $payload                    = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['type'] = 'mautic-resource';
+        foreach ($payload['package']['versions'] as &$version) {
+            $version['smv'] = '<7.0 >=5.0 !=6.1 !=6.2 !=6.3 !=6.4';
+        }
+        unset($version);
+
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+        );
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame(
+            '&lt;7.0 &gt;=5.0 !=6.1 !=6.2 !=6.3 !=6.4',
+            $crawler->filter('a.label[id^="marketplace-supported-version-"] span')->attr('title')
+        );
+    }
+
+    public function testVersionConstraintMarkupIsEscapedAsText(): void
+    {
+        $payload                    = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['type'] = 'mautic-resource';
+        foreach ($payload['package']['versions'] as &$version) {
+            $version['smv'] = '^5.0 || <b>^7.0</b> || <7.0 >=5.0';
+        }
+        unset($version);
+
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+        );
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame(
+            ['^5.0', '<7.0 >=5.0'],
+            $crawler->filter('a.label[id^="marketplace-supported-version-"]')->each(static fn (Crawler $tag): string => $tag->text())
+        );
+        $content = $this->client->getResponse()->getContent();
+        $this->assertStringNotContainsString('<b>^7.0</b>', (string) $content);
+        $this->assertStringContainsString('&lt;7.0 &gt;=5.0', (string) $content);
+    }
+
+    public function testLongVersionConstraintTooltipIsEscapedAsText(): void
+    {
+        $payload                    = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/detail.json'), true, 512, JSON_THROW_ON_ERROR);
+        $payload['package']['type'] = 'mautic-resource';
+        foreach ($payload['package']['versions'] as &$version) {
+            $version['smv'] = 'dev-<b>long-plain-branch-name</b>';
+        }
+        unset($version);
+
+        $this->getClientMockHandler()->append(
+            new Response(200, [], json_encode($payload, JSON_THROW_ON_ERROR)),
+        );
+        $crawler = $this->client->request('GET', '/s/marketplace/detail/koco/mautic-recaptcha-bundle');
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame(
+            'dev-&lt;b&gt;long-plain-branch-name&lt;/b&gt;',
+            $crawler->filter('a.label[id^="marketplace-supported-version-"] span')->attr('title')
+        );
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringNotContainsString('dev-<b>long-plain-branch-name', $content);
     }
 
     /**

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\MarketplaceBundle\DTO;
 
+use Composer\Semver\VersionParser;
+
 final class Version
 {
     public function __construct(
@@ -22,6 +24,7 @@ final class Version
         public array $authors = [],
         public array $support = [],
         public array $funding = [],
+        public ?string $supportedMauticVersions = null,
     ) {
     }
 
@@ -45,8 +48,28 @@ final class Version
             $array['extra'] ?? [],
             $array['authors'] ?? [],
             $array['support'] ?? [],
-            $array['funding'] ?? []
+            $array['funding'] ?? [],
+            is_string($array['smv'] ?? null) ? $array['smv'] : null,
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getMauticVersionConstraints(): array
+    {
+        $constraints = preg_split('/\s*\|\|?\s*/', trim($this->supportedMauticVersions ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $parser      = new VersionParser();
+
+        return array_values(array_filter(array_unique($constraints), static function (string $constraint) use ($parser): bool {
+            try {
+                $parser->parseConstraints($constraint);
+
+                return true;
+            } catch (\UnexpectedValueException) {
+                return false;
+            }
+        }));
     }
 
     /**

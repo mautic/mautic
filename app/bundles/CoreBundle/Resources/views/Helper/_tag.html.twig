@@ -21,7 +21,8 @@
         {% set id = 'tag-' ~ random() %}
     {% endif %}
 
-    {% set translated_label = tag.label|trans|purify %}
+    {% set plain_label = tag.plainLabel|default(false) %}
+    {% set translated_label = plain_label ? tag.label : tag.label|trans|purify %}
     {% set classes = ['label', 'label-' ~ color] %}
 
     {% if icon_only %}
@@ -33,17 +34,19 @@
         {% set classes = attributes.class is iterable ? classes|merge(attributes.class) : classes|merge([attributes.class]) %}
     {% endif %}
 
-    {% set other_attributes = attributes|filter((v, k) => k != 'class' and k != 'id') %}
+    {% set other_attributes = attributes|filter((v, k) => k not in ['aria-label', 'class', 'id', 'href']) %}
+    {% set label_text = plain_label ? translated_label : translated_label|striptags %}
     {% set truncated_label = translated_label %}
     {% set label_tooltip = '' %}
-    {% if translated_label|striptags|length > 27 %}
+    {% if label_text|length > 27 %}
         {% set truncated_label = translated_label|slice(0,24) ~ '...' %}
-        {% set label_tooltip = translated_label|striptags %}
+        {% set label_tooltip = label_text %}
     {% endif %}
+    {% if plain_label %}{% set truncated_label = truncated_label|e %}{% endif %}
 
     {# Wrapper element switching logic #}
     {% set wrapper_tag = tag.wrapper_tag|default(attributes.href is defined ? 'a' : 'div') %}
-    <{{ wrapper_tag }} id="{{ id }}" class="{{ classes|join(' ') }}" aria-label="{{ translated_label|striptags }}" size="{{ size }}"
+    <{{ wrapper_tag }} id="{{ id }}" class="{{ classes|join(' ') }}" aria-label="{{ (attributes['aria-label'] ?? label_text)|e('html_attr') }}" size="{{ size }}"
         {% if wrapper_tag == 'a' %} href="{{ attributes.href }}" {% endif %}
         {% for attr_key, attr_value in other_attributes %}
             {{ attr_key }}="{{ attr_value }}"
@@ -56,7 +59,7 @@
                 {% if icon %}
                     <i class="{{ icon }}" aria-hidden="true" focusable="false"></i>
                 {% endif %}
-                <span aria-hidden="true" {% if label_tooltip %} title="{{ label_tooltip }}" data-bs-toggle="tooltip" tooltip-placement="top"{% endif %}>
+                <span aria-hidden="true" {% if label_tooltip %} title="{{ label_tooltip|e|e('html_attr') }}" data-bs-toggle="tooltip" tooltip-placement="top"{% endif %}>
                     {{ truncated_label|raw }}
                 </span>
                 <button type="button" class="label-close" onclick="{{ dismissible_onclick|default('') }}" aria-label="{{ 'mautic.core.dismiss'|trans }}" title="{{ 'mautic.core.dismiss'|trans }}" data-bs-toggle="tooltip" tooltip-placement="top">
@@ -67,7 +70,7 @@
                 {% if icon %}
                     <i class="{{ icon }}" aria-hidden="true" focusable="false"></i>
                 {% endif %}
-                <span aria-hidden="true" {% if label_tooltip %} title="{{ label_tooltip }}" data-bs-toggle="tooltip" tooltip-placement="top"{% endif %}>
+                <span aria-hidden="true" {% if label_tooltip %} title="{{ label_tooltip|e|e('html_attr') }}" data-bs-toggle="tooltip" tooltip-placement="top"{% endif %}>
                     {{ truncated_label|raw }}
                 </span>
 
