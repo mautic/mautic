@@ -16,6 +16,7 @@ use Mautic\EmailBundle\Controller\EmailController;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Event\ManualWinnerEvent;
 use Mautic\EmailBundle\Form\Type\ExampleSendType;
+use Mautic\EmailBundle\Model\EmailArchiveService;
 use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Entity\LeadRepository;
@@ -127,7 +128,8 @@ final class EmailControllerTest extends TestCase
             $this->createStub(ListModel::class),
             $this->createStub(AuditLogModel::class),
             $this->modelMock,
-            $this->createStub(LeadRepository::class)
+            $this->createStub(LeadRepository::class),
+            new \ReflectionClass(EmailArchiveService::class)->newInstanceWithoutConstructor()
         );
 
         $this->sessionMock->method('getFlashBag')->willReturn($this->createStub(FlashBagInterface::class));

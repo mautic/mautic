@@ -8,11 +8,19 @@
 
 {% block content %}
     {% if isIndex %}
+        <nav aria-label="{{ 'mautic.email.archive.views'|trans }}">
+            <ul class="nav nav-tabs">
+                <li class="{{ not archivedView and searchValue != 'mautic.core.searchcommand.ispublished'|trans and searchValue != 'mautic.core.searchcommand.isunpublished'|trans ? 'active' : '' }}"><a href="{{ path('mautic_email_index', {'search': ''}) }}" data-toggle="ajax">{{ 'mautic.email.archive.all'|trans }}</a></li>
+                <li class="{{ not archivedView and searchValue == 'mautic.core.searchcommand.ispublished'|trans ? 'active' : '' }}"><a href="{{ path('mautic_email_index', {'search': 'mautic.core.searchcommand.ispublished'|trans}) }}" data-toggle="ajax">{{ 'mautic.email.archive.published'|trans }}</a></li>
+                <li class="{{ not archivedView and searchValue == 'mautic.core.searchcommand.isunpublished'|trans ? 'active' : '' }}"><a href="{{ path('mautic_email_index', {'search': 'mautic.core.searchcommand.isunpublished'|trans}) }}" data-toggle="ajax">{{ 'mautic.email.archive.unpublished'|trans }}</a></li>
+                <li class="{{ archivedView ? 'active' : '' }}"><a href="{{ path('mautic_email_index', {'archived': 1, 'search': 'mautic.email.email.searchcommand.isarchived'|trans}) }}" data-toggle="ajax">{{ 'mautic.email.archive.archived'|trans }}</a></li>
+            </ul>
+        </nav>
         <div id="page-list-wrapper" class="{% if items|length > 0 or searchValue is not empty %}panel {% endif %}panel-default">
             {{- include('@MauticCore/Helper/list_toolbar.html.twig', {
                 'searchValue': searchValue,
                 'searchPlaceholder': 'mautic.email.search.placeholder',
-                'action': currentRoute,
+                'action': path('mautic_email_index', listParameters),
                 'filters': filters,
                 'page_actions': {
                     'templateButtons': {
@@ -48,7 +56,17 @@
                                 'confirmCallback': 'executeBatchAction',
                             },
                         },
-                    ]
+                    ]|merge((archiveActionsEnabled and not archivedView and (permissions['email:archive:own'] or permissions['email:archive:other'])) ? [{
+                        'attr': {
+                            'class': 'btn btn-ghost btn-sm btn-nospin',
+                            'href': path('mautic_email_action', {'objectAction': 'batchArchive'}),
+                            'data-mautic-batch-archive': '1',
+                            'data-toggle': 'email-batch-archive',
+                            'data-header': 'mautic.email.archive.batch.title'|trans,
+                        },
+                        'iconClass': 'ri-inbox-archive-line',
+                        'btnText': 'mautic.email.archive.batch.action'|trans,
+                    }] : [])
                 },
                 'quickFilters': {
                     'mautic.core.quick_filters.status': {

@@ -28,6 +28,7 @@ final class EmailSearchScopeProvider extends AbstractSearchScopeProvider
             SearchScopePresets::category(),
             SearchScopePresets::isPublished(),
             SearchScopePresets::isUnpublished(),
+            SearchScopePresets::command('mautic.email.email.searchcommand.isarchived'),
             SearchScopePresets::isMine(),
             SearchScopePresets::isUncategorized(),
             SearchScopePresets::project(),

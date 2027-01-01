@@ -1,0 +1,41 @@
+<div aria-live="polite">
+    <p>{{ 'mautic.email.archive.batch.review_counts'|trans({'%eligible%': eligible|length, '%blocked%': blocked|length}) }}</p>
+    {% if eligible is not empty %}
+        <h5>{{ 'mautic.email.archive.batch.eligible'|trans }}</h5>
+        <ul>
+            {% for item in eligible %}
+                <li>{{ item.name }}{% if item.published %} — {{ 'mautic.email.archive.batch.will_unpublish'|trans }}{% endif %}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+    {% if blocked is not empty %}
+        <h5>{{ 'mautic.email.archive.batch.blocked'|trans }}</h5>
+        <ul>
+            {% for item in blocked %}
+                <li>{% if item.name %}{{ item.name }}: {% endif %}{{ item.reason|trans }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+    <p>{{ 'mautic.email.archive.batch.rechecked'|trans }}</p>
+    <a id="email-batch-archive-recheck" href="{{ reviewUrl }}" data-toggle="ajaxmodal" data-target="#MauticSharedModal" data-header="{{ 'mautic.email.archive.batch.title'|trans }}">{{ 'mautic.email.archive.batch.recheck'|trans }}</a>
+</div>
+<form name="email_batch_archive_confirmation" method="post" action="{{ actionUrl }}" data-toggle="ajax">
+    <input type="hidden" name="ids" value="{{ ids }}">
+    <input type="hidden" name="published_ids" value="{{ publishedIds }}">
+    <input type="hidden" name="confirmed" value="yes">
+    <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
+    {% if publishedCount > 0 %}
+        <div class="checkbox">
+            <label for="email-batch-archive-unpublish">
+                <input id="email-batch-archive-unpublish" type="checkbox" name="unpublish" value="yes" required>
+                {{ 'mautic.email.archive.batch.unpublish_ack'|trans({'%count%': publishedCount}) }}
+            </label>
+        </div>
+    {% endif %}
+    <div class="bottom-form-buttons">
+        <button id="email-batch-archive-no" type="button" class="btn btn-secondary btn-dnd btn-nospin" data-bs-dismiss="modal">{{ 'mautic.core.form.no'|trans }}</button>
+        {% if eligible is not empty %}
+            <button id="email-batch-archive-yes" type="submit" class="btn btn-primary">{{ 'mautic.core.form.yes'|trans }}</button>
+        {% endif %}
+    </div>
+</form>

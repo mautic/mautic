@@ -99,6 +99,15 @@ final class EmailApiController extends CommonApiController
         return parent::getEntitiesAction($request, $userHelper);
     }
 
+    protected function checkEntityAccess(?object $entity, string $action = 'view'): bool|Response
+    {
+        if ($entity instanceof Email && $entity->isArchived() && in_array($action, ['edit', 'delete'], true)) {
+            return false;
+        }
+
+        return parent::checkEntityAccess($entity, $action);
+    }
+
     /**
      * Sends the email to it's assigned lists.
      *
@@ -165,6 +174,10 @@ final class EmailApiController extends CommonApiController
 
         if (!$entity) {
             return $this->notFound();
+        }
+
+        if ($entity->isArchived()) {
+            return $this->accessDenied();
         }
 
         if (!$this->checkEntityAccess($entity)) {

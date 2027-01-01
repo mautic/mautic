@@ -25,6 +25,17 @@ final class EmailPermissionsTest extends MauticMysqlTestCase
         $this->assertCount(11, $sendToDncRole);
     }
 
+    public function testArchivePermissionsHaveSeparateOwnAndOtherGrants(): void
+    {
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/roles/new');
+        self::assertResponseIsSuccessful();
+
+        $response = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('Archive and restore own emails', $response);
+        $this->assertStringContainsString('Archive and restore others', $response);
+        $this->assertCount(2, $crawler->filter('input[name="role[permissions][email:archive][]"]'));
+    }
+
     public function testUserCanSaveSendToDncPermission(): void
     {
         $crawler = $this->client->request(Request::METHOD_GET, '/s/roles/new');

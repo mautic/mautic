@@ -25,6 +25,7 @@ final class EmailSearchScopeProviderTest extends SearchScopeProviderTestCase
                 'mautic.email.email.searchcommand.subject.label' => 'Subject',
                 'mautic.core.searchcommand.ids' => 'ids',
                 'mautic.core.searchcommand.ismine' => 'is:mine',
+                'mautic.email.email.searchcommand.isarchived' => 'is:archived',
                 default => $key,
             });
 
@@ -56,5 +57,12 @@ final class EmailSearchScopeProviderTest extends SearchScopeProviderTestCase
         $commands = array_column($this->getScopes(), 'command');
 
         $this->assertCount(1, array_filter($commands, static fn (string $command): bool => 'subject' === $command));
+    }
+
+    public function testArchivedScopeIsAvailable(): void
+    {
+        $commands = array_column($this->getScopes(), 'command');
+
+        $this->assertContains('is:archived', $commands);
     }
 }

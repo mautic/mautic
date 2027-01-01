@@ -108,6 +108,7 @@ return [
         'validate_unsubscribe_emails'                                       => true,
         'disable_trackable_urls'                                            => false,
         'email_draft_enabled'                                               => false,
+        'email_archive_actions_enabled'                                     => false,
         'theme_email_default'                                               => 'blank',
         'mailer_memory_msg_limit'                                           => 100,
         ConfigType::MINIFY_EMAIL_HTML          => false,

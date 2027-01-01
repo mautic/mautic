@@ -33,3 +33,16 @@ Mautic.emailBatchSubmitCallback = function( response ) {
         setCategory(id, response.newCategory);
     });
 }
+
+mQuery(document).on('click', '[data-mautic-batch-archive]', function (event) {
+    event.preventDefault();
+
+    if (!Mautic.batchActionPrecheck('')) {
+        return;
+    }
+
+    const selectedIds = Mautic.getCheckedListIds(this, true);
+    const separator = this.href.includes('?') ? '&' : '?';
+    const reviewUrl = this.href + separator + 'ids=' + encodeURIComponent(selectedIds);
+    Mautic.loadAjaxModal('#MauticSharedModal', reviewUrl, 'GET', mQuery(this).data('header'));
+});

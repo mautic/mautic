@@ -13,6 +13,7 @@ final class EmailPermissions extends AbstractPermissions
         $this->addStandardPermissions('categories');
         $this->addExtendedPermissions('emails');
         $this->permissions['emails']['sendtodnc'] = 1;
+        $this->addCustomPermission('archive', ['own' => 2, 'other' => 4]);
     }
 
     public function getName(): string
@@ -24,6 +25,17 @@ final class EmailPermissions extends AbstractPermissions
     {
         $this->addStandardFormFields('email', 'categories', $builder, $data);
         $this->addExtendedFormFields('email', 'emails', $builder, $data);
+        $this->addCustomFormFields(
+            'email',
+            'archive',
+            $builder,
+            'mautic.email.permissions.archive',
+            [
+                'mautic.email.permissions.archiveown'   => 'own',
+                'mautic.email.permissions.archiveother' => 'other',
+            ],
+            $data
+        );
     }
 
     /**

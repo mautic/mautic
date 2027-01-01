@@ -109,6 +109,109 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
     }
 
+    public function testArchivedListingAndDetailKeepPublicationStatusSeparate(): void
+    {
+        $this->client->catchExceptions(false);
+        $active   = $this->createEmail('Visible current email', self::SUBJECT_A, 'template', 'blank', 'Current content');
+        $archived = $this->createEmail('Visible archived email', self::SUBJECT_B, 'template', 'blank', 'Archived content');
+        $archived->setIsPublished(false);
+        $archived->setArchivedAt(new \DateTimeImmutable('2026-12-22 08:00:00'));
+        $this->em->flush();
+
+        $currentList = $this->client->request(Request::METHOD_GET, '/s/emails');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $currentList->filter("#row_email_{$active->getId()}"));
+        $this->assertCount(0, $currentList->filter("#row_email_{$archived->getId()}"));
+        $this->assertCount(1, $currentList->filter("#row_email_{$active->getId()} .toggle-publish-status"));
+
+        $archivedList = $this->client->request(Request::METHOD_GET, '/s/emails?search=is%3Aarchived');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $archivedList->filter("#row_email_{$archived->getId()}"));
+        $this->assertCount(0, $archivedList->filter("#row_email_{$active->getId()}"));
+        $this->assertCount(1, $archivedList->filter('select.search-scope-select option[value="is:archived"][selected]'));
+        $this->assertStringContainsString('Archived on', $archivedList->filter("#row_email_{$archived->getId()}")->html());
+        $this->assertCount(0, $archivedList->filter("#row_email_{$archived->getId()} .toggle-publish-status"));
+
+        $currentList = $this->client->request(Request::METHOD_GET, '/s/emails?search=');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $currentList->filter("#row_email_{$active->getId()}"));
+        $this->assertCount(0, $currentList->filter("#row_email_{$archived->getId()}"));
+        $this->assertCount(1, $currentList->filter('select.search-scope-select option[value=""][selected]'));
+
+        $detail = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$archived->getId()}");
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $detail->filter('#archive-archived[title*="Archived on"]'));
+        $this->assertStringContainsString('Visible archived email', $detail->html());
+    }
+
+    public function testArchivedListingSearchAndPaginationUseTheSameScope(): void
+    {
+        $this->client->catchExceptions(false);
+        $first = $this->createEmail('Archive match first', self::SUBJECT_A, 'template', 'blank', 'First');
+        $first->setIsPublished(false);
+        $first->setArchivedAt(new \DateTimeImmutable('2026-12-22 08:00:00'));
+        $second = $this->createEmail('Archive match second', self::SUBJECT_B, 'template', 'blank', 'Second');
+        $second->setIsPublished(false);
+        $second->setArchivedAt(new \DateTimeImmutable('2026-12-22 08:00:00'));
+        $current = $this->createEmail('Archive match current', self::SUBJECT_C, 'template', 'blank', 'Current');
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, '/s/emails?search=is%3Aarchived');
+        $this->client->getRequest()->getSession()->set('mautic.email.limit', 1);
+        $this->client->getRequest()->getSession()->save();
+        $page = $this->client->request(Request::METHOD_GET, '/s/emails/1?search=is%3Aarchived%20Archive%20match');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $page->filter('.email-list tbody tr'));
+        $this->assertStringContainsString('/s/emails/2?tmpl=list&amp;archived=1', $page->html());
+        $this->assertCount(1, $page->filter('select.search-scope-select option[value="is:archived"][selected]'));
+        $this->assertCount(0, $page->filter("#row_email_{$current->getId()}"));
+
+        $page = $this->client->request(Request::METHOD_GET, '/s/emails/2?archived=1');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $page->filter('.email-list tbody tr'));
+        $this->assertCount(0, $page->filter("#row_email_{$current->getId()}"));
+    }
+
+    public function testArchivedViewAndDetailRequireExistingEmailViewPermission(): void
+    {
+        $email = $this->createEmail('Restricted archived email', self::SUBJECT_A, 'template', 'blank', 'Content');
+        $email->setIsPublished(false);
+        $email->setArchivedAt(new \DateTimeImmutable('2026-12-22 08:00:00'));
+        $this->em->flush();
+
+        $user = $this->getService(UserRepository::class)->findOneBy(['username' => 'sales']);
+        $this->assertInstanceOf(User::class, $user);
+        foreach ($user->getRole()->getPermissions() as $permission) {
+            $user->getRole()->removePermission($permission);
+            $this->em->remove($permission);
+        }
+        $this->em->flush();
+        $this->loginUser($user);
+
+        $this->client->request(Request::METHOD_GET, '/s/emails?search=is%3Aarchived');
+        $this->assertResponseStatusCodeSame(403);
+        $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}");
+        $this->assertResponseStatusCodeSame(403);
+    }
+
+    public function testNonArchivedPublicationIndicatorsRemainAvailable(): void
+    {
+        $published = $this->createEmail('Status published', self::SUBJECT_A, 'template', 'blank', 'Published');
+        $unpublished = $this->createEmail('Status unpublished', self::SUBJECT_B, 'template', 'blank', 'Unpublished');
+        $unpublished->setIsPublished(false);
+        $pending = $this->createEmail('Status pending', self::SUBJECT_C, 'template', 'blank', 'Pending');
+        $pending->setPublishUp(new \DateTime('2030-01-01'));
+        $expired = $this->createEmail('Status expired', 'Expired', 'template', 'blank', 'Expired');
+        $expired->setPublishDown(new \DateTime('2020-01-01'));
+        $this->em->flush();
+
+        $list = $this->client->request(Request::METHOD_GET, '/s/emails');
+        $this->assertResponseIsSuccessful();
+        foreach ([$published, $unpublished, $pending, $expired] as $email) {
+            $this->assertCount(1, $list->filter("#row_email_{$email->getId()} .toggle-publish-status[data-status='{$email->getSendingStatus()}']"));
+        }
+    }
+
     public function testIndexActionFiltersEmailsBySegmentAliasQuickFilter(): void
     {
         $segmentPeople = $this->createSegment('People', 'people');
