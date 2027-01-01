@@ -36,6 +36,7 @@ final class ExceptionController extends CommonController
             $allowRealMessage =
                 'dev' === MAUTIC_ENV
                 || str_contains($class, 'UnexpectedValueException')
+                || (str_contains($class, 'BadRequestHttpException') && '' !== $exception->getMessage())
                 || str_contains($class, 'NotFoundHttpException')
                 || str_contains($class, 'AccessDeniedHttpException');
 
