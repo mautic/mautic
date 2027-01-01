@@ -54,9 +54,11 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
     }
 
     /**
-     * Get an array of do not email.
+     * Get suppressed email addresses keyed by contact ID.
+     *
+     * @param int[] $reasons Empty to include all reasons
      */
-    public function getDoNotEmailList(array $leadIds = []): array
+    public function getDoNotEmailList(array $leadIds = [], array $reasons = []): array
     {
         $q = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $q->select('l.id, l.email')
@@ -64,6 +66,11 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
             ->leftJoin('dnc', MAUTIC_TABLE_PREFIX.'leads', 'l', 'l.id = dnc.lead_id')
             ->where($q->expr()->eq('dnc.channel', $q->expr()->literal('email')))
             ->andWhere($q->expr()->neq('l.email', $q->expr()->literal('')));
+
+        if ([] !== $reasons) {
+            $q->andWhere($q->expr()->in('dnc.reason', ':reasons'))
+                ->setParameter('reasons', $reasons, ArrayParameterType::INTEGER);
+        }
 
         if ($leadIds !== []) {
             $q->andWhere(
@@ -216,6 +223,10 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
                 )
             );
 
+        if ($emailIdOrOptions instanceof EmailPendingQueryOptions && $emailIdOrOptions->getSendToDnc()) {
+            $dncQb->andWhere($dncQb->expr()->eq('dnc.reason', (string) DoNotContact::BOUNCED));
+        }
+
         // Do not include contacts where the message is pending in the message queue
         $mqQb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $mqQb->select('mq.lead_id')
@@ -346,6 +357,7 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
             new EmailPendingQueryOptions($email->getId())
                 ->setVariantIds($email->getRelatedEntityIds())
                 ->setSegmentMembershipViaJoin(true)
+                ->setSendToDnc($email->getSendToDnc())
         );
 
         $pq->select('DISTINCT l.id');
@@ -382,20 +394,21 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
         ?int $maxThreads = null,
         ?int $threadId = null,
         ?\DateTimeInterface $sendStopDate = null,
+        bool $sendToDnc = false,
     ): array|int {
         $q = $this->getEmailPendingQuery(
-            $emailId,
-            $variantIds,
-            $listIds,
-            $countOnly,
-            $limit,
-            $minContactId,
-            $maxContactId,
-            $countWithMaxMin,
-            null,
-            $maxThreads,
-            $threadId,
-            $sendStopDate
+            new EmailPendingQueryOptions($emailId)
+                ->setVariantIds($variantIds)
+                ->setListIds(is_int($listIds) ? [$listIds] : $listIds)
+                ->setCountOnly($countOnly)
+                ->setLimit($limit)
+                ->setMinContactId($minContactId)
+                ->setMaxContactId($maxContactId)
+                ->setCountWithMaxMin($countWithMaxMin)
+                ->setMaxThreads($maxThreads)
+                ->setThreadId($threadId)
+                ->setSendStopDate($sendStopDate)
+                ->setSendToDnc($sendToDnc)
         );
 
         if (!$q instanceof QueryBuilder) {

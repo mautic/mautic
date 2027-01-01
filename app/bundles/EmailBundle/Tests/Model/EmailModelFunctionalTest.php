@@ -26,6 +26,7 @@ use Mautic\LeadBundle\Model\ListModel;
 use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class EmailModelFunctionalTest extends MauticMysqlTestCase
@@ -45,6 +46,83 @@ final class EmailModelFunctionalTest extends MauticMysqlTestCase
     protected function beforeBeginTransaction(): void
     {
         $this->resetAutoincrement(['leads']);
+    }
+
+    /**
+     * @return iterable<string, array{bool, int|null, int}>
+     */
+    public static function deliveryCases(): iterable
+    {
+        yield 'regular' => [false, null, 1];
+        yield 'unsubscribed' => [false, DoNotContact::UNSUBSCRIBED, 0];
+        yield 'manual' => [false, DoNotContact::MANUAL, 0];
+        yield 'bounced' => [false, DoNotContact::BOUNCED, 0];
+        yield 'regular with override' => [true, null, 1];
+        yield 'unsubscribed with override' => [true, DoNotContact::UNSUBSCRIBED, 1];
+        yield 'manual with override' => [true, DoNotContact::MANUAL, 1];
+        yield 'bounced with override' => [true, DoNotContact::BOUNCED, 0];
+    }
+
+    #[DataProvider('deliveryCases')]
+    public function testEmailDelivery(bool $sendToDnc, ?int $reason, int $expectedCount): void
+    {
+        $contact = $this->createContact();
+        $email   = $this->createTemplateEmail();
+        $email->setSendToDnc($sendToDnc);
+        if (null !== $reason) {
+            $this->createDnc('email', $contact, $reason);
+        }
+        $this->em->flush();
+
+        $this->emailModel->sendEmail($email, [
+            'id'        => $contact->getId(),
+            'email'     => $contact->getEmail(),
+            'firstname' => $contact->getFirstname(),
+            'lastname'  => $contact->getLastname(),
+        ]);
+
+        $this->assertSame($expectedCount, $this->getService(StatRepository::class)->count(['email' => $email, 'lead' => $contact]));
+    }
+
+    public function testExplicitDncCheckOverridesEmailSetting(): void
+    {
+        $contact = $this->createContact();
+        $email   = $this->createTemplateEmail();
+        $email->setSendToDnc(true);
+        $this->createDnc('email', $contact, DoNotContact::UNSUBSCRIBED);
+        $this->em->flush();
+
+        $this->emailModel->sendEmail($email, ['id' => $contact->getId(), 'email' => $contact->getEmail()], ['ignoreDNC' => false]);
+
+        $this->assertSame(0, $this->getService(StatRepository::class)->count(['email' => $email, 'lead' => $contact]));
+    }
+
+    public function testSegmentDeliveryMatchesPendingCountWithDncOverride(): void
+    {
+        $contacts = $this->generateContacts(4);
+        $segment  = $this->createSegment();
+        $this->addContactsToSegment($contacts, $segment);
+        $this->createDnc('email', $contacts[1], DoNotContact::UNSUBSCRIBED);
+        $this->createDnc('email', $contacts[2], DoNotContact::MANUAL);
+        $this->createDnc('email', $contacts[3], DoNotContact::BOUNCED);
+        $email = $this->createEmail($segment);
+        $this->assertSame(1, (int) $this->emailModel->getPendingLeads($email, null, true));
+
+        $email->setSendToDnc(true);
+        $this->em->flush();
+
+        $repository = $this->getService(EmailRepository::class);
+        $this->assertSame([], $repository->getEmailPendingLeads($email->getId(), listIds: [], sendToDnc: true));
+        $this->assertSame(3, (int) $this->emailModel->getPendingLeads($email, null, true));
+        $this->client->request('GET', '/s/ajax?action=email:getEmailCountStats', ['id' => $email->getId()]);
+        self::assertResponseIsSuccessful();
+        $stats = json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('3 Pending', $stats['pending']);
+
+        [$sent, $failed] = $this->emailModel->sendEmailToLists($email, [$segment], 4, 2);
+        $this->assertSame(3, $sent);
+        $this->assertSame(0, $failed);
+        $this->assertSame(0, $this->getService(StatRepository::class)->count(['email' => $email, 'lead' => $contacts[3]]));
     }
 
     public function testSendEmailToListsInThreads(): void
