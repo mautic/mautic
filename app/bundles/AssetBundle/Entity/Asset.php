@@ -1091,7 +1091,11 @@ class Asset extends FormEntity implements UuidInterface, IdentifierInterface
         }
 
         $ch = $this->buildRemoteCurl();
-        curl_setopt($ch, CURLOPT_RANGE, '0-1023');
+        // Zip-based documents (OOXML, ODF, EPUB) start with container
+        // metadata, so a 1 KB sample only shows the zip signature.
+        // 64 KB is enough for magic-bytes detection to identify the
+        // document format itself.
+        curl_setopt($ch, CURLOPT_RANGE, '0-65535');
 
         $chunk = curl_exec($ch);
 

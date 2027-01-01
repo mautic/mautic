@@ -6,10 +6,12 @@ namespace Mautic\CoreBundle\Tests\Unit\Validator;
 
 use Mautic\CoreBundle\Exception\FileInvalidException;
 use Mautic\CoreBundle\Validator\FileUploadValidator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+#[\PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations]
 final class FileUploadValidatorTest extends TestCase
 {
     #[TestDox('Check that extension is valid')]
@@ -115,5 +117,49 @@ final class FileUploadValidatorTest extends TestCase
         $this->expectExceptionMessageIsOrContains('Extension is not allowed<br />File size limit exceeded');
 
         $fileUploadValidator->validate($fileSize, $extension, $maxUploadSizeMB, $allowedExtensions, $extensionErrorMsg, $sizeErrorMsg);
+    }
+
+    /**
+     * @param string[] $allowedExtensions
+     */
+    #[DataProvider('remoteMimeTypes')]
+    public function testCheckRemoteMimeTypes(string $headerMimeType, string $magicBytesMimeType, array $allowedExtensions, bool $valid): void
+    {
+        $translatorMock = $this->createMock(TranslatorInterface::class);
+        $translatorMock->method('trans')->willReturn('Invalid mimetype');
+
+        $fileUploadValidator = new FileUploadValidator($translatorMock);
+
+        if (!$valid) {
+            $this->expectException(FileInvalidException::class);
+        }
+
+        $fileUploadValidator->checkRemoteMimeTypes($headerMimeType, $magicBytesMimeType, $allowedExtensions);
+
+        if ($valid) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string[], bool}>
+     */
+    public static function remoteMimeTypes(): iterable
+    {
+        $xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        $xlsm = 'application/vnd.ms-excel.sheet.macroEnabled.12';
+
+        // The server declares application/zip, the content is a spreadsheet.
+        yield 'zip header, spreadsheet content' => ['application/zip', $xlsx, ['xlsx', 'pdf'], true];
+        yield 'zip header, spreadsheet content, zip allowed' => ['application/zip', $xlsx, ['zip', 'xlsx'], true];
+        yield 'zip header, macro spreadsheet content' => ['application/zip', $xlsm, ['xlsm'], true];
+        yield 'spreadsheet header and content' => [$xlsx, $xlsx, ['xlsx'], true];
+        yield 'pdf header and content' => ['application/pdf', 'application/pdf', ['pdf'], true];
+        yield 'plain zip, zip allowed' => ['application/zip', 'application/zip', ['zip'], true];
+
+        yield 'plain zip, zip not allowed' => ['application/zip', 'application/zip', ['xlsx', 'pdf'], false];
+        yield 'spreadsheet header, plain zip content' => [$xlsx, 'application/zip', ['xlsx'], false];
+        yield 'zip header, unknown content' => ['application/zip', 'application/x-unknown-thing', ['xlsx'], false];
+        yield 'zip header, php content' => ['application/zip', 'text/php', ['xlsx'], false];
     }
 }

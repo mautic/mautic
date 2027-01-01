@@ -114,6 +114,43 @@ final readonly class FileUploadValidator
     }
 
     /**
+     * Validate the two mimetype signals available for a remote asset: the
+     * server-declared Content-Type and magic-bytes detection on a sampled
+     * prefix of the file.
+     *
+     * OOXML, ODF and EPUB files are zip containers, so a server may declare
+     * application/zip for a spreadsheet download. That generic zip header
+     * is inconclusive, so the content decides: the magic-bytes mimetype
+     * must map to an allowed extension. This keeps working whatever the
+     * URL looks like (no extension, a .zip URL, .xlsm), while a plain zip
+     * is still rejected unless zip itself is allowed. Any other header is
+     * checked as before.
+     *
+     * @param string[] $allowedExtensions
+     *
+     * @throws FileInvalidException
+     */
+    public function checkRemoteMimeTypes(string $headerMimeType, string $magicBytesMimeType, array $allowedExtensions): void
+    {
+        if (in_array(strtolower($headerMimeType), ['application/zip', 'application/x-zip', 'application/x-zip-compressed'], true)) {
+            $extensions = $this->getExtensionsByMimeType(strtolower($magicBytesMimeType));
+
+            if ([] === array_intersect($extensions, array_map(strtolower(...), $allowedExtensions))) {
+                throw $this->buildException('mautic.asset.asset.error.invalid.mimetype', [
+                    '%fileMimetype%'      => $magicBytesMimeType,
+                    '%extensions%'        => implode(', ', $extensions),
+                    '%allowedExtensions%' => implode(', ', $allowedExtensions),
+                ]);
+            }
+
+            return;
+        }
+
+        $this->checkMimeType($headerMimeType, $allowedExtensions);
+        $this->checkMimeType($magicBytesMimeType, $allowedExtensions);
+    }
+
+    /**
      * @param string[] $mimeTypes
      *
      * @throws FileInvalidException

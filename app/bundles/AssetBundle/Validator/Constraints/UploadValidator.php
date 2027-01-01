@@ -71,8 +71,27 @@ final class UploadValidator extends ConstraintValidator
                 ->addViolation();
         }
 
-        $this->validateMimeType($asset->getRemoteMimeTypeFromHeader())
-            && $this->validateMimeType($asset->getRemoteMimeTypeFromMagicBytes());
+        $headerMimeType = $asset->getRemoteMimeTypeFromHeader();
+
+        if (!$headerMimeType) {
+            $this->validateMimeType('');
+
+            return;
+        }
+
+        $magicBytesMimeType = $asset->getRemoteMimeTypeFromMagicBytes();
+
+        if (!$magicBytesMimeType) {
+            $this->validateMimeType('');
+
+            return;
+        }
+
+        try {
+            $this->fileUploadValidator->checkRemoteMimeTypes($headerMimeType, $magicBytesMimeType, $this->getAllowedExtensions());
+        } catch (FileInvalidException $fileInvalidException) {
+            $this->addViolation($fileInvalidException);
+        }
     }
 
     private function parseExtension(?string $fileName): ?string
