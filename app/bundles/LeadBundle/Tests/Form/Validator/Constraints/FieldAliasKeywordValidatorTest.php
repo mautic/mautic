@@ -170,6 +170,24 @@ final class FieldAliasKeywordValidatorTest extends \PHPUnit\Framework\TestCase
         $this->validator->validate($field, new FieldAliasKeyword());
     }
 
+    public function testExistingFieldKeepsItsAlias(): void
+    {
+        $this->unitOfWorkMock
+            ->method('getOriginalEntityData')
+            ->willReturn(['alias' => 'old_alias']);
+
+        $field = new LeadField();
+        $field->setId(1);
+        $field->setObject('lead');
+        $field->setAlias('contact_id');
+
+        $this->executionContextMock->expects($this->never())->method('addViolation');
+
+        $this->validator->validate($field, new FieldAliasKeyword());
+
+        $this->assertSame('old_alias', $field->getAlias());
+    }
+
     public function testFailureReservedKeyWords(): void
     {
         $originalFields = [
