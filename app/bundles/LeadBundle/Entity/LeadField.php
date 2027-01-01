@@ -43,6 +43,9 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
     denormalizationContext: [
         'groups'                  => ['leadfield:write'],
         'swagger_definition_name' => 'Write',
+    ],
+    validationContext: [
+        'groups' => ['Default', 'leadfield:write'],
     ]
 )]
 class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInterface
@@ -332,6 +335,14 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
         ));
 
         $metadata->addConstraint(new LeadFieldMinimumLength());
+
+        $metadata->addPropertyConstraint('object', new Assert\Choice(choices: ['lead', 'company'], groups: ['leadfield:write']));
+
+        $metadata->addPropertyConstraint('charLengthLimit', new Assert\When(
+            expression: 'this.supportsLength()',
+            constraints: [new Assert\NotBlank(), new Assert\Range(min: 1, max: self::MAX_VARCHAR_LENGTH)],
+            groups: ['leadfield:write']
+        ));
     }
 
     /**
