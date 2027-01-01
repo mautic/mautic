@@ -20,6 +20,7 @@ use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mailer\Mailer;
@@ -63,6 +64,24 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
         $this->assertMatchesRegularExpression('/Email: Newsletter\s*\|\s*0\s*\|\s*2\s*\|/', $commandTester->getDisplay());
         $this->assertNotCountedAsSent($email);
         $this->assertPendingContactCount(2, $email);
+    }
+
+    public function testBroadcastEndsWithAnErrorUntilTheQueueIsBack(): void
+    {
+        $emails = [$this->createSegmentEmail(1), $this->createSegmentEmail(1)];
+
+        $commandTester = $this->testSymfonyCommand('mautic:broadcasts:send', ['--channel' => 'email']);
+
+        $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
+        $this->assertStringContainsString($this->translate('mautic.email.send.stopped.queue_unavailable'), $commandTester->getDisplay());
+        $this->assertSame(1, $this->queueCallCount, 'The second email is not tried.');
+
+        $this->setEmailQueue(2);
+        $commandTester = $this->testSymfonyCommand('mautic:broadcasts:send', ['--channel' => 'email']);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertPendingContactCount(0, $emails[0]);
+        $this->assertPendingContactCount(0, $emails[1]);
     }
 
     public function testBatchedBroadcastStops(): void
@@ -212,6 +231,49 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
             $this->assertSame($queuedContactCount, $sentEmail->getSentCount());
             $this->assertSame($queuedContactCount, $sentEmail->getVariantSentCount());
         }
+    }
+
+    /**
+     * The first contact got the email and the second one its variant, which wins because it was opened. The third contact waits for the winner.
+     */
+    public function testSendOfAWinnerEndsWithAnError(): void
+    {
+        $email   = $this->createSegmentEmail(3);
+        $variant = $this->createEmail('Newsletter with an offer');
+        $variant->setEmailType('list');
+        $variant->setLists($email->getLists()->toArray());
+        $email->addVariantChild($variant);
+        $variant->setVariantParent($email);
+        $email->setVariantSettings(['totalWeight' => 40, 'winnerCriteria' => 'email.openrate', 'sendWinnerDelay' => 1]);
+        $variant->setVariantSettings(['weight' => 20]);
+        $testStartDate = new \DateTime('-3 hours');
+        foreach ([1 => $email, 2 => $variant] as $contactNumber => $sentEmail) {
+            $sentEmail->setVariantStartDate($testStartDate);
+            $contact = $this->em->getRepository(Lead::class)->findOneBy(['email' => "contact{$contactNumber}@example.com"]);
+            $this->assertInstanceOf(Lead::class, $contact);
+            $this->em->persist($sentEmail);
+            $this->createStat($sentEmail, $contact, $testStartDate, $sentEmail === $variant);
+        }
+        $this->em->flush();
+        $this->em->clear();
+
+        $commandTester = $this->testSymfonyCommand('mautic:email:sendwinner');
+
+        $this->assertSame(Command::FAILURE, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertStringContainsString($this->translate('mautic.email.send.stopped.queue_unavailable'), $commandTester->getDisplay());
+        $this->assertSame(1, $this->queueCallCount);
+        $this->assertPendingContactCount(1, $this->em->find(Email::class, $variant->getId()));
+    }
+
+    private function createStat(Email $email, Lead $contact, \DateTime $dateSent, bool $isRead): void
+    {
+        $stat = new Stat();
+        $stat->setEmail($email);
+        $stat->setLead($contact);
+        $stat->setEmailAddress($contact->getEmail());
+        $stat->setDateSent($dateSent);
+        $stat->setIsRead($isRead);
+        $this->em->persist($stat);
     }
 
     /**
