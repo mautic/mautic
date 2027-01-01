@@ -378,19 +378,24 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         }
         $tokens = $this->dynamicContentHelper->findDwcTokens(implode(' ', $matches[0]), $lead);
 
-        // A failed outer name must not hide a later complete name. Resolve each
-        // ambiguous span longest-first, and cache failed as well as successful
-        // lookups. Rendering is deferred until that exact name is selected, so
-        // an inner alias cannot create an impression before its outer name wins.
-        $attempted = array_fill_keys($matches[0], true);
-        $resolve = function (string $token) use (&$attempted, &$tokens, $lead): bool {
-            if (!isset($attempted[$token])) {
-                $attempted[$token] = true;
-                $tokens += $this->dynamicContentHelper->findDwcTokens($token, $lead);
+        // A failed outer name must not hide a later complete name. Collect all
+        // ambiguous candidates first, then resolve them in one lookup. The
+        // matcher still runs longest-first in the second pass, but candidate
+        // discovery no longer performs one database lookup per slot boundary.
+        $candidates = [];
+        $collect = static function (string $token) use (&$candidates, $tokens): bool {
+            if (isset($tokens[$token])) {
+                return true;
             }
+            $candidates[$token] = true;
 
-            return isset($tokens[$token]);
+            return false;
         };
+        $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true, resolve: $collect);
+        if ([] !== $candidates) {
+            $tokens += $this->dynamicContentHelper->findDwcTokens(implode("\n", array_keys($candidates)), $lead);
+        }
+        $resolve = static fn (string $token): bool => isset($tokens[$token]);
         $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true, resolve: $resolve);
 
         return $tokens;

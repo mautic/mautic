@@ -1285,7 +1285,7 @@ HTML;
         $subscriber->decodeTokens($event);
     }
 
-    /** @return iterable<string, array{string, string}> */
+    /** @return iterable<string, array{string, string, string}> */
     public static function unfinishedMixedPrefixes(): iterable
     {
         yield 'recovered name keeps an internal percent closer' => ['%7Bdwc=broken&#123;prefix%7Bdwc=archive%7Dtail&#123;name%7D', '{dwc=broken{prefix', 'archive%7Dtail{name'];
