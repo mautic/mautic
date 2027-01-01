@@ -11,5 +11,6 @@ return [
         'messenger_retry_strategy_delay'       => 1000, // Delay in milliseconds between retries
         'messenger_retry_strategy_multiplier'  => 2.0, // Delay multiplier between retries  e.g. 1 second delay, 2 seconds, 4 seconds
         'messenger_retry_strategy_max_delay'   => 0, // maximum delay in milliseconds between retries
+        'messenger_retry_strategy_jitter'      => 0.1,
     ],
 ];
