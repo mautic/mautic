@@ -207,6 +207,26 @@ final class EmailModelFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals(10, $sentCount);
     }
 
+    public function testSendEmailToListsWithSendToDnc(): void
+    {
+        $contacts = $this->generateContacts(2);
+        $segment  = $this->createSegment();
+        $this->addContactsToSegment($contacts, $segment);
+        $email = $this->createEmail($segment);
+
+        $this->createDnc('email', $contacts[1], DoNotContact::UNSUBSCRIBED);
+        $this->em->flush();
+
+        [$sentCount] = $this->emailModel->sendEmailToLists($email, [$segment]);
+        $this->assertEquals(1, $sentCount, 'The do not contact contact should not be sent the email by default.');
+
+        $email->setSendToDnc(true);
+        $this->em->flush();
+
+        [$sentCount] = $this->emailModel->sendEmailToLists($email, [$segment]);
+        $this->assertEquals(1, $sentCount, 'The do not contact contact should be sent the email when sendToDnc is enabled.');
+    }
+
     public function testSendEmailToListsWithContinueSendingFalse(): void
     {
         $contacts = $this->generateContacts(5);

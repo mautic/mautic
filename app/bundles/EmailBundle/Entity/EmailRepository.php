@@ -205,7 +205,18 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
             $emailId = $emailIdOrOptions;
         }
 
-        // Do not include leads in the do not contact table
+        // Do not include leads in the do not contact table, unless this email
+        // is set to be sent to unsubscribed contacts (sendToDnc)
+        $sendToDncQb = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $sendToDncQb->select('1')
+            ->from(MAUTIC_TABLE_PREFIX.'emails', 'dnc_email')
+            ->where(
+                $sendToDncQb->expr()->and(
+                    $sendToDncQb->expr()->eq('dnc_email.id', (string) ((int) $emailId)),
+                    $sendToDncQb->expr()->eq('dnc_email.send_to_dnc', '1')
+                )
+            );
+
         $dncQb = $this->getEntityManager()->getConnection()->createQueryBuilder();
         $dncQb->select('dnc.lead_id')
             ->from(MAUTIC_TABLE_PREFIX.'lead_donotcontact', 'dnc')
@@ -214,7 +225,8 @@ class EmailRepository extends CommonRepository implements ResettableVariantsInte
                     $dncQb->expr()->eq('dnc.lead_id', 'l.id'),
                     $dncQb->expr()->eq('dnc.channel', $dncQb->expr()->literal('email'))
                 )
-            );
+            )
+            ->andWhere(sprintf('NOT EXISTS (%s)', $sendToDncQb->getSQL()));
 
         // Do not include contacts where the message is pending in the message queue
         $mqQb = $this->getEntityManager()->getConnection()->createQueryBuilder();
