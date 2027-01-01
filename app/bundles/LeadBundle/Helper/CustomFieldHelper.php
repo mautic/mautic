@@ -125,7 +125,15 @@ final class CustomFieldHelper
                 if ($parsed['warning_count'] > 0 || $parsed['error_count'] > 0) {
                     return null;
                 }
-                if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($parsed['relative'] ?? [], array_flip(['year', 'month', 'day', 'hour', 'minute', 'second'])))) {
+                $relative = $parsed['relative'] ?? [];
+                $hasRelativeCalendar = array_filter(array_intersect_key($relative, array_flip(['year', 'month', 'day'])));
+                $hasExplicitClock = (false !== $parsed['hour'] && ($parsed['hour'] || $parsed['minute'] || $parsed['second'] || $parsed['fraction']))
+                    || preg_match('/\b(?:midnight|noon)\b|(?<!\d)\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?!\d)/i', $value)
+                    || self::hasCompactMidnight($value);
+                if ($hasRelativeCalendar && !$hasExplicitClock) {
+                    return null;
+                }
+                if (!$parsed['is_localtime'] && false !== $parsed['hour'] && false !== $parsed['minute'] && !array_filter(array_intersect_key($relative, array_flip(['hour', 'minute', 'second'])))) {
                     // Calendar-relative components (including ISO week dates) do
                     // not shift a clock; genuine relative clock arithmetic still
                     // uses the fallback. A local clock has no instant to shift
