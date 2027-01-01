@@ -10,6 +10,7 @@ use Mautic\EmailBundle\Mailer\Transport\TokenTransportTrait;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Symfony\Component\Mime\Address;
 
 final class BatchTransport extends AbstractTransport implements TokenTransportInterface
 {
@@ -21,7 +22,7 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
     private array $transports = []; // @phpstan-ignore-line
 
     /**
-     * @var array<mixed, array<string, array<string, mixed[]>>>
+     * @var array<int, array<string, array<string, mixed>>>
      */
     private array $metadatas  = [];
 
@@ -39,6 +40,11 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
      * @var string[]
      */
     private array $replyToAddresses = [];
+
+    /**
+     * @var array<int, string[]>
+     */
+    private array $bccAddresses = [];
 
     private ?MauticMessage $message = null;
 
@@ -78,6 +84,7 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
         $this->fromAddresses[]    = !empty($message->getFrom()) ? $message->getFrom()[0]->getAddress() : null;
         $this->fromNames[]        = !empty($message->getFrom()) ? $message->getFrom()[0]->getName() : null;
         $this->replyToAddresses[] = !empty($message->getReplyTo()) ? $message->getReplyTo()[0]->getAddress() : null;
+        $this->bccAddresses[]     = array_map(fn (Address $address): string => $address->getAddress(), $message->getBcc());
         $this->message            = $message;
     }
 
@@ -87,7 +94,7 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
     }
 
     /**
-     * @return array<mixed, array<string, array<string, mixed[]>>>
+     * @return array<int, array<string, array<string, mixed>>>
      */
     public function getMetadatas(): array
     {
@@ -116,6 +123,14 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
     public function getReplyToAddresses(): array
     {
         return $this->replyToAddresses;
+    }
+
+    /**
+     * @return array<int, string[]>
+     */
+    public function getBccAddresses(): array
+    {
+        return $this->bccAddresses;
     }
 
     public function getMessage(): ?MauticMessage

@@ -512,6 +512,39 @@ final class MailHelperTest extends TestCase
         $this->assertSame(['Sender 1', 'Sender 2'], $transport->getFromNames());
     }
 
+    public function testQueuedAdvancedFromIsKeptAfterFlush(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithTransport($transport);
+
+        $email = new Email();
+        $email->setUseOwnerAsMailer(false);
+        $email->setSubject('Subject');
+        $email->setCustomHtml('content');
+
+        $mailer->setEmail($email);
+        $mailer->enableQueue();
+        $mailer->setFrom('{contactfield=other_email}', '{contactfield=other_name}');
+
+        $contacts = [
+            ['id' => 1, 'email' => 'contact1@somewhere.com', 'other_email' => 'sender1@somewhere.com', 'other_name' => 'Sender 1', 'owner_id' => 0],
+            ['id' => 2, 'email' => 'contact2@somewhere.com', 'other_email' => 'sender2@somewhere.com', 'other_name' => 'Sender 2', 'owner_id' => 0],
+        ];
+
+        // Flush after each contact, as SendEmailToContact does when a batch is full or an address repeats
+        foreach ($contacts as $contact) {
+            $mailer->addTo($contact['email']);
+            $mailer->setLead($contact);
+            $mailer->queue();
+            $mailer->flushQueue();
+        }
+
+        $this->assertSame(['sender1@somewhere.com', 'sender2@somewhere.com'], $transport->getFromAddresses());
+        $this->assertSame(['Sender 1', 'Sender 2'], $transport->getFromNames());
+    }
+
     public function testBatchIsEnabledWithBcTokenInterface(): void
     {
         $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);

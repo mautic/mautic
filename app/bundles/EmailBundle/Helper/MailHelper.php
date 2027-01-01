@@ -478,6 +478,8 @@ final class MailHelper
             $errors             = $this->errors;
             $errors['failures'] = [];
             $flushed            = false;
+            // Each batch sets its resolved from; restore the original (possibly tokenized) from for contacts queued later
+            $queueFrom          = clone $this->from;
 
             foreach ($this->metadata as $metadatum) {
                 // Whatever is in the message "to" should be ignored as we will send to the contacts grouped by from addresses
@@ -528,6 +530,7 @@ final class MailHelper
             }
 
             $this->errors = $errors;
+            $this->from   = $queueFrom;
 
             // Clear queued to recipients
             $this->queuedRecipients = [];
