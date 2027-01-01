@@ -190,18 +190,20 @@ final class CampaignController extends AbstractStandardFormController
         array $assetList,
         string $exportFileName,
     ): JsonResponse|BinaryFileResponse {
-        $filePath = $exportHelper->writeToZipFile($jsonOutput, $assetList, '');
-        if (!file_exists($filePath)) {
-            $this->logger->error('Export file could not be created', ['filePath' => $filePath]);
-            $this->addFlashMessage('mautic.campaign.error.export.file_not_found', ['%path%' => $filePath], FlashBag::LEVEL_ERROR);
+        try {
+            $filePath = $exportHelper->writeToZipFile($jsonOutput, $assetList, '');
+        } catch (\RuntimeException $exception) {
+            // The exception contains server paths, so it is only logged.
+            $this->logger->error('Export file could not be created', ['exception' => $exception]);
+            $this->addFlashMessage('mautic.campaign.error.export.file_not_created', [], FlashBag::LEVEL_ERROR);
 
             return new JsonResponse([
-                'error'   => $this->translator->trans('mautic.campaign.error.export.file_not_found', ['%path%' => $filePath], 'flashes'),
+                'error'   => $this->translator->trans('mautic.campaign.error.export.file_not_created', [], 'flashes'),
                 'flashes' => $this->getFlashContent(),
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        return $exportHelper->downloadAsZip($filePath, $exportFileName);
+        return $exportHelper->downloadAsZip($filePath, $exportFileName)->deleteFileAfterSend();
     }
 
     public function exportAction(ExportHelper $exportHelper, CampaignModel $campaignModel, int $objectId): JsonResponse|BinaryFileResponse|Response
@@ -387,7 +389,7 @@ final class CampaignController extends AbstractStandardFormController
         // banner and gallery images attached in the form.
         $filePath       = $shareService->buildShareZip($campaign, $data, $assetList, $metadata);
 
-        return $exportHelper->downloadAsZip($filePath, $exportFileName);
+        return $exportHelper->downloadAsZip($filePath, $exportFileName)->deleteFileAfterSend();
     }
 
     public function batchExportAction(Request $request, ExportHelper $exportHelper): JsonResponse|BinaryFileResponse|Response

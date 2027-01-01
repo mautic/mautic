@@ -22,6 +22,7 @@ use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -333,6 +334,8 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('application/zip', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('.zip', (string) $response->headers->get('Content-Disposition'));
+        $this->assertInstanceOf(BinaryFileResponse::class, $response);
+        $this->assertFileDoesNotExist($response->getFile()->getPathname());
     }
 
     public function testBatchExportAction(): void
@@ -354,6 +357,8 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
         $this->assertEquals('application/zip', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('.zip', (string) $response->headers->get('Content-Disposition'));
+        $this->assertInstanceOf(BinaryFileResponse::class, $response);
+        $this->assertFileDoesNotExist($response->getFile()->getPathname());
     }
 
     public function testExportActionAccessDenied(): void
@@ -388,7 +393,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
 
         // Mock the ExportHelper to simulate file creation failure
         $exportHelperMock = $this->createMock(ExportHelper::class);
-        $exportHelperMock->method('writeToZipFile')->willReturn('');
+        $exportHelperMock->method('writeToZipFile')->willThrowException(new \RuntimeException('Could not save "/server/path/export.zip".'));
 
         // Inject the mock into the container
         self::getContainer()->set(ExportHelper::class, $exportHelperMock);
@@ -407,7 +412,8 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $responseData = json_decode($responseContent, true);
 
         $this->assertArrayHasKey('error', $responseData);
-        $this->assertStringContainsString('Export file could not be created', (string) $responseData['error']);
+        $this->assertSame('Export file could not be created. See the Mautic logs for details.', $responseData['error']);
+        $this->assertStringNotContainsString('export.zip', (string) $responseContent);
 
         $this->assertArrayHasKey('flashes', $responseData);
     }
@@ -446,7 +452,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
 
         // Mock the ExportHelper to simulate file creation failure
         $exportHelperMock = $this->createMock(ExportHelper::class);
-        $exportHelperMock->method('writeToZipFile')->willReturn('/invalid/path/to/file.zip');
+        $exportHelperMock->method('writeToZipFile')->willThrowException(new \RuntimeException('Could not save "/server/path/export.zip".'));
 
         // Use the test container to replace the service with the mock
         self::getContainer()->set(ExportHelper::class, $exportHelperMock);
@@ -466,6 +472,7 @@ final class CampaignControllerTest extends MauticMysqlTestCase
         $responseData = json_decode($responseContent, true);
 
         $this->assertArrayHasKey('error', $responseData);
-        $this->assertStringContainsString('Export file could not be created', (string) $responseData['error']);
+        $this->assertSame('Export file could not be created. See the Mautic logs for details.', $responseData['error']);
+        $this->assertStringNotContainsString('export.zip', (string) $responseContent);
     }
 }

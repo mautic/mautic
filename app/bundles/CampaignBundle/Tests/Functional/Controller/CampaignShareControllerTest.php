@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\CoreBundle\Tests\Functional\UserEntityTrait;
 use Mautic\UserBundle\Entity\User;
 use Symfony\Component\DomCrawler\Field\FileFormField;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -116,6 +117,10 @@ final class CampaignShareControllerTest extends MauticMysqlTestCase
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('application/zip', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('.zip', (string) $response->headers->get('Content-Disposition'));
+
+        $this->assertInstanceOf(BinaryFileResponse::class, $response);
+        $this->assertSame(sys_get_temp_dir(), $response->getFile()->getPath(), 'The ZIP must not be in its own directory, because only the file is deleted.');
+        $this->assertFileDoesNotExist($response->getFile()->getPathname(), 'The ZIP must be deleted after the download.');
     }
 
     /**
@@ -154,8 +159,6 @@ final class CampaignShareControllerTest extends MauticMysqlTestCase
         } finally {
             @unlink($firstZipPath);
             @unlink($secondZipPath);
-            @rmdir(\dirname($firstZipPath));
-            @rmdir(\dirname($secondZipPath));
         }
     }
 
@@ -312,9 +315,8 @@ final class CampaignShareControllerTest extends MauticMysqlTestCase
             $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
             $this->assertSame('application/zip', $response->headers->get('Content-Type'));
 
-            ob_start();
-            $response->sendContent();
-            $zipContents = (string) ob_get_clean();
+            // The client has already sent the response, and the file is deleted after that.
+            $zipContents = $this->client->getInternalResponse()->getContent();
 
             $zipPath = tempnam(sys_get_temp_dir(), 'share_zip_');
             file_put_contents($zipPath, $zipContents);
@@ -380,9 +382,8 @@ final class CampaignShareControllerTest extends MauticMysqlTestCase
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('application/zip', $response->headers->get('Content-Type'));
 
-        ob_start();
-        $response->sendContent();
-        $zipContents = (string) ob_get_clean();
+        // The client has already sent the response, and the file is deleted after that.
+        $zipContents = $this->client->getInternalResponse()->getContent();
 
         $zipPath = tempnam(sys_get_temp_dir(), 'share_zip_');
         file_put_contents($zipPath, $zipContents);
