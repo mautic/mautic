@@ -7,6 +7,11 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\OptimisticLockException;
 use Doctrine\ORM\Tools\Pagination\Paginator;
+use Dom\Element;
+use Dom\HTMLDocument;
+use Dom\Node;
+use Dom\Text;
+use Dom\XPath;
 use Mautic\ApiBundle\Model\ApiEntityLockTrait;
 use Mautic\ApiBundle\Model\ApiLockAwareInterface;
 use Mautic\CacheBundle\Cache\CacheProviderInterface;
@@ -21,6 +26,7 @@ use Mautic\CoreBundle\Helper\Chart\LineChart;
 use Mautic\CoreBundle\Helper\Chart\PieChart;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
+use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
 use Mautic\CoreBundle\Helper\ThemeHelperInterface;
 use Mautic\CoreBundle\Helper\UserHelper;
@@ -45,6 +51,7 @@ use Mautic\EmailBundle\Event\EmailOpenEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Exception\EmailCouldNotBeSentException;
 use Mautic\EmailBundle\Exception\FailedToSendToContactException;
+use Mautic\EmailBundle\Form\Type\ConfigType;
 use Mautic\EmailBundle\Form\Type\EmailType;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
@@ -93,6 +100,21 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     use BuilderModelTrait;
     use FilterTrait;
     use ApiEntityLockTrait;
+
+    /**
+     * The HTML elements that browsers show in the line of text.
+     */
+    private const array INLINE_ELEMENTS = ['a', 'abbr', 'b', 'bdi', 'bdo', 'big', 'cite', 'code', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'mark', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'tt', 'u', 'var'];
+
+    /**
+     * The values of the CSS display property that show an element in the line of text.
+     */
+    private const array INLINE_DISPLAY_VALUES = ['inline', 'inline-block', 'inline-flex', 'inline-grid', 'inline-table', '-webkit-inline-box', '-webkit-inline-flex', 'contents', 'initial', 'math', 'revert', 'revert-layer', 'ruby', 'ruby-text', 'unset'];
+
+    /**
+     * The other values that browsers know. They split the text before the element from the text after it.
+     */
+    private const array BLOCK_DISPLAY_VALUES = ['block', 'flex', 'flow', 'flow-root', 'grid', 'inherit', 'list-item', 'none', 'table', 'table-caption', 'table-cell', 'table-column', 'table-column-group', 'table-footer-group', 'table-header-group', 'table-row', 'table-row-group', '-webkit-box', '-webkit-flex'];
 
     public static function getName(): string
     {
@@ -1517,6 +1539,121 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
 
         return $singleEmail ? $success : $failedContacts;
+    }
+
+    /**
+     * Tells whether the email has a stored plain text that no longer fits the body, because the body was edited before the send.
+     */
+    public function isPlainTextOutdated(Email $storedEmail, string $body): bool
+    {
+        if (!$storedEmail->getPlainText()) {
+            return false;
+        }
+
+        $storedBody = (string) $storedEmail->getCustomHtml();
+        if ($this->coreParametersHelper->get(ConfigType::MINIFY_EMAIL_HTML)) {
+            $storedBody = InputHelper::minifyHTML($storedBody);
+        }
+
+        return $this->getComparableHtml($storedBody) !== $this->getComparableHtml($body);
+    }
+
+    /**
+     * Returns the HTML without the white space in its texts, because the editor can remove the part of it that a reader does not see. The texts of the pre elements and of those with such a style, which are shown as they are written, and the words of the HTML are returned beside it. They change with the white space that a reader sees.
+     *
+     * @return array{string, string[], string[]}
+     */
+    private function getComparableHtml(string $html): array
+    {
+        $html     = str_replace("\r", '', $html);
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
+        $preTexts = array_map(static fn (Element $preElement): string => (string) $preElement->textContent, iterator_to_array($document->querySelectorAll('pre, [style*="white-space:pre" i], [style*="white-space: pre" i]')));
+        $words    = preg_split('/\s+/', $this->getVisibleText($document), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return [$this->getHtmlWithoutTextSpaces(InputHelper::minifyHTML($html)), $preTexts, $words];
+    }
+
+    /**
+     * Returns the HTML without the white space in its texts. The white space in the attributes stays.
+     */
+    private function getHtmlWithoutTextSpaces(string $html): string
+    {
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
+
+        foreach (new XPath($document)->query('//text()') as $text) {
+            $text->textContent = preg_replace('/\s+/', '', (string) $text->textContent);
+        }
+
+        return $document->saveHtml();
+    }
+
+    /**
+     * Returns the text of a node of the HTML. An inline element does not split a word, unless its style shows it as a block. Every other element does.
+     */
+    private function getVisibleText(Node $node): string
+    {
+        if ($node instanceof Text) {
+            return $node->data;
+        }
+
+        $text = '';
+        foreach ($node->childNodes as $childNode) {
+            $text .= $this->getVisibleText($childNode);
+        }
+
+        if (!$node instanceof Element) {
+            return $text;
+        }
+
+        $isInLine = in_array($node->localName, self::INLINE_ELEMENTS, true) && !$this->isShownAsBlock($node->getAttribute('style') ?? '');
+
+        return $isInLine ? $text : " {$text} ";
+    }
+
+    /**
+     * Checks whether the style attribute of an inline element shows it as a block. A browser uses the last display declaration with a value that it knows, but an important declaration wins over the others.
+     */
+    private function isShownAsBlock(string $style): bool
+    {
+        $styleWithoutTexts    = (string) preg_replace_callback('#/\*.*?\*/|"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'#s', static fn (array $match): string => str_starts_with($match[0], '/*') ? ' ' : '?', $style);
+        $styleWithoutBrackets = (string) preg_replace('/[({\[](?:[^(){}\[\]]|(?R))*[)}\]]/', '?', $styleWithoutTexts);
+        preg_match_all('/(?:^|;)\s*display\s*:\s*([\w-]+(?:\s+[\w-]+)*)\s*(!\s*important)?\s*(?=;|$)/i', $styleWithoutBrackets, $declarations, PREG_SET_ORDER);
+
+        $usedKeywords         = ['inline'];
+        $isUsedValueImportant = false;
+
+        foreach ($declarations as $declaration) {
+            $keywords    = preg_split('/\s+/', strtolower($declaration[1])) ?: [];
+            $isImportant = isset($declaration[2]);
+
+            if ($this->isKnownDisplayValue($keywords) && ($isImportant || !$isUsedValueImportant)) {
+                $usedKeywords         = $keywords;
+                $isUsedValueImportant = $isImportant;
+            }
+        }
+
+        return 1 === count($usedKeywords) ? !in_array($usedKeywords[0], self::INLINE_DISPLAY_VALUES, true) : !in_array('inline', $usedKeywords, true);
+    }
+
+    /**
+     * Checks whether browsers know a value of the CSS display property. They ignore a declaration with any other value.
+     *
+     * A value of several keywords has at most one of each kind, in any order: block or inline, the layout inside the element, and list-item, which only goes with two of the layouts.
+     *
+     * @param string[] $keywords
+     */
+    private function isKnownDisplayValue(array $keywords): bool
+    {
+        if (1 === count($keywords)) {
+            return in_array($keywords[0], [...self::INLINE_DISPLAY_VALUES, ...self::BLOCK_DISPLAY_VALUES], true);
+        }
+
+        $outerKeywords  = array_intersect($keywords, ['block', 'inline']);
+        $listKeywords   = array_intersect($keywords, ['list-item']);
+        $layoutKeywords = array_intersect($keywords, [] === $listKeywords ? ['flex', 'flow', 'flow-root', 'grid', 'math', 'ruby', 'table'] : ['flow', 'flow-root']);
+
+        return max(count($outerKeywords), count($listKeywords), count($layoutKeywords)) < 2
+            && count($outerKeywords) + count($listKeywords) + count($layoutKeywords) === count($keywords);
     }
 
     /**

@@ -1036,6 +1036,84 @@ final class EmailModelTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideLinkAttributes(): iterable
+    {
+        yield 'no style' => ['', false];
+        yield 'block' => ['style="color: red; display: block"', true];
+        yield 'block, in upper case and single quotes' => ["STYLE='DISPLAY:BLOCK'", true];
+        yield 'block, without quotes' => ['style=display:block', true];
+        yield 'block, then inline' => ['style="display: block; display: inline"', false];
+        yield 'block, then the default' => ['style="display: block; display: initial"', false];
+        yield 'block, then an unknown value' => ['style="display: block; display: made-up"', true];
+        yield 'block, then inline with an unknown keyword' => ['style="display: block; display: inline made-up"', true];
+        yield 'block with an unknown keyword' => ['style="display: block made-up"', false];
+        yield 'block with a quoted text' => ['style="display: block \'text\'"', false];
+        yield 'block with two layouts' => ['style="display: block flex grid"', false];
+        yield 'important block, then inline' => ['style="display: block !important; display: inline"', true];
+        yield 'important inline, then block' => ['style="display: inline !important; display: block"', false];
+        yield 'inline as the second keyword' => ['style="display: flow inline"', false];
+        yield 'block as the second keyword' => ['style="display: ruby block"', true];
+        yield 'a list item in the line' => ['style="display: list-item inline flow-root"', false];
+        yield 'a list item with a layout that it cannot have' => ['style="display: list-item flex"', false];
+        yield 'block in a comment' => ['style="/* display: block; */ color: red"', false];
+        yield 'block in a quoted text' => ['style="display: inline; --note: \';display: block;\'"', false];
+        yield 'block in an address' => ['style="background: url(image;display:block;)"', false];
+        yield 'block in nested brackets' => ['style="--note: {(a) ;display: block;}"', false];
+        yield 'block after an attribute with a greater than sign' => ['title="a > b" style="display: block"', true];
+        yield 'block in another attribute' => ['style="color: red" title="display: block"', false];
+        yield 'block in an attribute with a similar name' => ['data-style="display: block"', false];
+        yield 'a style as the text of another attribute' => ['title=" style=display:block"', false];
+        yield 'block in a second style attribute' => ['style="display: inline" style="display: block"', false];
+    }
+
+    /**
+     * A space at the edge of a link splits a word only when the link is shown in the line. A link shown as a block is apart already.
+     */
+    #[DataProvider('provideLinkAttributes')]
+    public function testASpaceAtTheEdgeOfALinkOnlySplitsAWordInTheLine(string $attributes, bool $isShownAsBlock): void
+    {
+        $email = new Email();
+        $email->setCustomHtml("<p>some<a {$attributes}>thing</a></p>");
+        $email->setPlainText('Stored plain text');
+
+        $isOutdated = $this->emailModel->isPlainTextOutdated($email, "<p>some<a {$attributes}> thing</a></p>");
+
+        $this->assertSame(!$isShownAsBlock, $isOutdated);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function provideEditedBodies(): iterable
+    {
+        yield 'the same body' => ['<p>Text</p>', '<p>Text</p>', false];
+        yield 'no line breaks between the tags' => ["<div>\n  <p>Text</p>\n</div>", '<div><p>Text</p></div>', false];
+        yield 'no line breaks beside an attribute with a greater than sign' => ["<div>\n  <p title=\"a > b\">\n    Text\n  </p>\n</div>", '<div><p title="a > b">Text</p></div>', false];
+        yield 'another address of a link' => ['<a href="https://example.com/a">Text</a>', '<a href="https://example.com/b">Text</a>', true];
+        yield 'a space removed from an attribute' => ['<img alt="Big sale">', '<img alt="Bigsale">', true];
+        yield 'another element' => ['<p><b>Text</b></p>', '<p><i>Text</i></p>', true];
+        yield 'a line break changed in a pre element' => ["<pre>One\nTwo</pre>", '<pre>One Two</pre>', true];
+        yield 'a space added where the style shows it' => ['<p style="white-space:pre">One Two</p>', '<p style="white-space:pre">One  Two</p>', true];
+        yield 'a line break changed where the style shows it' => ["<p style=\"color:red;White-Space: Pre-Line\">One\nTwo</p>", '<p style="color:red;White-Space: Pre-Line">One Two</p>', true];
+        yield 'no line breaks where the style does not show them' => ["<p style=\"white-space:nowrap\">\n  Text\n</p>", '<p style="white-space:nowrap">Text</p>', false];
+    }
+
+    /**
+     * The stored plain text no longer fits after every edit that a reader can see.
+     */
+    #[DataProvider('provideEditedBodies')]
+    public function testAnEditThatAReaderSeesMakesThePlainTextOutdated(string $storedBody, string $editedBody, bool $isOutdated): void
+    {
+        $email = new Email();
+        $email->setCustomHtml($storedBody);
+        $email->setPlainText('Stored plain text');
+
+        $this->assertSame($isOutdated, $this->emailModel->isPlainTextOutdated($email, $editedBody));
+    }
+
+    /**
      * @return iterable<int, bool[]>
      */
     public static function dataStatRecordExistance(): iterable
