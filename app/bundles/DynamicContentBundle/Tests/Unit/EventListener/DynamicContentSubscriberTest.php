@@ -1277,9 +1277,16 @@ HTML;
         $dwc->setSlotName($slotName);
         $dwc->setIsCampaignBased(false);
         $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
-            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'findDwcTokensBySlotNames'])->getMock();
         $helper->method('getDwcsBySlotName')->willReturnCallback(static fn (string $name): array => $slotName === $name ? [$dwc] : []);
         $helper->expects($this->once())->method('getDynamicContentSlotForLead')->with($slotName)->willReturn('https://example.com/real');
+        $helper->method('findDwcTokensBySlotNames')->willReturnCallback(static function (array $slotNames) use ($slotName): array {
+            if (!in_array($slotName, $slotNames, true)) {
+                return [];
+            }
+
+            return ['{dwc='.$slotName.'}' => ['content' => 'https://example.com/real', 'filters' => []]];
+        });
         $subscriber = new DynamicContentSubscriber(
             $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
             $this->formTokenHelper, $this->focusTokenHelper, $this->createStub(AuditLogModel::class),
@@ -1381,9 +1388,14 @@ HTML;
             if (1 === ++$calls) {
                 return [];
             }
-            ini_set('pcre.backtrack_limit', '1');
 
             return ['{dwc=one}' => ['content' => 'https://example.invalid/one', 'filters' => []]];
+        });
+        $this->dynamicContentHelper->method('findDwcTokensBySlotNames')->willReturnCallback(static function () use (&$calls): array {
+            ++$calls;
+            ini_set('pcre.backtrack_limit', '1');
+
+            return [];
         });
         $event = $this->createMock(PageDisplayEvent::class);
         $event->method('getLead')->willReturn(new Lead());

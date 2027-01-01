@@ -41,12 +41,14 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
         $this->mockModel           = $this->createMock(DynamicContentModel::class);
         $this->mockDispatcher      = $this->createMock(EventDispatcher::class);
         $this->leadModel           = $this->createMock(LeadModel::class);
+        /** @var DynamicContentRepository $repository */
+        $repository = (new \ReflectionClass(DynamicContentRepository::class))->newInstanceWithoutConstructor();
         $this->helper              = new DynamicContentHelper(
             $this->mockModel,
             $this->createStub(RealTimeExecutioner::class),
             $this->mockDispatcher,
             $this->leadModel,
-            $this->createStub(DynamicContentRepository::class),
+            $repository,
         );
     }
 

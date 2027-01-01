@@ -396,10 +396,19 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
             $slotNames = array_map(static fn (string $token): string => substr($token, strlen('{dwc='), -1), array_keys($candidates));
             $tokens += $this->dynamicContentHelper->findDwcTokensBySlotNames($slotNames, $lead);
         }
-        $resolve = static fn (string $token): bool => isset($tokens[$token]);
+        $selectedTokens = [];
+        $resolve = static function (string $token) use (&$selectedTokens, $tokens): bool {
+            if (!isset($tokens[$token])) {
+                return false;
+            }
+
+            $selectedTokens[$token] = true;
+
+            return true;
+        };
         $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true, resolve: $resolve);
 
-        return $tokens;
+        return array_intersect_key($tokens, $selectedTokens);
     }
 
     /**
