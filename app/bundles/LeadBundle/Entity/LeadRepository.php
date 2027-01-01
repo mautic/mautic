@@ -1506,17 +1506,24 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             return;
         }
 
+        $this->preSaveEntity($entity);
+
         $isFlushWritingPoints = $this->doesFlushWritePoints($entity);
         if ($isFlushWritingPoints && $entity->getPointChanges()) {
             $entity->setPoints((int) round($entity->getPoints()));
         }
 
-        $isStored = $entity->getId() && $this->getEntityManager()->contains($entity);
+        $entityManager = $this->getEntityManager();
+        $isStored      = $entity->getId() && $entityManager->contains($entity);
         if ($isStored && ($isFlushWritingPoints || $entity->getPointChanges() || $this->hasUnsavedPointsHistory($entity))) {
             $this->saveInOneTransaction($entity);
         } else {
-            $this->saveEntityWithCustomFields($entity);
+            $entityManager->persist($entity);
+            $entityManager->flush();
+            $this->saveCustomFields($entity);
         }
+
+        $this->postSaveEntity($entity);
     }
 
     /**
