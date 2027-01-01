@@ -22,7 +22,7 @@
     {% if image.src is defined and image.src is not empty %}
         {% set containImage = image.fit|default('cover') == 'contain' %}
         <div class="card__image-wrapper d-flex{% if type in ['static', 'default'] %} ratio ratio-4x3{% elseif type == 'logo' and containImage %} px-16 pt-16{% endif %}">
-            <img class="image__img{% if containImage %} object-fit-contain{% if type != 'logo' %} p-32{% endif %}{% endif %}" src="{{ asset(image.src)|e('html_attr') }}" alt="{{ image.alt|default('')|trans|e('html_attr') }}">
+            <img class="image__img{% if containImage %} object-fit-contain{% if type != 'logo' %} p-32{% endif %}{% endif %}" src="{{ asset(image.src)|e('html_attr') }}" alt="{{ image.alt|default('')|trans|e('html_attr') }}"{% if image.loading is defined %} loading="{{ image.loading|e('html_attr') }}"{% endif %}{% if image.referrerPolicy is defined %} referrerpolicy="{{ image.referrerPolicy|e('html_attr') }}"{% endif %}>
         </div>
     {% endif %}
 {% endset %}
@@ -36,14 +36,14 @@
 {% set common_heading_content %}
     {% if heading is defined %}
         <div class="card__heading-wrapper">
-            <h3 class="card-heading text-break {% if type == 'feature--large' %}type-fluid-heading-04{% else %}type-heading-0{{ type == 'link' ? '2' : '3' }}{% endif %} {% if type in ['default', 'feature--large'] %}mb-32{% elseif type not in ['pictogram', 'link'] %}mb-64{% endif %}">{{ heading|trans }}</h3>
+            <h3 class="card-heading text-break {% if type == 'feature--large' %}type-fluid-heading-04{% else %}type-heading-0{{ type == 'link' ? '2' : '3' }}{% endif %} {% if type in ['default', 'feature--large'] %}mb-32{% elseif type not in ['pictogram', 'link'] %}mb-64{% endif %}">{{ translateHeading ?? true ? heading|trans : heading }}</h3>
         </div>
     {% endif %}
 {% endset %}
 
 {% set common_copy_content %}
     {% if copy|default('') is not empty %}
-        <div class="card__copy type-body-02 pe-32 mb-32 {% if type == 'pictogram' %}mt-32{% endif %}">{{ copy|trans }}</div>
+        <div class="card__copy type-body-02 pe-32 mb-32 {% if type == 'pictogram' %}mt-32{% endif %}">{{ translateCopy ?? true ? copy|trans : copy }}</div>
     {% endif %}
 {% endset %}
 

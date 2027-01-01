@@ -22,7 +22,7 @@
         font-weight: 400;
         line-height: 1.28572;
         cursor: pointer;
-        transition: background-color var(--easing-standard-productive) var(--duration-productive), outline-color var(--easing-standard-productive) var(--duration-productive);
+        transition: background-color var(--easing-standard-productive) var(--duration-productive);
         text-align: unset;
         
         &:hover { background: var(--layer-hover); }
