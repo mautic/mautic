@@ -60,6 +60,13 @@ final class RejectedRequestTest extends MauticMysqlTestCase
         yield 'answer to a changed stage in a format that is not supported' => [Request::METHOD_PATCH, ['CONTENT_TYPE' => 'application/merge-patch+json', 'HTTP_ACCEPT' => 'image/png'], Response::HTTP_NOT_ACCEPTABLE, $acceptMessage];
     }
 
+    public function testAnswerNamesOnlyTheFormatOfTheAddress(): void
+    {
+        $error = $this->getErrorOfRequest(Request::METHOD_GET, '/api/v2/stages.json', ['HTTP_ACCEPT' => 'application/ld+json'], '', Response::HTTP_NOT_ACCEPTABLE);
+
+        $this->assertSame('The format in the Accept header is not supported. Supported formats: application/json', $error['message']);
+    }
+
     private function createStage(): Stage
     {
         $stage = new Stage();
