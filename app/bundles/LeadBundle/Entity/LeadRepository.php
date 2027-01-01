@@ -722,17 +722,23 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
-     * Checks if the database has a foreign key from a column to the contacts table.
+     * Checks if the database has a foreign key from a column to the ID of the contacts.
+     *
+     * A key with more columns does not count, because it allows the ID of a deleted contact when another column of the row is NULL.
      */
     private function hasContactForeignKey(string $tableName, string $columnName): bool
     {
         return (bool) $this->getEntityManager()->getConnection()->createQueryBuilder()
-            ->select('COUNT(*)')
+            ->select('1')
             ->from('information_schema.KEY_COLUMN_USAGE')
             ->where('TABLE_SCHEMA = DATABASE()')
             ->andWhere('TABLE_NAME = :tableName')
-            ->andWhere('COLUMN_NAME = :columnName')
+            ->andWhere('REFERENCED_TABLE_SCHEMA = DATABASE()')
             ->andWhere('REFERENCED_TABLE_NAME = :contactsTableName')
+            ->groupBy('CONSTRAINT_NAME')
+            ->having('COUNT(*) = 1')
+            ->andHaving('MAX(COLUMN_NAME) = :columnName')
+            ->andHaving("MAX(REFERENCED_COLUMN_NAME) = 'id'")
             ->setParameter('tableName', $tableName)
             ->setParameter('columnName', $columnName)
             ->setParameter('contactsTableName', MAUTIC_TABLE_PREFIX.'leads')
