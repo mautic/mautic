@@ -17,6 +17,7 @@ use Mautic\CoreBundle\Entity\CacheInvalidateInterface;
 use Mautic\CoreBundle\Entity\FormEntity;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
+use Mautic\LeadBundle\ApiPlatform\LeadFieldProcessor;
 use Mautic\LeadBundle\Field\DTO\CustomFieldObject;
 use Mautic\LeadBundle\Form\Validator\Constraints\FieldAliasKeyword;
 use Mautic\LeadBundle\Validator\LeadFieldMinimumLength;
@@ -29,10 +30,10 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('lead:leads:viewown')"),
-        new Post(security: "is_granted('lead:leads:create')"),
+        new Post(security: "is_granted('lead:leads:create')", processor: LeadFieldProcessor::class),
         new Get(security: "is_granted('lead:leads:viewown', object)"),
-        new Put(security: "is_granted('lead:leads:editown', object)"),
-        new Patch(security: "is_granted('lead:leads:editother', object)"),
+        new Put(security: "is_granted('lead:leads:editown', object)", processor: LeadFieldProcessor::class),
+        new Patch(security: "is_granted('lead:leads:editother', object)", processor: LeadFieldProcessor::class),
         new Delete(security: "is_granted('lead:leads:deleteown', object)"),
     ],
     normalizationContext: [
@@ -42,6 +43,9 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
     denormalizationContext: [
         'groups'                  => ['leadfield:write'],
         'swagger_definition_name' => 'Write',
+    ],
+    validationContext: [
+        'groups' => ['Default', 'leadfield:write'],
     ]
 )]
 class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInterface
@@ -331,6 +335,15 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
         ));
 
         $metadata->addConstraint(new LeadFieldMinimumLength());
+
+        $metadata->addPropertyConstraint('object', new Assert\NotNull(groups: ['leadfield:write']));
+        $metadata->addPropertyConstraint('object', new Assert\Choice(choices: ['lead', 'company'], groups: ['leadfield:write']));
+
+        $metadata->addPropertyConstraint('charLengthLimit', new Assert\When(
+            expression: 'this.supportsLength()',
+            constraints: [new Assert\NotBlank(), new Assert\Range(min: 1, max: self::MAX_VARCHAR_LENGTH)],
+            groups: ['leadfield:write']
+        ));
     }
 
     /**

@@ -34,6 +34,10 @@ return function (ContainerConfigurator $configurator): void {
     $services->load('Mautic\\LeadBundle\\', '../')
         ->exclude('../{'.implode(',', array_merge(MauticCoreExtension::DEFAULT_EXCLUDES, $excludes)).'}');
 
+    $services->set(Mautic\LeadBundle\ApiPlatform\LeadFieldProcessor::class)
+        ->arg('$persistProcessor', service('api_platform.doctrine.orm.state.persist_processor'))
+        ->tag('api_platform.state_processor');
+
     $services->load('Mautic\\LeadBundle\\Entity\\', '../Entity/*Repository.php')
         ->tag(Doctrine\Bundle\DoctrineBundle\DependencyInjection\Compiler\ServiceRepositoryCompilerPass::REPOSITORY_SERVICE_TAG);
     $services->set('mautic.lead.serializer.subscriber', Mautic\LeadBundle\EventListener\SerializerSubscriber::class)->tag('jms_serializer.event_subscriber', ['event' => JMS\Serializer\EventDispatcher\Events::POST_SERIALIZE]);
