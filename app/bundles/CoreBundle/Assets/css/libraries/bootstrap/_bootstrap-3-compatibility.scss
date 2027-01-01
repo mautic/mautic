@@ -4136,7 +4136,7 @@ button.btn-close {
 .hide {
   display: none !important;
 }
-.show {
+.show:where(:not(.offcanvas)) {
   display: block !important;
 }
 .invisible {
