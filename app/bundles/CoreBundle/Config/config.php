@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Controller\LockController;
 use Mautic\CoreBundle\IpLookup\ExtremeIpLookup;
 use Mautic\CoreBundle\IpLookup\GeobytesLookup;
 use Mautic\CoreBundle\IpLookup\GeoipsLookup;
+use Mautic\CoreBundle\IpLookup\InternetDataLookup;
 use Mautic\CoreBundle\IpLookup\IP2LocationAPILookup;
 use Mautic\CoreBundle\IpLookup\IP2LocationBinLookup;
 use Mautic\CoreBundle\IpLookup\IpinfodbLookup;
@@ -163,6 +164,10 @@ return [
         'ip2loctionapi' => [
             'display_name' => 'IP2Location Web Service',
             'class'        => IP2LocationAPILookup::class,
+        ],
+        'internetdata' => [
+            'display_name' => 'InternetData',
+            'class'        => InternetDataLookup::class,
         ],
     ],
 

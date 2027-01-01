@@ -552,6 +552,20 @@ final class AjaxControllerTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString('_token', $content['html']);
     }
 
+    public function testGetIpLookupFormTranslatesTheAttribution(): void
+    {
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/ajax?action=getIpLookupForm&service=internetdata');
+        $response = $this->client->getResponse();
+        $this->assertTrue($response->isOk());
+
+        $content = \json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        $attribution = $this->getService(TranslatorInterface::class)->trans('mautic.core.ip_lookup.internetdata.attribution');
+        $this->assertNotSame('mautic.core.ip_lookup.internetdata.attribution', $attribution);
+        $this->assertSame($attribution, $content['attribution']);
+    }
+
     private function loginOtherUser(string $name): void
     {
         $this->client->request(Request::METHOD_GET, '/s/logout');

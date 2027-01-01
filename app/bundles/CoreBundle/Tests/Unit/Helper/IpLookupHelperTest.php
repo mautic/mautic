@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace Mautic\CoreBundle\Tests\Unit\Helper;
 
 use DeviceDetector\DeviceDetector;
+use GuzzleHttp\Client;
+use GuzzleHttp\Psr7\Response;
+use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Entity\IpAddressRepository;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\IpLookupHelper;
+use Mautic\CoreBundle\IpLookup\AbstractLookup;
+use Mautic\CoreBundle\IpLookup\InternetDataLookup;
+use Mautic\CoreBundle\IpLookup\IpstackLookup;
 use Mautic\LeadBundle\Tracker\Factory\DeviceDetectorFactory\DeviceDetectorFactoryInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -526,7 +532,42 @@ final class IpLookupHelperTest extends TestCase
         $this->assertFalse($helper->isVisitorUntracked());
     }
 
-    private function getIpHelper(?Request $request = null, ?CoreParametersHelper $mockCoreParametersHelper = null, ?IpAddressRepository $mockRepository = null): IpLookupHelper
+    /**
+     * @param class-string<InternetDataLookup|IpstackLookup> $service
+     * @param array<string, string>                          $savedDetails
+     */
+    #[DataProvider('savedDetails')]
+    public function testSavedAddressIsLookedUpAgainOnlyWithoutSufficientDetails(string $service, array $savedDetails, ?string $answer, string $country, string $city): void
+    {
+        $ipAddress = new IpAddress('8.8.8.8');
+        $ipAddress->setIpDetails($savedDetails);
+
+        $repository = $this->createMock(IpAddressRepository::class);
+        $repository->method('__call')->willReturn($ipAddress);
+
+        $client = $this->createMock(Client::class);
+        $client->expects(null === $answer ? $this->never() : $this->once())
+            ->method('get')
+            ->willReturn(new Response(200, [], (string) $answer));
+
+        $details = $this->getIpHelper(null, null, $repository, new $service('mockApiKey', client: $client))->getIpAddress('8.8.8.8')->getIpDetails();
+
+        $this->assertSame($country, $details['country']);
+        $this->assertSame($city, $details['city']);
+    }
+
+    /**
+     * @return iterable<string, array{class-string<InternetDataLookup|IpstackLookup>, array<string, string>, ?string, string, string}>
+     */
+    public static function savedDetails(): iterable
+    {
+        yield 'a country is enough for InternetData' => [InternetDataLookup::class, ['country' => 'United States', 'city' => ''], null, 'United States', ''];
+        yield 'nothing saved is looked up' => [InternetDataLookup::class, ['country' => '', 'city' => ''], '{"location":{"country_name":"Austria","city":"Vienna"}}', 'Austria', 'Vienna'];
+        yield 'other services still want a city' => [IpstackLookup::class, ['country' => 'United States', 'city' => ''], '{"country_name":"United States","city":"Mountain View"}', 'United States', 'Mountain View'];
+        yield 'a city is enough for them' => [IpstackLookup::class, ['country' => 'United States', 'city' => 'Mountain View'], null, 'United States', 'Mountain View'];
+    }
+
+    private function getIpHelper(?Request $request = null, ?CoreParametersHelper $mockCoreParametersHelper = null, ?IpAddressRepository $mockRepository = null, ?AbstractLookup $ipLookup = null): IpLookupHelper
     {
         $requestStack = new RequestStack();
 
@@ -554,7 +595,7 @@ final class IpLookupHelperTest extends TestCase
                 fn (): MockObject => $this->deviceDetector
             );
 
-        $helper = new IpLookupHelper($requestStack, $mockRepository, $mockCoreParametersHelper, $this->deviceDetectorFactory);
+        $helper = new IpLookupHelper($requestStack, $mockRepository, $mockCoreParametersHelper, $this->deviceDetectorFactory, $ipLookup);
         $helper->reset();
 
         return $helper;

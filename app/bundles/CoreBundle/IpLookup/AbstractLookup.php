@@ -36,7 +36,7 @@ abstract class AbstractLookup
     protected $ip;
 
     /**
-     * Return attribution HTML displayed in the configuration UI.
+     * Return attribution HTML displayed in the configuration UI, or the translation key that holds it.
      *
      * @return string
      */
@@ -88,6 +88,16 @@ abstract class AbstractLookup
             'timezone'     => $this->timezone,
             'extra'        => $this->extra,
         ];
+    }
+
+    /**
+     * Whether the details saved from an earlier lookup are enough to not look the same address up again.
+     *
+     * @param array<string, mixed> $details
+     */
+    public function hasSufficientDetails(array $details): bool
+    {
+        return !empty($details['city']);
     }
 
     protected function shouldPerformLookup(): bool

@@ -148,19 +148,16 @@ final class IpLookupHelper
 
             $this->setDoNotTrackList($ipAddress, $ip);
 
-            $details = $ipAddress->getIpDetails();
-            if ($ipAddress->isTrackable() && !$isIpAnonymizationEnabled && empty($details['city'])) {
-                // Get the IP lookup service
+            if (
+                $this->ipLookup
+                && $ipAddress->isTrackable()
+                && !$isIpAnonymizationEnabled
+                && !$this->ipLookup->hasSufficientDetails($ipAddress->getIpDetails() ?? [])
+            ) {
+                $ipAddress->setIpDetails($this->getIpDetails($ip));
 
-                // Fetch the data
-                if ($this->ipLookup) {
-                    $details = $this->getIpDetails($ip);
-
-                    $ipAddress->setIpDetails($details);
-
-                    // Save new details
-                    $saveIp = true;
-                }
+                // Save new details
+                $saveIp = true;
             }
 
             if ($saveIp) {
