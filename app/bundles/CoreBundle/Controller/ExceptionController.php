@@ -3,6 +3,7 @@
 namespace Mautic\CoreBundle\Controller;
 
 use Mautic\ApiBundle\Helper\RequestHelper;
+use Mautic\CoreBundle\EventListener\ExceptionListener;
 use Mautic\CoreBundle\Helper\ThemeHelper;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -18,7 +19,8 @@ final class ExceptionController extends CommonController
         $class          = $exception->getClass();
         $currentContent = $this->getAndCleanOutputBuffering((int) $request->headers->get('X-Php-Ob-Level', -1));
         $layout         = 'prod' == MAUTIC_ENV ? 'Error' : 'Exception';
-        $code           = $exception->getStatusCode();
+        $apiStatusCode  = $request->attributes->get(ExceptionListener::API_STATUS_CODE);
+        $code           = $apiStatusCode ?? $exception->getStatusCode();
 
         // All valid status codes are within the range of 100 to 599, inclusive
         // @see https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes
@@ -36,6 +38,8 @@ final class ExceptionController extends CommonController
             $allowRealMessage =
                 'dev' === MAUTIC_ENV
                 || str_contains($class, 'UnexpectedValueException')
+                || Response::HTTP_BAD_REQUEST === $apiStatusCode
+                || $this->isUnreadableBody($exception)
                 || str_contains($class, 'NotFoundHttpException')
                 || str_contains($class, 'AccessDeniedHttpException');
 
@@ -121,5 +125,14 @@ final class ExceptionController extends CommonController
         Response::closeOutputBuffers($startObLevel + 1, true);
 
         return ob_get_clean();
+    }
+
+    /**
+     * Tells whether the body listener of FOSRest could not read the request body. Its message is meant for the client.
+     */
+    private function isUnreadableBody(FlattenException $exception): bool
+    {
+        return str_contains($exception->getClass(), 'BadRequestHttpException')
+            && in_array($exception->getMessage(), ['Invalid json message received', 'Invalid xml message received'], true);
     }
 }

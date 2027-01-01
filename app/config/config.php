@@ -471,8 +471,7 @@ $container->loadFromExtension('api_platform', [
     ],
     'exception_to_status' => [
         'Symfony\Component\Serializer\Exception\ExceptionInterface'       => 400,
-        'ApiPlatform\Exception\InvalidArgumentException'                  => Symfony\Component\HttpFoundation\Response::HTTP_BAD_REQUEST,
-        'ApiPlatform\Validator\Exception\ValidationException'             => 400,
+        'ApiPlatform\Metadata\Exception\InvalidArgumentException'         => Symfony\Component\HttpFoundation\Response::HTTP_BAD_REQUEST,
         'Doctrine\ORM\OptimisticLockException'                            => 409,
         'Symfony\Component\Security\Core\Exception\AccessDeniedException' => 403,
     ],
