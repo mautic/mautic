@@ -2,6 +2,7 @@
 
 namespace Mautic\DynamicContentBundle\Entity;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\Serializer;
@@ -13,6 +14,27 @@ use Mautic\ProjectBundle\Entity\ProjectRepositoryTrait;
 final class DynamicContentRepository extends CommonRepository
 {
     use ProjectRepositoryTrait;
+
+    /**
+     * @param list<string> $slotNames
+     *
+     * @return list<DynamicContent>
+     */
+    public function getEntitiesBySlotNames(array $slotNames): array
+    {
+        if ([] === $slotNames) {
+            return [];
+        }
+
+        $query = $this->createQueryBuilder('e')
+            ->where('e.slotName IN (:slotNames)')
+            ->setParameter('slotNames', array_values(array_unique($slotNames)), ArrayParameterType::STRING);
+
+        /** @var list<DynamicContent> $entities */
+        $entities = $query->getQuery()->getResult();
+
+        return $entities;
+    }
 
     /**
      * Get a list of entities.

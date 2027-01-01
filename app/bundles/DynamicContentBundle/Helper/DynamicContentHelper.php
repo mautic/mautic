@@ -152,6 +152,32 @@ class DynamicContentHelper
     }
 
     /**
+     * Resolve a set of slot names with one database query.
+     *
+     * @param list<string> $slotNames
+     * @param Lead|null    $lead
+     *
+     * @return array<string, array{content: string, filters: mixed}>
+     */
+    public function findDwcTokensBySlotNames(array $slotNames, ?Lead $lead): array
+    {
+        $tokens = [];
+
+        /** @var DynamicContent $dwc */
+        foreach ($this->dynamicContentModel->getRepository()->getEntitiesBySlotNames($slotNames) as $dwc) {
+            if ($dwc->getIsCampaignBased()) {
+                continue;
+            }
+
+            $token = '{dwc='.$dwc->getSlotName().'}';
+            $tokens[$token]['content'] = $lead ? $this->getDynamicContentSlotForLead($dwc->getSlotName(), $lead) : '';
+            $tokens[$token]['filters'] = $dwc->getFilters();
+        }
+
+        return $tokens;
+    }
+
+    /**
      * @param string       $slot
      * @param Lead|mixed[] $lead
      *

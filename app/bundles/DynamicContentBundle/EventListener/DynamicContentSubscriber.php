@@ -393,7 +393,8 @@ final class DynamicContentSubscriber implements EventSubscriberInterface
         };
         $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true, resolve: $collect);
         if ([] !== $candidates) {
-            $tokens += $this->dynamicContentHelper->findDwcTokens(implode("\n", array_keys($candidates)), $lead);
+            $slotNames = array_map(static fn (string $token): string => substr($token, strlen('{dwc='), -1), array_keys($candidates));
+            $tokens += $this->dynamicContentHelper->findDwcTokensBySlotNames($slotNames, $lead);
         }
         $resolve = static fn (string $token): bool => isset($tokens[$token]);
         $this->getTokenDiscoveryContent($content, recoverEncodedOpeners: true, resolvedTokens: array_keys($tokens), escapedOpeners: $escapedOpeners, recoverMixedOpeners: true, resolve: $resolve);

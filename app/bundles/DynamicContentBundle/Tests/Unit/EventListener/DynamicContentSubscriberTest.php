@@ -1219,7 +1219,7 @@ HTML;
         $contents = [$outer => 'OUTER', 'inner' => 'INNER', 'last' => 'LAST'];
         $rendered = [];
         $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
-            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'findDwcTokensBySlotNames'])->getMock();
         $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name) use ($contents): array {
             if (!isset($contents[$name])) {
                 return [];
@@ -1234,6 +1234,17 @@ HTML;
             $rendered[] = $name;
 
             return $contents[$name];
+        });
+        $helper->method('findDwcTokensBySlotNames')->willReturnCallback(static function (array $slotNames) use ($contents, &$rendered): array {
+            $tokens = [];
+            foreach ($slotNames as $name) {
+                if (isset($contents[$name])) {
+                    $rendered[] = $name;
+                    $tokens['{dwc='.$name.'}'] = ['content' => $contents[$name], 'filters' => []];
+                }
+            }
+
+            return $tokens;
         });
         $subscriber = new DynamicContentSubscriber(
             $this->trackableModel, $this->pageTokenHelper, $this->assetTokenHelper,
@@ -1285,7 +1296,7 @@ HTML;
         $subscriber->decodeTokens($event);
     }
 
-    /** @return iterable<string, array{string, string, string}> */
+    /** @return iterable<string, array{string, string}|array{string, string, string}> */
     public static function unfinishedMixedPrefixes(): iterable
     {
         yield 'recovered name keeps an internal percent closer' => ['%7Bdwc=broken&#123;prefix%7Bdwc=archive%7Dtail&#123;name%7D', '{dwc=broken{prefix', 'archive%7Dtail{name'];
