@@ -463,12 +463,12 @@ abstract class AbstractPermissions
                 'create'      => 32,
                 'deleteown'   => 64,
                 'deleteother' => 128,
-                'full'        => 1024,
             ];
             if ($includePublish) {
                 $this->permissions[$p]['publishown']   = 256;
                 $this->permissions[$p]['publishother'] = 512;
             }
+            $this->permissions[$p]['full'] = 1024;
         }
     }
 
@@ -491,13 +491,14 @@ abstract class AbstractPermissions
             'mautic.core.permissions.create'      => 'create',
             'mautic.core.permissions.deleteown'   => 'deleteown',
             'mautic.core.permissions.deleteother' => 'deleteother',
-            'mautic.core.permissions.full'        => 'full',
         ];
 
         if ($includePublish) {
             $choices['mautic.core.permissions.publishown']   = 'publishown';
             $choices['mautic.core.permissions.publishother'] = 'publishother';
         }
+
+        $choices['mautic.core.permissions.full'] = 'full';
 
         $builder->add(
             "{$bundle}:{$level}",
