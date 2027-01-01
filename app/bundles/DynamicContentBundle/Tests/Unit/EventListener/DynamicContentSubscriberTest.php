@@ -1189,7 +1189,7 @@ HTML;
     {
         $rendered = [];
         $helper = $this->getMockBuilder(DynamicContentHelper::class)->disableOriginalConstructor()
-            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead'])->getMock();
+            ->onlyMethods(['getDwcsBySlotName', 'getDynamicContentSlotForLead', 'findDwcTokensBySlotNames'])->getMock();
         $helper->method('getDwcsBySlotName')->willReturnCallback(static function (string $name): array {
             if (!in_array($name, ['first%7Dtail{brace', 'second'], true)) {
                 return [];
