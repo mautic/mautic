@@ -6,6 +6,7 @@ use Mautic\CampaignBundle\Executioner\RealTimeExecutioner;
 use Mautic\CoreBundle\Event\TokenReplacementEvent;
 use Mautic\DynamicContentBundle\DynamicContentEvents;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
+use Mautic\DynamicContentBundle\Entity\DynamicContentRepository;
 use Mautic\DynamicContentBundle\Event\ContactFiltersEvaluateEvent;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
 use Mautic\EmailBundle\EventListener\MatchFilterForLeadTrait;
@@ -33,6 +34,7 @@ class DynamicContentHelper
         protected RealTimeExecutioner $realTimeExecutioner,
         protected EventDispatcherInterface $dispatcher,
         protected LeadModel $leadModel,
+        private readonly DynamicContentRepository $dynamicContentRepository,
     ) {
     }
 
@@ -155,8 +157,6 @@ class DynamicContentHelper
      * Resolve a set of slot names with one database query.
      *
      * @param list<string> $slotNames
-     * @param Lead|null    $lead
-     *
      * @return array<string, array{content: string, filters: mixed}>
      */
     public function findDwcTokensBySlotNames(array $slotNames, ?Lead $lead): array
@@ -164,7 +164,7 @@ class DynamicContentHelper
         $tokens = [];
 
         /** @var DynamicContent $dwc */
-        foreach ($this->dynamicContentModel->getRepository()->getEntitiesBySlotNames($slotNames) as $dwc) {
+        foreach ($this->dynamicContentRepository->getEntitiesBySlotNames($slotNames) as $dwc) {
             if ($dwc->getIsCampaignBased()) {
                 continue;
             }

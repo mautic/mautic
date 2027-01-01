@@ -8,6 +8,7 @@ use Mautic\CampaignBundle\Executioner\RealTimeExecutioner;
 use Mautic\CoreBundle\Event\TokenReplacementEvent;
 use Mautic\DynamicContentBundle\DynamicContentEvents;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
+use Mautic\DynamicContentBundle\Entity\DynamicContentRepository;
 use Mautic\DynamicContentBundle\Event\ContactFiltersEvaluateEvent;
 use Mautic\DynamicContentBundle\Helper\DynamicContentHelper;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
@@ -33,6 +34,11 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
      */
     private MockObject $leadModel;
 
+    /**
+     * @var MockObject&DynamicContentRepository
+     */
+    private MockObject $dynamicContentRepository;
+
     private DynamicContentHelper $helper;
 
     protected function setUp(): void
@@ -40,11 +46,13 @@ final class DynamicContentHelperTest extends \PHPUnit\Framework\TestCase
         $this->mockModel           = $this->createMock(DynamicContentModel::class);
         $this->mockDispatcher      = $this->createMock(EventDispatcher::class);
         $this->leadModel           = $this->createMock(LeadModel::class);
+        $this->dynamicContentRepository = $this->createMock(DynamicContentRepository::class);
         $this->helper              = new DynamicContentHelper(
             $this->mockModel,
             $this->createStub(RealTimeExecutioner::class),
             $this->mockDispatcher,
             $this->leadModel,
+            $this->dynamicContentRepository,
         );
     }
 
