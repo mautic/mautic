@@ -15,6 +15,7 @@ use Mautic\EmailBundle\Controller\EmailController;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\MergeRecord;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Bridge\Doctrine\DataCollector\DoctrineDataCollector;
@@ -133,6 +134,31 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertTotal(3, $crawler);
         $this->assertCount(1, $this->getContactStatements(), 'Only the contacts of the page are read.');
+    }
+
+    /**
+     * A plugin can use a table without a foreign key to the contacts. The merge records have none for the merged contact, so one of them still
+     * has the ID of a deleted contact.
+     */
+    public function testDeletedContactsAreNotCountedWithoutAForeignKey(): void
+    {
+        $contact       = $this->createLead('John', '', 'john@contact.email');
+        $mergedContact = $this->createLead('Alex', '', 'alex@contact.email');
+        $this->em->flush();
+        foreach ([$mergedContact->getId(), $mergedContact->getId() + 1000] as $mergedContactId) {
+            $mergeRecord = new MergeRecord();
+            $mergeRecord->setContact($contact);
+            $mergeRecord->setMergedId($mergedContactId);
+            $mergeRecord->setName('Merged contact');
+            $mergeRecord->setDateAdded();
+            $this->em->persist($mergeRecord);
+        }
+        $this->em->flush();
+
+        $crawler = $this->requestContactsGrid($contact->getId(), 'contact_merge_records', 'contact_id', 'merged_id');
+
+        $this->assertTotal(1, $crawler);
+        $this->assertSame([$mergedContact->getId()], $this->getContactIds($crawler));
     }
 
     public function testNoContactsAreReadWhenTheCountIsZero(): void
