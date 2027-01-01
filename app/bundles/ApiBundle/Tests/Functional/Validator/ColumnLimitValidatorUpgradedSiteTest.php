@@ -33,18 +33,21 @@ final class ColumnLimitValidatorUpgradedSiteTest extends MauticMysqlTestCase
     {
         $name = str_repeat('a', 255);
 
-        $this->createStage($name);
+        $this->createStage($name, 1);
         $this->assertResponseStatusCodeSame(Response::HTTP_CREATED);
 
-        $this->createStage($name.'a');
+        $this->createStage($name.'a', 2);
         $this->assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
 
         $this->assertSame(1, $this->em->getRepository(Stage::class)->count(['name' => $name]));
     }
 
-    private function createStage(string $name): void
+    /**
+     * Two stages with the same weight are rejected too, so each one needs its own.
+     */
+    private function createStage(string $name, int $weight): void
     {
-        $this->client->request(Request::METHOD_POST, '/api/v2/stages', [], [], ['CONTENT_TYPE' => 'application/ld+json'], json_encode(['name' => $name], JSON_THROW_ON_ERROR));
+        $this->client->request(Request::METHOD_POST, '/api/v2/stages', [], [], ['CONTENT_TYPE' => 'application/ld+json'], json_encode(['name' => $name, 'weight' => $weight], JSON_THROW_ON_ERROR));
     }
 
     private function setNameColumnLength(int $length): void
