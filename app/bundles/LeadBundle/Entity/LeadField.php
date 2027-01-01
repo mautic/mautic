@@ -336,6 +336,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
 
         $metadata->addConstraint(new LeadFieldMinimumLength());
 
+        $metadata->addPropertyConstraint('object', new Assert\NotNull(groups: ['leadfield:write']));
         $metadata->addPropertyConstraint('object', new Assert\Choice(choices: ['lead', 'company'], groups: ['leadfield:write']));
 
         $metadata->addPropertyConstraint('charLengthLimit', new Assert\When(
