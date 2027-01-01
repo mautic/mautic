@@ -162,11 +162,12 @@ final class EmailContactGridTest extends MauticMysqlTestCase
     }
 
     /**
-     * A plugin can show contacts without a join table.
+     * A plugin can show contacts without a join table. The list then has all contacts, also the ones without the email.
      */
     public function testContactsWithoutJoinTableAreCountedAndSorted(): void
     {
         [$email, $contactOne, $contactTwo] = $this->setupData();
+        $contactWithoutEmail               = $this->createLead('Ada', '', 'ada@contact.email');
         $this->em->flush();
         self::getContainer()->get(EventDispatcherInterface::class)->addListener(KernelEvents::CONTROLLER, static function (ControllerEvent $event): void {
             $controller = is_array($event->getController()) ? $event->getController()[0] : null;
@@ -183,8 +184,8 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $crawler = $this->client->request(Request::METHOD_GET, "/s/emails/view/{$email->getId()}/contact/1");
 
         $this->assertResponseIsSuccessful();
-        $this->assertSame('2 items', $this->getTotal($crawler));
-        $this->assertSame([$contactTwo->getId(), $contactOne->getId()], $this->getContactIds($crawler), 'The newest contact comes first.');
+        $this->assertSame('3 items', $this->getTotal($crawler));
+        $this->assertSame([$contactWithoutEmail->getId(), $contactTwo->getId(), $contactOne->getId()], $this->getContactIds($crawler), 'The newest contact comes first.');
     }
 
     public function testSearchCountsOnlyTheContactsItFinds(): void
