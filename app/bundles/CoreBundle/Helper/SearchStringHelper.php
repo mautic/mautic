@@ -332,7 +332,7 @@ final class SearchStringHelper
             // A URL-like literal can end in a quoted fragment. The quote is
             // syntax for the outer parser, but it must not prevent a supported
             // URL scheme such as subject:// from retaining its field scope.
-            if (preg_match('/^[!+]{0,2}[a-z][a-z0-9+.-]*:\/\//i', $string)) {
+            if ($parseTermSyntax && preg_match('/^[!+]{0,2}[a-z][a-z0-9+.-]*:\/\//i', $string)) {
                 $filters->{$baseName}[$keyCount]->urlLikeLiteral = true;
             }
 

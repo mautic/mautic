@@ -96,9 +96,10 @@ final class CommonRepositoryTest extends \PHPUnit\Framework\TestCase
     public function testOrOnlySearchCallsOverrideOnceWithTheWholeGroup(bool $dbal): void
     {
         $repository = $this->getMockBuilder(CommonRepository::class)
-            ->disableOriginalConstructor()->onlyMethods(['parseSearchFilters'])->getMock();
+            ->disableOriginalConstructor()->onlyMethods(['parseSearchFilters', 'isSupportedSearchCommand'])->getMock();
+        $repository->method('isSupportedSearchCommand')->willReturn(false);
         $repository->expects($this->once())->method('parseSearchFilters')
-            ->willReturnCallback(function ($filters, $qb, $expressions, array &$parameters): void {
+            ->willReturnCallback(function (\Countable|iterable $filters, $qb, $expressions, array &$parameters): void {
                 $this->assertSame(['alpha', 'beta', 'gamma'], array_map(static fn (object $f): string => $f->string, $filters));
                 $expressions->add('e.alpha = 1');
                 $expressions->add('e.beta = 1');
