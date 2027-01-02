@@ -3,7 +3,9 @@
 namespace Mautic\PointBundle\Form\Type;
 
 use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
+use Mautic\CoreBundle\Form\Extension\ColumnLimitExtension;
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
+use Mautic\PointBundle\Entity\TriggerEvent;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
@@ -105,6 +107,7 @@ final class TriggerEventType extends AbstractType
     {
         $resolver->setDefaults(['settings' => false]);
         $resolver->setRequired(['settings']);
+        $resolver->setDefault(ColumnLimitExtension::ENTITY_OPTION, TriggerEvent::class);
     }
 
     public function getBlockPrefix(): string
