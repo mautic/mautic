@@ -972,19 +972,38 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         yield 'PUT' => [Request::METHOD_PUT, '/api/forms/%d/edit'];
     }
 
-    public function testBatchEditSavesTheOtherFormsWhenAnActionIsNotFound(): void
+    /**
+     * @param array<string, mixed> $rejectedAction
+     */
+    #[DataProvider('provideRejectedActions')]
+    public function testBatchEditSavesTheOtherFormsWhenAnActionIsRejected(array $rejectedAction, int $expectedStatusCode): void
     {
         $form      = $this->createFormWithAction();
         $otherForm = $this->createFormWithAction();
 
         $this->client->request(Request::METHOD_PATCH, '/api/forms/batch/edit', [
-            ['id' => $form['id'], 'actions' => [['id' => self::UNKNOWN_ID] + self::POINTS_ACTION]],
+            ['id' => $form['id'], 'actions' => [['id' => $form['actions'][0]['id'], 'name' => 'New action name'], $rejectedAction]],
             ['id' => $otherForm['id'], 'name' => 'New name'],
         ]);
 
-        $this->assertSame([Response::HTTP_NOT_FOUND, Response::HTTP_OK], $this->getResponseData()['statusCodes']);
-        $this->em->clear();
+        $this->assertResponseIsSuccessful();
+        $this->assertSame([$expectedStatusCode, Response::HTTP_OK], $this->getResponseData()['statusCodes']);
+        $this->assertSame([self::POINTS_ACTION['name']], $this->getActionNames($form['id']));
         $this->assertSame('New name', self::getContainer()->get(FormRepository::class)->find($otherForm['id'])?->getName());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, int}>
+     */
+    public static function provideRejectedActions(): iterable
+    {
+        yield 'unknown action' => [['id' => self::UNKNOWN_ID] + self::POINTS_ACTION, Response::HTTP_NOT_FOUND];
+        yield 'action without a type' => [['name' => 'Action without a type'], Response::HTTP_BAD_REQUEST];
+        yield 'invalid action' => [[
+            'name'       => 'Post results to another form',
+            'type'       => 'form.repost',
+            'properties' => ['post_url' => 'https://example.com', 'failure_email' => 'not an address'],
+        ], Response::HTTP_BAD_REQUEST];
     }
 
     public function testPatchOfAnActionNeedsNoType(): void
