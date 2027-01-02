@@ -351,6 +351,66 @@ final class MailHelperTest extends TestCase
         $this->assertEquals('contact3@somewhere.com', $mailer->message->getTo()[0]->getAddress());
     }
 
+    public function testSplitQueueBySenderSendsOneMessagePerFlush(): void
+    {
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithQueuedContacts($transport);
+        $senders   = [];
+        $this->assertSame('owner1@owner.com|owner 1', $mailer->getLastQueuedSender());
+
+        foreach ($mailer->splitQueueBySender() as $sender) {
+            $senders[] = $sender;
+            $mailer->flushQueue([]);
+
+            $this->assertCount(count($senders), $transport->getMetadatas());
+        }
+
+        $this->assertSame(['owner1@owner.com|owner 1', 'nobody@nowhere.com|No Body', 'owner2@owner.com|owner 2'], $senders);
+        $this->assertSame([['contact1@somewhere.com', 'contact4@somewhere.com'], ['contact2@somewhere.com'], ['contact3@somewhere.com']], array_map(array_keys(...), $transport->getMetadatas()));
+        $this->assertSame([], $mailer->metadata);
+    }
+
+    public function testSplitQueueBySenderKeepsTheContactsThatAreLeft(): void
+    {
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithQueuedContacts($transport);
+
+        foreach ($mailer->splitQueueBySender() as $sender) {
+            $mailer->flushQueue([]);
+            break;
+        }
+
+        $this->assertCount(1, $transport->getMetadatas());
+
+        $mailer->flushQueue([]);
+
+        $this->assertSame([['contact1@somewhere.com', 'contact4@somewhere.com'], ['contact2@somewhere.com'], ['contact3@somewhere.com']], array_map(array_keys(...), $transport->getMetadatas()));
+    }
+
+    private function createMailHelperWithQueuedContacts(BatchTransport $transport): MailHelper
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $this->contactRepository->method('getLeadOwner')
+            ->willReturnCallback(static fn (int $ownerId): array => ['email' => "owner{$ownerId}@owner.com", 'first_name' => "owner {$ownerId}", 'last_name' => null, 'signature' => '']);
+
+        $email = new Email();
+        $email->setUseOwnerAsMailer(true);
+        $email->setSubject('Subject');
+        $email->setCustomHtml('content');
+
+        $mailer = $this->createMailHelperWithTransport($transport);
+        $mailer->setEmail($email);
+        $mailer->enableQueue();
+
+        foreach ($this->contacts as $contact) {
+            $mailer->addTo($contact['email']);
+            $mailer->setLead($contact);
+            $mailer->queue();
+        }
+
+        return $mailer;
+    }
+
     public function testQueuedOwnerAsMailerHonorsEmailReplyToOverride(): void
     {
         $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);

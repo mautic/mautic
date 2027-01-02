@@ -54,13 +54,12 @@ class SendEmailToContact
     {
         // Flushes the batch in case of using API mailers
         if ($this->emailEntityId) {
-            $this->mailer->flushQueue();
-            if ($sendFailures = $this->mailer->getErrors()) {
-                // Check to see if failed recipients were stored by the transport
-                if (!empty($sendFailures['failures'])) {
-                    $this->processSendFailures($sendFailures);
-                }
+            foreach ($this->mailer->splitQueueBySender() as $sender) {
+                $this->statHelper->saveQueuedStats($sender);
+                $this->flushMailerQueue([]);
             }
+
+            $this->flushMailerQueue(['To', 'Cc', 'Bcc']);
         }
 
         if ($resetMailer) {
@@ -68,6 +67,23 @@ class SendEmailToContact
         }
 
         return $this;
+    }
+
+    /**
+     * Every sender's message needs the Bcc address, so only the last flush, of an empty queue, clears the recipients.
+     *
+     * @param string[] $resetEmailTypes
+     */
+    private function flushMailerQueue(array $resetEmailTypes): void
+    {
+        $this->mailer->flushQueue($resetEmailTypes);
+        if ($sendFailures = $this->mailer->getErrors()) {
+            // Check to see if failed recipients were stored by the transport
+            if (!empty($sendFailures['failures'])) {
+                $this->processSendFailures($sendFailures);
+                $this->statHelper->deletePending();
+            }
+        }
     }
 
     /**
@@ -229,6 +245,7 @@ class SendEmailToContact
             $stat = $this->statHelper->getStat($this->contact['email']);
             $this->downEmailSentCount($stat->getEmailId());
             $this->statHelper->markForDeletion($stat);
+            $this->statHelper->deletePending();
         } catch (StatNotFoundException) {
         }
 
@@ -285,6 +302,9 @@ class SendEmailToContact
         }
     }
 
+    /**
+     * The stat of a contact in a batch is saved right before the batch is sent.
+     */
     protected function createContactStatEntry($email): void
     {
         ++$this->statBatchCounter;
@@ -293,7 +313,11 @@ class SendEmailToContact
 
         // Store it in the statEntities array so that the stat can be deleted if the transport fails the
         // send for whatever reason after flushing the queue
-        $this->statHelper->storeStat($stat, $email);
+        if ($this->mailer->inTokenizationMode()) {
+            $this->statHelper->queueStat($stat, $email, $this->mailer->getLastQueuedSender());
+        } else {
+            $this->statHelper->storeStat($stat, $email);
+        }
 
         $this->upEmailSentCount($stat->getEmail()->getId());
     }
@@ -324,7 +348,6 @@ class SendEmailToContact
         [$queued, $queueErrors] = $this->mailer->queue(true, MailHelper::QUEUE_RETURN_ERRORS);
 
         if ($queued) {
-            // Create stat first to ensure it is available for emails sent immediately
             $this->createContactStatEntry($this->contact['email']);
         }
 
