@@ -10,6 +10,7 @@ use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\MonitoredEmail\Exception\BounceNotFound;
 use Mautic\EmailBundle\MonitoredEmail\Message;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\BouncedEmail;
+use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Definition\Type;
 use Mautic\EmailBundle\MonitoredEmail\Processor\Bounce\Parser;
 use Mautic\EmailBundle\MonitoredEmail\Search\ContactFinder;
 use Mautic\LeadBundle\Model\DoNotContact;
@@ -83,6 +84,14 @@ class Bounce implements ProcessorInterface
                 // We know the email ID so set it to append to the the DNC record
                 $channel = ['email' => $stat->getEmail()->getId()];
             }
+        }
+
+        // A custom transport may return a hard bounce without setting the final flag
+        $isPermanent = $bounce->isFinal() || Type::HARD === $bounce->getType();
+
+        if (!$isPermanent && !$stat?->isFailed()) {
+            // A soft bounce is only recorded, until it has been repeated often enough to count as a failure
+            return true;
         }
 
         $comments = $this->translator->trans('mautic.email.bounce.reason.'.$bounce->getRuleCategory());
