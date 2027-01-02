@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\CampaignBundle\Model;
 
+use Doctrine\DBAL\Exception as DBALException;
+use Doctrine\ORM\OptimisticLockException;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Entity\Summary;
@@ -35,13 +37,9 @@ class SummaryModel extends AbstractCommonModel
 
     /**
      * Collapse Event Log entities into insert/update queries for the campaign summary.
-     *
-     * @throws \Doctrine\DBAL\Exception
      */
     public function updateSummary(iterable $logs): void
     {
-        $now = new \DateTime();
-
         /** @var LeadEventLog $log */
         foreach ($logs as $log) {
             if (!$log->getDateTriggered()) {
@@ -50,21 +48,22 @@ class SummaryModel extends AbstractCommonModel
                 continue;
             }
 
-            $timestamp = $log->getDateTriggered()->getTimestamp();
-            $timestamp -= ($timestamp % 3600);
-            $dateFrom = $now->setTimestamp($timestamp);
-            $dateTo   = (clone $dateFrom)->modify('+1 hour -1 second');
+            $campaign = $log->getCampaign();
+            $event    = $log->getEvent();
+            $hour     = $this->getHour($log->getDateTriggered());
+            $this->queueHour($campaign->getId(), $event->getId(), $hour);
 
-            $campaign  = $log->getCampaign();
-            $event     = $log->getEvent();
-            $key       = $campaign->getId().'.'.$event->getId().'.'.$timestamp;
-
-            $this->logData[$key] = [
-                'campaignId' => $campaign->getId(),
-                'eventId'    => $event->getId(),
-                'dateFrom'   => clone $dateFrom,
-                'dateTo'     => clone $dateTo,
-            ];
+            // A scheduled log leaves the hour it was created in when it is executed, and its event when that is redirected.
+            // It may have been the last log there.
+            $previousEvent = $log->getPreviousEvent() ?? $event;
+            $previousHour  = $this->getHour($log->getPreviousDateTriggered() ?? $log->getDateTriggered());
+            if ($previousEvent !== $event) {
+                $this->queueHour($previousEvent->getCampaign()->getId(), $previousEvent->getId(), $previousHour, true);
+            }
+            if ($previousHour !== $hour) {
+                // This includes a redirected log, which may have been saved with its new event before it was executed.
+                $this->queueHour($campaign->getId(), $event->getId(), $previousHour, true);
+            }
         }
 
         if (count($this->logData) >= 100) {
@@ -85,7 +84,7 @@ class SummaryModel extends AbstractCommonModel
     /**
      * Summarize all of history.
      *
-     * @throws \Doctrine\DBAL\Exception
+     * @throws DBALException
      */
     public function summarize(OutputInterface $output, int $hoursPerBatch = 1, ?int $maxHours = null, bool $rebuild = false): void
     {
@@ -149,23 +148,48 @@ class SummaryModel extends AbstractCommonModel
     }
 
     /**
-     * @throws \Doctrine\DBAL\Exception
+     * Update the summaries of the affected hours. The events have already been executed, so a failure is only logged
+     * and must not replace their result or stop their children. The hours that are left are kept for the next update.
      */
     public function persistSummaries(): void
     {
-        if (!$this->logData) {
-            return;
-        }
+        try {
+            foreach ($this->logData as $key => $log) {
+                $this->summaryRepository->summarize($log['dateFrom'], $log['dateTo'], $log['campaignId'], $log['eventId']);
+                if ($log['mayBeEmpty']) {
+                    $this->summaryRepository->deleteWithoutLogs($log['dateFrom'], $log['dateTo'], $log['campaignId'], $log['eventId']);
+                }
 
-        foreach ($this->logData as $log) {
-            $dateFrom   = $log['dateFrom'];
-            $dateTo     = $log['dateTo'];
-            $campaignId = $log['campaignId'];
-            $eventId    = $log['eventId'];
-            $this->summaryRepository->summarize($dateFrom, $dateTo, $campaignId, $eventId);
+                unset($this->logData[$key]);
+            }
+        } catch (DBALException|OptimisticLockException $exception) {
+            try {
+                $this->logger->error('CAMPAIGN: Could not update the campaign summary: '.$exception->getMessage());
+            } catch (\Throwable) {
+                // Not being able to write to the log must not stop the events either
+            }
         }
+    }
 
-        $this->logData = [];
+    private function queueHour(int $campaignId, int $eventId, int $timestamp, bool $mayBeEmpty = false): void
+    {
+        $dateFrom = (new \DateTime())->setTimestamp($timestamp);
+        $key      = $campaignId.'.'.$eventId.'.'.$timestamp;
+
+        $this->logData[$key] = [
+            'campaignId' => $campaignId,
+            'eventId'    => $eventId,
+            'dateFrom'   => $dateFrom,
+            'dateTo'     => (clone $dateFrom)->modify('+1 hour -1 second'),
+            'mayBeEmpty' => $mayBeEmpty || ($this->logData[$key]['mayBeEmpty'] ?? false),
+        ];
+    }
+
+    private function getHour(\DateTimeInterface $dateTime): int
+    {
+        $timestamp = $dateTime->getTimestamp();
+
+        return $timestamp - ($timestamp % 3600);
     }
 
     private function outputProcessTime(\DateTime $startedAt, OutputInterface $output): void

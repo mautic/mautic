@@ -433,9 +433,13 @@ class EventExecutioner
     }
 
     /**
-     * @throws \Doctrine\DBAL\Exception
-     * @throws \Doctrine\ORM\OptimisticLockException
+     * @param LeadEventLog[] $logs
      */
+    public function updateSummary(array $logs): void
+    {
+        $this->eventLogger->updateSummary($logs);
+    }
+
     public function persistSummaries(): void
     {
         $this->eventLogger->getSummaryModel()->persistSummaries();

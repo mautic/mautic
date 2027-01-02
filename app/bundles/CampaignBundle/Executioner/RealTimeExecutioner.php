@@ -81,26 +81,30 @@ class RealTimeExecutioner
             return $this->responses;
         }
 
-        /** @var Event $event */
-        foreach ($this->events as $event) {
-            $event = $this->redirectionHelper->handleEventRedirection($event, null, null);
+        try {
+            /** @var Event $event */
+            foreach ($this->events as $event) {
+                $event = $this->redirectionHelper->handleEventRedirection($event, null, null);
 
-            try {
-                $this->evaluateDecisionForContact($event, $passthrough, $channel, $channelId);
-            } catch (DecisionNotApplicableException $exception) {
-                $this->logger->debug('CAMPAIGN: Event ID '.$event->getId().' is not applicable ('.$exception->getMessage().')');
+                try {
+                    $this->evaluateDecisionForContact($event, $passthrough, $channel, $channelId);
+                } catch (DecisionNotApplicableException $exception) {
+                    $this->logger->debug('CAMPAIGN: Event ID '.$event->getId().' is not applicable ('.$exception->getMessage().')');
 
-                continue;
+                    continue;
+                }
+
+                $children = $event->getPositiveChildren();
+                if (!$children->count()) {
+                    $this->logger->debug('CAMPAIGN: Event ID '.$event->getId().' has no positive children');
+
+                    continue;
+                }
+
+                $this->executeAssociatedEvents($children, $now);
             }
-
-            $children = $event->getPositiveChildren();
-            if (!$children->count()) {
-                $this->logger->debug('CAMPAIGN: Event ID '.$event->getId().' has no positive children');
-
-                continue;
-            }
-
-            $this->executeAssociatedEvents($children, $now);
+        } finally {
+            $this->executioner->persistSummaries();
         }
 
         // Save any changes to the contact done by the listeners
