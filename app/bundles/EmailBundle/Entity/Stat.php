@@ -130,14 +130,16 @@ class Stat
             ->setCustomRepositoryClass(StatRepository::class)
             ->addIndex(['email_id', 'lead_id'], 'stat_email_search')
             ->addIndex(['lead_id', 'email_id'], 'stat_email_search2')
-            ->addIndex(['is_failed'], 'stat_email_failed_search')
+            ->addIndex(['is_failed', 'date_sent'], 'stat_email_failed_search')
             ->addIndex(['is_read', 'date_sent'], 'is_read_date_sent')
             ->addIndex(['tracking_hash'], 'stat_email_hash_search')
             ->addIndex(['source', 'source_id'], 'stat_email_source_search')
             ->addIndex(['date_sent'], 'email_date_sent')
             ->addIndex(['date_read', 'lead_id'], 'email_date_read_lead')
             ->addIndex(['lead_id', 'date_sent'], 'stat_email_lead_id_date_sent')
-            ->addIndex(['email_id', 'is_read'], 'stat_email_email_id_is_read');
+            ->addIndex(['email_id', 'is_read'], 'stat_email_email_id_is_read')
+            ->addIndex(['email_id', 'date_read', 'is_read', 'list_id'], 'stat_email_id_date_read')
+            ->addIndex(['email_id', 'is_failed', 'date_sent', 'list_id'], 'stat_email_id_failed_sent');
 
         $builder->addBigIntIdField();
 
