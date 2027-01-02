@@ -12,6 +12,7 @@ use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\ChannelBundle\Entity\MessageQueue;
 use Mautic\ChannelBundle\Model\MessageQueueModel;
+use Mautic\CoreBundle\Exception\RecordCanNotPublishException;
 use Mautic\CoreBundle\Helper\ArrayHelper;
 use Mautic\CoreBundle\Helper\CacheStorageHelper;
 use Mautic\CoreBundle\Helper\Chart\BarChart;
@@ -54,6 +55,7 @@ use Mautic\EmailBundle\Model\AbTest\EmailVariantConverterService;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\Stats\FetchOptions\EmailStatOptions;
 use Mautic\EmailBundle\Stats\Helper\FilterTrait;
+use Mautic\EmailBundle\Validator\EmailPublishabilityValidator;
 use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
@@ -144,6 +146,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         private readonly LeadEventLogRepository $leadEventLogRepository,
         private readonly CompanyRepository $companyRepository,
         private readonly ContactTrackingPreferenceHelper $contactTrackingPreferenceHelper,
+        private readonly EmailPublishabilityValidator $emailPublishabilityValidator,
     ) {
         $this->connection = $em->getConnection(); // Necessary for FilterTrait
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
@@ -226,6 +229,13 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             $entity->setEmailType('template');
         }
 
+        // Block the bad state early: a published email with an MJML theme and
+        // empty customHtml has no compiled body. GrapesJS should compile the
+        // theme into customHtml before publishing; sending without it delivers
+        // uncompiled <mjml> or an empty body. Drafts are allowed through so the
+        // user can save and open the builder later.
+        $this->validatePublishableBody($entity);
+
         // Ensure that list emails are published
         if ('list' == $entity->getEmailType()) {
             // Ensure that this email has the same lists assigned as the translated parent if applicable
@@ -277,10 +287,62 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
+     * Validate that a published email has a body Mautic can send.
+     *
+     * Delegates to EmailPublishabilityValidator which consolidates the body
+     * checks for every activation path. Unpublished/draft emails are skipped
+     * so the user can save and open the builder later, and emails with a
+     * plain text body are allowed through because MailHelper can send those
+     * as a text/plain message even when the theme fallback is skipped (the
+     * send path only hard-fails when plain text is empty too).
+     *
+     * @throws RecordCanNotPublishException
+     */
+    public function validatePublishableBody(Email $email): void
+    {
+        if ($email->getIsPublished()) {
+            $this->emailPublishabilityValidator->validate($email);
+        }
+    }
+
+    /**
+     * The list-view publish toggle persists through
+     * FormModel::togglePublishStatus() which calls the repository directly and
+     * never reaches saveEntity(), so the publishability check runs here before
+     * a draft is activated. On failure the email is not persisted and the
+     * exception surfaces through AjaxController with the same actionable
+     * message the edit form shows.
+     *
+     * @param Email $entity
+     *
+     * @throws RecordCanNotPublishException
+     */
+    public function togglePublishStatus($entity): bool
+    {
+        if ($entity instanceof Email && 'unpublished' === $entity->getPublishStatus()) {
+            $this->emailPublishabilityValidator->validate($entity);
+        }
+
+        return parent::togglePublishStatus($entity);
+    }
+
+    /**
      * Save an array of entities.
      */
     public function saveEntities($entities, $unlock = true): void
     {
+        // Validate the whole batch before anything is persisted: checking
+        // inside the persistence loop would still commit the entities that ran
+        // before the one that fails.
+        if ($entities instanceof \Traversable) {
+            $entities = iterator_to_array($entities, false);
+        }
+        foreach ($entities as $entity) {
+            if ($entity instanceof Email) {
+                $this->validatePublishableBody($entity);
+            }
+        }
+
         // iterate over the results so the events are dispatched on each delete
         $batchSize = 20;
         $i         = 0;
@@ -1642,7 +1704,14 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
         $mailer->setLead($lead, true);
         $mailer->setTokens($tokens);
-        $mailer->setEmail($email, false, $assetAttachments, !$saveStat);
+        // A false setEmail() means the message cannot be composed (an MJML theme
+        // with no compiled customHtml and no plain text leaves no usable body).
+        // Abort before queueing to any recipient instead of delivering empty
+        // emails; the queue()/getErrors() handling below resets the error between
+        // recipients, so a mid-loop abort would not protect them.
+        if (!$mailer->setEmail($email, false, $assetAttachments, !$saveStat)) {
+            return $mailer->getErrors();
+        }
         $mailer->setCc($cc);
         $mailer->setBcc($bcc);
 
@@ -2282,9 +2351,19 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         $mailer = $this->mailHelper->getMailer(true);
         $mailer->setLead($leadFields, true);
         $mailer->setTokens($tokens);
-        $mailer->setEmail($email, false, $assetAttachments, !$saveStat);
 
         $errors = [];
+
+        // A false setEmail() means the message cannot be composed (an MJML theme
+        // with no compiled customHtml and no plain text leaves no usable body).
+        // Report it as the sample send's error instead of queueing empty emails.
+        if (!$mailer->setEmail($email, false, $assetAttachments, !$saveStat)) {
+            $errorArray = $mailer->getErrors();
+            unset($errorArray['failures']);
+            $errors[] = implode('; ', $errorArray);
+
+            return $errors;
+        }
         foreach ($users as $user) {
             $idHash = uniqid();
             $mailer->setIdHash($idHash, $saveStat);

@@ -5,6 +5,7 @@ namespace Mautic\CoreBundle\Controller;
 use Mautic\CoreBundle\CoreEvents;
 use Mautic\CoreBundle\Event\CustomTemplateEvent;
 use Mautic\CoreBundle\Event\GlobalSearchEvent;
+use Mautic\CoreBundle\Exception\RecordCanNotPublishException;
 use Mautic\CoreBundle\Exception\RecordCanNotUnpublishException;
 use Mautic\CoreBundle\Factory\IpLookupFactory;
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -259,7 +260,6 @@ class AjaxController extends CommonController
 
             if ($hasPermission) {
                 try {
-                    $dataArray['success'] = 1;
                     // toggle permission state
                     if ($customToggle) {
                         $accessor = PropertyAccess::createPropertyAccessor();
@@ -269,6 +269,7 @@ class AjaxController extends CommonController
                         \assert($model instanceof FormModel);
                         $refresh = $model->togglePublishStatus($entity);
                     }
+                    $dataArray['success'] = 1;
                     if (!empty($refresh)) {
                         $dataArray['reload'] = 1;
                     } else {
@@ -284,7 +285,7 @@ class AjaxController extends CommonController
                         );
                         $dataArray['statusHtml'] = $html;
                     }
-                } catch (RecordCanNotUnpublishException $exception) {
+                } catch (RecordCanNotPublishException|RecordCanNotUnpublishException $exception) {
                     $this->addFlash(FlashBag::LEVEL_ERROR, $exception->getMessage());
                     $status = Response::HTTP_UNPROCESSABLE_ENTITY;
                 }

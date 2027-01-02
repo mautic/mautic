@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mime\Email as EmailMime;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -330,6 +331,94 @@ final class AjaxControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertFalse($email->isPublished(), 'The email should not be published.');
         $this->assertInstanceOf(EmailEvent::class, $dispatchedEvent, 'The event should have been dispatched.');
         $this->assertSame($email->getId(), $dispatchedEvent->getEmail()->getId(), 'The email entity should match the one in the request.');
+    }
+
+    /**
+     * The publish toggle persists through FormModel::togglePublishStatus() and
+     * never calls EmailModel::saveEntity(), so the publishability checks run
+     * in EmailModel::togglePublishStatus() instead. A draft on an MJML theme
+     * ('blank' compiles to customHtml client-side only) with no customHtml and
+     * no plain text has no usable body: the toggle must refuse to activate it
+     * and answer with the same actionable message the edit form shows.
+     */
+    public function testTogglePublishStatusKeepsDraftWithoutUsableBodyUnpublished(): void
+    {
+        $email = $this->createEmailWithParams('MJML draft', 'Subject', 'template', 'blank', '');
+        $email->setIsPublished(false);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_POST, '/s/ajax', [
+            'action' => 'togglePublishStatus',
+            'model'  => 'email',
+            'id'     => $email->getId(),
+        ]);
+
+        $response = $this->client->getResponse();
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
+        $content = json_decode((string) $response->getContent(), true);
+        $this->assertIsArray($content);
+        $this->assertSame(0, $content['success']);
+        $this->assertStringContainsString('must be compiled into customHtml', (string) ($content['flashes'] ?? ''));
+
+        $reloaded = $this->em->getRepository(Email::class)->find($email->getId());
+        $this->assertInstanceOf(Email::class, $reloaded);
+        $this->assertFalse($reloaded->isPublished(), 'The draft must stay unpublished.');
+    }
+
+    /**
+     * A draft that has no body at all (no customHtml, no plain text, no theme)
+     * must also stay unpublished: the toggle applies the same body-required
+     * rule the entity constraint enforces on form and API saves.
+     */
+    public function testTogglePublishStatusRejectsDraftWithoutAnyBody(): void
+    {
+        $email = $this->createEmailWithParams('Empty draft', 'Subject', 'template', '', '');
+        $email->setIsPublished(false);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_POST, '/s/ajax', [
+            'action' => 'togglePublishStatus',
+            'model'  => 'email',
+            'id'     => $email->getId(),
+        ]);
+
+        $response = $this->client->getResponse();
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
+        $content = json_decode((string) $response->getContent(), true);
+        $this->assertIsArray($content);
+        $this->assertSame(0, $content['success']);
+        $this->assertStringContainsString('Provide HTML or plain-text content', (string) ($content['flashes'] ?? ''));
+
+        $reloaded = $this->em->getRepository(Email::class)->find($email->getId());
+        $this->assertInstanceOf(Email::class, $reloaded);
+        $this->assertFalse($reloaded->isPublished(), 'The draft must stay unpublished.');
+    }
+
+    /**
+     * A plain-text-only draft still activates: MailHelper can send it as a
+     * text/plain message even with the MJML theme fallback skipped.
+     */
+    public function testTogglePublishStatusActivatesPlainTextOnlyDraft(): void
+    {
+        $email = $this->createEmailWithParams('Text draft', 'Subject', 'template', 'blank', '');
+        $email->setPlainText('Plain text only body');
+        $email->setIsPublished(false);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_POST, '/s/ajax', [
+            'action' => 'togglePublishStatus',
+            'model'  => 'email',
+            'id'     => $email->getId(),
+        ]);
+
+        $this->assertResponseIsSuccessful();
+
+        $reloaded = $this->em->getRepository(Email::class)->find($email->getId());
+        $this->assertInstanceOf(Email::class, $reloaded);
+        $this->assertTrue($reloaded->isPublished(), 'The plain-text draft must activate.');
     }
 
     private function createContact(string $email): Lead
