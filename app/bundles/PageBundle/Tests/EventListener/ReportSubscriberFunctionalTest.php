@@ -7,7 +7,9 @@ namespace Mautic\PageBundle\Tests\EventListener;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Hit;
+use Mautic\PageBundle\Entity\Page;
 use Mautic\ReportBundle\Tests\Functional\AbstractReportSubscriberTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestCase
 {
@@ -54,6 +56,51 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         ];
         $this->verifyReport($report->getId(), $expectedReport);
         $this->verifyApiReport($report->getId(), $expectedReport);
+    }
+
+    #[TestWith(['pages'])]
+    #[TestWith(['page.hits'])]
+    public function testReportShowsTheParentsOfAPage(string $source): void
+    {
+        $pricing     = $this->createPage('Pricing');
+        $variant     = $this->createPage('Pricing B');
+        $translation = $this->createPage('Preise');
+        $variant->setVariantParent($pricing);
+        $translation->setTranslationParent($pricing);
+
+        foreach ([$pricing, $variant, $translation] as $page) {
+            $hit = new Hit();
+            $hit->setPage($page);
+            $hit->setDateHit(new \DateTime());
+            $hit->setCode(200);
+            $hit->setTrackingId(substr(bin2hex(random_bytes(8)), 0, 16));
+            $this->em->persist($hit);
+        }
+        $this->em->flush();
+
+        $report = $this->createReport(
+            source: $source,
+            columns: ['p.title', 'vp.id', 'vp.title', 'tp.id', 'tp.title'],
+            order: [['column' => 'p.id', 'direction' => 'ASC']]
+        );
+
+        $pricingId = (string) $pricing->getId();
+        $this->verifyReport($report->getId(), [
+            // title, variant parent, translation parent
+            ['Pricing', '', '', '', ''],
+            ['Pricing B', $pricingId, 'Pricing', '', ''],
+            ['Preise', '', '', $pricingId, 'Pricing'],
+        ]);
+    }
+
+    private function createPage(string $title): Page
+    {
+        $page = new Page();
+        $page->setTitle($title);
+        $page->setAlias(strtolower(str_replace(' ', '-', $title)));
+        $this->em->persist($page);
+
+        return $page;
     }
 
     private function createPageHit(Lead $lead, int $times = 1, string $url = 'https://example.com'): void
