@@ -1390,6 +1390,7 @@ class MailHelper
 
     /**
      * Adds every version of each dynamic content, because all contacts of a batch get the same headers.
+     * Like the mailer, it goes through the blocks in order: a block inside an earlier one is in the email too.
      */
     private function getBodyWithDynamicContent(Email $email): string
     {
@@ -1400,7 +1401,8 @@ class MailHelper
 
         foreach ($email->getDynamicContent() as $dynamicContent) {
             if (false !== stripos($body, '{dynamiccontent="'.$dynamicContent['tokenName'].'"}')) {
-                $body .= $dynamicContent['content'].implode('', array_column($dynamicContent['filters'] ?? [], 'content'));
+                // One version per line, so that pieces of two versions can't form a token
+                $body .= "\n".implode("\n", [$dynamicContent['content'], ...array_column($dynamicContent['filters'] ?? [], 'content')]);
             }
         }
 
