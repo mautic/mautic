@@ -289,12 +289,14 @@ JS);
 
     public function submittedFormGetsTheFocusWhenAnotherFormHasTheSameField(\AcceptanceTester $I): void
     {
-        // Both forms have a required field named mauticform[email]
-        $mauticUrl = $this->getMauticUrl($I);
-        $this->loadScripts($I, [$mauticUrl.'/form/generate.js?id=1', $mauticUrl.'/form/generate.js?id=2']);
+        $firstFormId  = $this->createFormWithRequiredEmail($I, 'focusfirstform');
+        $secondFormId = $this->createFormWithRequiredEmail($I, 'focussecondform');
+
+        $formUrl = $this->getMauticUrl($I).'/form/generate.js?id=';
+        $this->loadScripts($I, [$formUrl.$firstFormId, $formUrl.$secondFormId]);
         $I->waitForJS(<<<'JS'
-return ['kaleidoscoperegistration', 'kaleidoscoperegistroes'].every(function (formId) {
-    var form = document.getElementById('mauticform_' + formId);
+return ['focusfirstform', 'focussecondform'].every(function (formName) {
+    const form = document.getElementById('mauticform_' + formName);
 
     return form && typeof form.onsubmit === 'function';
 });
@@ -306,15 +308,13 @@ document.querySelectorAll('.mauticform_wrapper').forEach(function (wrapper) {
     document.body.appendChild(wrapper);
 });
 
-var form = document.getElementById('mauticform_kaleidoscoperegistroes');
-form.querySelector('[name="mauticform[nombre]"]').value = 'Embed visitor';
-form.querySelector('[name="mauticform[email]"]').value = '';
+const form = document.getElementById('mauticform_focussecondform');
 form.requestSubmit();
 
 return document.activeElement.id;
 JS);
 
-        $I->assertSame('mauticform_input_kaleidoscoperegistroes_email', $focusedField);
+        $I->assertSame('mauticform_input_focussecondform_email', $focusedField);
     }
 
     public function essentialScriptLoadsFormSdkOnceForRepeatedInitialization(\AcceptanceTester $I): void
@@ -430,6 +430,34 @@ JS);
         $I->assertCount(1, $dwcRequests);
         $I->assertSame(1, $state['pageViewCounter']);
         $I->assertSame(1, $state['pageEventDeliveryCount']);
+    }
+
+    /**
+     * Creates a form whose only field is a required email, and returns its ID. The page builds its element IDs from the name.
+     */
+    private function createFormWithRequiredEmail(\AcceptanceTester $I, string $name): int
+    {
+        $formId = (int) $I->haveInDatabase('test_forms', [
+            'name'             => $name,
+            'alias'            => $name,
+            'is_published'     => 1,
+            'post_action'      => 'return',
+            'submission_count' => 0,
+        ]);
+
+        $I->haveInDatabase('test_form_fields', [
+            'form_id'     => $formId,
+            'label'       => 'Email',
+            'show_label'  => 1,
+            'alias'       => 'email',
+            'type'        => 'email',
+            'is_custom'   => 0,
+            'is_required' => 1,
+            'field_order' => 1,
+            'field_width' => '100%',
+        ]);
+
+        return $formId;
     }
 
     private function loadScript(\AcceptanceTester $I, string $endpoint): string
