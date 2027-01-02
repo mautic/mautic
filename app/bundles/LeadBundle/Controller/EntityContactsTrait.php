@@ -87,21 +87,13 @@ trait EntityContactsTrait
         $search = $request->get('search', $request->getSession()->get('mautic.'.$sessionVar.'.contact.filter', ''));
         $request->getSession()->set('mautic.'.$sessionVar.'.contact.filter', $search);
 
-        $pageHelper = $pageHelperFactory->make("mautic.{$sessionVar}", $page);
+        $pageHelper = $pageHelperFactory->make("mautic.{$sessionVar}.contact", $page);
 
         $filter     = ['string' => $search, 'force' => []];
         $orderBy    = $orderBy ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderby', 'l.id');
         $orderByDir = $orderByDir ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderbydir', 'DESC');
-
-        $limit = $request->getSession()->get(
-            'mautic.'.$sessionVar.'.contact.limit',
-            $this->coreParametersHelper->get('default_pagelimit')
-        );
-
-        $start = (1 === $page) ? 0 : (($page - 1) * $limit);
-        if ($start < 0) {
-            $start = 0;
-        }
+        $limit      = $pageHelper->getLimit();
+        $start      = $pageHelper->getStart();
 
         /** @var LeadRepository $repo */
         $repo     = $this->getModel('lead')->getRepository();
@@ -137,24 +129,14 @@ trait EntityContactsTrait
 
         if ($count && $count < ($start + 1)) {
             // the number of entities are now less then the current page so redirect to the last page
-            $lastPage = $pageHelper->countPage($count);
-            $pageHelper->rememberPage($lastPage);
-            $returnUrl = $this->generateUrl($route, array_merge(['objectId' => $entityId, 'page' => $lastPage], $routeParameters));
+            $lastPageParameters = array_merge(['objectId' => $entityId, 'page' => $pageHelper->countPage($count)], $routeParameters);
 
-            return $this->postActionRedirect(
-                [
-                    'returnUrl'         => $returnUrl,
-                    'viewParameters'    => ['page' => $lastPage, 'objectId' => $entityId],
-                    'contentTemplate'   => '@MauticLead/Lead/grid.html.twig',
-                    'forwardController' => false,
-                    'passthroughVars'   => [
-                        'mauticContent' => $sessionVar.'Contacts',
-                    ],
-                ]
-            );
+            if ($request->isXmlHttpRequest()) {
+                return $this->forward($request->attributes->get('_controller'), array_merge($request->attributes->all(), $lastPageParameters));
+            }
+
+            return $this->redirectToRoute($route, $lastPageParameters);
         }
-
-        $pageHelper->rememberPage($page);
 
         // Get DNC for the contact
         $dnc = [];
