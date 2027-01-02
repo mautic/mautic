@@ -6,6 +6,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Order;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
@@ -697,6 +698,52 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
         }
 
         return $this->getEntities($args);
+    }
+
+    /**
+     * Counts what getEntityContacts() finds without filters.
+     *
+     * With a foreign key to the contacts table, the join table is enough: no row has the ID of a deleted contact, and COUNT() leaves out the
+     * rows without an ID. A table of a plugin may have no foreign key, then only the rows whose contact still exists are counted.
+     */
+    public function getEntityContactCount(string $joinTable, int $entityId, string $entityColumnName, string $contactColumnName = 'lead_id'): int
+    {
+        $query = $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->select("COUNT(entity.{$contactColumnName})")
+            ->from(MAUTIC_TABLE_PREFIX.$joinTable, 'entity')
+            ->where("entity.{$entityColumnName} = :entityId")
+            ->setParameter('entityId', $entityId, ParameterType::INTEGER);
+
+        if (!$this->hasContactForeignKey($joinTable, $contactColumnName)) {
+            $query->join('entity', MAUTIC_TABLE_PREFIX.'leads', 'l', "l.id = entity.{$contactColumnName}");
+        }
+
+        return (int) $query->executeQuery()->fetchOne();
+    }
+
+    /**
+     * Checks if the database has a foreign key from a column of a join table to the ID of the contacts.
+     *
+     * A key with more columns does not count, because it allows the ID of a deleted contact when another column of the row is NULL.
+     */
+    public function hasContactForeignKey(string $joinTable, string $contactColumnName): bool
+    {
+        return (bool) $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->select('1')
+            ->from('information_schema.KEY_COLUMN_USAGE')
+            ->where('TABLE_SCHEMA = DATABASE()')
+            ->andWhere('TABLE_NAME = :tableName')
+            ->andWhere('REFERENCED_TABLE_SCHEMA = DATABASE()')
+            ->andWhere('REFERENCED_TABLE_NAME = :contactsTableName')
+            ->groupBy('CONSTRAINT_NAME')
+            ->having('COUNT(*) = 1')
+            ->andHaving('MAX(COLUMN_NAME) = :columnName')
+            ->andHaving("MAX(REFERENCED_COLUMN_NAME) = 'id'")
+            ->setParameter('tableName', MAUTIC_TABLE_PREFIX.$joinTable)
+            ->setParameter('columnName', $contactColumnName)
+            ->setParameter('contactsTableName', MAUTIC_TABLE_PREFIX.'leads')
+            ->executeQuery()
+            ->fetchOne();
     }
 
     /**

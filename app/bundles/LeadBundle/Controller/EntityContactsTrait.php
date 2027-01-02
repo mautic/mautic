@@ -10,6 +10,10 @@ use Symfony\Component\HttpFoundation\Request;
 trait EntityContactsTrait
 {
     /**
+     * Without filters, the contacts are counted in the join table alone, and they are sorted by its contact column.
+     * The database reads both from one index of that table, so a list of many contacts opens fast.
+     * Without a join table, or without a foreign key from its contact column, the contacts table is used too.
+     *
      * @param string|int              $entityId
      * @param int                     $page
      * @param string[]|string         $permission
@@ -89,8 +93,13 @@ trait EntityContactsTrait
 
         $pageHelper = $pageHelperFactory->make("mautic.{$sessionVar}", $page);
 
+        /** @var LeadRepository $repo */
+        $repo = $this->getModel('lead')->getRepository();
+
+        $contactColumnName = $contactColumnName ?: 'lead_id';
+
         $filter     = ['string' => $search, 'force' => []];
-        $orderBy    = $orderBy ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderby', 'l.id');
+        $orderBy    = $orderBy ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderby') ?: $this->getDefaultContactOrder($repo, $entityJoinTable, $contactColumnName);
         $orderByDir = $orderByDir ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderbydir', 'DESC');
 
         $limit = $request->getSession()->get(
@@ -103,11 +112,17 @@ trait EntityContactsTrait
             $start = 0;
         }
 
-        /** @var LeadRepository $repo */
-        $repo     = $this->getModel('lead')->getRepository();
-        $contacts = $repo->getEntityContacts(
+        $isFiltered    = $this->isContactListFiltered($search, $contactFilter, $additionalJoins, $dateFrom, $dateTo);
+        $hasNoContacts = false;
+        if (null === $count && $entityJoinTable && $entityId && $entityIdColumnName && !$isFiltered) {
+            $count         = $repo->getEntityContactCount($entityJoinTable, (int) $entityId, $entityIdColumnName, $contactColumnName);
+            $hasNoContacts = 0 === $count;
+        }
+
+        $contacts = $hasNoContacts ? [] : $repo->getEntityContacts(
             [
                 'withTotalCount' => (null === $count),
+                'count'          => $count,
                 'start'          => $start,
                 'limit'          => $limit,
                 'filter'         => $filter,
@@ -188,5 +203,22 @@ trait EntityContactsTrait
                 ],
             ]
         );
+    }
+
+    /**
+     * A table of a plugin may have no foreign key and keep the contact IDs as text, which does not sort like a number.
+     */
+    private function getDefaultContactOrder(LeadRepository $contactRepository, ?string $joinTable, string $contactColumnName): string
+    {
+        return $joinTable && $contactRepository->hasContactForeignKey($joinTable, $contactColumnName) ? 'entity.'.$contactColumnName : 'l.id';
+    }
+
+    /**
+     * @param mixed[]|null $contactFilter
+     * @param mixed[]|null $additionalJoins
+     */
+    private function isContactListFiltered(?string $search, ?array $contactFilter, ?array $additionalJoins, ?\DateTimeInterface $dateFrom, ?\DateTimeInterface $dateTo): bool
+    {
+        return $search || $contactFilter || $additionalJoins || $dateFrom || $dateTo;
     }
 }
