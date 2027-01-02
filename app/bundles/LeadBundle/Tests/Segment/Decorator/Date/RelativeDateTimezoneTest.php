@@ -82,9 +82,16 @@ final class RelativeDateTimezoneTest extends TestCase
             'lte' => ['lte', $lastSecond],
         ];
 
-        foreach ($expectedComparisons as $operator => $expectedComparison) {
-            $this->assertSame($expectedComparison, $this->getOperatorAndValue($timezone, $operator, $relativeDate), 'Operator '.$operator);
+        $comparisons = [];
+        foreach (array_keys($expectedComparisons) as $operator) {
+            $comparisons[$operator] = $this->getOperatorAndValue($timezone, $operator, $relativeDate);
         }
+
+        if ((new \DateTimeImmutable($periodStart, $localStart->getTimezone()))->getTimestamp() !== $localStart->getTimestamp()) {
+            $this->markTestSkipped('The period ended during the test.');
+        }
+
+        $this->assertSame($expectedComparisons, $comparisons);
     }
 
     /**

@@ -74,6 +74,10 @@ final class RelativeDateTimezoneFunctionalTest extends MauticMysqlTestCase
 
         $this->testSymfonyCommand('mautic:segments:update');
 
+        if ((new \DateTimeImmutable($periodStart, $localStart->getTimezone()))->getTimestamp() !== $localStart->getTimestamp()) {
+            $this->markTestSkipped('The period ended during the test.');
+        }
+
         $this->assertSame(['First minute', 'Last minute'], $this->getMemberNames($identifiedSegment));
         $this->assertSame(['After', 'Before'], $this->getMemberNames($notIdentifiedSegment));
         $this->assertSame(['After', 'Before'], $this->getMemberNames($emailNotSentSegment));
