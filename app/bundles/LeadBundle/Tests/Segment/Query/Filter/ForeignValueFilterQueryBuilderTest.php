@@ -141,7 +141,7 @@ final class ForeignValueFilterQueryBuilderTest extends TestCase
     public static function dataApplyQueryDateRange(): iterable
     {
         yield 'between' => ['between', "SELECT 1 FROM __PREFIX__leads l WHERE l.id IN (SELECT par2.lead_id FROM __PREFIX__page_hits par2 WHERE par2.date_hit BETWEEN '2026-12-28 00:00:00' AND '2027-01-03 23:59:59')"];
-        yield 'notBetween' => ['notBetween', "SELECT 1 FROM __PREFIX__leads l WHERE NOT EXISTS(SELECT NULL FROM __PREFIX__page_hits par2 WHERE (par2.lead_id = l.id) AND ((par2.date_hit IS NULL) OR (par2.date_hit BETWEEN '2026-12-28 00:00:00' AND '2027-01-03 23:59:59')))"];
+        yield 'notBetween' => ['notBetween', "SELECT 1 FROM __PREFIX__leads l WHERE NOT EXISTS(SELECT NULL FROM __PREFIX__page_hits par2 WHERE (par2.lead_id = l.id) AND (par2.date_hit BETWEEN '2026-12-28 00:00:00' AND '2027-01-03 23:59:59'))"];
     }
 
     /**
