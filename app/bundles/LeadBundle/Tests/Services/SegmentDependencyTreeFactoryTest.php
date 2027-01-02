@@ -77,6 +77,16 @@ final class SegmentDependencyTreeFactoryTest extends TestCase
         ], $formatted['edges']);
     }
 
+    public function testPermissionServiceIsRequiredForManualConstruction(): void
+    {
+        $this->expectException(\ArgumentCountError::class);
+
+        (new \ReflectionClass(SegmentDependencyTreeFactory::class))->newInstance(
+            $this->createStub(RouterInterface::class),
+            $this->createStub(LeadListRepository::class)
+        );
+    }
+
     /**
      * @param array<int, array<string, mixed>> $filters
      */
