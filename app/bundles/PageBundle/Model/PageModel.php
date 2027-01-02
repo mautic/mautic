@@ -1090,8 +1090,7 @@ class PageModel extends FormModel implements GlobalSearchInterface
 
             foreach ($urlQueryArray as $key => $value) {
                 if (is_string($value)) {
-                    $key         = strtolower($key);
-                    $query[$key] = urldecode($value);
+                    $query[strtolower($key)] = $value;
                 }
             }
         }
