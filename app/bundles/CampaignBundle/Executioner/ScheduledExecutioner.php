@@ -268,7 +268,7 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
     }
 
     /**
-     * Validates and potentially reschedules events based on execution timing.
+     * Validates and potentially reschedules events based on execution timing. A retry that is not due yet is left as it is.
      *
      * @param ArrayCollection $logs             Collection of event logs
      * @param \DateTime       $now              Current timestamp for comparison
@@ -285,6 +285,13 @@ class ScheduledExecutioner implements ExecutionerInterface, ResetInterface
         // Check if the event should be scheduled (let the schedulers do the debug logging)
         /** @var LeadEventLog $log */
         foreach ($logs as $key => $log) {
+            if ($this->scheduler->isWaitingForRetry($log, $now)) {
+                $this->logger->debug('CAMPAIGN: Log ID #'.$log->getId().' waits for its retry on '.$log->getTriggerDate()->format('Y-m-d H:i:s e'));
+                $logs->remove($key);
+
+                continue;
+            }
+
             $triggerDateExtended = $this->scheduler->extendTriggerDateWhenCampaignUnpublished($log);
             if ($triggerDateExtended) {
                 // If the extended trigger date is in the past, execute/validate it anyway,
