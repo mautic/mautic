@@ -134,6 +134,46 @@ final class ForeignValueFilterQueryBuilderTest extends TestCase
     }
 
     /**
+     * Gives the operators of a date range and the query of each one.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function dataApplyQueryDateRange(): iterable
+    {
+        yield 'between' => ['between', "SELECT 1 FROM __PREFIX__leads l WHERE l.id IN (SELECT par2.lead_id FROM __PREFIX__page_hits par2 WHERE par2.date_hit BETWEEN '2026-12-28 00:00:00' AND '2027-01-03 23:59:59')"];
+        yield 'notBetween' => ['notBetween', "SELECT 1 FROM __PREFIX__leads l WHERE NOT EXISTS(SELECT NULL FROM __PREFIX__page_hits par2 WHERE (par2.lead_id = l.id) AND (par2.date_hit BETWEEN '2026-12-28 00:00:00' AND '2027-01-03 23:59:59'))"];
+    }
+
+    /**
+     * Checks the query of a date range for "between" and "not between".
+     *
+     * @param string $operator      the operator of the filter
+     * @param string $expectedQuery the whole query
+     */
+    #[DataProvider('dataApplyQueryDateRange')]
+    public function testApplyQueryDateRange(string $operator, string $expectedQuery): void
+    {
+        $queryBuilder = new QueryBuilder($this->connectionMock);
+        $queryBuilder->select('1');
+        $queryBuilder->from(MAUTIC_TABLE_PREFIX.'leads', 'l');
+
+        $filter = $this->getContactSegmentFilter([
+            'glue'       => 'and',
+            'field'      => 'hit_url_date',
+            'object'     => 'behaviors',
+            'type'       => 'datetime',
+            'operator'   => $operator,
+            'properties' => [
+                'filter' => ['2026-12-28 00:00:00', '2027-01-03 23:59:59'],
+            ],
+        ]);
+
+        $this->queryBuilder->applyQuery($queryBuilder, $filter);
+
+        $this->assertSame(str_replace('__PREFIX__', MAUTIC_TABLE_PREFIX, $expectedQuery), $queryBuilder->getDebugOutput());
+    }
+
+    /**
      * @return array<mixed>
      */
     public static function dataApplyQueryWithBatchFilters(): iterable
