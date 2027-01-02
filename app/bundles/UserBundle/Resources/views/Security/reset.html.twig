@@ -1,4 +1,5 @@
 {% extends app.request.xmlHttpRequest ? '@MauticCore/Default/content.html.twig' : '@MauticUser/Security/base.html.twig' %}
+{% block headerTitle %}{% trans %}mautic.user.user.passwordreset.reset{% endtrans %}{% endblock %}
 
 {% block content %}
     <div class="alert alert-warning">{% trans %}mautic.user.user.passwordreset.info{% endtrans %}</div>

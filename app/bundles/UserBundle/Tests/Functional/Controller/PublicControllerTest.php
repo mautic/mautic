@@ -8,7 +8,10 @@ use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserInvite;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class PublicControllerTest extends MauticMysqlTestCase
 {
@@ -44,6 +47,47 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $responseData = $clientResponse->getContent();
         $this->assertStringContainsString('Enter either your username or email to reset your password. Instructions to reset your password will be sent to the email in your profile.', (string) $responseData);
+    }
+
+    /**
+     * @param string[] $fieldNames
+     */
+    #[DataProvider('provideInPageForms')]
+    public function testFormIsShownOnInPageRequest(string $uri, array $fieldNames): void
+    {
+        $this->client->xmlHttpRequest(Request::METHOD_GET, $uri);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertInPageFormHasFields($fieldNames);
+    }
+
+    /**
+     * @return iterable<string, array{string, string[]}>
+     */
+    public static function provideInPageForms(): iterable
+    {
+        yield 'password reset' => [self::PASSWORD_RESET_URI, ['passwordreset[identifier]']];
+        yield 'new password' => ['/passwordresetconfirm', [
+            'passwordresetconfirm[identifier]',
+            'passwordresetconfirm[plainPassword][password]',
+            'passwordresetconfirm[plainPassword][confirm]',
+        ]];
+    }
+
+    public function testInPagePasswordResetAsksForTheMissingName(): void
+    {
+        $this->client->xmlHttpRequest(Request::METHOD_GET, self::PASSWORD_RESET_URI);
+        $form = $this->getInPageContent()->filter('form')->form(['passwordreset[identifier]' => '']);
+
+        $this->client->xmlHttpRequest($form->getMethod(), $form->getUri(), $form->getPhpValues());
+
+        $this->assertResponseIsSuccessful();
+        $this->assertInPageFormHasFields(['passwordreset[identifier]']);
+        $errors = $this->getInPageContent()->filter('form .alert-danger')->each(static fn (Crawler $error): string => $error->text());
+        $this->assertSame(
+            [self::getContainer()->get(TranslatorInterface::class)->trans('mautic.user.user.passwordreset.notblank', [], 'validators')],
+            $errors
+        );
     }
 
     public function testPasswordResetConfirmationHasOneStrengthMeter(): void
@@ -110,6 +154,22 @@ final class PublicControllerTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Create Account', (string) $clientResponse->getContent());
     }
 
+    public function testInviteShowsRegistrationFormOnInPageRequest(): void
+    {
+        [, $token] = $this->createInvite('invitee@example.com', 'in-page-invite-token');
+
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/invite/'.$token);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertInPageFormHasFields([
+            'user_invite_registration[username]',
+            'user_invite_registration[firstName]',
+            'user_invite_registration[lastName]',
+            'user_invite_registration[plainPassword][password]',
+            'user_invite_registration[plainPassword][confirm]',
+        ]);
+    }
+
     public function testInviteShowsErrorWhenInvitedEmailAlreadyExists(): void
     {
         $user = $this->em->getRepository(User::class)->find(1);
@@ -123,6 +183,29 @@ final class PublicControllerTest extends MauticMysqlTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('Email is already in use. Please contact your system administrator.', (string) $clientResponse->getContent());
+    }
+
+    /**
+     * Returns the HTML that the last in-page request puts into the page.
+     */
+    private function getInPageContent(): Crawler
+    {
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        return new Crawler($response['newContent'], $this->client->getInternalRequest()->getUri());
+    }
+
+    /**
+     * Checks the fields of the form that the last in-page request puts into the page.
+     *
+     * @param string[] $fieldNames
+     */
+    private function assertInPageFormHasFields(array $fieldNames): void
+    {
+        $form = $this->getInPageContent()->filter('form');
+        foreach ($fieldNames as $fieldName) {
+            $this->assertCount(1, $form->filter('input[name="'.$fieldName.'"]'), $fieldName);
+        }
     }
 
     /**
