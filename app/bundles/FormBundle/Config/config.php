@@ -98,10 +98,13 @@ return [
                 'controller' => 'Mautic\FormBundle\Controller\PublicController::messageAction',
             ],
             'mautic_form_preview' => [
-                'path'       => '/form/{id}',
-                'controller' => 'Mautic\FormBundle\Controller\PublicController::previewAction',
-                'defaults'   => [
+                'path'         => '/form/{id}',
+                'controller'   => 'Mautic\FormBundle\Controller\PublicController::previewAction',
+                'defaults'     => [
                     'id' => '0',
+                ],
+                'requirements' => [
+                    'id' => '\d+',
                 ],
             ],
             'mautic_form_embed' => [
