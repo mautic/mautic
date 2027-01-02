@@ -106,8 +106,12 @@ final readonly class ColumnLimitChecker
             return $mappedLength;
         }
 
-        $table = $this->entityManager->getConnection()->createSchemaManager()->introspectTable($metadata->getTableName());
+        foreach ($this->entityManager->getConnection()->createSchemaManager()->listTableColumns($metadata->getTableName()) as $column) {
+            if ($column->getName() === $metadata->getColumnName($property)) {
+                return $column->getLength() ?? $textLength;
+            }
+        }
 
-        return $table->getColumn($metadata->getColumnName($property))->getLength() ?? $textLength;
+        return $mappedLength;
     }
 }
