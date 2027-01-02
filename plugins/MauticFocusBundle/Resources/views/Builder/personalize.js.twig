@@ -1,0 +1,113 @@
+var requestedFrame = null;
+var personalizationUrl = '{{ personalizationUrl|e('js') }}';
+
+var applyPersonalizedText = function (live, original, updated) {
+    if (!live || !original || !updated || live.nodeName !== original.nodeName || updated.nodeName !== original.nodeName) {
+        return;
+    }
+
+    if (original.nodeType === 3 && live.nodeValue === original.nodeValue) {
+        live.nodeValue = updated.nodeValue;
+        return;
+    }
+
+    if (['SCRIPT', 'STYLE', 'TEXTAREA', 'SELECT'].indexOf(original.nodeName) !== -1
+        || live.childNodes.length !== original.childNodes.length || updated.childNodes.length !== original.childNodes.length) {
+        return;
+    }
+
+    for (var index = 0; index < original.childNodes.length; index++) {
+        applyPersonalizedText(live.childNodes[index], original.childNodes[index], updated.childNodes[index]);
+    }
+};
+
+var fieldValue = function (field) {
+    if (field.tagName === 'SELECT') {
+        return Array.from(field.selectedOptions, function (option) { return option.value; });
+    }
+    if (field.type === 'checkbox' || field.type === 'radio') {
+        return field.checked;
+    }
+    return field.value;
+};
+
+var applyAutofill = function (document, original, updated) {
+    var changed = [];
+    var dirtyFields = new WeakMap();
+    updated.querySelectorAll('form[data-mautic-form] input[id], form[data-mautic-form] select[id], form[data-mautic-form] textarea[id]').forEach(function (source) {
+        var old = original.getElementById(source.id);
+        var live = document.getElementById(source.id);
+        if (!old || !live || !live.form || !source.form || live.form.id !== source.form.id
+            || live.tagName !== source.tagName || live.type !== source.type || live.name !== source.name
+            || ['file', 'password', 'submit', 'button', 'reset', 'image'].indexOf(live.type) !== -1) {
+            return;
+        }
+
+        var previous = JSON.stringify(fieldValue(old));
+        if (previous !== JSON.stringify(fieldValue(live))) {
+            var dirty = dirtyFields.get(live.form) || new Set();
+            dirty.add(live.name);
+            dirtyFields.set(live.form, dirty);
+        }
+        if (previous !== JSON.stringify(fieldValue(source)) || old.readOnly !== source.readOnly) {
+            changed.push({live: live, source: source});
+        }
+    });
+
+    changed.forEach(function (change) {
+        var live = change.live;
+        var source = change.source;
+        var edited = item.editedFields.get(live.form);
+        var dirty = dirtyFields.get(live.form);
+        if ((edited && edited.has(live.name)) || (dirty && dirty.has(live.name))) {
+            return;
+        }
+        if (live.tagName === 'SELECT') {
+            var selected = fieldValue(source);
+            Array.from(live.options).forEach(function (option) {
+                option.selected = selected.indexOf(option.value) !== -1;
+            });
+        } else if (live.type === 'radio' || live.type === 'checkbox') {
+            live.checked = source.checked;
+        } else {
+            live.value = source.value;
+            live.readOnly = source.readOnly;
+        }
+    });
+};
+
+var personalizeFocus = function () {
+    var iframe = item.iframe;
+    var focusDocument = item.iframeDoc;
+    var tracking = window.MauticJS;
+    if (!personalizationUrl || !iframe || !focusDocument || iframe === requestedFrame || !window.fetch || !tracking || !tracking.trackingEnabled) {
+        return;
+    }
+
+    requestedFrame = iframe;
+    window.fetch(personalizationUrl, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {'X-Requested-With': 'XMLHttpRequest'}
+    }).then(function (response) {
+        return response.ok ? response.json() : null;
+    }).then(function (data) {
+        if (!data || !data.content || !iframe.parentNode || iframe !== item.iframe || !tracking.trackingEnabled) {
+            return;
+        }
+
+        // Keep both snapshots inert. Apply text and control values without inserting new markup.
+        var original = focusDocument.createElement('template');
+        var updated = focusDocument.createElement('template');
+        original.innerHTML = item.anonymousContent;
+        updated.innerHTML = data.content;
+        applyPersonalizedText(
+            focusDocument.querySelector('.mautic-focus'),
+            original.content.querySelector('.mautic-focus'),
+            updated.content.querySelector('.mautic-focus')
+        );
+        applyAutofill(focusDocument, original.content, updated.content);
+    }).catch(function () {
+        // A failed personalization request does not interrupt the displayed item or the form.
+    });
+};

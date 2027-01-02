@@ -150,7 +150,7 @@ class FocusModel extends FormModel implements GlobalSearchInterface
         $focusArray      = $focus->toArray();
         $url             = $this->getAnonymousClickUrl($focusArray['properties']['content']['link_url'] ?? '');
         $trackableUrl    = $trackingEnabled ? $this->generateTrackableUrl($focus, $lead) : null;
-        $content         = $this->getContentShownWithoutTracking($focus, $focusArray, (bool) $isPreview, $url);
+        $content         = $this->getDisplayContent($focus, $focusArray, (bool) $isPreview, $url);
 
         $javascript = $this->twig->render(
             '@MauticFocus/Builder/generate.js.twig',
@@ -164,6 +164,11 @@ class FocusModel extends FormModel implements GlobalSearchInterface
                 'trackingEnabled'  => $trackingEnabled,
                 'trackingClickUrl' => $trackableUrl,
                 'trackingLinks'    => $trackingEnabled ? $this->getTrackedContentLinks($focus, $content['focus'], $lead) : [],
+                'personalizationUrl' => $trackingEnabled && !$isPreview ? $this->router->generate(
+                    'mautic_focus_personalization',
+                    ['id' => $focus->getId()],
+                    UrlGeneratorInterface::ABSOLUTE_URL
+                ) : '',
                 'trackingPixelUrl' => $this->router->generate(
                     'mautic_focus_pixel',
                     ['id' => $focus->getId()],
@@ -183,29 +188,45 @@ class FocusModel extends FormModel implements GlobalSearchInterface
             return $javascript;
         }
 
-        $focusContent = str_replace('{focus_form}', $content['form'], $content['focus'], $formReplaced);
-        if (!$formReplaced && !empty($content['form'])) {
-            // Form token missing so just append the form
-            $focusContent .= $content['form'];
-        }
-
-        $focusContent = $this->twig->getRuntime(EscaperRuntime::class)->escape($focusContent, 'js');
+        $focusContent = $this->twig->getRuntime(EscaperRuntime::class)->escape($this->assembleContent($content), 'js');
 
         return str_replace('{focus_content}', $focusContent, $javascript);
     }
 
+    public function getPersonalizedContent(Focus $focus, Lead $contact): string
+    {
+        $focusArray = $focus->toArray();
+        $url        = $this->getAnonymousClickUrl($focusArray['properties']['content']['link_url'] ?? '');
+        $content    = $this->getDisplayContent($focus, $focusArray, false, $url, $contact);
+        $form       = 'form' === $focus->getType() && !empty($focusArray['form']) ? $this->formModel->getEntity($focusArray['form']) : null;
+        if ($form instanceof \Mautic\FormBundle\Entity\Form && !$form->getInKioskMode()) {
+            $formName = $form->generateFormName("{$form->getName()}_focus", ['_']);
+            $this->formModel->populateAutofillForContact($form, $content['form'], $formName, $contact);
+        }
+
+        return $this->assembleContent($content);
+    }
+
+    /** @param array{focus: string, form: string} $content */
+    private function assembleContent(array $content): string
+    {
+        $html = str_replace('{focus_form}', $content['form'], $content['focus'], $formReplaced);
+
+        return $formReplaced ? $html : $html.$content['form'];
+    }
+
     /**
-     * The content as it shows before consent: no contact, but plugins still get the event to replace their own tokens.
+     * The display markup without tracking pixels or tracked links.
      *
      * @param mixed[] $focusArray
      *
      * @return array{focus: string, form: string}
      */
-    private function getContentShownWithoutTracking(Focus $focus, array $focusArray, bool $isPreview, string $url): array
+    private function getDisplayContent(Focus $focus, array $focusArray, bool $isPreview, string $url, ?Lead $contact = null): array
     {
         $content    = $this->getContent($focusArray, $isPreview, $url, false);
         $tokenEvent = new TokenReplacementEvent(
-            $this->replaceContactTokensWithDefaults(InputHelper::minifyHTML($content['focus'])),
+            $this->replaceDisplayContactTokens(InputHelper::minifyHTML($content['focus']), $contact),
             null,
             ['focus_id' => $focus->getId()]
         );
@@ -213,7 +234,7 @@ class FocusModel extends FormModel implements GlobalSearchInterface
 
         return [
             'focus' => $tokenEvent->getContent(),
-            'form'  => $this->replaceContactTokensWithDefaults(InputHelper::minifyHTML($content['form'])),
+            'form'  => $this->replaceDisplayContactTokens(InputHelper::minifyHTML($content['form']), $contact),
         ];
     }
 
@@ -527,6 +548,28 @@ class FocusModel extends FormModel implements GlobalSearchInterface
         return preg_replace_callback(
             LeadTokenHelper::REGEX,
             static fn (array $matches): string => self::getAnonymousContactTokenValue($matches[3]),
+            $content
+        );
+    }
+
+    private function replaceDisplayContactTokens(string $content, ?Lead $contact): string
+    {
+        if (null === $contact) {
+            return $this->replaceContactTokensWithDefaults($content);
+        }
+
+        $tokens = LeadTokenHelper::findLeadTokens($content, $contact->getProfileFields());
+
+        return preg_replace_callback(
+            LeadTokenHelper::REGEX,
+            static function (array $matches) use ($tokens): string {
+                $value = $tokens[$matches[0]] ?? '';
+                if (!is_scalar($value) || '' === $value) {
+                    return self::getAnonymousContactTokenValue($matches[3]);
+                }
+
+                return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            },
             $content
         );
     }

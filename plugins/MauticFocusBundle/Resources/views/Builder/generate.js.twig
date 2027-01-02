@@ -18,6 +18,7 @@
 
     var clickUrl = '{{ trackingClickUrl|default('')|e('js') }}';
     var contentLinks = {{ trackingLinks|default({})|json_encode|raw }};
+    {% include '@MauticFocus/Builder/personalize.js.twig' %}
     var installTrackingHandlers = function () {
         if (!item.iframeDoc) {
             return;
@@ -68,6 +69,7 @@
             hooks: {
                 onEngage: function () {
                     installTrackingHandlers();
+                    personalizeFocus();
                     if (item.trackingViewSent) {
                         return;
                     }
@@ -158,6 +160,8 @@
             waitingForTracking: false,
             trackingScript: null,
             pendingTrackingActivation: null,
+            anonymousContent: "{focus_content}",
+            editedFields: new WeakMap(),
             // Frequency and dismissal values kept on the page until tracking is enabled
             deferredCookies: {},
             trackingHooks: {
@@ -654,7 +658,17 @@
 
                 // Inject content into iframe
                 Focus.iframeDoc.open();
-                Focus.iframeDoc.write("{focus_content}");
+                Focus.iframeDoc.write(Focus.anonymousContent);
+                var rememberEditedField = function (event) {
+                    var field = event.target;
+                    if (field.form && field.name) {
+                        var edited = Focus.editedFields.get(field.form) || new Set();
+                        edited.add(field.name);
+                        Focus.editedFields.set(field.form, edited);
+                    }
+                };
+                Focus.iframeDoc.addEventListener('input', rememberEditedField, true);
+                Focus.iframeDoc.addEventListener('change', rememberEditedField, true);
                 Focus.iframeDoc.close();
 
                 var animate = {% if animate %}true{% else %}false{% endif %};

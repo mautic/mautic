@@ -23,6 +23,7 @@ return function (ContainerConfigurator $configurator): void {
         ->tag(Doctrine\Bundle\DoctrineBundle\DependencyInjection\Compiler\ServiceRepositoryCompilerPass::REPOSITORY_SERVICE_TAG);
     $services->set('mautic.focus.helper.token', MauticPlugin\MauticFocusBundle\Helper\TokenHelper::class);
     $services->alias(MauticPlugin\MauticFocusBundle\Helper\TokenHelper::class, 'mautic.focus.helper.token');
+    $services->set(MauticPlugin\MauticFocusBundle\Security\PersonalizationRequest::class);
 
     $services->alias('mautic.focus.model.focus', MauticPlugin\MauticFocusBundle\Model\FocusModel::class);
 };

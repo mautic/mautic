@@ -237,3 +237,65 @@ function item(browser) {
     execute(trackingScript, browser);
     assert.strictEqual(focus.trackingEnabled, true, 'tracking must upgrade the existing item');
 }
+
+async function checkPersonalizationPreservesEditedFields() {
+    const browser = createBrowser();
+    execute(displayScript, browser);
+    const focus = item(browser);
+    const makeFields = (values) => {
+        const form = {id: 'focus-form'};
+        return Object.keys(values).map((name) => ({
+            id: 'field-' + name,
+            name,
+            form,
+            tagName: 'INPUT',
+            type: 'text',
+            value: values[name],
+            readOnly: false
+        }));
+    };
+    const original = makeFields({untouched: '', typed: '', cleared: ''});
+    const updated = makeFields({untouched: 'known', typed: 'known', cleared: 'known'});
+    const live = makeFields({untouched: '', typed: 'manual', cleared: ''});
+    let resolveResponse;
+    browser.window.fetch = function () {
+        return new Promise((resolve) => { resolveResponse = resolve; });
+    };
+    focus.iframeDoc = {
+        createElement(tag) {
+            assert.strictEqual(tag, 'template');
+            return {
+                set innerHTML(markup) {
+                    const fields = markup === 'updated' ? updated : original;
+                    this.content = {
+                        getElementById: (id) => fields.find((field) => field.id === id),
+                        querySelector: () => null,
+                        querySelectorAll: () => fields
+                    };
+                }
+            };
+        },
+        getElementById: (id) => live.find((field) => field.id === id),
+        getElementsByClassName: () => [],
+        querySelector: () => null,
+        querySelectorAll: () => []
+    };
+    focus.iframe = browser.document.createElement('iframe');
+    browser.document.body.appendChild(focus.iframe);
+    execute(trackingScript, browser);
+    assert.strictEqual(resolveResponse, undefined, 'personalization requires active tracking');
+
+    browser.window.MauticJS = {trackingEnabled: true};
+    focus.trackingHooks.onEngage();
+    focus.editedFields.set(live[0].form, new Set(['cleared']));
+    resolveResponse({ok: true, json: () => Promise.resolve({content: 'updated'})});
+    await new Promise(setImmediate);
+    assert.strictEqual(live[0].value, 'known', 'an untouched field receives the autofill value');
+    assert.strictEqual(live[1].value, 'manual', 'a manually entered value survives autofill');
+    assert.strictEqual(live[2].value, '', 'a manually cleared field is not filled again');
+}
+
+checkPersonalizationPreservesEditedFields().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+});

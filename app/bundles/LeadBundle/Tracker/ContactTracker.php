@@ -241,6 +241,30 @@ class ContactTracker
         return $lead;
     }
 
+    public function getContactForPersonalization(): ?Lead
+    {
+        $request = $this->getRequest();
+        if (null === $request) {
+            return null;
+        }
+
+        $cookie = $request->cookies->get('mautic_device_id');
+        if (!is_string($cookie) || '' === $cookie || $request->cookies->get('Blocked-Tracking')
+            || $this->isUserSession() || !$this->isVisitorTrackable()) {
+            return null;
+        }
+
+        $device = $this->deviceTracker->getTrackedDevice();
+        if (!$device || !hash_equals($cookie, (string) $device->getTrackingId())) {
+            return null;
+        }
+
+        $contact = $device->getLead();
+        $this->hydrateCustomFieldData($contact);
+
+        return $contact;
+    }
+
     /**
      * @return Lead
      */
