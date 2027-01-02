@@ -55,6 +55,12 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
                         'addSaveResult'      => false,
                     ],
                 ]);
+                $event->addSubmitAction('0', [
+                    'group'     => 'Test group',
+                    'label'     => 'Test action',
+                    'formType'  => FormType::class,
+                    'eventName' => 'test.action',
+                ]);
             },
         );
     }
@@ -990,6 +996,47 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertSame(['New action name'], $this->getActionNames($form['id']));
         $this->assertSame(self::POINTS_ACTION['type'], $this->getResponseData()['form']['actions'][0]['type']);
+    }
+
+    /**
+     * Checks that a plugin can use "0" as the type of its action, which PHP sees as empty.
+     */
+    public function testActionOfTheTypeZeroIsSaved(): void
+    {
+        $this->client->jsonRequest(Request::METHOD_POST, '/api/forms/new', ['name' => 'Form with a plugin action', 'actions' => [['name' => 'Plugin action', 'type' => '0']]]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_CREATED);
+        $form = $this->getResponseData()['form'];
+        $this->assertSame(['0'], array_column($form['actions'], 'type'));
+        $this->em->clear();
+
+        $this->client->jsonRequest(Request::METHOD_PATCH, "/api/forms/{$form['id']}/edit", ['actions' => [['id' => $form['actions'][0]['id'], 'name' => 'New action name']]]);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(['0'], array_column($this->getResponseData()['form']['actions'], 'type'));
+        $this->assertSame(['New action name'], $this->getActionNames($form['id']));
+    }
+
+    #[DataProvider('provideEmptyTypes')]
+    public function testEmptyActionTypeIsRejected(mixed $type): void
+    {
+        $this->client->jsonRequest(Request::METHOD_POST, '/api/forms/new', ['name' => 'Form', 'actions' => [['name' => 'Action', 'type' => $type]]]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $expectedMessage = 'type: '.self::getContainer()->get(TranslatorInterface::class)->trans('mautic.core.value.required', [], 'validators');
+        $this->assertSame([$expectedMessage], array_column($this->getResponseData()['errors'], 'message'));
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideEmptyTypes(): iterable
+    {
+        yield 'null' => [null];
+        yield 'empty text' => [''];
+        yield 'false' => [false];
+        yield 'empty list' => [[]];
+        yield 'list' => [['lead.pointschange']];
     }
 
     /**
