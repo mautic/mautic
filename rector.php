@@ -15,12 +15,12 @@ return RectorConfig::configure()
     ])
     ->withPreparedSets(
         deadCode: true,
-        typeDeclarations: true,
-        phpunitCodeQuality: true,
-        phpunitMockToStub: true,
-        phpunitNarrowAsserts: true,
-        privatization: true,
         codeQuality: true,
+        typeDeclarations: true,
+        privatization: true,
+        phpunitCodeQuality: true,
+        phpunitNarrowAsserts: true,
+        phpunitMockToStub: true,
     )
     ->withPhpSets()
     ->withCache(__DIR__.'/var/cache/rector')
@@ -35,6 +35,7 @@ return RectorConfig::configure()
         Mautic\LeadBundle\Controller\Api\CustomFieldsApiControllerTrait::class,
         // other objects
         CommonRepository::class,
+        Mautic\CoreBundle\Helper\IpLookupHelper::class,
         Mautic\CoreBundle\Security\Permissions\AbstractPermissions::class,
         MauticPlugin\MauticCrmBundle\Integration\CrmAbstractIntegration::class,
         Mautic\PluginBundle\Integration\AbstractIntegration::class,
@@ -68,11 +69,6 @@ return RectorConfig::configure()
         // intentional parent property assign override
         Rector\CodeQuality\Rector\Class_\InlineConstructorDefaultToPropertyRector::class => [
             __DIR__.'/app/bundles/ApiBundle/Entity/oAuth2/Client.php',
-        ],
-
-        // a return type on the public getIpAddressFromRequest() would break plugins that override it
-        Rector\TypeDeclaration\Rector\ClassMethod\StringReturnTypeFromStrictStringReturnsRector::class => [
-            __DIR__.'/app/bundles/CoreBundle/Helper/IpLookupHelper.php',
         ],
 
         // handle next

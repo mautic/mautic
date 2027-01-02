@@ -11,6 +11,20 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 class BotRatioHelper
 {
+    private bool $allowMailProviderProxy = false;
+
+    /**
+     * Mail providers fetch tracking pixels on behalf of real readers.
+     *
+     * @var string[]
+     */
+    private const MAIL_PROVIDER_PROXY_MARKERS = [
+        'googleimageproxy',
+        'gmailimageproxy',
+        'via ggpht.com',
+        'yahoo! mail proxy',
+    ];
+
     /**
      * @param string[] $blockedUserAgents
      * @param string[] $blockedIPAddresses
@@ -40,9 +54,25 @@ class BotRatioHelper
     ): bool {
         $totalPoints = (int) $this->isUnderTimeThreshold($emailStat, $emailHitDateTime) +
             (int) $this->isIpInIgnoreList($ipAddress) +
-            (int) $this->isUserAgentInIgnoreList($userAgent);
+            (int) $this->isUserAgentInIgnoreList($userAgent, $this->allowMailProviderProxy);
 
         return $totalPoints / 3 >= $this->botRatioThreshold;
+    }
+
+    public function isEmailOpenHitByBot(
+        Stat $emailStat,
+        \DateTimeInterface $emailHitDateTime,
+        IpAddress $ipAddress,
+        string $userAgent,
+    ): bool {
+        // Keep the established four-argument extension point for plugins.
+        $previous = $this->allowMailProviderProxy;
+        $this->allowMailProviderProxy = true;
+        try {
+            return $this->isHitByBot($emailStat, $emailHitDateTime, $ipAddress, $userAgent);
+        } finally {
+            $this->allowMailProviderProxy = $previous;
+        }
     }
 
     private function isBotByMatomoDetector(string $userAgent): bool
@@ -69,14 +99,27 @@ class BotRatioHelper
         return !$ipAddressLocal->isTrackable();
     }
 
-    private function isUserAgentInIgnoreList(string $userAgent): bool
+    private function isUserAgentInIgnoreList(string $userAgent, bool $allowMailProviderProxy): bool
     {
-        if ($this->isBotByMatomoDetector($userAgent)) {
-            return true;
-        }
-
         foreach ($this->blockedUserAgents as $blockedUserAgent) {
             if (str_contains($userAgent, $blockedUserAgent)) {
+                return true;
+            }
+        }
+
+        if ($allowMailProviderProxy && $this->isMailProviderProxy($userAgent)) {
+            return false;
+        }
+
+        return $this->isBotByMatomoDetector($userAgent);
+    }
+
+    public function isMailProviderProxy(string $userAgent): bool
+    {
+        $userAgent = strtolower($userAgent);
+
+        foreach (self::MAIL_PROVIDER_PROXY_MARKERS as $marker) {
+            if (str_contains($userAgent, $marker)) {
                 return true;
             }
         }
