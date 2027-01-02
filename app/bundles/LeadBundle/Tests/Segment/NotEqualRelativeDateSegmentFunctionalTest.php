@@ -14,6 +14,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 final class NotEqualRelativeDateSegmentFunctionalTest extends MauticMysqlTestCase
 {
+    private string $startDay;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->startDay = gmdate('Y-m-d');
+    }
+
     /**
      * Gives each filter with each period and a moment inside that period.
      *
@@ -45,7 +54,7 @@ final class NotEqualRelativeDateSegmentFunctionalTest extends MauticMysqlTestCas
         $this->createContactWithActivity('Never', []);
 
         $segment = $this->createNotEqualSegment($field, $period);
-        $this->testSymfonyCommand('mautic:segments:update', ['-i' => $segment->getId()]);
+        $this->buildSegment($segment);
 
         $this->assertSame(['Never', 'Only earlier'], $this->getMemberNames($segment));
     }
@@ -108,6 +117,20 @@ final class NotEqualRelativeDateSegmentFunctionalTest extends MauticMysqlTestCas
         $this->em->flush();
 
         return $segment;
+    }
+
+    /**
+     * Builds a segment. Skips the test if the day has ended since its start, because then the contacts are in another period.
+     *
+     * @param LeadList $segment the segment
+     */
+    private function buildSegment(LeadList $segment): void
+    {
+        $this->testSymfonyCommand('mautic:segments:update', ['-i' => $segment->getId()]);
+
+        if (gmdate('Y-m-d') !== $this->startDay) {
+            $this->markTestSkipped('The day ended during the test.');
+        }
     }
 
     /**
