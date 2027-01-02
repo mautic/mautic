@@ -474,7 +474,7 @@ class MailHelper
                 $metadataKey = $fromAddress.'|'.($from->getName() ?? '');
                 $tokens      = $this->getTokens();
 
-                $tokens['{signature}'] = '';
+                $tokens['{signature}'] ??= '';
 
                 if ($this->fromEmailHelper->hasSignature()) {
                     $tokens['{signature}'] = $this->fromEmailHelper->getSignature();
