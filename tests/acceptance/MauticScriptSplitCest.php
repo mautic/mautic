@@ -287,6 +287,36 @@ JS);
         $this->assertNoTrackingIdentifiers($I, $this->grabBrowserState($I));
     }
 
+    public function submittedFormGetsTheFocusWhenAnotherFormHasTheSameField(\AcceptanceTester $I): void
+    {
+        $firstFormId  = $this->createFormWithRequiredEmail($I, 'focusfirstform');
+        $secondFormId = $this->createFormWithRequiredEmail($I, 'focussecondform');
+
+        $formUrl = $this->getMauticUrl($I).'/form/generate.js?id=';
+        $this->loadScripts($I, [$formUrl.$firstFormId, $formUrl.$secondFormId]);
+        $I->waitForJS(<<<'JS'
+return ['focusfirstform', 'focussecondform'].every(function (formName) {
+    const form = document.getElementById('mauticform_' + formName);
+
+    return form && typeof form.onsubmit === 'function';
+});
+JS, \AcceptanceTester::TIMEOUT);
+
+        // The fixture loads the scripts in the head, where no element can get the focus
+        $focusedField = $I->executeJS(<<<'JS'
+document.querySelectorAll('.mauticform_wrapper').forEach(function (wrapper) {
+    document.body.appendChild(wrapper);
+});
+
+const form = document.getElementById('mauticform_focussecondform');
+form.requestSubmit();
+
+return document.activeElement.id;
+JS);
+
+        $I->assertSame('mauticform_input_focussecondform_email', $focusedField);
+    }
+
     public function essentialScriptLoadsFormSdkOnceForRepeatedInitialization(\AcceptanceTester $I): void
     {
         $scriptUrl = $this->getMauticUrl($I).'/mautic-essential.js';
@@ -400,6 +430,34 @@ JS);
         $I->assertCount(1, $dwcRequests);
         $I->assertSame(1, $state['pageViewCounter']);
         $I->assertSame(1, $state['pageEventDeliveryCount']);
+    }
+
+    /**
+     * Creates a form whose only field is a required email, and returns its ID. The page builds its element IDs from the name.
+     */
+    private function createFormWithRequiredEmail(\AcceptanceTester $I, string $name): int
+    {
+        $formId = (int) $I->haveInDatabase('test_forms', [
+            'name'             => $name,
+            'alias'            => $name,
+            'is_published'     => 1,
+            'post_action'      => 'return',
+            'submission_count' => 0,
+        ]);
+
+        $I->haveInDatabase('test_form_fields', [
+            'form_id'     => $formId,
+            'label'       => 'Email',
+            'show_label'  => 1,
+            'alias'       => 'email',
+            'type'        => 'email',
+            'is_custom'   => 0,
+            'is_required' => 1,
+            'field_order' => 1,
+            'field_width' => '100%',
+        ]);
+
+        return $formId;
     }
 
     private function loadScript(\AcceptanceTester $I, string $endpoint): string
