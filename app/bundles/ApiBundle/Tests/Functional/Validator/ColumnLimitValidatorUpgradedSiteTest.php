@@ -10,7 +10,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The text columns of a site that was upgraded from an old version can hold 255 characters, more than their mapping says.
+ * The columns of a site can hold more than their mapping says. A site that was upgraded from an old version has text columns
+ * for 255 characters.
  */
 final class ColumnLimitValidatorUpgradedSiteTest extends MauticMysqlTestCase
 {
@@ -20,13 +21,13 @@ final class ColumnLimitValidatorUpgradedSiteTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->setNameColumnLength(255);
+        $this->changeColumns('VARCHAR(255)', 'BIGINT');
     }
 
     protected function beforeTearDown(): void
     {
         $this->connection->executeStatement('DELETE FROM '.$this->getStageTable());
-        $this->setNameColumnLength(191);
+        $this->changeColumns('VARCHAR(191)', 'INT');
     }
 
     public function testTextIsCheckedAgainstTheRealColumn(): void
@@ -42,6 +43,29 @@ final class ColumnLimitValidatorUpgradedSiteTest extends MauticMysqlTestCase
         $this->assertSame(1, $this->em->getRepository(Stage::class)->count(['name' => $name]));
     }
 
+    public function testPatchKeepsStoredValuesThatAreOverTheMappedLimits(): void
+    {
+        $name   = str_repeat('a', 255);
+        $weight = 3_000_000_000;
+
+        $stage = new Stage();
+        $stage->setName($name);
+        $stage->setWeight($weight);
+        $this->em->persist($stage);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_PATCH, "/api/v2/stages/{$stage->getId()}", [], [], ['CONTENT_TYPE' => 'application/merge-patch+json'], json_encode(['description' => 'New description'], JSON_THROW_ON_ERROR));
+        $this->assertResponseIsSuccessful();
+
+        $this->em->clear();
+        $storedStage = $this->em->find(Stage::class, $stage->getId());
+        $this->assertInstanceOf(Stage::class, $storedStage);
+        $this->assertSame('New description', $storedStage->getDescription());
+        $this->assertSame($name, $storedStage->getName());
+        $this->assertSame($weight, $storedStage->getWeight());
+    }
+
     /**
      * Two stages with the same weight are rejected too, so each one needs its own.
      */
@@ -50,9 +74,9 @@ final class ColumnLimitValidatorUpgradedSiteTest extends MauticMysqlTestCase
         $this->client->request(Request::METHOD_POST, '/api/v2/stages', [], [], ['CONTENT_TYPE' => 'application/ld+json'], json_encode(['name' => $name, 'weight' => $weight], JSON_THROW_ON_ERROR));
     }
 
-    private function setNameColumnLength(int $length): void
+    private function changeColumns(string $nameType, string $weightType): void
     {
-        $this->connection->executeStatement("ALTER TABLE {$this->getStageTable()} MODIFY name VARCHAR({$length}) NOT NULL");
+        $this->connection->executeStatement("ALTER TABLE {$this->getStageTable()} MODIFY name {$nameType} NOT NULL, MODIFY weight {$weightType} NOT NULL");
     }
 
     private function getStageTable(): string
