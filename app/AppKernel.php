@@ -115,6 +115,7 @@ class AppKernel extends Kernel
             new FM\ElfinderBundle\FMElfinderBundle(),
             new Exercise\HTMLPurifierBundle\ExerciseHTMLPurifierBundle(),
             new ApiPlatform\Symfony\Bundle\ApiPlatformBundle(),
+            new Symfony\AI\McpBundle\McpBundle(),
             new Symfonycasts\SassBundle\SymfonycastsSassBundle(),
 
             // Mautic Bundles

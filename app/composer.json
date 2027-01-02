@@ -88,6 +88,7 @@
     "symfony/intl": "~8.2.0",
     "symfony/lock": "~8.2.0",
     "symfony/mailer": "~8.2.0",
+    "symfony/mcp-bundle": "^1.0@beta",
     "symfony/messenger": "~8.2.0",
     "symfony/mime": "~8.2.0",
     "symfony/monolog-bridge": "~8.2.0",
