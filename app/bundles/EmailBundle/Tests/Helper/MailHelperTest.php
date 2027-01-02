@@ -281,6 +281,29 @@ final class MailHelperTest extends TestCase
         $this->assertArrayNotHasKey('failures', $errors, var_export($errors, true));
     }
 
+    public function testBatchEmailKeepsTheDefaultSignature(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+
+        $transport = new BatchTransport();
+        $mailer    = $this->createMailHelperWithTransport($transport);
+        $mailer->setTokens(['{signature}' => 'Default signature']);
+
+        $email = new Email();
+        $email->setSubject('Subject');
+        $email->setCustomHtml('{signature}');
+        $mailer->setEmail($email);
+        $mailer->enableQueue();
+
+        $contact = $this->contacts[0];
+        $mailer->addTo($contact['email']);
+        $mailer->setLead($contact);
+        $mailer->queue();
+        $mailer->flushQueue();
+
+        $this->assertSame('Default signature', $transport->getMetadatas()[0][$contact['email']]['tokens']['{signature}']);
+    }
+
     public function testQueuedOwnerAsMailer(): void
     {
         $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
