@@ -3,7 +3,9 @@
 namespace Mautic\FormBundle\Form\Type;
 
 use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
+use Mautic\CoreBundle\Form\Extension\ColumnLimitExtension;
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
+use Mautic\FormBundle\Entity\Action;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
@@ -103,6 +105,7 @@ final class ActionType extends AbstractType
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setRequired(['settings', 'formId']);
+        $resolver->setDefault(ColumnLimitExtension::ENTITY_OPTION, Action::class);
     }
 
     public function getBlockPrefix(): string

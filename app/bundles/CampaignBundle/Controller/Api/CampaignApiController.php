@@ -256,7 +256,7 @@ final class CampaignApiController extends CommonApiController
 
         // Build and set Event entities
         if (isset($parameters['events']) && isset($parameters['canvasSettings'])) {
-            $this->model->setEvents($entity, $parameters['events'], $parameters['canvasSettings'], $deletedEvents);
+            $this->model->buildEvents($entity, $parameters['events'], $parameters['canvasSettings'], $deletedEvents);
         }
 
         /** @var array<ConstraintViolationListInterface<ConstraintViolationInterface>> $eventViolations */

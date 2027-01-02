@@ -11,6 +11,7 @@ use Mautic\CoreBundle\Form\Type\RegionType;
 use Mautic\CoreBundle\Form\Type\SelectType;
 use Mautic\CoreBundle\Form\Type\TimezoneType;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
+use Mautic\CoreBundle\Helper\IntHelper;
 use Mautic\LeadBundle\Exception\FieldNotFoundException;
 use Mautic\LeadBundle\Form\FieldAliasToFqcnMap;
 use Mautic\LeadBundle\Form\Validator\Constraints\EmailAddress;
@@ -28,6 +29,7 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Constraints\Range;
 
 trait EntityFieldsBuildFormTrait
 {
@@ -97,6 +99,10 @@ trait EntityFieldsBuildFormTrait
                     if ('' === $value) {
                         // Prevent transform errors
                         $value = null;
+                    }
+
+                    if ('lead' === $object && 'points' === $alias) {
+                        $constraints[] = new Range(min: IntHelper::MIN_INTEGER_VALUE, max: IntHelper::MAX_INTEGER_VALUE);
                     }
 
                     $builder->add(
