@@ -8,10 +8,13 @@ use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CoreBundle\Helper\IntHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\CoreBundle\Validator\ColumnLimits;
 use Mautic\LeadBundle\Entity\LeadList;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Validator\ConstraintViolationInterface;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 final class CampaignEventColumnLimitsTest extends MauticMysqlTestCase
 {
@@ -58,6 +61,32 @@ final class CampaignEventColumnLimitsTest extends MauticMysqlTestCase
         $this->assertSame([$property], array_column($this->getResponseData()['errors'], 'details'));
         $this->assertSame(['Campaign'], $this->getStoredNames(Campaign::class));
         $this->assertSame(['Event'], $this->getStoredNames(Event::class));
+    }
+
+    /**
+     * @param string[] $invalidProperties
+     */
+    #[DataProvider('provideEventIds')]
+    public function testEventIdIsCheckedAsAnUnsignedNumber(int $id, array $invalidProperties): void
+    {
+        $event = new Event();
+        $event->setName('Event');
+        $this->em->getClassMetadata(Event::class)->setFieldValue($event, 'id', $id);
+
+        $violations = self::getContainer()->get(ValidatorInterface::class)->validate($event, new ColumnLimits());
+
+        $this->assertSame($invalidProperties, array_map(static fn (ConstraintViolationInterface $violation): string => $violation->getPropertyPath(), iterator_to_array($violations)));
+    }
+
+    /**
+     * @return iterable<string, array{int, string[]}>
+     */
+    public static function provideEventIds(): iterable
+    {
+        yield 'above the signed limit' => [IntHelper::MAX_INTEGER_VALUE + 1, []];
+        yield 'at the unsigned limit' => [IntHelper::MAX_UNSIGNED_INTEGER_VALUE, []];
+        yield 'above the unsigned limit' => [IntHelper::MAX_UNSIGNED_INTEGER_VALUE + 1, ['id']];
+        yield 'negative' => [-1, ['id']];
     }
 
     public function testEventWithTheLongestNameIsSaved(): void
