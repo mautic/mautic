@@ -11,6 +11,7 @@ use Mautic\CampaignBundle\Event\MaxAllowedRecordsReachedInSingleProcessEvent;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CampaignBundle\Executioner\EventExecutioner;
 use Mautic\CampaignBundle\Executioner\Exception\NoContactsFoundException;
+use Mautic\CampaignBundle\Executioner\Logger\EventLogger;
 use Mautic\CampaignBundle\Executioner\Result\Counter;
 use Mautic\CampaignBundle\Model\EventModel;
 use Mautic\CoreBundle\Event\JobExtendTimeEvent;
@@ -41,6 +42,8 @@ final class ResumeStuckCampaignCommand extends Command
 
     private const MAX_ALLOWED_RECORDS_EACH_PROCESS = 500;
 
+    private const MAX_TRIES_OF_A_BATCH = 2;
+
     public function __construct(
         private TranslatorInterface $translator,
         private EventModel $eventModel,
@@ -50,6 +53,7 @@ final class ResumeStuckCampaignCommand extends Command
         private ProcessSignalService $processSignalService,
         private EventDispatcherInterface $eventDispatcher,
         private CoreParametersHelper $coreParametersHelper,
+        private EventLogger $eventLogger,
     ) {
         parent::__construct();
     }
@@ -224,13 +228,19 @@ final class ResumeStuckCampaignCommand extends Command
     }
 
     /**
-     * Process campaign events in batches.
+     * Process campaign events in batches. The status is a failure when events did not run because another process keeps their contact locked.
+     * The last contact of a batch is read again, because it can have more events than fit in one batch. When the same events come back, they did not run, so they get another try. When they come back after that too, the next batch starts after that contact.
+     * A batch that is not full is the last one, unless its last contact was locked, because that contact gets another try too.
      */
     private function processEvents(int $campaignId, int $batchLimit, ContactLimiter $contactLimiter,
         bool $isDryRun, OutputInterface $output): int
     {
-        $recordsProcessed   = 0;
-        $recordsAfter       = $this->coreParametersHelper->get('campaigns_resume_stuck_records_after');
+        $recordsProcessed = 0;
+        $recordsAfter     = $this->coreParametersHelper->get('campaigns_resume_stuck_records_after');
+        $isLastBatch      = false;
+        $previousEvents   = [];
+        $readCount        = 0;
+        $this->eventLogger->resetUnsavedLogs();
         while ($nextEvents = $this->campaignRepository->findStuckEventsToExecute($campaignId, $batchLimit,
             $contactLimiter->getMinContactId(), $contactLimiter->getMaxContactId(), $recordsAfter)) {
             if ($isDryRun) {
@@ -240,25 +250,39 @@ final class ResumeStuckCampaignCommand extends Command
                 return Command::SUCCESS;
             }
 
-            $output->writeln('<info>Executing next events...</info>');
-            $counter = $this->executeNextEvents($nextEvents, $output);
+            $readCount        = $nextEvents === $previousEvents ? $readCount + 1 : 1;
+            $previousEvents   = $nextEvents;
+            $nextMinContactId = (int) max(array_column($nextEvents, 'contact_id'));
+            $counter          = null;
 
-            $lastContactId = max(array_column($nextEvents, 'contact_id'));
+            if ($readCount > self::MAX_TRIES_OF_A_BATCH) {
+                ++$nextMinContactId;
+            } else {
+                $output->writeln('<info>Executing next events...</info>');
+                $counter = $this->executeNextEvents($nextEvents, $output);
+            }
+
             try {
-                $contactLimiter->setBatchMinContactId($lastContactId);
+                if ($nextMinContactId !== $contactLimiter->getMinContactId()) {
+                    $contactLimiter->setBatchMinContactId($nextMinContactId);
+                }
             } catch (NoContactsFoundException) {
                 $output->writeln('<error>No contacts found for the next events.</error>');
 
-                return ExitCode::SUCCESS;
+                break;
+            }
+
+            if (null === $counter) {
+                continue;
             }
 
             $this->writeCounts($output, $this->translator, $counter);
             $this->eventDispatcher->dispatch(new JobExtendTimeEvent());
 
-            if (count($nextEvents) < $batchLimit) {
-                $output->writeln('<info>All next events processed.</info>');
+            if (count($nextEvents) < $batchLimit && !$this->eventLogger->hasUnsavedLog($nextMinContactId)) {
+                $isLastBatch = true;
 
-                return Command::SUCCESS;
+                break;
             }
 
             $recordsProcessed += count($nextEvents);
@@ -269,8 +293,19 @@ final class ResumeStuckCampaignCommand extends Command
 
                 $this->eventDispatcher->dispatch(new MaxAllowedRecordsReachedInSingleProcessEvent($campaignId));
 
-                return Command::SUCCESS;
+                break;
             }
+        }
+
+        $lockedContactCount = $this->eventLogger->getLockedContactCount();
+        if ($lockedContactCount > 0) {
+            $output->writeln('<error>'.$this->translator->trans('mautic.campaign.resume_stuck.contacts_locked', ['%count%' => $lockedContactCount]).'</error>');
+
+            return Command::FAILURE;
+        }
+
+        if ($isLastBatch) {
+            $output->writeln('<info>All next events processed.</info>');
         }
 
         return Command::SUCCESS;

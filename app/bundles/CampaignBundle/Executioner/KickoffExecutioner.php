@@ -137,6 +137,7 @@ final class KickoffExecutioner implements ExecutionerInterface
         $contacts = $this->kickoffContactFinder->getContacts($this->campaign->getId(), $this->limiter);
         while ($contacts && $contacts->count()) {
             $batchMinContactId = max($contacts->getKeys()) + 1;
+            $fetchedContacts   = clone $contacts;
             $rootEvents        = clone $this->rootEvents;
 
             /** @var Event $event */
@@ -173,7 +174,7 @@ final class KickoffExecutioner implements ExecutionerInterface
                 $this->executioner->executeEventsForContacts($rootEvents, $contacts, $this->counter);
             }
 
-            $this->kickoffContactFinder->clear($contacts);
+            $this->kickoffContactFinder->clear($fetchedContacts);
 
             if ($this->limiter->getContactId()) {
                 // No use making another call

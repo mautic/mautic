@@ -209,6 +209,7 @@ class InactiveExecutioner implements ExecutionerInterface
                 while ($contacts->count()) {
                     // Get the max contact ID before any are removed
                     $batchMinContactId = max($contacts->getKeys()) + 1;
+                    $fetchedContacts   = clone $contacts;
 
                     $this->progressBar->advance($contacts->count());
                     $this->counter->advanceEvaluated($contacts->count());
@@ -231,7 +232,7 @@ class InactiveExecutioner implements ExecutionerInterface
                     }
 
                     // Clear contacts from memory
-                    $this->inactiveContactFinder->clear($contacts);
+                    $this->inactiveContactFinder->clear($fetchedContacts);
 
                     if ($this->limiter->getContactId()) {
                         // No use making another call
@@ -295,8 +296,8 @@ class InactiveExecutioner implements ExecutionerInterface
             );
 
             if ($this->scheduler->shouldScheduleEvent($event, $eventExecutionDate, $executionDate)) {
-                $childrenCounter->advanceTotalScheduled($contacts->count());
                 $this->scheduler->schedule($event, $eventExecutionDate, $contacts, true);
+                $childrenCounter->advanceTotalScheduled($contacts->count());
 
                 $events->remove($key);
                 continue;
@@ -326,6 +327,7 @@ class InactiveExecutioner implements ExecutionerInterface
 
             while ($contacts->count()) {
                 $batchMinContactId = max($contacts->getKeys()) + 1;
+                $fetchedContacts   = clone $contacts;
 
                 $this->progressBar->advance($contacts->count());
                 $this->counter->advanceEvaluated($contacts->count());
@@ -341,7 +343,7 @@ class InactiveExecutioner implements ExecutionerInterface
                 $eventCollection = new ArrayCollection([$redirectEvent]);
                 $this->executioner->executeEventsForContacts($eventCollection, $contacts, $this->counter, true);
 
-                $this->inactiveContactFinder->clear($contacts);
+                $this->inactiveContactFinder->clear($fetchedContacts);
 
                 if ($this->limiter->getContactId()) {
                     break;
