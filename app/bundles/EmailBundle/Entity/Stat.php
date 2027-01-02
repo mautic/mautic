@@ -45,6 +45,8 @@ class Stat
 
     private ?\DateTimeInterface $dateSent = null;
 
+    private ?\DateTimeInterface $dateHandover = null;
+
     /**
      * @var bool
      */
@@ -162,6 +164,11 @@ class Stat
             ->columnName('date_sent')
             ->build();
 
+        $builder->createField('dateHandover', 'datetime')
+            ->columnName('date_handover')
+            ->nullable()
+            ->build();
+
         $builder->createField('isRead', 'boolean')
             ->columnName('is_read')
             ->build();
@@ -258,6 +265,18 @@ class Stat
         $dateRead = $this->toDateTime($dateRead);
         $this->addChange('dateRead', $this->dateRead, $dateRead);
         $this->dateRead = $dateRead;
+    }
+
+    public function getDateHandover(): ?\DateTimeInterface
+    {
+        return $this->dateHandover;
+    }
+
+    public function setDateHandover(?\DateTimeInterface $dateHandover): void
+    {
+        $dateHandover = $this->toDateTime($dateHandover);
+        $this->addChange('dateHandover', $this->dateHandover, $dateHandover);
+        $this->dateHandover = $dateHandover;
     }
 
     public function getDateSent(): ?\DateTimeInterface

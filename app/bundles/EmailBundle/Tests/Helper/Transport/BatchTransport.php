@@ -40,6 +40,11 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
      */
     private array $replyToAddresses = [];
 
+    /**
+     * @var list<?string>
+     */
+    private array $leadIdHashes = [];
+
     private ?MauticMessage $message = null;
 
     public function __construct(
@@ -65,7 +70,8 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
             return;
         }
 
-        $this->metadatas[] = $message->getMetadata();
+        $this->metadatas[]     = $message->getMetadata();
+        $this->leadIdHashes[]  = $message->getLeadIdHash();
 
         if ($this->validate && $this->numberToFail) {
             --$this->numberToFail;
@@ -89,6 +95,14 @@ final class BatchTransport extends AbstractTransport implements TokenTransportIn
     public function getMetadatas(): array
     {
         return $this->metadatas;
+    }
+
+    /**
+     * @return list<?string>
+     */
+    public function getLeadIdHashes(): array
+    {
+        return $this->leadIdHashes;
     }
 
     /**

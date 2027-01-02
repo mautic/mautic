@@ -1658,14 +1658,17 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                 continue;
             }
 
+            // Pre-send veto, then tokens, then the stat, then the transport. queue(true) runs that order once.
+            if ($saveStat) {
+                $mailer->afterTokensAreGenerated(function () use ($mailer, $toAddress): void {
+                    $mailer->createEmailStat(true, $toAddress);
+                });
+            }
+
             if (!$mailer->queue(true)) {
                 $errorArray = $mailer->getErrors();
                 unset($errorArray['failures']);
                 $errors[] = "{$toAddress}: ".implode('; ', $errorArray);
-            }
-
-            if ($saveStat) {
-                $saveEntities[] = $mailer->createEmailStat(false, $toAddress);
             }
 
             // If this is the first message, flush the queue. This process clears the cc and bcc.
@@ -1707,14 +1710,17 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                 continue;
             }
 
+            // Pre-send veto, then tokens, then the stat, then the transport. queue(true) runs that order once.
+            if ($saveStat) {
+                $mailer->afterTokensAreGenerated(function () use ($mailer, $user): void {
+                    $mailer->createEmailStat(true, $user['email']);
+                });
+            }
+
             if (!$mailer->queue(true)) {
                 $errorArray = $mailer->getErrors();
                 unset($errorArray['failures']);
                 $errors[] = "{$user['email']}: ".implode('; ', $errorArray);
-            }
-
-            if ($saveStat) {
-                $saveEntities[] = $mailer->createEmailStat(false, $user['email']);
             }
 
             // If this is the first message, flush the queue. This process clears the cc and bcc.
@@ -1732,10 +1738,6 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             $this->flushQueue($mailer);
         } catch (EmailCouldNotBeSentException $e) {
             $errors[] = $e->getMessage();
-        }
-
-        if (isset($saveEntities)) {
-            $this->emailStatModel->saveEntities($saveEntities);
         }
 
         // save some memory
@@ -2306,14 +2308,17 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             if (!$mailer->setTo($user['email'], $user['firstname'].' '.$user['lastname'])) {
                 $errors[] = "{$user['email']}: ".$this->translator->trans('mautic.email.bounce.reason.bad_email');
             } else {
+                // Pre-send veto, then tokens, then the stat, then the transport. queue(true) runs that order once.
+                if ($saveStat) {
+                    $mailer->afterTokensAreGenerated(function () use ($mailer, $user): void {
+                        $mailer->createEmailStat(true, $user['email']);
+                    });
+                }
+
                 if (!$mailer->queue(true)) {
                     $errorArray = $mailer->getErrors();
                     unset($errorArray['failures']);
                     $errors[] = "{$user['email']}: ".implode('; ', $errorArray);
-                }
-
-                if ($saveStat) {
-                    $saveEntities[] = $mailer->createEmailStat(false, $user['email']);
                 }
             }
         }
@@ -2323,10 +2328,6 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             $errorArray = $mailer->getErrors();
             unset($errorArray['failures']);
             $errors[] = implode('; ', $errorArray);
-        }
-
-        if (isset($saveEntities)) {
-            $this->emailStatModel->saveEntities($saveEntities);
         }
 
         // save some memory

@@ -18,7 +18,7 @@ final class Reference
     public function __construct(Stat $stat)
     {
         $this->statId  = $stat->getId();
-        $this->emailId = $stat->getEmail()->getId();
+        $this->emailId = $stat->getEmail()?->getId();
         if ($lead = $stat->getLead()) {
             $this->leadId = $lead->getId();
         }

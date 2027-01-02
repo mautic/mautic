@@ -18,6 +18,70 @@ class StatRepository extends CommonRepository
     use TimelineTrait;
 
     /**
+     * @param list<string> $trackingHashes
+     */
+    public function markHandedOver(array $trackingHashes, \DateTimeInterface $when): int
+    {
+        $trackingHashes = $this->uniqueTrackingHashes($trackingHashes);
+
+        if ([] === $trackingHashes) {
+            return 0;
+        }
+
+        return (int) $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->update(MAUTIC_TABLE_PREFIX.'email_stats')
+            ->set('date_handover', ':handedOver')
+            ->where('tracking_hash IN (:hashes)')
+            ->andWhere('date_handover IS NULL')
+            ->setParameter('handedOver', (new DateTimeHelper($when))->toUtcString())
+            ->setParameter('hashes', $trackingHashes, ArrayParameterType::STRING)
+            ->executeStatement();
+    }
+
+    /**
+     * Hashes that already have a handover time. A missing hash is absent from the result.
+     *
+     * @param list<string> $trackingHashes
+     *
+     * @return list<string>
+     */
+    public function findStampedTrackingHashes(array $trackingHashes): array
+    {
+        $trackingHashes = $this->uniqueTrackingHashes($trackingHashes);
+
+        if ([] === $trackingHashes) {
+            return [];
+        }
+
+        $stamped = $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->select('tracking_hash')
+            ->from(MAUTIC_TABLE_PREFIX.'email_stats')
+            ->where('tracking_hash IN (:hashes)')
+            ->andWhere('date_handover IS NOT NULL')
+            ->setParameter('hashes', $trackingHashes, ArrayParameterType::STRING)
+            ->executeQuery()
+            ->fetchFirstColumn();
+
+        return array_values(array_filter(
+            array_map(static fn (mixed $hash): string => (string) $hash, $stamped),
+            static fn (string $hash): bool => '' !== $hash
+        ));
+    }
+
+    /**
+     * @param list<string> $trackingHashes
+     *
+     * @return list<string>
+     */
+    private function uniqueTrackingHashes(array $trackingHashes): array
+    {
+        return array_values(array_unique(array_filter(
+            $trackingHashes,
+            static fn (string $hash): bool => '' !== $hash
+        )));
+    }
+
+    /**
      * @return mixed
      *
      * @throws \Doctrine\ORM\NoResultException

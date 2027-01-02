@@ -35,6 +35,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mime\Address;
@@ -1577,12 +1578,159 @@ final class MailHelperTest extends TestCase
         $this->assertEquals('Default Name', $bcc[1]->getName());
     }
 
+    public function testTokenizedQueueRunsTheStatCallbackAfterThePreSendVeto(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(7))->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'nobody@nowhere.com'],
+            ['mailer_from_name', null, 'No Body'],
+            ['mailer_address_length_limit', null, 320],
+            ['secret_key', null, 'secret'],
+            ['unsubscribe_text', null, ''],
+            ['disable_unsubscribe_link_header', null, false],
+            ['mailer_custom_headers', [], []],
+        ]);
+        $this->router->method('generate')->willReturnCallback(
+            static fn (string $route, array $parameters = []): string => 'mautic_email_unsubscribe' === $route
+                ? 'https://example.test/unsub/'.$parameters['idHash']
+                : 'https://example.test/pixel'
+        );
+
+        $dispatcher = new EventDispatcher();
+        $mailer     = $this->createMailHelper(new Mailer(new BatchTransport()), $dispatcher);
+        $email      = new Email();
+        $email->setSubject('Hello');
+        $email->setCustomHtml('<p>{unsubscribe_url} {listUnsubscribeHeader}</p>');
+        $email->setSendToDnc(false);
+        $mailer->setEmail($email);
+        $mailer->setLead(['id' => 1, 'email' => 'ada@example.com']);
+
+        $seen = new \ArrayObject();
+        foreach (['one@example.com' => 'hash-one', 'two@example.com' => 'hash-two'] as $address => $hash) {
+            $mailer->setIdHash($hash);
+            $this->assertTrue($mailer->addTo($address));
+            $mailer->afterTokensAreGenerated(function () use ($mailer, $address, $seen): void {
+                $seen->append([
+                    'address' => $address,
+                    'hash'    => $mailer->getIdHash(),
+                    'header'  => $mailer->getTokens()['{listUnsubscribeHeader}'] ?? null,
+                ]);
+            });
+            $this->assertTrue($mailer->queue(true));
+            $this->assertSame([], $seen->getArrayCopy());
+        }
+
+        $this->assertTrue($mailer->flushQueue());
+        $this->assertSame([
+            ['address' => 'one@example.com', 'hash' => 'hash-one', 'header' => '<https://example.test/unsub/hash-one>'],
+            ['address' => 'two@example.com', 'hash' => 'hash-two', 'header' => '<https://example.test/unsub/hash-two>'],
+        ], $seen->getArrayCopy());
+    }
+
+    public function testTokenizedQueueSkipsTheStatCallbackWhenPreSendIsFatal(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(7))->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'nobody@nowhere.com'],
+            ['mailer_from_name', null, 'No Body'],
+            ['mailer_address_length_limit', null, 320],
+            ['secret_key', null, 'secret'],
+            ['unsubscribe_text', null, ''],
+            ['disable_unsubscribe_link_header', null, false],
+            ['mailer_custom_headers', [], []],
+        ]);
+
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(EmailEvents::EMAIL_PRE_SEND, static function (EmailSendEvent $event): void {
+            $event->enableFatal();
+            $event->addError('vetoed');
+        });
+        $mailer = $this->createMailHelper(new Mailer(new BatchTransport()), $dispatcher);
+        $email  = new Email();
+        $email->setSubject('Hello');
+        $email->setCustomHtml('<p>Hello</p>');
+        $mailer->setEmail($email);
+        $mailer->setIdHash('hash-veto');
+        $this->assertTrue($mailer->addTo('one@example.com'));
+
+        $ran = false;
+        $mailer->afterTokensAreGenerated(static function () use (&$ran): void {
+            $ran = true;
+        });
+
+        $this->assertTrue($mailer->queue(true));
+        $this->assertFalse($mailer->flushQueue());
+        $this->assertFalse($ran);
+    }
+
+    public function testStatCallbackSeesTheListUnsubscribeHeader(): void
+    {
+        $this->coreParametersHelper->expects($this->atLeast(7))->method('get')->willReturnMap([
+            ['mailer_from_email', null, 'nobody@nowhere.com'],
+            ['mailer_from_name', null, 'No Body'],
+            ['mailer_address_length_limit', null, 320],
+            ['secret_key', null, 'secret'],
+            ['unsubscribe_text', null, ''],
+            ['disable_unsubscribe_link_header', null, false],
+            ['mailer_custom_headers', [], []],
+        ]);
+        $this->router->method('generate')->willReturnCallback(
+            static fn (string $route, array $parameters = []): string => 'mautic_email_unsubscribe' === $route
+                ? 'https://example.test/unsub/'.$parameters['idHash']
+                : 'https://example.test/pixel'
+        );
+
+        $mailer = $this->createMailHelperWithTransport(new SmtpTransport());
+        $email  = new Email();
+        $email->setSubject('Hello');
+        $email->setCustomHtml('<p>{unsubscribe_url} {listUnsubscribeHeader}</p>');
+        $email->setSendToDnc(false);
+        $mailer->setEmail($email);
+        $mailer->setIdHash('hash-1');
+        $mailer->setLead(['id' => 1, 'email' => 'ada@example.com']);
+        $mailer->addTo('ada@example.com');
+
+        $header = null;
+        $mailer->afterTokensAreGenerated(function () use ($mailer, &$header): void {
+            $header = $mailer->getTokens()['{listUnsubscribeHeader}'] ?? null;
+        });
+
+        $this->assertTrue($mailer->send(true));
+        $this->assertSame('<https://example.test/unsub/hash-1>', $header);
+    }
+
+    public function testThrownStatCallbackIsNotRunAgainOnTheNextSend(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+
+        $mailer = $this->createMailHelperWithTransport(new SmtpTransport());
+        $runs   = 0;
+        $mailer->addTo('one@example.com');
+        $mailer->setSubject('Hello');
+        $mailer->setBody('<p>Hello</p>');
+        $mailer->afterTokensAreGenerated(function () use (&$runs): never {
+            ++$runs;
+            throw new \RuntimeException('stat listener failed');
+        });
+
+        try {
+            $mailer->send(false);
+            $this->fail('The stat callback was expected to throw.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('stat listener failed', $exception->getMessage());
+        }
+
+        $mailer->addTo('two@example.com');
+        $mailer->setSubject('Hello again');
+        $mailer->setBody('<p>Hello again</p>');
+        $this->assertTrue($mailer->send(false));
+        $this->assertSame(1, $runs);
+    }
+
     private function createMailHelperWithTransport(object $transport): MailHelper
     {
         return $this->createMailHelper(new Mailer($transport));
     }
 
-    private function createMailHelper(Mailer $symfonyMailer): MailHelper
+    private function createMailHelper(Mailer $symfonyMailer, ?EventDispatcherInterface $dispatcher = null): MailHelper
     {
         return new MailHelper(
             $symfonyMailer,
@@ -1595,7 +1743,7 @@ final class MailHelperTest extends TestCase
             $this->twig,
             $this->themeHelper,
             $this->pathsHelper,
-            $this->createStub(EventDispatcherInterface::class),
+            $dispatcher ?? $this->createStub(EventDispatcherInterface::class),
             $this->requestStack,
             $this->entityManager,
             $this->createStub(AssetModel::class),

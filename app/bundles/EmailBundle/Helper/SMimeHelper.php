@@ -7,6 +7,7 @@ namespace Mautic\EmailBundle\Helper;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\EncryptionHelper;
 use Mautic\CoreBundle\Helper\Filesystem;
+use Mautic\EmailBundle\Mailer\Handover\EmailHandoverMarker;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Filesystem\Exception\IOException;
@@ -38,6 +39,7 @@ class SMimeHelper
         private readonly Filesystem $filesystem,
         private readonly EncryptionHelper $encryptionHelper,
         private readonly LoggerInterface $logger,
+        private readonly ?EmailHandoverMarker $handoverMarker = null,
     ) {
     }
 
@@ -98,15 +100,20 @@ class SMimeHelper
         // Create Symfony's SMimeSigner with the certificate and private key file paths
         $signer = new SMimeSigner($certPaths['certPath'], $certPaths['keyPath']);
 
-        // Sign and return the signed message
         try {
-            return $signer->sign($message);
+            $signed = $signer->sign($message);
         } catch (\RuntimeException $e) {
             // Catch OpenSSL signing errors (e.g., invalid certificate, corrupted key)
             $this->logger->error('SMimeHelper: Failed to sign message', ['exception' => $e]);
 
             return $message;
         }
+
+        // Metadata does not survive signing. The header is only on the signed message that is sent.
+        // Callers that still construct this helper without the marker keep the previous signature.
+        $this->handoverMarker?->attachTrackingHashes($message, $signed);
+
+        return $signed;
     }
 
     /**
