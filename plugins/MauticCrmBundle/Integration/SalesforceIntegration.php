@@ -5,6 +5,7 @@ namespace MauticPlugin\MauticCrmBundle\Integration;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\ORMException;
 use Exception;
+use GuzzleHttp\Exception\GuzzleException;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\Entity\Notification;
 use Mautic\CoreBundle\Entity\NotificationRepository;
@@ -27,12 +28,16 @@ use MauticPlugin\MauticCrmBundle\Integration\Salesforce\Helper\StateValidationHe
 use MauticPlugin\MauticCrmBundle\Integration\Salesforce\Object\CampaignMember;
 use MauticPlugin\MauticCrmBundle\Integration\Salesforce\ResultsPaginator;
 use Psr\Cache\InvalidArgumentException;
+use Psr\Http\Message\ResponseInterface;
+use Random\RandomException;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilder;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Validator\Constraints\Callback;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 
 /**
@@ -123,29 +128,233 @@ class SalesforceIntegration extends CrmAbstractIntegration
 
     public function getAccessTokenUrl(): string
     {
-        $config = $this->mergeConfigToFeatureSettings([]);
-
-        if (isset($config['sandbox'][0]) && 'sandbox' === $config['sandbox'][0]) {
-            return 'https://test.salesforce.com/services/oauth2/token';
-        }
-
-        return 'https://login.salesforce.com/services/oauth2/token';
+        return $this->getAuthBaseUrl().'/services/oauth2/token';
     }
 
     public function getAuthenticationUrl(): string
     {
-        $config = $this->mergeConfigToFeatureSettings([]);
-
-        if (isset($config['sandbox'][0]) && 'sandbox' === $config['sandbox'][0]) {
-            return 'https://test.salesforce.com/services/oauth2/authorize';
-        }
-
-        return 'https://login.salesforce.com/services/oauth2/authorize';
+        return $this->getAuthBaseUrl().'/services/oauth2/authorize';
     }
 
     public function getAuthScope(): string
     {
         return 'api refresh_token';
+    }
+
+    /**
+     * Adds the PKCE challenge, which Salesforce requires for new apps.
+     *
+     * @return string
+     */
+    public function getAuthLoginUrl()
+    {
+        if (!$this->requestStack->getCurrentRequest()?->hasSession()) {
+            return parent::getAuthLoginUrl();
+        }
+
+        $session = $this->requestStack->getSession();
+        $sessionKey = $this->getCodeVerifierSessionKey();
+        // Never combine a verifier from an earlier login attempt with this one
+        $session->remove($sessionKey);
+
+        if (null === $this->getAuthDomain()) {
+            return $this->getLoginErrorUrl('mautic.salesforce.error.auth_domain');
+        }
+
+        try {
+            $pkce = $this->fetchPkcePair() ?? $this->generatePkcePair();
+        } catch (RandomException $exception) {
+            $this->logger->error('SALESFORCE: Could not generate a PKCE pair: '.$exception->getMessage());
+
+            return $this->getLoginErrorUrl('mautic.salesforce.error.pkce');
+        }
+
+        $session->set($sessionKey, $pkce['code_verifier']);
+
+        return parent::getAuthLoginUrl()
+            .'&code_challenge='.urlencode($pkce['code_challenge'])
+            .'&code_challenge_method='.urlencode($pkce['code_challenge_method']);
+    }
+
+    /**
+     * Returns the page that shows the error, to be opened instead of the Salesforce login.
+     */
+    private function getLoginErrorUrl(string $message): string
+    {
+        $this->requestStack->getSession()->set(
+            'mautic.integration.postauth.message',
+            ['mautic.integration.error.oauthfail', ['%error%' => $this->translator->trans($message)], 'error']
+        );
+
+        return $this->router->generate('mautic_integration_auth_postauth', ['integration' => $this->getName()]);
+    }
+
+    /**
+     * @param mixed[] $settings
+     * @param mixed[] $parameters
+     *
+     * @return bool|string false if no error; otherwise the error string
+     */
+    public function authCallback($settings = [], $parameters = [])
+    {
+        if (null === $this->getAuthDomain()) {
+            return $this->translator->trans('mautic.salesforce.error.auth_domain');
+        }
+
+        return parent::authCallback($settings, $parameters);
+    }
+
+    /**
+     * @param string  $url
+     * @param mixed[] $parameters
+     * @param string  $method
+     * @param mixed[] $settings
+     * @param string  $authType
+     *
+     * @return array{mixed[], mixed[]}
+     */
+    public function prepareRequest($url, $parameters, $method, $settings, $authType): array
+    {
+        [$parameters, $headers] = parent::prepareRequest($url, $parameters, $method, $settings, $authType);
+
+        if (
+            !empty($settings['authorize_session'])
+            && 'authorization_code' === ($parameters['grant_type'] ?? null)
+            && $this->requestStack->getCurrentRequest()?->hasSession()
+        ) {
+            // A verifier belongs to a single authorization code, so it must not be reused
+            $codeVerifier = $this->requestStack->getSession()->remove($this->getCodeVerifierSessionKey());
+
+            if ($codeVerifier) {
+                $parameters['code_verifier'] = $codeVerifier;
+            }
+        }
+
+        return [$parameters, $headers];
+    }
+
+    private function getCodeVerifierSessionKey(): string
+    {
+        return $this->getName().'_code_verifier';
+    }
+
+    /**
+     * Lets Salesforce generate the PKCE verifier and its matching challenge, which it only does on a My Domain host.
+     *
+     * @return array{code_verifier: string, code_challenge: string, code_challenge_method: string}|null
+     */
+    private function fetchPkcePair(): ?array
+    {
+        if ('' === $this->getAuthDomain()) {
+            return null;
+        }
+
+        try {
+            $response = $this->makeRequest(
+                $this->getAuthBaseUrl().'/services/oauth2/pkce/generator',
+                [],
+                'GET',
+                [
+                    'authorize_session'     => true,
+                    'auth_type'             => 'none',
+                    'return_raw'            => true,
+                    'ignore_event_dispatch' => true,
+                ]
+            );
+        } catch (GuzzleException $exception) {
+            $this->logger->warning('SALESFORCE: Could not reach the PKCE generator: '.$exception->getMessage());
+
+            return null;
+        }
+
+        $pkce = $response instanceof ResponseInterface ? json_decode((string) $response->getBody(), true) : null;
+
+        if (
+            !is_array($pkce)
+            || !is_string($pkce['code_verifier'] ?? null) || '' === $pkce['code_verifier']
+            || !is_string($pkce['code_challenge'] ?? null) || '' === $pkce['code_challenge']
+            || !is_string($pkce['code_challenge_method'] ?? null) || '' === $pkce['code_challenge_method']
+        ) {
+            $this->logger->warning('SALESFORCE: The PKCE generator did not return a verifier, a challenge and its method.');
+
+            return null;
+        }
+
+        return [
+            'code_verifier'         => $pkce['code_verifier'],
+            'code_challenge'        => $pkce['code_challenge'],
+            'code_challenge_method' => $pkce['code_challenge_method'],
+        ];
+    }
+
+    /**
+     * Generates the PKCE pair in Mautic, for when Salesforce's generator is not available.
+     *
+     * @return array{code_verifier: string, code_challenge: string, code_challenge_method: string}
+     *
+     * @throws RandomException
+     */
+    protected function generatePkcePair(): array
+    {
+        $verifier = bin2hex(random_bytes(32));
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+
+        return [
+            'code_verifier'         => $verifier,
+            'code_challenge'        => $challenge,
+            'code_challenge_method' => 'S256',
+        ];
+    }
+
+    private function getAuthBaseUrl(): string
+    {
+        $domain = $this->getAuthDomain();
+
+        if (null === $domain) {
+            throw new ApiErrorException($this->translator->trans('mautic.salesforce.error.auth_domain'));
+        }
+
+        if ('' !== $domain) {
+            return sprintf('https://%s.my.salesforce.com', $domain);
+        }
+
+        $config = $this->mergeConfigToFeatureSettings([]);
+
+        if (isset($config['sandbox'][0]) && 'sandbox' === $config['sandbox'][0]) {
+            return 'https://test.salesforce.com';
+        }
+
+        return 'https://login.salesforce.com';
+    }
+
+    /**
+     * Returns the configured My Domain name without the Salesforce suffix, an empty string if none is configured or null if it is invalid.
+     */
+    private function getAuthDomain(): ?string
+    {
+        return $this->parseAuthDomain((string) ($this->keys['auth_domain'] ?? ''));
+    }
+
+    /**
+     * Accepts a My Domain name, or a host or URL that ends in a Salesforce suffix, within the DNS length limits.
+     */
+    private function parseAuthDomain(string $value): ?string
+    {
+        $value = strtolower(trim($value));
+        if ('' === $value) {
+            return '';
+        }
+
+        $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+        $host  = "(?<host>{$label}(?:\.{$label})*)\.(?:my\.salesforce|lightning\.force)\.com";
+
+        if (!preg_match("~^(?:https?://)?(?:{$host}|(?<name>{$label}))(?:[/?#].*)?$~D", $value, $matches, PREG_UNMATCHED_AS_NULL)) {
+            return null;
+        }
+
+        $domain = $matches['name'] ?? $matches['host'];
+
+        return strlen($domain.'.my.salesforce.com') <= 253 ? $domain : null;
     }
 
     public function getApiUrl(): string
@@ -513,6 +722,33 @@ class SalesforceIntegration extends CrmAbstractIntegration
      */
     public function appendToForm(&$builder, $data, $formArea): void
     {
+        if ('keys' === $formArea) {
+            $builder->add(
+                'auth_domain',
+                TextType::class,
+                [
+                    'label'      => 'mautic.salesforce.form.auth_domain',
+                    'label_attr' => ['class' => 'form-label'],
+                    'attr'       => [
+                        'class'       => 'form-control',
+                        'placeholder' => 'mycompany.my.salesforce.com',
+                        'tooltip'     => 'mautic.salesforce.form.auth_domain.tooltip',
+                    ],
+                    'required'    => false,
+                    'constraints' => [
+                        new Callback(
+                            function (?string $domain, ExecutionContextInterface $context): void {
+                                if (null === $this->parseAuthDomain((string) $domain)) {
+                                    $context->buildViolation($this->translator->trans('mautic.salesforce.error.auth_domain'))->addViolation();
+                                }
+                            }
+                        ),
+                    ],
+                    'error_bubbling' => false,
+                ]
+            );
+        }
+
         if ('features' == $formArea) {
             $builder->add(
                 'sandbox',
