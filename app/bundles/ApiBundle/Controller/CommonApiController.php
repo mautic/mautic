@@ -71,7 +71,7 @@ class CommonApiController extends FetchCommonApiController
     }
 
     /**
-     * Delete a batch of entities.
+     * Delete a batch of entities. The response holds the deleted ones, and an error for each of the others.
      *
      * @return array|Response
      */
@@ -96,12 +96,12 @@ class CommonApiController extends FetchCommonApiController
 
         foreach ($entities as $key => $entity) {
             if (null === $entity || !$entity->getId()) {
-                $this->setBatchError($key, 'mautic.core.error.notfound', Response::HTTP_NOT_FOUND, $errors, $entities, $entity);
+                $this->setBatchItemError($key, 'mautic.core.error.notfound', Response::HTTP_NOT_FOUND, $errors, $entities, $entity);
                 continue;
             }
 
             if (!$this->checkEntityAccess($entity, 'delete')) {
-                $this->setBatchError($key, 'mautic.core.error.accessdenied', Response::HTTP_FORBIDDEN, $errors, $entities, $entity);
+                $this->setBatchItemError($key, 'mautic.core.error.accessdenied', Response::HTTP_FORBIDDEN, $errors, $entities, $entity);
                 continue;
             }
 
@@ -110,7 +110,7 @@ class CommonApiController extends FetchCommonApiController
             } catch (DeleteEntityDependencyException $e) {
                 $msg = $this->translator->trans('mautic.api.dependent.entity.delete.error',
                     ['%id%'   => $entity->getId()], 'validators');
-                $this->setBatchError($key, $msg, $e->getCode(), $errors, $entities, $entity);
+                $this->setBatchItemError($key, $msg, $e->getCode(), $errors, $entities, $entity);
                 $errors[$key]['details'] = $e->getErrors();
                 continue;
             }
@@ -119,8 +119,9 @@ class CommonApiController extends FetchCommonApiController
         }
 
         if ([] !== $errors) {
-            $content           = json_decode($response->getContent(), true);
-            $content['errors'] = $errors;
+            $content                         = json_decode($response->getContent(), true);
+            $content[$this->entityNameMulti] = array_diff_key($content[$this->entityNameMulti], $errors);
+            $content['errors']               = $errors;
             $response->setContent(json_encode($content));
         }
 
@@ -187,7 +188,7 @@ class CommonApiController extends FetchCommonApiController
             if (null === $entity || !$entity->getId()) {
                 if ('PATCH' === $method) {
                     // PATCH requires that an entity exists
-                    $this->setBatchError($key, 'mautic.core.error.notfound', Response::HTTP_NOT_FOUND, $errors, $entities, $entity);
+                    $this->setBatchItemError($key, 'mautic.core.error.notfound', Response::HTTP_NOT_FOUND, $errors, $entities, $entity);
                     $statusCodes[$key] = Response::HTTP_NOT_FOUND;
                     continue;
                 }
@@ -195,7 +196,7 @@ class CommonApiController extends FetchCommonApiController
                 // PUT can create a new entity if it doesn't exist
                 $entity = $this->model->getEntity();
                 if (!$this->checkEntityAccess($entity, 'create')) {
-                    $this->setBatchError($key, 'mautic.core.error.accessdenied', Response::HTTP_FORBIDDEN, $errors, $entities, $entity);
+                    $this->setBatchItemError($key, 'mautic.core.error.accessdenied', Response::HTTP_FORBIDDEN, $errors, $entities, $entity);
                     $statusCodes[$key] = Response::HTTP_FORBIDDEN;
                     continue;
                 }
@@ -204,7 +205,7 @@ class CommonApiController extends FetchCommonApiController
             }
 
             if (!$this->checkEntityAccess($entity, 'edit')) {
-                $this->setBatchError($key, 'mautic.core.error.accessdenied', Response::HTTP_FORBIDDEN, $errors, $entities, $entity);
+                $this->setBatchItemError($key, 'mautic.core.error.accessdenied', Response::HTTP_FORBIDDEN, $errors, $entities, $entity);
                 $statusCodes[$key] = Response::HTTP_FORBIDDEN;
                 continue;
             }
@@ -299,7 +300,7 @@ class CommonApiController extends FetchCommonApiController
                 $entityExists = true;
                 $method       = 'PATCH';
                 if (!$this->checkEntityAccess($entity, 'edit')) {
-                    $this->setBatchError($key, 'mautic.core.error.accessdenied', Response::HTTP_FORBIDDEN, $errors, $entities, $entity);
+                    $this->setBatchItemError($key, 'mautic.core.error.accessdenied', Response::HTTP_FORBIDDEN, $errors, $entities, $entity);
                     $statusCodes[$key] = Response::HTTP_FORBIDDEN;
                     continue;
                 }
@@ -416,7 +417,7 @@ class CommonApiController extends FetchCommonApiController
         if ($formResponse instanceof Response) {
             if (!$formResponse instanceof RedirectResponse) {
                 // Assume an error
-                $this->setBatchError(
+                $this->setBatchItemError(
                     $key,
                     InputHelper::string($formResponse->getContent()),
                     $formResponse->getStatusCode(),
