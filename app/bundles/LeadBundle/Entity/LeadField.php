@@ -316,7 +316,7 @@ class LeadField extends FormEntity implements CacheInvalidateInterface, UuidInte
 
         $metadata->addPropertyConstraint('label', new Assert\Length(max: 191, maxMessage: 'mautic.lead.field.label.maxlength'));
 
-        $metadata->addConstraint(new UniqueEntity(fields: ['alias'], message: 'mautic.lead.field.alias.unique'));
+        $metadata->addConstraint(new UniqueEntity(fields: ['alias', 'id'], message: 'mautic.lead.field.alias.unique', repositoryMethod: 'findOthersBy', ignoreNull: ['alias']));
 
         $metadata->addConstraint(new Assert\Callback(
             function (LeadField $field, ExecutionContextInterface $context): void {

@@ -33,6 +33,14 @@ return function (ContainerConfigurator $configurator): void {
     $services->set('mautic.validator.oauthcallback', Mautic\ApiBundle\Form\Validator\Constraints\OAuthCallbackValidator::class)->tag('validator.constraint_validator');
     $services->set('mautic.api.security.voter.permission', Mautic\ApiBundle\Security\Voter\ApiPermissionVoter::class)->tag('security.voter');
 
+    $services->set(Mautic\ApiBundle\Validator\PutValidator::class)
+        ->decorate('api_platform.validator')
+        ->args([
+            service('.inner'),
+            service('doctrine.orm.entity_manager'),
+            service('request_stack'),
+        ]);
+
     $services->alias(AuthorizeFormHandler::class, 'fos_oauth_server.authorize.form.handler.default');
 
     $services->get(Mautic\ApiBundle\Controller\oAuth2\AuthorizeController::class)
