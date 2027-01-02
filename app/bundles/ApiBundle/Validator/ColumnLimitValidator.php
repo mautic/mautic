@@ -61,16 +61,24 @@ final readonly class ColumnLimitValidator implements ValidatorInterface
      */
     private function getColumnViolations(object $entity, ClassMetadata $metadata): ConstraintViolationListInterface
     {
-        $storedValues = $this->entityManager->getUnitOfWork()->getOriginalEntityData($entity);
-        $context      = $this->validator->startContext();
-
+        $storedValues  = $this->entityManager->getUnitOfWork()->getOriginalEntityData($entity);
+        $changedValues = [];
         foreach ($metadata->getFieldNames() as $fieldName) {
             $value = $metadata->getFieldValue($entity, $fieldName);
-            if (!is_scalar($value) || $value === ($storedValues[$fieldName] ?? null)) {
-                continue;
+            if (is_scalar($value) && $value !== ($storedValues[$fieldName] ?? null)) {
+                $changedValues[$fieldName] = $value;
             }
+        }
 
-            $constraint = $this->getColumnConstraint($metadata, $fieldName, $value);
+        $maxLengths = $this->getMaxLengths($metadata, $changedValues);
+        $context    = $this->validator->startContext();
+        foreach ($changedValues as $fieldName => $value) {
+            $constraint = match ($metadata->getTypeOfField($fieldName)) {
+                Types::STRING  => new Length(max: $maxLengths[$fieldName]),
+                Types::GUID    => new Length(max: self::GUID_LENGTH),
+                Types::INTEGER => new Range(min: self::MIN_INTEGER, max: self::MAX_INTEGER),
+                default        => null,
+            };
             if ($constraint instanceof Constraint) {
                 $context->atPath($fieldName)->validate($value, $constraint);
             }
@@ -80,33 +88,39 @@ final readonly class ColumnLimitValidator implements ValidatorInterface
     }
 
     /**
-     * @param ClassMetadata<object> $metadata
-     */
-    private function getColumnConstraint(ClassMetadata $metadata, string $fieldName, bool|float|int|string $value): ?Constraint
-    {
-        return match ($metadata->getTypeOfField($fieldName)) {
-            Types::STRING  => new Length(max: $this->getMaxLength($metadata, $fieldName, mb_strlen((string) $value))),
-            Types::GUID    => new Length(max: self::GUID_LENGTH),
-            Types::INTEGER => new Range(min: self::MIN_INTEGER, max: self::MAX_INTEGER),
-            default        => null,
-        };
-    }
-
-    /**
-     * Reads the column itself only for a text that is longer than the mapping allows, because the columns of a site that was
-     * upgraded from an old version can be longer than the mapping says.
+     * Returns how many characters fit in the column of each text. Reads the columns of the table only if a text is longer than
+     * its mapping allows, because the columns of a site that was upgraded from an old version can be longer than the mapping says.
      *
-     * @param ClassMetadata<object> $metadata
+     * @param ClassMetadata<object>                $metadata
+     * @param array<string, bool|float|int|string> $values
+     *
+     * @return array<string, int>
      */
-    private function getMaxLength(ClassMetadata $metadata, string $fieldName, int $textLength): int
+    private function getMaxLengths(ClassMetadata $metadata, array $values): array
     {
-        $mappedLength = $metadata->getFieldMapping($fieldName)['length'] ?? self::DEFAULT_TEXT_LENGTH;
-        if ($textLength <= $mappedLength) {
-            return $mappedLength;
+        $maxLengths    = [];
+        $tooLongFields = [];
+        foreach ($values as $fieldName => $value) {
+            if (Types::STRING !== $metadata->getTypeOfField($fieldName)) {
+                continue;
+            }
+
+            $maxLengths[$fieldName] = $metadata->getFieldMapping($fieldName)['length'] ?? self::DEFAULT_TEXT_LENGTH;
+            if (mb_strlen((string) $value) > $maxLengths[$fieldName]) {
+                $tooLongFields[$metadata->getColumnName($fieldName)] = $fieldName;
+            }
         }
 
-        $table = $this->entityManager->getConnection()->createSchemaManager()->introspectTable($metadata->getTableName());
+        if ([] === $tooLongFields) {
+            return $maxLengths;
+        }
 
-        return $table->getColumn($metadata->getColumnName($fieldName))->getLength() ?? $textLength;
+        foreach ($this->entityManager->getConnection()->createSchemaManager()->listTableColumns($metadata->getTableName()) as $column) {
+            if (isset($tooLongFields[$column->getName()])) {
+                $maxLengths[$tooLongFields[$column->getName()]] = $column->getLength() ?? \PHP_INT_MAX;
+            }
+        }
+
+        return $maxLengths;
     }
 }
