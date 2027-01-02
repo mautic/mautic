@@ -407,6 +407,31 @@ final class CompanyApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($company2UpdatedName, $contactRepo->getEntity($contact2Id)->getCompany());
     }
 
+    public function testBatchEditWithTheSameCompanyTwice(): void
+    {
+        $company = $this->createCompany();
+        $this->em->clear();
+
+        $this->client->request(Request::METHOD_PATCH, '/api/companies/batch/edit', [
+            ['id' => $company->getId(), 'companyname' => 'Updated company'],
+            ['id' => $company->getId(), 'companycity' => 'Madrid'],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([Response::HTTP_OK, Response::HTTP_OK], $response['statusCodes']);
+        $this->assertCount(2, $response['companies']);
+        foreach ($response['companies'] as $returnedCompany) {
+            $this->assertSame('Updated company', $returnedCompany['fields']['all']['companyname']);
+            $this->assertSame('Madrid', $returnedCompany['fields']['all']['companycity']);
+        }
+
+        $this->em->clear();
+        $savedCompany = $this->getCompanyRepository()->find($company->getId());
+        $this->assertSame('Updated company', $savedCompany->getName());
+        $this->assertSame('Madrid', $savedCompany->getCity());
+    }
+
     public function testEditCompanyInHttpRequest(): void
     {
         $company1   = $this->createCompany();
