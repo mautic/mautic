@@ -62,6 +62,18 @@ final class PreviewFunctionalTest extends MauticMysqlTestCase
         $this->assertPageContent("/email/preview/{$email->getId()}", 'Hello World!');
     }
 
+    public function testCodeModePreviewWithEmptyHtmlStaysEmpty(): void
+    {
+        $email = $this->createEmail();
+        $email->setTemplate('mautic_code_mode');
+        $email->setCustomHtml(null);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, '/email/preview/'.$email->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString('Hello World!', (string) $this->client->getResponse()->getContent());
+    }
+
     private function assertPageContent(string $url, string ...$expectedContents): void
     {
         $crawler = $this->client->request(Request::METHOD_GET, $url);
