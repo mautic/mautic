@@ -28,7 +28,7 @@ class TimezoneResolver
          *  1) in UTC for datetime fields
          *  2) in the local timezone for date fields
          *
-         * Later we use toLocalString() method - it gives us midnight in UTC for first condition and midnight in local timezone for second option.
+         * For datetime fields, periods such as "today" are later moved to the local timezone to find the local midnight, and compared in UTC.
          */
         $timezone = $hasTimePart ? 'UTC' : $this->coreParametersHelper->getDefaultTimezone();
 
