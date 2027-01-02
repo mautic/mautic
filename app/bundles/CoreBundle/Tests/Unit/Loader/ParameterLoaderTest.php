@@ -165,4 +165,124 @@ final class ParameterLoaderTest extends TestCase
 
         $this->assertEquals('from-dotenv-file', $_ENV['MAUTIC_MAILER_DSN']);
     }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testPluginWithAnUnreadableConfigFolderDoesNotStopTheDefaultParameters(): void
+    {
+        $pluginDir = dirname((string) (new \ReflectionClass(ParameterLoader::class))->getFileName()).'/../../../../plugins/UnreadableConfigTestBundle';
+        mkdir($pluginDir.'/Config', 0777, true);
+        chmod($pluginDir.'/Config', 0000);
+
+        try {
+            if (is_readable($pluginDir.'/Config')) {
+                $this->markTestSkipped('The test process can read mode-000 directories.');
+            }
+
+            $this->assertFalse((new ParameterLoader(__DIR__.'/TestRoot/app'))->getDefaultParameters()['api_enabled']);
+        } finally {
+            chmod($pluginDir.'/Config', 0700);
+            rmdir($pluginDir.'/Config');
+            rmdir($pluginDir);
+        }
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testPluginDefaultParametersOverrideTheBundlesInFolderOrder(): void
+    {
+        $pluginsDir = dirname((string) (new \ReflectionClass(ParameterLoader::class))->getFileName()).'/../../../../plugins';
+        $this->writePluginConfig($pluginsDir.'/AaaDefaultParametersTestBundle', ['api_enabled' => true, 'default_parameters_test' => 'first']);
+        $this->writePluginConfig($pluginsDir.'/ZzzDefaultParametersTestBundle', ['default_parameters_test' => 'last']);
+
+        try {
+            $defaultParameters = (new ParameterLoader(__DIR__.'/TestRoot/app'))->getDefaultParameters();
+
+            $this->assertTrue($defaultParameters['api_enabled']);
+            $this->assertSame('last', $defaultParameters['default_parameters_test']);
+        } finally {
+            foreach (['AaaDefaultParametersTestBundle', 'ZzzDefaultParametersTestBundle'] as $plugin) {
+                unlink($pluginsDir.'/'.$plugin.'/Config/config.php');
+                rmdir($pluginsDir.'/'.$plugin.'/Config');
+                rmdir($pluginsDir.'/'.$plugin);
+            }
+        }
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testPluginConfigThatIsNotAFileIsSkipped(): void
+    {
+        $pluginsDir = dirname((string) (new \ReflectionClass(ParameterLoader::class))->getFileName()).'/../../../../plugins';
+        mkdir($pluginsDir.'/FolderConfigTestBundle/Config/config.php', 0777, true);
+        mkdir($pluginsDir.'/BrokenLinkConfigTestBundle/Config', 0777, true);
+        symlink($pluginsDir.'/BrokenLinkConfigTestBundle/missing.php', $pluginsDir.'/BrokenLinkConfigTestBundle/Config/config.php');
+
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+
+        try {
+            $this->assertFalse((new ParameterLoader(__DIR__.'/TestRoot/app'))->getDefaultParameters()['api_enabled']);
+            $this->assertSame([], $warnings);
+        } finally {
+            restore_error_handler();
+            rmdir($pluginsDir.'/FolderConfigTestBundle/Config/config.php');
+            rmdir($pluginsDir.'/FolderConfigTestBundle/Config');
+            rmdir($pluginsDir.'/FolderConfigTestBundle');
+            unlink($pluginsDir.'/BrokenLinkConfigTestBundle/Config/config.php');
+            rmdir($pluginsDir.'/BrokenLinkConfigTestBundle/Config');
+            rmdir($pluginsDir.'/BrokenLinkConfigTestBundle');
+        }
+    }
+
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testUnreadablePluginConfigFileIsSkipped(): void
+    {
+        $pluginDir = dirname((string) (new \ReflectionClass(ParameterLoader::class))->getFileName()).'/../../../../plugins/UnreadableConfigFileTestBundle';
+        $this->writePluginConfig($pluginDir, ['api_enabled' => true]);
+        chmod($pluginDir.'/Config/config.php', 0000);
+
+        $warnings = [];
+
+        try {
+            if (is_readable($pluginDir.'/Config/config.php')) {
+                $this->markTestSkipped('The test process can read mode-000 files.');
+            }
+
+            set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+                $warnings[] = $message;
+
+                return true;
+            });
+
+            try {
+                $this->assertFalse((new ParameterLoader(__DIR__.'/TestRoot/app'))->getDefaultParameters()['api_enabled']);
+            } finally {
+                restore_error_handler();
+            }
+
+            $this->assertSame([], $warnings);
+        } finally {
+            chmod($pluginDir.'/Config/config.php', 0600);
+            unlink($pluginDir.'/Config/config.php');
+            rmdir($pluginDir.'/Config');
+            rmdir($pluginDir);
+        }
+    }
+
+    /**
+     * Writes a plugin folder whose config file holds the given default parameters.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    private function writePluginConfig(string $pluginDir, array $parameters): void
+    {
+        mkdir($pluginDir.'/Config', 0777, true);
+        file_put_contents($pluginDir.'/Config/config.php', '<?php return '.var_export(['parameters' => $parameters], true).';');
+    }
 }
