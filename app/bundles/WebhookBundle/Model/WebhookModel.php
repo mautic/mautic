@@ -341,12 +341,14 @@ class WebhookModel extends FormModel
                 throw new \ErrorException($webhook->getWebhookUrl().' returned '.$responseStatusCode.' with payload: '.json_encode($payload));
             }
         } catch (\Exception $e) {
-            $message = $e->getMessage();
-            if ($this->isSick($webhook)) {
-                if (!$this->disableAutoUnpublish && !$webhook->wasModifiedRecently()) {
-                    $this->killWebhook($webhook);
-                    $message .= ' '.$this->translator->trans('mautic.webhook.killed', ['%limit%' => $this->disableLimit]);
-                }
+            $message        = $e->getMessage();
+            $isLimitReached = !$this->disableAutoUnpublish && !$webhook->wasModifiedRecently() && $this->hasReachedFailureLimit($webhook, $logged);
+            if ($isLimitReached && $webhook->getIsPublished()) {
+                $this->killWebhook($webhook);
+                $message .= ' '.$this->translator->trans('mautic.webhook.killed', ['%limit%' => $this->getFailureLimit()]);
+            }
+
+            if ($isLimitReached || $this->isSick($webhook)) {
                 $this->markWebhookUnHealthy($webhook, $e->getMessage());
             } else {
                 $this->markWebhookHealthy($webhook);
@@ -397,6 +399,29 @@ class WebhookModel extends FormModel
         }
 
         return !$successRadio;
+    }
+
+    /**
+     * Checks whether the calls failed as many times in a row as the limit allows, the current one included. A call without an answer is logged after this check.
+     */
+    private function hasReachedFailureLimit(Webhook $webhook, bool $isCurrentFailureLogged): bool
+    {
+        $failureLimit = $this->getFailureLimit();
+        if ($failureLimit < 1) {
+            return false;
+        }
+
+        $loggedFailureLimit = $isCurrentFailureLogged ? $failureLimit : $failureLimit - 1;
+
+        return $loggedFailureLimit === $this->logRepository->countFailuresInNewestLogs((int) $webhook->getId(), $loggedFailureLimit);
+    }
+
+    /**
+     * Returns how many failed calls in a row stop a webhook: the disable limit, or the log maximum when that is lower, because older logs are deleted.
+     */
+    private function getFailureLimit(): int
+    {
+        return min($this->disableLimit, max(1, $this->logMax));
     }
 
     /**

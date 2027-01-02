@@ -117,4 +117,28 @@ class LogRepository extends CommonRepository
 
         return null;
     }
+
+    /**
+     * Counts the logs without a 2** status code among the newest logs of the webhook.
+     * One statement reads them all, so a success that another process logs at the same time never counts as a failure. The order fits the index, so the rest of the history is not read.
+     */
+    public function countFailuresInNewestLogs(int $webhookId, int $logLimit): int
+    {
+        $connection      = $this->getEntityManager()->getConnection();
+        $newestLogsQuery = $connection->createQueryBuilder()
+            ->select('log.status_code')
+            ->from($this->getTableName(), 'log')
+            ->where('log.webhook_id = :webhookId')
+            ->orderBy('log.date_added', 'DESC')
+            ->addOrderBy('log.id', 'DESC')
+            ->setMaxResults($logLimit);
+
+        return (int) $connection->createQueryBuilder()
+            ->select('COUNT(*)')
+            ->from(sprintf('(%s)', $newestLogsQuery->getSQL()), 'newest')
+            ->where('newest.status_code < 200 OR newest.status_code >= 300')
+            ->setParameter('webhookId', $webhookId, ParameterType::INTEGER)
+            ->executeQuery()
+            ->fetchOne();
+    }
 }
