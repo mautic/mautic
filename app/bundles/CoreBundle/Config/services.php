@@ -293,6 +293,9 @@ return function (ContainerConfigurator $configurator): void {
 
     $services->alias('mautic.di.env_processor.mauticconst', Mautic\CoreBundle\DependencyInjection\EnvProcessor\MauticConstProcessor::class);
 
+    $services->set(Mautic\CoreBundle\DependencyInjection\EnvProcessor\JsonResolveProcessor::class)
+        ->tag('container.env_var_processor');
+
     $services->alias('mautic.helper.user', Mautic\CoreBundle\Helper\UserHelper::class);
     $services->alias('mautic.helper.ip_lookup', Mautic\CoreBundle\Helper\IpLookupHelper::class);
     $services->alias('mautic.helper.token_builder', Mautic\CoreBundle\Helper\BuilderTokenHelper::class);
