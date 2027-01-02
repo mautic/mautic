@@ -359,6 +359,20 @@ final class LeadTest extends TestCase
         $this->assertNotInstanceOf(LeadEventLog::class, $lead->getLastEventLogByAction('third'));
     }
 
+    public function testPreviousIdIsTheLastOfThePreviousIds(): void
+    {
+        $lead = new Lead();
+        $this->assertSame(0, $lead->getPreviousId());
+        $this->assertSame([], $lead->getPreviousIds());
+
+        $lead->setPreviousId(2);
+        $lead->setPreviousId(3);
+
+        $this->assertSame(3, $lead->getPreviousId());
+        $this->assertSame([2, 3], $lead->getPreviousIds());
+        $this->assertSame(2, current($lead->getPreviousIds()));
+    }
+
     /**
      * @param array<string|int, mixed> $expected
      */

@@ -26,6 +26,7 @@ use Mautic\StageBundle\Entity\Stage;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Session;
@@ -336,6 +337,51 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals($contactId1Created, $response['contacts'][2]['id']);
 
         $this->assertEquals('batchemail102-updated@email.com', $response['contacts'][0]['fields']['all']['email']);
+    }
+
+    /**
+     * @param array<string, string> $expectedFields
+     */
+    #[DataProvider('provideFieldsAfterBatchEdit')]
+    public function testBatchEditFindsEveryContactMergedIntoTheSameContact(string $method, array $expectedFields): void
+    {
+        $winner       = $this->createLead('', '', 'winner@example.com');
+        $firstMerged  = $this->createLead('', '', 'first@example.com');
+        $secondMerged = $this->createLead('', '', 'second@example.com');
+        $this->em->flush();
+        $winnerId       = $winner->getId();
+        $mergedIds      = [$firstMerged->getId(), $secondMerged->getId()];
+        $leadRepository = $this->em->getRepository(Lead::class);
+        $contactMerger  = self::getContainer()->get(ContactMerger::class);
+        $contactMerger->merge($winner, $firstMerged);
+        $contactMerger->merge($winner, $secondMerged);
+        $numberOfContacts = $leadRepository->count([]);
+        $this->em->clear();
+
+        $this->client->request($method, '/api/contacts/batch/edit', [
+            ['id' => $mergedIds[0], 'firstname' => 'First'],
+            ['id' => $mergedIds[1], 'lastname' => 'Second'],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([Response::HTTP_OK, Response::HTTP_OK], $response['statusCodes']);
+        $this->assertSame([$winnerId, $winnerId], array_column($response['contacts'], 'id'));
+        $this->assertArrayNotHasKey('errors', $response);
+        $this->assertSame($numberOfContacts, $leadRepository->count([]));
+        $this->em->clear();
+        $contact = $leadRepository->find($winnerId);
+        $this->assertInstanceOf(Lead::class, $contact);
+        $this->assertSame($expectedFields, ['firstname' => (string) $contact->getFirstname(), 'lastname' => (string) $contact->getLastname()]);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function provideFieldsAfterBatchEdit(): iterable
+    {
+        yield 'PATCH keeps the fields of the first item' => ['PATCH', ['firstname' => 'First', 'lastname' => 'Second']];
+        yield 'PUT keeps only the fields of the last item' => ['PUT', ['firstname' => '', 'lastname' => 'Second']];
     }
 
     public function testBatchNewEndpointDoesNotCreateDuplicates(): void
