@@ -23,6 +23,7 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\GroupSequenceProviderInterface;
 use Symfony\Component\Validator\Mapping\ClassMetadata;
 
 #[ApiResource(
@@ -44,7 +45,7 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
         'swagger_definition_name' => 'Write',
     ]
 )]
-class User extends FormEntity implements UserInterface, EquatableInterface, PasswordAuthenticatedUserInterface, CacheInvalidateInterface
+class User extends FormEntity implements UserInterface, EquatableInterface, PasswordAuthenticatedUserInterface, CacheInvalidateInterface, GroupSequenceProviderInterface
 {
     public const CACHE_NAMESPACE = 'User';
 
@@ -263,7 +264,17 @@ class User extends FormEntity implements UserInterface, EquatableInterface, Pass
 
         $metadata->addPropertyConstraint('plainPassword', new NotWeak(message: 'mautic.user.user.password.weak', groups: ['CheckPassword']));
 
-        $metadata->setGroupSequence(['User', 'SecondPass', 'CheckPassword']);
+        $metadata->setGroupSequenceProvider(true);
+    }
+
+    /**
+     * Chooses the checks of a user outside of a form, for example in the v2 API. Only a new user needs a password.
+     *
+     * @return string[]
+     */
+    public function getGroupSequence(): array
+    {
+        return ['User', 'SecondPass', !$this->id && null === $this->plainPassword ? 'CheckPasswordNotBlank' : 'CheckPassword'];
     }
 
     public static function determineValidationGroups(Form $form): array

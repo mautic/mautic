@@ -9,6 +9,9 @@ use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedTypeException;
 
+/**
+ * Checks the strength of a password. Null is valid, as in Symfony's own constraints, because NotBlank checks if there is a password.
+ */
 final class NotWeakValidator extends ConstraintValidator
 {
     public function __construct(
@@ -22,7 +25,7 @@ final class NotWeakValidator extends ConstraintValidator
             throw new UnexpectedTypeException($constraint, NotWeak::class);
         }
 
-        if ($this->passwordStrengthEstimatorModel->validate($value, $constraint->score)) {
+        if (null === $value || $this->passwordStrengthEstimatorModel->validate($value, $constraint->score)) {
             return;
         }
 
