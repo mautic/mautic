@@ -4,65 +4,72 @@ declare(strict_types=1);
 
 namespace Mautic\UserBundle\Tests\EventListener;
 
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\UserBundle\EventListener\SAMLSubscriber;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Routing\Router;
 
 final class SAMLSubscriberTest extends TestCase
 {
-    /**
-     * @var MockObject&RequestEvent
-     */
-    private MockObject $event;
+    private const LOGIN_URL = '/s/login';
 
-    /**
-     * @var MockObject&Router
-     */
-    private MockObject $router;
-
-    protected function setUp(): void
+    #[DataProvider('provideSamlRoutes')]
+    public function testSamlRouteIsRedirectedToLoginIfSamlDisabled(string $route): void
     {
-        $this->event = $this->createMock(RequestEvent::class);
-        $this->event->expects($this->once())
-            ->method('isMainRequest')
-            ->willReturn(true);
+        $response = $this->getResponse($route, '');
 
-        $this->router = $this->createMock(Router::class);
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertSame(self::LOGIN_URL, $response->getTargetUrl());
+    }
+
+    #[DataProvider('provideSamlRoutes')]
+    public function testSamlRouteIsLeftAloneIfSamlEnabled(string $route): void
+    {
+        $this->assertNotInstanceOf(Response::class, $this->getResponse($route, 'any_string'));
     }
 
     /**
-     * Because this subscriber is removed from the kernel if the SAML is disabled,
-     * this need to be tested always in the case it's enabled.
+     * @return iterable<array{string}>
      */
-    public function testRedirectIsIgnoredIfSamlEnabled(): void
+    public static function provideSamlRoutes(): iterable
     {
-        $redirect   = '/redirect';
-        $subscriber = new SAMLSubscriber($this->router);
+        yield ['lightsaml_sp.login'];
+        yield ['lightsaml_sp.login_check'];
+        yield ['lightsaml_sp.metadata'];
+        yield ['lightsaml_sp.discovery'];
+        yield ['mautic_saml_login_retry'];
+    }
 
-        $request             = $this->createMock(Request::class);
-        $request->attributes = new ParameterBag();
+    public function testOtherRouteIsLeftAloneIfSamlDisabled(): void
+    {
+        $this->assertNotInstanceOf(Response::class, $this->getResponse('mautic_page_public', ''));
+    }
 
-        $request->method('getRequestUri')
-            ->willReturn('/saml/login');
+    /**
+     * Returns the response that the subscriber gives to a request for the route, null when it lets the request pass.
+     */
+    private function getResponse(string $route, string $identityProviderMetadata): ?Response
+    {
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')
+            ->willReturn($identityProviderMetadata);
 
-        $this->event->method('getRequest')
-            ->willReturn($request);
+        $router = $this->createStub(Router::class);
+        $router->method('generate')
+            ->willReturn(self::LOGIN_URL);
 
-        $this->router->expects($this->once())
-            ->method('generate')
-            ->with('login')
-            ->willReturn($redirect);
+        $request = new Request();
+        $request->attributes->set('_route', $route);
+        $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
 
-        $this->event->expects($this->once())
-            ->method('setResponse')
-            ->with(self::callback(static fn (RedirectResponse $response): bool => $redirect === $response->getTargetUrl() && Response::HTTP_FOUND === $response->getStatusCode()));
+        (new SAMLSubscriber($coreParametersHelper, $router))->onKernelRequest($event);
 
-        $subscriber->onKernelRequest($this->event);
+        return $event->getResponse();
     }
 }

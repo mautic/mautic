@@ -42,6 +42,7 @@ use Mautic\UserBundle\EventListener\LogoutListener;
 use Mautic\UserBundle\EventListener\OidcRequestSubscriber;
 use Mautic\UserBundle\EventListener\PasswordStrengthSubscriber;
 use Mautic\UserBundle\EventListener\PasswordSubscriber;
+use Mautic\UserBundle\EventListener\SAMLSubscriber;
 use MauticPlugin\MauticFocusBundle\EventListener\FocusSubscriber;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Security\Http\Event\AuthenticationTokenCreatedEvent;
@@ -82,6 +83,7 @@ final class EventSubscriberSmokeTest extends AbstractContainerSmokeTestCase
             RouterSubscriber::class,
             SecurityController::class,
             OidcRequestSubscriber::class,
+            SAMLSubscriber::class,
         ],
         'kernel.response' => [
             ApiSubscriber::class,
