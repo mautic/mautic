@@ -539,6 +539,8 @@ class MailHelper
     /**
      * Send batched mail to mailer.
      *
+     * Each sender has a message of its own, and all of them start with the same CC and BCC addresses.
+     *
      * @param array $resetEmailTypes Array of email types to clear after flusing the queue
      *
      * @return bool
@@ -551,11 +553,15 @@ class MailHelper
             $errors             = $this->errors;
             $errors['failures'] = [];
             $flushed            = false;
+            $ccAddresses        = $this->message->getCc();
+            $bccAddresses       = $this->message->getBcc();
 
             foreach ($this->metadata as $metadatum) {
                 // Whatever is in the message "to" should be ignored as we will send to the contacts grouped by from addresses
                 // This prevents mailers such as sparkpost from sending duplicates to contacts
                 $this->message->to();
+                $this->message->cc(...$ccAddresses);
+                $this->message->bcc(...$bccAddresses);
                 $this->errors = [];
 
                 $email = $this->email;
@@ -1079,6 +1085,22 @@ class MailHelper
     }
 
     /**
+     * Adds the BCC addresses from the settings of the email.
+     */
+    public function addBccOfEmail(): void
+    {
+        $bccAddress = $this->email?->getBccAddress();
+        if (empty($bccAddress)) {
+            return;
+        }
+
+        $addresses = array_fill_keys(array_map(trim(...), explode(',', $bccAddress)), null);
+        foreach ($addresses as $bccAddress => $name) {
+            $this->addBcc($bccAddress, $name);
+        }
+    }
+
+    /**
      * @param int    $toBeAdded
      * @param string $type
      *
@@ -1266,13 +1288,7 @@ class MailHelper
         $this->setSubject($subject);
 
         if ($allowBcc) {
-            $bccAddress = $email->getBccAddress();
-            if (!empty($bccAddress)) {
-                $addresses = array_fill_keys(array_map(trim(...), explode(',', $bccAddress)), null);
-                foreach ($addresses as $bccAddress => $name) {
-                    $this->addBcc($bccAddress, $name);
-                }
-            }
+            $this->addBccOfEmail();
         }
 
         if ($plainText = $email->getPlainText()) {
