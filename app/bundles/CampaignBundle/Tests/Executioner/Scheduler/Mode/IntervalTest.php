@@ -105,6 +105,81 @@ final class IntervalTest extends \PHPUnit\Framework\TestCase
         yield 'test invalid timezone' => [new \DateTime('2018-10-19 09:00'), new \DateTime('2018-10-19 13:00'), 'UTC2', null, new \DateTime('2018-10-19 8:00'), new \DateTime('2018-10-19 10:00')];
     }
 
+    #[DataProvider('provideWeekdaysOnlyData')]
+    public function testWeekdaysAreCheckedInContactTimezoneWhenScheduling(string $utcDate, ?string $contactTimezone, string $expectedLocalDate): void
+    {
+        $groups = array_values($this->getInterval()->groupContactsByDate(
+            $this->createWeekdaysOnlyEvent(),
+            new ArrayCollection([$this->createContactInTimezone($contactTimezone)]),
+            new \DateTime($utcDate, new \DateTimeZone('UTC'))
+        ));
+
+        $this->assertCount(1, $groups);
+        $this->assertSame($expectedLocalDate, $this->formatLocalDate($groups[0]->getExecutionDate(), $contactTimezone));
+    }
+
+    #[DataProvider('provideWeekdaysOnlyData')]
+    public function testWeekdaysAreCheckedInContactTimezoneBeforeExecution(string $utcDate, ?string $contactTimezone, string $expectedLocalDate): void
+    {
+        $now = new \DateTime($utcDate, new \DateTimeZone('UTC'));
+        $log = new LeadEventLog();
+        $log->setEvent($this->createWeekdaysOnlyEvent());
+        $log->setLead($this->createContactInTimezone($contactTimezone));
+        $log->setDateTriggered(clone $now);
+
+        $executionDate = $this->getInterval()->validateExecutionDateTime($log, $now);
+
+        $this->assertSame($expectedLocalDate, $this->formatLocalDate($executionDate, $contactTimezone));
+    }
+
+    /**
+     * @return \Iterator<string, array{string, ?string, string}>
+     */
+    public static function provideWeekdaysOnlyData(): \Iterator
+    {
+        yield 'Sunday evening behind UTC waits for Monday' => ['2018-10-22 01:00', 'America/Los_Angeles', 'Mon 2018-10-22 18:00'];
+        yield 'Friday evening behind UTC is not delayed' => ['2018-10-20 01:00', 'America/Los_Angeles', 'Fri 2018-10-19 18:00'];
+        yield 'Saturday morning ahead of UTC waits for Monday' => ['2018-10-19 22:00', 'Asia/Tokyo', 'Mon 2018-10-22 07:00'];
+        yield 'Monday morning ahead of UTC is not delayed' => ['2018-10-21 22:00', 'Asia/Tokyo', 'Mon 2018-10-22 07:00'];
+        yield 'default timezone is used for a contact without one' => ['2018-10-22 01:00', null, 'Mon 2018-10-22 21:00'];
+    }
+
+    private function createWeekdaysOnlyEvent(): Event
+    {
+        $event = $this->createMock(Event::class);
+        $event->method('getId')
+            ->willReturn(1);
+        $event->method('getCampaign')
+            ->willReturn(new Campaign());
+        $event->method('getTriggerMode')
+            ->willReturn(Event::TRIGGER_MODE_INTERVAL);
+        $event->method('getTriggerInterval')
+            ->willReturn(0);
+        $event->method('getTriggerIntervalUnit')
+            ->willReturn('d');
+        $event->method('getTriggerRestrictedDaysOfWeek')
+            ->willReturn([1, 2, 3, 4, 5]);
+
+        return $event;
+    }
+
+    private function createContactInTimezone(?string $timezone): Lead
+    {
+        $contact = new Lead();
+        $contact->setId(1);
+        $contact->setTimezone($timezone);
+
+        return $contact;
+    }
+
+    private function formatLocalDate(\DateTimeInterface $date, ?string $contactTimezone): string
+    {
+        // getInterval() sets New York as the default timezone.
+        $timezone = new \DateTimeZone($contactTimezone ?? 'America/New_York');
+
+        return \DateTimeImmutable::createFromInterface($date)->setTimezone($timezone)->format('D Y-m-d H:i');
+    }
+
     /**
      * @param array<int> $restrictedDays
      */
