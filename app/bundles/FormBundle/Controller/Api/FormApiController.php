@@ -124,6 +124,8 @@ final class FormApiController extends CommonApiController
     }
 
     /**
+     * Checks all fields and actions of the request before anything is saved, so that a rejected request changes nothing.
+     *
      * @param Form                 $entity
      * @param FormInterface<mixed> $form
      * @param array<mixed>         $parameters
@@ -132,7 +134,7 @@ final class FormApiController extends CommonApiController
     protected function preSaveEntity(&$entity, $form, $parameters, $action = 'edit')
     {
         $method = $this->getCurrentRequest()->getMethod();
-        $isNew  = false;
+        $isNew  = !$entity->getId();
         $alias  = $entity->getAlias();
 
         if (empty($alias)) {
@@ -144,40 +146,19 @@ final class FormApiController extends CommonApiController
         // Set timestamps
         $this->model->setTimestamps($entity, true, false);
 
-        $customFields = [];
-        if (!empty($parameters['fields']) && is_array($parameters['fields'])) {
-            $customFields = $this->formModel->getCustomComponents()['fields'];
-
-            // Validate explicit field types before a new form is saved to obtain its ID.
-            foreach ($parameters['fields'] as $fieldParams) {
-                if (!empty($fieldParams['id']) || !array_key_exists('type', $fieldParams)) {
-                    continue;
-                }
-
-                if ($error = $this->getUnregisteredFieldTypeError($fieldParams['type'], $customFields)) {
-                    return $error;
-                }
-            }
-        }
-
-        if (!$entity->getId()) {
-            $isNew = true;
-
-            // Save the form first to get the form ID.
-            // Using the repository function to not trigger the listeners twice.
-            $this->formRepository->saveEntity($entity);
-        }
-
         $formId             = $entity->getId();
+        $hasFields          = !empty($parameters['fields']) && is_array($parameters['fields']);
+        $hasActions         = !empty($parameters['actions']) && is_array($parameters['actions']);
+        $actions            = [];
         $requestFieldIds    = [];
         $requestActionIds   = [];
         $requestUsedAliases = [];
         $currentFields      = $entity->getFields();
         $currentActions     = $entity->getActions();
 
-        // Add fields from the request
-        if (!empty($parameters['fields']) && is_array($parameters['fields'])) {
-            $aliases = $entity->getFieldAliases();
+        if ($hasFields) {
+            $customFields = $this->formModel->getCustomComponents()['fields'];
+            $aliases      = $entity->getFieldAliases();
 
             foreach ($parameters['fields'] as &$fieldParams) {
                 if (empty($fieldParams['id'])) {
@@ -258,28 +239,9 @@ final class FormApiController extends CommonApiController
                     return $this->returnError($msg, Response::HTTP_BAD_REQUEST);
                 }
             }
-
-            $this->model->setFields($entity, $parameters['fields']);
         }
 
-        // Remove fields which weren't in the PUT request
-        if (!$isNew && 'PUT' === $method) {
-            $fieldsToDelete = [];
-
-            foreach ($currentFields as $currentField) {
-                if (!in_array($currentField->getId(), $requestFieldIds)) {
-                    $fieldsToDelete[] = $currentField->getId();
-                }
-            }
-
-            if ([] !== $fieldsToDelete) {
-                $this->model->deleteFields($entity, $fieldsToDelete);
-            }
-        }
-
-        // Add actions from the request
-        if (!empty($parameters['actions']) && is_array($parameters['actions'])) {
-            $actions = [];
+        if ($hasActions) {
             foreach ($parameters['actions'] as &$actionParams) {
                 if (empty($actionParams['id'])) {
                     $actionParams['id'] = 'new'.hash('sha1', uniqid(mt_rand()));
@@ -302,7 +264,36 @@ final class FormApiController extends CommonApiController
                 }
                 $actions[] = $actionForm->getNormData();
             }
+        }
 
+        if ($isNew) {
+            // Save the form first to get the form ID.
+            // Using the repository function to not trigger the listeners twice.
+            $this->formRepository->saveEntity($entity);
+        }
+
+        // Add fields from the request
+        if ($hasFields) {
+            $this->model->setFields($entity, $parameters['fields']);
+        }
+
+        // Remove fields which weren't in the PUT request
+        if (!$isNew && 'PUT' === $method) {
+            $fieldsToDelete = [];
+
+            foreach ($currentFields as $currentField) {
+                if (!in_array($currentField->getId(), $requestFieldIds)) {
+                    $fieldsToDelete[] = $currentField->getId();
+                }
+            }
+
+            if ([] !== $fieldsToDelete) {
+                $this->model->deleteFields($entity, $fieldsToDelete);
+            }
+        }
+
+        // Add actions from the request
+        if ($hasActions) {
             // Save the form first and new actions so that new fields are available to actions.
             // Using the repository function to not trigger the listeners twice.
             $this->formRepository->saveEntity($entity);
