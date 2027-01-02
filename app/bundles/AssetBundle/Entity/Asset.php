@@ -16,6 +16,7 @@ use Mautic\AssetBundle\ApiPlatform\AssetProcessor;
 use Mautic\AssetBundle\Validator\Constraints\Upload;
 use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
+use Mautic\CoreBundle\DTO\AllowedRemoteDomains;
 use Mautic\CoreBundle\Entity\FormEntity;
 use Mautic\CoreBundle\Entity\UuidInterface;
 use Mautic\CoreBundle\Entity\UuidTrait;
@@ -59,6 +60,20 @@ class Asset extends FormEntity implements UuidInterface
     public const ENTITY_NAME = 'asset';
 
     public const TABLE_NAME = 'assets';
+
+    /**
+     * How long all requests for the data of a remote file may take together.
+     */
+    protected const MAX_REMOTE_LOOKUP_SECONDS = 15;
+
+    /**
+     * How much all answers to the requests for the data of a remote file may send together.
+     */
+    private const MAX_REMOTE_LOOKUP_BYTES = 65_536;
+
+    private const MAX_REMOTE_REDIRECTS = 20;
+
+    private const UNKNOWN_REMOTE_SIZE = -1.0;
 
     /**
      * @var int|null
@@ -225,6 +240,16 @@ class Asset extends FormEntity implements UuidInterface
      */
     #[Groups(['asset:read', 'asset:write'])]
     private bool $trackDownloads = true;
+
+    /**
+     * Domains the remote file may be requested from, null when every domain is allowed.
+     */
+    private ?AllowedRemoteDomains $allowedRemoteDomains = null;
+
+    /**
+     * Domain that is not allowed and would have got the last remote request, null when there was none.
+     */
+    private ?string $rejectedRemoteDomain = null;
 
     public function __construct()
     {
@@ -864,6 +889,26 @@ class Asset extends FormEntity implements UuidInterface
     }
 
     /**
+     * Limits the remote requests of this asset to the allowed domains.
+     *
+     * @param AllowedRemoteDomains|null $allowedRemoteDomains the allowed domains, null when every domain is allowed
+     */
+    public function setAllowedRemoteDomains(?AllowedRemoteDomains $allowedRemoteDomains): static
+    {
+        $this->allowedRemoteDomains = $allowedRemoteDomains;
+
+        return $this;
+    }
+
+    /**
+     * Returns the domain that is not allowed and would have got the last remote request, or null when there was none.
+     */
+    public function getRejectedRemoteDomain(): ?string
+    {
+        return $this->rejectedRemoteDomain;
+    }
+
+    /**
      * Returns file extension.
      *
      * @return string
@@ -898,12 +943,12 @@ class Asset extends FormEntity implements UuidInterface
             $ch = $this->buildRemoteCurl();
             curl_setopt($ch, CURLOPT_HEADER, true);
             curl_setopt($ch, CURLOPT_NOBODY, true);
-            curl_exec($ch);
+            $isAnswered = false !== $this->executeRemoteLookup($ch);
 
             // build an array of handy info
-            $fileInfo['mime']      = curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+            $fileInfo['mime']      = $isAnswered ? curl_getinfo($ch, CURLINFO_CONTENT_TYPE) : false;
             $fileInfo['extension'] = $this->getFileType();
-            $fileInfo['size']      = curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD);
+            $fileInfo['size']      = $isAnswered ? curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD) : self::UNKNOWN_REMOTE_SIZE;
 
             return $fileInfo;
         }
@@ -1180,16 +1225,14 @@ class Asset extends FormEntity implements UuidInterface
                 curl_setopt($ch, CURLOPT_HEADER, true);
                 curl_setopt($ch, CURLOPT_NOBODY, true);
 
-                curl_exec($ch);
+                $isAnswered = false !== $this->executeRemoteLookup($ch);
 
-                $this->setSize(round(curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD)));
-            }
-
-            if (null === $this->loadFile()) {
+                $this->setSize($isAnswered ? round(curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD)) : self::UNKNOWN_REMOTE_SIZE);
+            } elseif (null === $this->loadFile()) {
                 return 0;
+            } else {
+                $this->setSize(round($this->loadFile()->getSize()));
             }
-
-            $this->setSize(round($this->loadFile()->getSize()));
         }
 
         return ($humanReadable) ? static::convertBytesToHumanReadable($this->size, $inUnit) : $this->size;
@@ -1346,7 +1389,7 @@ class Asset extends FormEntity implements UuidInterface
         $ch = $this->buildRemoteCurl();
         curl_setopt($ch, CURLOPT_HEADER, true);
         curl_setopt($ch, CURLOPT_NOBODY, true);
-        curl_exec($ch);
+        $this->executeRemoteLookup($ch);
 
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
@@ -1369,7 +1412,7 @@ class Asset extends FormEntity implements UuidInterface
         $ch = $this->buildRemoteCurl();
         curl_setopt($ch, CURLOPT_RANGE, '0-1023');
 
-        $chunk = curl_exec($ch);
+        $chunk = $this->executeRemoteLookup($ch);
 
         if (false === $chunk) {
             return '';
@@ -1388,11 +1431,72 @@ class Asset extends FormEntity implements UuidInterface
     private function buildRemoteCurl(): \CurlHandle
     {
         $ch = curl_init($this->remotePath);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
         curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
 
         return $ch;
+    }
+
+    /**
+     * Asks for the data of the remote file and follows the redirects, only to allowed domains when these are checked.
+     *
+     * All its requests share one limit of time and of bytes. A file that is larger than the limit is cut there.
+     *
+     * @param \CurlHandle $ch the request to send
+     *
+     * @return string|false the answer, or false when the request failed, took too long or a domain is not allowed
+     */
+    private function executeRemoteLookup(\CurlHandle $ch): string|false
+    {
+        $this->rejectedRemoteDomain = null;
+
+        $url            = (string) $this->remotePath;
+        $endTime        = hrtime(true) + static::MAX_REMOTE_LOOKUP_SECONDS * 1_000_000_000;
+        $remainingBytes = self::MAX_REMOTE_LOOKUP_BYTES;
+        $answer         = '';
+
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function (\CurlHandle $ch, string $data) use (&$remainingBytes, &$answer): int {
+            $answer .= substr($data, 0, $remainingBytes);
+            $remainingBytes -= min($remainingBytes, strlen($data));
+
+            return $remainingBytes > 0 ? strlen($data) : 0;
+        });
+
+        for ($redirects = 0; $redirects <= self::MAX_REMOTE_REDIRECTS; ++$redirects) {
+            if (null !== $this->allowedRemoteDomains && !$this->allowedRemoteDomains->isAllowed($url)) {
+                $this->rejectedRemoteDomain = AllowedRemoteDomains::getDomain($url) ?: null;
+
+                return false;
+            }
+
+            $remainingMilliseconds = intdiv($endTime - hrtime(true), 1_000_000);
+
+            if ($remainingMilliseconds <= 0) {
+                return false;
+            }
+
+            $answer = '';
+            curl_setopt($ch, CURLOPT_URL, $url);
+            curl_setopt($ch, CURLOPT_TIMEOUT_MS, $remainingMilliseconds);
+            $isComplete = curl_exec($ch);
+            $url        = curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+
+            if (!$url) {
+                return $isComplete || $this->isRemoteFileCut($ch) ? $answer : false;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Checks whether the last answer was a file, not a redirect, that was cut at the limit of bytes.
+     *
+     * @param \CurlHandle $ch the request that was sent
+     */
+    private function isRemoteFileCut(\CurlHandle $ch): bool
+    {
+        return CURLE_WRITE_ERROR === curl_errno($ch) && 3 !== intdiv(curl_getinfo($ch, CURLINFO_HTTP_CODE), 100);
     }
 }

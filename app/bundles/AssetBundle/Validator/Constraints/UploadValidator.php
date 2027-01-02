@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\AssetBundle\Validator\Constraints;
 
 use Mautic\AssetBundle\Entity\Asset;
+use Mautic\CoreBundle\DTO\AllowedRemoteDomains;
 use Mautic\CoreBundle\Exception\FileInvalidException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Validator\FileUploadValidator;
@@ -71,8 +72,35 @@ final class UploadValidator extends ConstraintValidator
                 ->addViolation();
         }
 
-        $this->validateMimeType($asset->getRemoteMimeTypeFromHeader())
-            && $this->validateMimeType($asset->getRemoteMimeTypeFromMagicBytes());
+        if (count($this->context->getValidator()->validateProperty($asset, 'remotePath')) > 0) {
+            return;
+        }
+
+        $asset->setAllowedRemoteDomains(AllowedRemoteDomains::fromConfiguration($this->coreParametersHelper));
+
+        $this->validateRemoteMimeType($asset, $asset->getRemoteMimeTypeFromHeader())
+            && $this->validateRemoteMimeType($asset, $asset->getRemoteMimeTypeFromMagicBytes());
+    }
+
+    /**
+     * Checks that the remote file was not behind a redirect to a domain that is not allowed, and that its MIME type is allowed.
+     *
+     * @param Asset  $asset    the asset that has just asked for the MIME type
+     * @param string $mimeType the MIME type, empty when the file could not be read
+     */
+    private function validateRemoteMimeType(Asset $asset, string $mimeType): bool
+    {
+        $rejectedDomain = $asset->getRejectedRemoteDomain();
+
+        if (null === $rejectedDomain) {
+            return $this->validateMimeType($mimeType);
+        }
+
+        $this->context->buildViolation('mautic.asset.asset.error.remote.redirect.not.allowed', ['%domain%' => $rejectedDomain])
+            ->atPath('remotePath')
+            ->addViolation();
+
+        return false;
     }
 
     private function parseExtension(?string $fileName): ?string
