@@ -2,6 +2,7 @@
 
 namespace Mautic\CampaignBundle\Command;
 
+use Doctrine\ORM\Exception\EntityManagerClosed;
 use Exception;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Campaign;
@@ -299,6 +300,8 @@ final class TriggerCampaignCommand extends ModeratedCommand
     }
 
     /**
+     * A closed entity manager ends the run, because no other campaign could save its results.
+     *
      * @throws \Exception
      */
     private function triggerCampaign(Campaign $campaign): void
@@ -338,7 +341,7 @@ final class TriggerCampaignCommand extends ModeratedCommand
             if (!$this->scheduleOnly && !$this->kickoffOnly) {
                 $this->executeInactive();
             }
-        } catch (SignalCaughtException $e) {
+        } catch (SignalCaughtException|EntityManagerClosed $e) {
             throw $e;
         } catch (\Exception $exception) {
             if ('prod' !== MAUTIC_ENV) {

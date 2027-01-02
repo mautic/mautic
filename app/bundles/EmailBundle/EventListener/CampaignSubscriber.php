@@ -21,6 +21,7 @@ use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Event\EmailOpenEvent;
 use Mautic\EmailBundle\Event\EmailReplyEvent;
 use Mautic\EmailBundle\Exception\EmailCouldNotBeSentException;
+use Mautic\EmailBundle\Exception\SendStoppedException;
 use Mautic\EmailBundle\Form\Type\EmailClickDecisionType;
 use Mautic\EmailBundle\Form\Type\EmailSendType;
 use Mautic\EmailBundle\Form\Type\EmailToUserType;
@@ -242,8 +243,9 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * Triggers the action which sends email to contacts.
+     * Triggers the action which sends email to contacts. When the send stops, the contacts who got the email pass, so that only the others wait for the next run.
      *
+     * @throws SendStoppedException
      * @throws ORMException
      * @throws NoContactsFoundException
      */
@@ -273,16 +275,17 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
 
         $type    = $config['email_type'] ?? MailHelper::EMAIL_TYPE_TRANSACTIONAL;
         $options = [
-            'source'         => ['campaign.event', $event->getEvent()->getId()],
-            'email_attempts' => $config['attempts'] ?? 3,
-            'email_priority' => $config['priority'] ?? 2,
-            'email_type'     => $type,
-            'return_errors'  => true,
-            'dnc_as_error'   => true,
-            'customHeaders'  => [
+            'source'            => ['campaign.event', $event->getEvent()->getId()],
+            'email_attempts'    => $config['attempts'] ?? 3,
+            'email_priority'    => $config['priority'] ?? 2,
+            'email_type'        => $type,
+            'return_errors'     => true,
+            'continue_on_error' => true,
+            'dnc_as_error'      => true,
+            'customHeaders'     => [
                 'X-EMAIL-ID' => $emailId,
             ],
-            'ignoreDNC'      => $email->getSendToDnc(),
+            'ignoreDNC'         => $email->getSendToDnc(),
         ];
 
         // Determine if this email is Repeatable/Non Repeatable
@@ -358,7 +361,16 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
         }
 
         if (count($credentialArray)) {
-            $errors = $this->emailModel->sendEmail($email, $credentialArray, $options);
+            $sendStoppedException = null;
+            try {
+                $errors = $this->emailModel->sendEmail($email, $credentialArray, $options);
+            } catch (SendStoppedException $sendStoppedException) {
+                $errors          = $sendStoppedException->getErrors();
+                $credentialArray = array_filter(
+                    $credentialArray,
+                    static fn (array $contact): bool => !in_array((int) $contact['id'], $sendStoppedException->getUnsentContactIds(), true)
+                );
+            }
 
             // Fail those that failed to send
             foreach ($errors as $failedContactId => $reason) {
@@ -377,6 +389,10 @@ final readonly class CampaignSubscriber implements EventSubscriberInterface
             // Pass everyone else
             foreach (array_keys($credentialArray) as $logId) {
                 $event->pass($pending->get($logId));
+            }
+
+            if ($sendStoppedException) {
+                throw $sendStoppedException;
             }
         }
     }

@@ -39,6 +39,8 @@ class SendEmailToContact
 
     private array $contact = [];
 
+    private bool $shouldReturnErrors = false;
+
     public function __construct(
         private readonly MailHelper $mailer,
         private readonly StatHelper $statHelper,
@@ -48,12 +50,21 @@ class SendEmailToContact
     }
 
     /**
+     * If true, an error while a batch is sent fails the contacts of that batch instead of being thrown.
+     */
+    public function setShouldReturnErrors(bool $shouldReturnErrors): void
+    {
+        $this->shouldReturnErrors = $shouldReturnErrors;
+    }
+
+    /**
      * @param bool $resetMailer
      */
     public function flush($resetMailer = true): static
     {
         // Flushes the batch in case of using API mailers
         if ($this->emailEntityId) {
+            $this->mailer->setShouldReturnErrors($this->shouldReturnErrors);
             $this->mailer->flushQueue();
             if ($sendFailures = $this->mailer->getErrors()) {
                 // Check to see if failed recipients were stored by the transport
@@ -76,10 +87,20 @@ class SendEmailToContact
     public function finalFlush(): void
     {
         $this->flush();
-        $this->statHelper->deletePending();
-        $this->statHelper->reset();
+        $this->cleanUp();
+    }
 
-        $this->processBadEmails();
+    /**
+     * Deletes the stats of the contacts who did not get the email and creates the DNC entries. Call it after the last flush().
+     */
+    public function cleanUp(): void
+    {
+        try {
+            $this->statHelper->deletePending();
+        } finally {
+            $this->statHelper->reset();
+            $this->processBadEmails();
+        }
     }
 
     /**
@@ -175,6 +196,49 @@ class SendEmailToContact
     }
 
     /**
+     * Fails all the contacts of an email that could not be prepared after an unexpected error.
+     */
+    public function failEmail(): void
+    {
+        $this->emailEntityErrors = [$this->translator->trans(MailHelper::UNEXPECTED_ERROR)];
+        $this->emailEntityId     = null;
+    }
+
+    /**
+     * Fails the contact after an unexpected error, so that the others still get the email.
+     */
+    public function failContactWithError(array $contact): void
+    {
+        $this->contact = $contact;
+        $this->mailer->removeQueuedRecipients();
+
+        try {
+            $this->failContact(false, [$this->translator->trans(MailHelper::UNEXPECTED_ERROR)]);
+        } catch (FailedToSendToContactException) {
+        }
+    }
+
+    /**
+     * Drops the contact whose message was being prepared and the contacts who wait in the batch. Their stats are marked for deletion, so that the next send does not skip them.
+     *
+     * @return int[] the IDs of the contacts who waited in the batch
+     */
+    public function discardBatch(array $contact): array
+    {
+        $this->markStatForDeletion($contact['email'], (int) $contact['id']);
+
+        $discardedContactIds = [];
+        foreach ($this->mailer->discardQueue() as $emailAddress => $contactIds) {
+            foreach ($contactIds as $contactId) {
+                $this->markStatForDeletion($emailAddress, $contactId);
+                $discardedContactIds[] = $contactId;
+            }
+        }
+
+        return $discardedContactIds;
+    }
+
+    /**
      * Reset everything.
      */
     public function reset(): void
@@ -188,6 +252,8 @@ class SendEmailToContact
         $this->listId            = null;
         $this->statBatchCounter  = 0;
         $this->contact           = [];
+
+        $this->shouldReturnErrors = false;
 
         $this->mailer->reset();
     }
@@ -224,13 +290,7 @@ class SendEmailToContact
 
         $this->errorMessages[$this->contact['id']]  = $errorMessages;
         $this->failedContacts[$this->contact['id']] = $this->contact['email'];
-
-        try {
-            $stat = $this->statHelper->getStat($this->contact['email']);
-            $this->downEmailSentCount($stat->getEmailId());
-            $this->statHelper->markForDeletion($stat);
-        } catch (StatNotFoundException) {
-        }
+        $this->markStatForDeletion($this->contact['email'], (int) $this->contact['id']);
 
         if ($hasBadEmail) {
             $this->badEmails[$this->contact['id']] = $this->contact['email'];
@@ -243,25 +303,32 @@ class SendEmailToContact
     {
         $failedEmailAddresses = $sendFailures['failures'];
         unset($sendFailures['failures']);
-        $error = implode('; ', $sendFailures);
+        $error = implode('; ', array_map(
+            fn (mixed $message): mixed => MailHelper::UNEXPECTED_ERROR === $message ? $this->translator->trans($message) : $message,
+            $sendFailures
+        ));
+
+        $failedContactIds = $this->mailer->getFailedContactIds();
 
         // Delete the stat
-        foreach ($failedEmailAddresses as $failedEmail) {
-            try {
-                /** @var Reference $stat */
-                $stat = $this->statHelper->getStat($failedEmail);
-            } catch (StatNotFoundException) {
-                continue;
+        foreach (array_unique($failedEmailAddresses) as $failedEmail) {
+            foreach ($failedContactIds[$failedEmail] ?? [null] as $contactId) {
+                try {
+                    /** @var Reference $stat */
+                    $stat = $this->statHelper->getStat($failedEmail, $contactId);
+                } catch (StatNotFoundException) {
+                    continue;
+                }
+
+                // Add lead ID to list of failures
+                $this->failedContacts[$stat->getLeadId()]  = $failedEmail;
+                $this->errorMessages[$stat->getLeadId()]   = $error;
+
+                $this->statHelper->markForDeletion($stat);
+
+                // Down sent counts
+                $this->downEmailSentCount($stat->getEmailId());
             }
-
-            // Add lead ID to list of failures
-            $this->failedContacts[$stat->getLeadId()]  = $failedEmail;
-            $this->errorMessages[$stat->getLeadId()]   = $error;
-
-            $this->statHelper->markForDeletion($stat);
-
-            // Down sent counts
-            $this->downEmailSentCount($stat->getEmailId());
         }
     }
 
@@ -319,16 +386,39 @@ class SendEmailToContact
         --$this->emailSentCounts[$emailId];
     }
 
+    /**
+     * The stat is created before the contact joins the batch, so that a contact whose stat cannot be saved does not get the email.
+     *
+     * An error that stops the send deletes the stat at once, because the contact did not join the batch and nobody deletes it later.
+     */
     protected function queueTokenizedEmail(): array
     {
-        [$queued, $queueErrors] = $this->mailer->queue(true, MailHelper::QUEUE_RETURN_ERRORS);
+        $this->mailer->dispatchSendEvent();
+        $this->createContactStatEntry($this->contact['email']);
 
-        if ($queued) {
-            // Create stat first to ensure it is available for emails sent immediately
-            $this->createContactStatEntry($this->contact['email']);
+        try {
+            return $this->mailer->queue(false, MailHelper::QUEUE_RETURN_ERRORS);
+        } catch (\Throwable $error) {
+            if (!$this->shouldReturnErrors) {
+                $this->markStatForDeletion($this->contact['email'], (int) $this->contact['id']);
+                $this->statHelper->deletePending();
+            }
+
+            throw $error;
         }
+    }
 
-        return [$queued, $queueErrors];
+    /**
+     * Marks the contact's stat for deletion and takes the contact out of the sent count.
+     */
+    private function markStatForDeletion(string $emailAddress, int $contactId): void
+    {
+        try {
+            $stat = $this->statHelper->getStat($emailAddress, $contactId);
+            $this->downEmailSentCount($stat->getEmailId());
+            $this->statHelper->markForDeletion($stat);
+        } catch (StatNotFoundException) {
+        }
     }
 
     /**

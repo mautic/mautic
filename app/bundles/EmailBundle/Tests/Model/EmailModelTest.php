@@ -35,6 +35,7 @@ use Mautic\EmailBundle\Entity\StatDevice;
 use Mautic\EmailBundle\Entity\StatDeviceRepository;
 use Mautic\EmailBundle\Entity\StatRepository;
 use Mautic\EmailBundle\Event\EmailEvent;
+use Mautic\EmailBundle\Exception\SendStoppedException;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Helper\StatsCollectionHelper;
@@ -78,6 +79,11 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
     public const SEGMENT_A = 'segment A';
 
     public const SEGMENT_B = 'segment B';
+
+    private const TWO_CONTACTS = [
+        1 => ['id' => 1, 'email' => 'someone@domain.com', 'firstname' => 'Some', 'lastname' => 'One'],
+        2 => ['id' => 2, 'email' => 'someone2@domain.com', 'firstname' => 'Some', 'lastname' => 'Two', 'preferred_locale' => 'es'],
+    ];
 
     /**
      * @var MockObject&LeadDeviceRepository
@@ -650,6 +656,205 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
             ->willReturn([]);
 
         $emailModel->sendEmail($email, $contacts);
+    }
+
+    public function testErrorBeforeContactIsPreparedIsReturnedForThatContact(): void
+    {
+        $email = $this->prepareEmailToTwoContacts();
+        $email->setEmailType('list');
+        $checkedContactIds = [];
+        $this->statRepository->method('checkContactSentEmail')
+            ->willReturnCallback(static function (int $contactId) use (&$checkedContactIds): bool {
+                $checkedContactIds[] = $contactId;
+                if (2 === count($checkedContactIds)) {
+                    throw new \RuntimeException('Made up');
+                }
+
+                return false;
+            });
+        $this->mailHelper->method('queue')->willReturn([true, []]);
+        $this->statRepository->expects($this->never())->method('deleteStats');
+
+        $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
+
+        $this->assertSame([$checkedContactIds[1] => MailHelper::UNEXPECTED_ERROR], $errors);
+    }
+
+    public function testErrorInTranslationIsReturnedForItsContacts(): void
+    {
+        $email       = $this->prepareEmailToTwoContacts(2);
+        $translation = (new Email())->setId(2);
+        $translation->setLanguage('es');
+        $email->getTranslationChildren()->set(2, $translation);
+        $this->mailHelper->expects($this->once())->method('queue')->willReturn([true, []]);
+
+        $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
+
+        $this->assertSame([2 => MailHelper::UNEXPECTED_ERROR], $errors);
+    }
+
+    public function testSendStopsWhenErrorInEmailClosesEntityManager(): void
+    {
+        $email = $this->prepareEmailToTwoContacts(1, false);
+        $this->mailHelper->expects($this->never())->method('queue');
+
+        $sendStoppedException = null;
+        try {
+            $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
+        } catch (SendStoppedException $sendStoppedException) {
+        }
+
+        $this->assertInstanceOf(SendStoppedException::class, $sendStoppedException);
+        $this->assertSame([], $sendStoppedException->getErrors());
+        $this->assertEqualsCanonicalizing([1, 2], $sendStoppedException->getUnsentContactIds());
+    }
+
+    public function testStatOfAnotherContactWithTheSameAddressIsKept(): void
+    {
+        $email       = $this->prepareEmailToTwoContacts(1);
+        $translation = (new Email())->setId(2);
+        $translation->setLanguage('es');
+        $email->getTranslationChildren()->set(2, $translation);
+        $contacts             = self::TWO_CONTACTS;
+        $contacts[1]['email'] = $contacts[2]['email'];
+        $this->mailHelper->expects($this->once())->method('queue')->willReturn([true, []]);
+        $this->statRepository->expects($this->never())->method('deleteStats');
+        $this->emailRepository->expects($this->once())->method('upCountSent')->with(2, 1);
+
+        $errors = $this->emailModel->sendEmail($email, $contacts, ['return_errors' => true, 'continue_on_error' => true]);
+
+        $this->assertSame([1 => MailHelper::UNEXPECTED_ERROR], $errors);
+    }
+
+    public function testErrorsAreReturnedWhenStatsCannotBeDeleted(): void
+    {
+        $email     = $this->prepareEmailToTwoContacts();
+        $contactId = null;
+        $this->mailHelper->method('setLead')
+            ->willReturnCallback(static function (array $contact) use (&$contactId): void {
+                $contactId = $contact['id'];
+            });
+        $this->mailHelper->method('queue')
+            ->willReturnCallback(static function () use (&$contactId): array {
+                return 2 === $contactId ? [false, ['Not sent']] : [true, []];
+            });
+        $this->statRepository->expects($this->once())
+            ->method('deleteStats')
+            ->willThrowException(new \RuntimeException('Made up'));
+
+        $errors = $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
+
+        $this->assertSame([2 => 'Not sent'], $errors);
+    }
+
+    /**
+     * @return iterable<string, array{?int, bool}>
+     */
+    public static function provideUnexpectedErrors(): iterable
+    {
+        yield 'the email cannot be prepared' => [1, false];
+        yield 'the stats cannot be deleted' => [null, true];
+    }
+
+    /**
+     * @param ?int $failingEmailId The mailer throws an error when it gets the email with this ID
+     */
+    #[DataProvider('provideUnexpectedErrors')]
+    public function testUnexpectedErrorIsThrownWithoutContinueOnError(?int $failingEmailId, bool $isStatDeletionFailing): void
+    {
+        $email = $this->prepareEmailToTwoContacts($failingEmailId);
+        $this->mailHelper->method('queue')->willReturn([false, ['Not sent']]);
+        if ($isStatDeletionFailing) {
+            $this->statRepository->method('deleteStats')->willThrowException(new \RuntimeException('Made up'));
+        }
+
+        $this->expectExceptionObject(new \RuntimeException('Made up'));
+        $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true]);
+    }
+
+    /**
+     * Without the stat the contact counts as not sent, so that the next send of a segment email includes them.
+     */
+    public function testStatIsDeletedWhenContactCannotJoinTheBatch(): void
+    {
+        $email = $this->prepareEmailToTwoContacts();
+        $this->mailHelper->method('inTokenizationMode')->willReturn(true);
+        $this->mailHelper->method('queue')->willThrowException(new \RuntimeException('Made up'));
+        $this->statRepository->expects($this->once())->method('deleteStats');
+
+        $this->expectExceptionObject(new \RuntimeException('Made up'));
+        $this->emailModel->sendEmail($email, self::TWO_CONTACTS);
+    }
+
+    public function testMailerThrowsUnexpectedErrorsWithoutContinueOnError(): void
+    {
+        $email = $this->prepareEmailToTwoContacts();
+        $this->mailHelper->method('queue')->willReturn([true, []]);
+        $this->mailHelper->expects($this->atLeastOnce())->method('setShouldReturnErrors')->with(false);
+
+        $this->assertSame([], $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true]));
+    }
+
+    /**
+     * The mailer skips the flush after a fatal error and keeps the contacts. A second flush would send them an empty email.
+     */
+    public function testLastBatchIsFlushedOnce(): void
+    {
+        $email = $this->prepareEmailToTwoContacts();
+        $this->mailHelper->method('queue')->willReturn([true, []]);
+        $this->mailHelper->expects($this->once())->method('flushQueue')->willReturn(false);
+
+        $this->emailModel->sendEmail($email, self::TWO_CONTACTS);
+    }
+
+    public function testErrorWhileLastBatchIsSentIsNotLost(): void
+    {
+        $email = $this->prepareEmailToTwoContacts();
+        $this->mailHelper->method('queue')->willReturn([true, []]);
+        $this->mailHelper->method('flushQueue')->willThrowException(new \RuntimeException('Made up'));
+
+        $this->expectExceptionObject(new \RuntimeException('Made up'));
+        $this->emailModel->sendEmail($email, self::TWO_CONTACTS, ['return_errors' => true, 'continue_on_error' => true]);
+    }
+
+    /**
+     * @param ?int $failingEmailId The mailer throws an error when it gets the email with this ID
+     */
+    private function prepareEmailToTwoContacts(?int $failingEmailId = null, bool $isEntityManagerOpen = true): Email
+    {
+        $email         = (new Email())->setId(1);
+        $emailInMailer = null;
+        $contactId     = null;
+        $this->entityManager->method('isOpen')->willReturn($isEntityManagerOpen);
+        $this->translator->method('trans')->willReturnArgument(0);
+        $this->companyRepository->method('getCompaniesForContacts')->willReturn([]);
+        $this->companyModel->method('getRepository')->willReturn($this->companyRepository);
+        $this->mailHelper->method('addTo')->willReturn(true);
+        $this->mailHelper->method('setEmail')
+            ->willReturnCallback(static function (Email $preparedEmail) use ($failingEmailId, &$emailInMailer): bool {
+                if ($preparedEmail->getId() === $failingEmailId) {
+                    throw new \RuntimeException('Made up');
+                }
+                $emailInMailer = $preparedEmail;
+
+                return true;
+            });
+        $this->mailHelper->method('setLead')
+            ->willReturnCallback(static function (array $contact) use (&$contactId): void {
+                $contactId = $contact['id'];
+            });
+        $this->mailHelper->method('createEmailStat')
+            ->willReturnCallback(static function () use (&$emailInMailer, &$contactId): Stat {
+                $contact = new Lead();
+                $contact->setId($contactId);
+                $stat = new Stat();
+                $stat->setEmail($emailInMailer);
+                $stat->setLead($contact);
+
+                return $stat;
+            });
+
+        return $email;
     }
 
     /**

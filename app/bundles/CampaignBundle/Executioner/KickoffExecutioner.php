@@ -174,6 +174,7 @@ final class KickoffExecutioner implements ExecutionerInterface
             }
 
             $this->kickoffContactFinder->clear($contacts);
+            $this->executioner->throwExceptionIfEntityManagerIsClosed();
 
             if ($this->limiter->getContactId()) {
                 // No use making another call

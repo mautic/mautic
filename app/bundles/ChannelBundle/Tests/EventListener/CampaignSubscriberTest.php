@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\ChannelBundle\Tests\EventListener;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CampaignBundle\Entity\Campaign;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
@@ -87,20 +88,25 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
                 ]
             );
 
-        $scheduler = $this->createMock(EventScheduler::class);
+        $scheduler     = $this->createMock(EventScheduler::class);
+        $entityManager = $this->createConfiguredStub(EntityManagerInterface::class, ['isOpen' => true]);
 
         $legacyDispatcher = new LegacyEventDispatcher(
             $this->dispatcher,
             $scheduler,
             new NullLogger(),
-            $this->createStub(ContactTracker::class)
+            $this->createStub(ContactTracker::class),
+            $entityManager,
+            $this->createStub(Translator::class)
         );
 
         $eventDispatcher = new ActionDispatcher(
             $this->dispatcher,
             new NullLogger(),
             $scheduler,
-            $legacyDispatcher
+            $legacyDispatcher,
+            $entityManager,
+            $this->createStub(Translator::class)
         );
 
         $eventCollector = $this->createMock(EventCollector::class);
@@ -146,7 +152,8 @@ final class CampaignSubscriberTest extends \PHPUnit\Framework\TestCase
             $eventDispatcher,
             $eventCollector,
             new NullLogger(),
-            $this->createStub(Translator::class)
+            $this->createStub(Translator::class),
+            $entityManager
         );
 
         $this->dispatcher->addSubscriber($campaignSubscriber);

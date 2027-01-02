@@ -62,7 +62,12 @@ class MailHelper
 
     public const EMAIL_TYPE_MARKETING     = 'marketing';
 
-    private const DEFAULT_BODY            = [
+    /**
+     * Translation key that stands for an unexpected error, because its message can contain private details and only goes to the log.
+     */
+    public const UNEXPECTED_ERROR         = 'mautic.core.error.unexpected';
+
+    private const DEFAULT_BODY           = [
         'content'     => '',
         'contentType' => 'text/html',
         'charset'     => null,
@@ -233,6 +238,13 @@ class MailHelper
     private array $copies = [];
 
     private array $embedImagesReplaces = [];
+
+    private bool $shouldReturnErrors = false;
+
+    /**
+     * @var array<string, int[]>
+     */
+    private array $failedContactIds = [];
 
     /**
      * @param MailerInterface $mailer @api cannot be readonly as changed in tests via reflection
@@ -488,6 +500,10 @@ class MailHelper
                 }
 
                 $this->metadata[$metadataKey]['contacts'][$email] = $this->buildMetadata($name, $tokens);
+
+                if (!empty($this->lead['id'])) {
+                    $this->metadata[$metadataKey]['contactIds'][$email][] = (int) $this->lead['id'];
+                }
             }
 
             // Reset recipients
@@ -537,6 +553,14 @@ class MailHelper
     }
 
     /**
+     * If true, flushQueue() does not throw an error that happens while a message is sent. The contacts of that message are in the failures of getErrors() and the other messages are sent, also after an error that closes the entity manager, so that every contact has a result.
+     */
+    public function setShouldReturnErrors(bool $shouldReturnErrors): void
+    {
+        $this->shouldReturnErrors = $shouldReturnErrors;
+    }
+
+    /**
      * Send batched mail to mailer.
      *
      * @param array $resetEmailTypes Array of email types to clear after flusing the queue
@@ -545,6 +569,8 @@ class MailHelper
      */
     public function flushQueue($resetEmailTypes = ['To', 'Cc', 'Bcc'])
     {
+        $this->failedContactIds = [];
+
         // Assume true unless there was a fatal error configuring the mailer because if tokenizationEnabled is false, the send happened in queue()
         $flushed = empty($this->fatal);
         if ($this->tokenizationEnabled && count($this->metadata) && $flushed) {
@@ -581,10 +607,27 @@ class MailHelper
                     $this->message->addTo(new Address($email, $contact['name'] ?? ''));
                 }
 
-                $flushed = $this->send(false, true);
+                try {
+                    $flushed = $this->send(false, true);
+                } catch (\Throwable $error) {
+                    if (!$this->shouldReturnErrors) {
+                        throw $error;
+                    }
+
+                    $flushed = false;
+                    $this->logger->error('[MAIL ERROR] '.$error->getMessage(), ['exception' => $error]);
+                    $this->errors[]           = self::UNEXPECTED_ERROR;
+                    $this->errors['failures'] = array_keys($metadatum['contacts']);
+                }
 
                 // Merge errors
                 if (isset($this->errors['failures'])) {
+                    foreach ($metadatum['contactIds'] ?? [] as $address => $contactIds) {
+                        if (in_array($address, $this->errors['failures'], true)) {
+                            $this->failedContactIds[$address] = array_merge($this->failedContactIds[$address] ?? [], $contactIds);
+                        }
+                    }
+
                     $errors['failures'] = array_merge($errors['failures'], $this->errors['failures']);
                     unset($this->errors['failures']);
                 }
@@ -612,6 +655,16 @@ class MailHelper
     }
 
     /**
+     * Two contacts can have the same address, so the addresses in the failures of getErrors() do not tell whose message failed.
+     *
+     * @return array<string, int[]> the IDs of the contacts whose message failed in the last flushQueue(), by email address
+     */
+    public function getFailedContactIds(): array
+    {
+        return $this->failedContactIds;
+    }
+
+    /**
      * Resets the mailer.
      *
      * @param bool $cleanSlate
@@ -627,6 +680,8 @@ class MailHelper
         $this->internalSend     = false;
         $this->fatal            = false;
         $this->idHashState      = true;
+
+        $this->shouldReturnErrors = false;
 
         if ($cleanSlate) {
             $this->appendTrackingPixel = false;
@@ -970,6 +1025,39 @@ class MailHelper
 
             return false;
         }
+    }
+
+    /**
+     * Removes the recipients whose message is neither queued nor sent yet, so that the next message does not go to them. The contacts already in the batch stay.
+     */
+    public function removeQueuedRecipients(): void
+    {
+        $recipients = $this->message->getTo();
+        $this->message->to(...($this->tokenizationEnabled ? array_slice($recipients, 0, count($recipients) - count($this->queuedRecipients)) : []));
+        $this->message->clearMetadata();
+        $this->queuedRecipients = [];
+        $this->clearErrors();
+    }
+
+    /**
+     * Empties the batch without sending it.
+     *
+     * @return array<string, int[]> the IDs of the contacts who were in the batch, by email address
+     */
+    public function discardQueue(): array
+    {
+        $contactIdsByAddress = [];
+        foreach ($this->metadata as $metadatum) {
+            foreach ($metadatum['contactIds'] ?? [] as $address => $contactIds) {
+                $contactIdsByAddress[$address] = array_merge($contactIdsByAddress[$address] ?? [], $contactIds);
+            }
+        }
+
+        $this->metadata = [];
+        $this->removeQueuedRecipients();
+        $this->message->to();
+
+        return $contactIdsByAddress;
     }
 
     /**
@@ -1602,7 +1690,7 @@ class MailHelper
     }
 
     /**
-     * Creates a download stat for the asset.
+     * Creates a download stat for the asset. An error is only logged, because the email is already sent and would be sent again if the contact failed.
      */
     protected function createAssetDownloadEntries(): void
     {
@@ -1621,16 +1709,20 @@ class MailHelper
         // Create a download entry if there is an Asset attachment
         if ([] !== $this->assetStats) {
             foreach ($this->assets as $asset) {
-                foreach ($this->assetStats as $stat) {
-                    $this->assetModel->trackDownload(
-                        $asset,
-                        null,
-                        200,
-                        $stat
-                    );
-                }
+                try {
+                    foreach ($this->assetStats as $stat) {
+                        $this->assetModel->trackDownload(
+                            $asset,
+                            null,
+                            200,
+                            $stat
+                        );
+                    }
 
-                $this->assetModel->upDownloadCount($asset, count($this->assetStats), true);
+                    $this->assetModel->upDownloadCount($asset, count($this->assetStats), true);
+                } catch (\Throwable $error) {
+                    $this->logger->error(sprintf('The download of asset ID %s in a sent email could not be recorded: %s', $asset->getId(), $error->getMessage()), ['exception' => $error]);
+                }
             }
         }
 

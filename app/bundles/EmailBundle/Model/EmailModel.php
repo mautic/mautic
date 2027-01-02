@@ -46,6 +46,7 @@ use Mautic\EmailBundle\Event\EmailOpenEvent;
 use Mautic\EmailBundle\Event\EmailSendEvent;
 use Mautic\EmailBundle\Exception\EmailCouldNotBeSentException;
 use Mautic\EmailBundle\Exception\FailedToSendToContactException;
+use Mautic\EmailBundle\Exception\SendStoppedException;
 use Mautic\EmailBundle\Form\Type\EmailType;
 use Mautic\EmailBundle\Helper\BotRatioHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
@@ -1379,8 +1380,12 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      *                         bool  allowResends     If false, exact emails (by id) already sent to the lead will not be resent
      *                         bool  ignoreDNC        If true, emails listed in the do not contact table will still get the email
      *                         array assetAttachments Array of optional Asset IDs to attach
+     *                         bool  return_errors    If true, the error messages are returned by contact ID
+     *                         bool  continue_on_error If true, an unexpected error is logged and fails only the contacts it belongs to, unless it closes the entity manager. With return_errors its message is returned too. It can hold SQL, so do not answer an API request with it
      *
      * @return string[]|bool|string|null
+     *
+     * @throws SendStoppedException when continue_on_error is true and an error closes the entity manager before every contact has a result
      */
     public function sendEmail(Email $email, array $leads, array $options = [])
     {
@@ -1392,6 +1397,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         $emailPriority       = ArrayHelper::getValue('email_priority', $options, MessageQueue::PRIORITY_NORMAL);
         $messageQueue        = ArrayHelper::getValue('resend_message_queue', $options);
         $returnErrorMessages = ArrayHelper::getValue('return_errors', $options, false);
+        $continueOnError     = ArrayHelper::getValue('continue_on_error', $options, false);
         $channel             = ArrayHelper::getValue('channel', $options);
         $dncAsError          = ArrayHelper::getValue('dnc_as_error', $options, false);
         $errors              = [];
@@ -1520,14 +1526,29 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             }
         }
 
+        $this->sendModel->setShouldReturnErrors($continueOnError);
+        $contactIdsWithResult = [];
+        $stoppingError        = null;
+
         foreach ($groupedContactsByEmail as $parentId => $translatedEmails) {
             $useSettings = $emailSettings[$parentId];
             foreach ($translatedEmails as $translatedId => $contacts) {
                 /** @var Email $emailEntity */
                 $emailEntity = ($translatedId === $parentId) ? $useSettings['entity'] : $useSettings['translations'][$translatedId];
 
-                $this->sendModel->setEmail($emailEntity, $channel, $customHeaders, $assetAttachments)
-                    ->setListId($listId);
+                try {
+                    $this->sendModel->setEmail($emailEntity, $channel, $customHeaders, $assetAttachments)
+                        ->setListId($listId);
+                } catch (\Throwable $error) {
+                    $this->logOrThrowSendError($error, $continueOnError, sprintf('preparing email ID %s', $emailEntity->getId()));
+                    if (!$this->em->isOpen()) {
+                        $stoppingError = $error;
+
+                        break 2;
+                    }
+
+                    $this->sendModel->failEmail();
+                }
 
                 foreach ($contacts as $contact) {
                     try {
@@ -1537,11 +1558,13 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                                 $email->getId(),
                             )) {
                             // This segment email is already sent to this contact
+                            $contactIdsWithResult[] = (int) $contact['id'];
                             continue;
                         }
 
                         $this->sendModel->setContact($contact, $tokens)
                             ->send();
+                        $contactIdsWithResult[] = (int) $contact['id'];
 
                         // Update the counters on the entity so campaign a/b tests are handled correctly
                         $emailEntity->increaseSentCount();
@@ -1551,13 +1574,28 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                         }
                     } catch (FailedToSendToContactException) {
                         // move along to the next contact
+                    } catch (\Throwable $error) {
+                        $this->logOrThrowSendError($error, $continueOnError, sprintf('sending email ID %s to contact ID %s', $emailEntity->getId(), $contact['id']));
+                        if (!$this->em->isOpen()) {
+                            $stoppingError        = $error;
+                            $contactIdsWithResult = array_diff($contactIdsWithResult, $this->sendModel->discardBatch($contact));
+
+                            break 3;
+                        }
+
+                        $this->sendModel->failContactWithError($contact);
                     }
                 }
             }
         }
 
         // Flush the queue and store pending email stats
-        $this->sendModel->finalFlush();
+        $this->sendModel->flush();
+        try {
+            $this->sendModel->cleanUp();
+        } catch (\Throwable $error) {
+            $this->logOrThrowSendError($error, $continueOnError, sprintf('cleaning up after sending email ID %s', $email->getId()));
+        }
 
         // Get the errors to return
 
@@ -1588,6 +1626,12 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             }
         }
 
+        if ($stoppingError) {
+            $unsentContactIds = array_diff(array_map(intval(...), array_column($sendTo, 'id')), $contactIdsWithResult, array_keys($errorMessages));
+
+            throw new SendStoppedException($errorMessages, $unsentContactIds, $stoppingError);
+        }
+
         unset($emailSettings, $options, $sendTo);
 
         $success = [] === $failedContacts;
@@ -1596,6 +1640,18 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         }
 
         return $singleEmail ? $success : $failedContacts;
+    }
+
+    /**
+     * The error is only logged when the send can continue after it. Any other error stops the send.
+     */
+    private function logOrThrowSendError(\Throwable $error, bool $canContinue, string $task): void
+    {
+        if (!$canContinue) {
+            throw $error;
+        }
+
+        $this->logger->error(sprintf('EMAIL: Error %s - %s', $task, $error->getMessage()));
     }
 
     /**

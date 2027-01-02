@@ -13,7 +13,7 @@ final class StatHelper
     /**
      * Just store email ID and lead ID to avoid doctrine RAM issues with entities.
      *
-     * @var Reference[]
+     * @var Reference[][] by email address and contact ID, because two contacts can have the same address
      */
     private array $stats = [];
 
@@ -24,12 +24,24 @@ final class StatHelper
     ) {
     }
 
+    /**
+     * A listener can fail after the stat is saved. The email is not sent then, so the stat is marked for deletion.
+     */
     public function storeStat(Stat $stat, $emailAddress): void
     {
-        $this->emailStatModel->saveEntity($stat);
+        try {
+            $this->emailStatModel->saveEntity($stat);
+        } catch (\Throwable $error) {
+            if (null !== $stat->getId()) {
+                $this->deleteUs[] = $stat->getId();
+            }
+
+            throw $error;
+        }
 
         // to avoid Doctrine RAM issues, we're just going to hold onto ID references
-        $this->stats[$emailAddress] = new Reference($stat);
+        $reference                                           = new Reference($stat);
+        $this->stats[$emailAddress][$reference->getLeadId()] = $reference;
 
         // clear stat from doctrine memory
         $this->emailStatModel->getRepository()->detachEntity($stat);
@@ -39,6 +51,7 @@ final class StatHelper
     {
         if (count($this->deleteUs)) {
             $this->emailStatModel->getRepository()->deleteStats($this->deleteUs);
+            $this->deleteUs = [];
         }
     }
 
@@ -48,22 +61,25 @@ final class StatHelper
     }
 
     /**
+     * @param ?int $contactId Without it, the stat of the last contact with this address is returned
+     *
      * @return Reference
      *
      * @throws StatNotFoundException
      */
-    public function getStat($emailAddress)
+    public function getStat($emailAddress, ?int $contactId = null)
     {
-        if (!isset($this->stats[$emailAddress])) {
-            throw new StatNotFoundException();
-        }
+        $stats = $this->stats[$emailAddress] ?? [];
+        $stat  = null === $contactId ? end($stats) : ($stats[$contactId] ?? false);
 
-        return $this->stats[$emailAddress];
+        return $stat ?: throw new StatNotFoundException();
     }
 
+    /**
+     * The stats that could not be deleted stay marked, so that the next send deletes them.
+     */
     public function reset(): void
     {
-        $this->deleteUs = [];
-        $this->stats    = [];
+        $this->stats = [];
     }
 }

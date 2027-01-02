@@ -21,6 +21,8 @@ use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Helper\SMimeHelper;
 use Mautic\EmailBundle\Mailer\Exception\BatchQueueMaxException;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
+use Mautic\EmailBundle\Mailer\Transport\TokenTransportInterface;
+use Mautic\EmailBundle\Mailer\Transport\TokenTransportTrait;
 use Mautic\EmailBundle\Model\EmailStatModel;
 use Mautic\EmailBundle\MonitoredEmail\Mailbox;
 use Mautic\EmailBundle\Tests\Helper\Transport\BatchTransport;
@@ -37,6 +39,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\LogicException;
 use Symfony\Component\Mime\Header\HeaderInterface;
@@ -279,6 +283,121 @@ final class MailHelperTest extends TestCase
         $singleMailHelper->flushQueue();
         $errors = $singleMailHelper->getErrors();
         $this->assertArrayNotHasKey('failures', $errors, var_export($errors, true));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideErrorHandling(): iterable
+    {
+        yield 'error is thrown' => [false];
+        yield 'error is returned' => [true];
+    }
+
+    #[DataProvider('provideErrorHandling')]
+    public function testFlushQueueReturnsErrorsOnlyOnRequest(bool $shouldReturnErrors): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $mailHelper = $this->createMailHelperWithTransport(new class() extends AbstractTransport implements TokenTransportInterface {
+            use TokenTransportTrait;
+
+            /**
+             * @var array<string, self>
+             */
+            private array $transports; // @phpstan-ignore-line
+
+            public function __construct()
+            {
+                $this->transports = ['main' => $this];
+
+                parent::__construct();
+            }
+
+            public function __toString(): string
+            {
+                return 'failing://';
+            }
+
+            public function getMaxBatchLimit(): int
+            {
+                return 4;
+            }
+
+            protected function doSend(SentMessage $message): void
+            {
+                throw new \RuntimeException('Made up');
+            }
+        });
+        $mailHelper->enableQueue();
+
+        $email = new Email();
+        $email->setSubject('Hello');
+        $email->setCustomHtml('<html></html>');
+        $mailHelper->setEmail($email);
+        $mailHelper->addTo($this->contacts[0]['email']);
+        $mailHelper->setLead($this->contacts[0]);
+        $mailHelper->queue();
+
+        if (!$shouldReturnErrors) {
+            $this->expectExceptionObject(new \RuntimeException('Made up'));
+        }
+
+        $mailHelper->setShouldReturnErrors($shouldReturnErrors);
+        $this->assertFalse($mailHelper->flushQueue());
+        $this->assertSame(['failures' => [$this->contacts[0]['email']], 0 => MailHelper::UNEXPECTED_ERROR], $mailHelper->getErrors());
+    }
+
+    public function testFailedContactIdTellsWhichContactWithTheSameAddressFailed(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $this->contactRepository->method('getLeadOwner')
+            ->willReturnOnConsecutiveCalls(
+                ['email' => 'owner1@owner.com', 'first_name' => 'owner 1', 'last_name' => null, 'signature' => 'owner 1'],
+                ['email' => 'owner2@owner.com', 'first_name' => 'owner 2', 'last_name' => null, 'signature' => 'owner 2'],
+            );
+        $mailHelper = $this->createMailHelperWithTransport(new BatchTransport(true));
+        $mailHelper->enableQueue();
+        $emailWithoutSubject = new Email();
+        $emailWithoutSubject->setSubject('');
+        $emailWithoutSubject->setUseOwnerAsMailer(true);
+        $emailWithoutSubject->setCustomHtml('content');
+        $mailHelper->setEmail($emailWithoutSubject);
+        foreach ([$this->contacts[0], $this->contacts[2]] as $contact) {
+            $contact['email'] = 'shared@somewhere.com';
+            $mailHelper->addTo($contact['email']);
+            $mailHelper->setLead($contact);
+            $mailHelper->queue();
+        }
+
+        $mailHelper->flushQueue();
+        $this->assertSame(['shared@somewhere.com' => [$this->contacts[0]['id']]], $mailHelper->getFailedContactIds());
+
+        $mailHelper->flushQueue();
+        $this->assertSame([], $mailHelper->getFailedContactIds());
+    }
+
+    public function testDiscardedQueueIsNotSent(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $transport  = new BatchTransport();
+        $mailHelper = $this->createMailHelperWithTransport($transport);
+        $mailHelper->enableQueue();
+        $email = new Email();
+        $email->setSubject('Hello');
+        $email->setCustomHtml('content');
+        $mailHelper->setEmail($email);
+        foreach ([$this->contacts[0], $this->contacts[2]] as $contact) {
+            $mailHelper->addTo($contact['email']);
+            $mailHelper->setLead($contact);
+            $mailHelper->queue();
+        }
+
+        $this->assertSame(
+            [$this->contacts[0]['email'] => [$this->contacts[0]['id']], $this->contacts[2]['email'] => [$this->contacts[2]['id']]],
+            $mailHelper->discardQueue()
+        );
+        $mailHelper->flushQueue();
+        $this->assertSame([], $transport->getMetadatas());
     }
 
     public function testQueuedOwnerAsMailer(): void

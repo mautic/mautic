@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Mautic\ChannelBundle\EventListener;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\EntityManagerClosed;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
@@ -39,6 +41,7 @@ final class CampaignSubscriber implements EventSubscriberInterface
         private readonly EventCollector $eventCollector,
         private readonly LoggerInterface $logger,
         private readonly TranslatorInterface $translator,
+        private readonly EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -82,6 +85,10 @@ final class CampaignSubscriber implements EventSubscriberInterface
     }
 
     /**
+     * An error in a channel that leaves contacts without a result stops the message, so that they wait for a later run instead of failing. A closed entity manager does the same.
+     *
+     * @throws EntityManagerClosed
+     * @throws \RuntimeException
      * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogNotProcessedException
      * @throws \Mautic\CampaignBundle\Executioner\Dispatcher\Exception\LogPassedAndFailedException
      * @throws \ReflectionException
@@ -126,9 +133,19 @@ final class CampaignSubscriber implements EventSubscriberInterface
                 $this->pseudoEvent->setEventType(Event::TYPE_ACTION)
                     ->setType($messageSettings[$channel]['campaignAction']);
 
+                $numberOfChannelLogs  = $channelLogs->count();
                 $successfullyExecuted = $this->sendChannelMessage($channelLogs, $channel, $this->messageChannels[$id][$channel]);
+                $areLogsLeft          = $channelLogs->count() < $numberOfChannelLogs;
 
                 $this->passExecutedLogs($pendingEvent, $successfullyExecuted, $preferenceBuilder);
+
+                if (!$this->entityManager->isOpen()) {
+                    throw EntityManagerClosed::create();
+                }
+
+                if ($areLogsLeft) {
+                    throw new \RuntimeException(sprintf('The channel %s of marketing message ID %s left contacts without a result.', $channel, $id));
+                }
             }
             ++$priority;
         }

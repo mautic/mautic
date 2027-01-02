@@ -101,17 +101,70 @@ class EventScheduler
      */
     public function rescheduleLogs(ArrayCollection $logs, \DateTimeInterface $toBeExecutedOn): void
     {
+        $this->saveTriggerDate($logs, $toBeExecutedOn);
+        $this->notifyOfRescheduledLogs($logs);
+    }
+
+    private function saveTriggerDate(ArrayCollection $logs, \DateTimeInterface $toBeExecutedOn): void
+    {
         foreach ($logs as $log) {
             $log->setTriggerDate($toBeExecutedOn, 'Bulk rescheduling of events');
             $log->setDateQueued(null);
         }
 
         $this->eventLogger->persistCollection($logs);
+    }
 
+    private function notifyOfRescheduledLogs(ArrayCollection $logs): void
+    {
         $event  = $logs->first()->getEvent();
         $config = $this->collector->getEventConfig($event);
 
         $this->dispatchBatchScheduledEvent($config, $event, $logs, true);
+    }
+
+    /**
+     * Makes the logs due at once and unlocks them, so that the next run executes them.
+     */
+    public function rescheduleForNextRun(ArrayCollection $logs): void
+    {
+        $this->rescheduleAndUnlock($logs, new \DateTime());
+    }
+
+    /**
+     * Makes the logs due after the wait time of a failed action, or after one minute when none is configured, and unlocks them.
+     */
+    public function rescheduleAfterWaitTime(ArrayCollection $logs): void
+    {
+        if ($logs->isEmpty()) {
+            return;
+        }
+
+        try {
+            $dueDate = $this->getRescheduleDate($logs->first());
+        } catch (IntervalNotConfiguredException) {
+            $dueDate = new \DateTime('+1 minute');
+        }
+
+        $this->rescheduleAndUnlock($logs, $dueDate);
+    }
+
+    /**
+     * Unlocks the logs before the listeners are notified, because an error in one of them would leave the logs locked.
+     */
+    private function rescheduleAndUnlock(ArrayCollection $logs, \DateTimeInterface $dueDate): void
+    {
+        if ($logs->isEmpty()) {
+            return;
+        }
+
+        $this->saveTriggerDate($logs, $dueDate);
+
+        foreach ($logs as $log) {
+            $this->optimisticLockService->resetVersion($log);
+        }
+
+        $this->notifyOfRescheduledLogs($logs);
     }
 
     public function rescheduleFailures(ArrayCollection $logs): void

@@ -3,6 +3,7 @@
 namespace Mautic\CampaignBundle\Executioner\Dispatcher;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\CampaignDecisionEvent;
@@ -18,6 +19,7 @@ use Mautic\CampaignBundle\Executioner\Scheduler\EventScheduler;
 use Mautic\LeadBundle\Tracker\ContactTracker;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * @deprecated 2.13.0 to be removed in 3.0; BC support for old listeners
@@ -31,9 +33,14 @@ class LegacyEventDispatcher
         private EventScheduler $scheduler,
         private LoggerInterface $logger,
         private ContactTracker $contactTracker,
+        private EntityManagerInterface $entityManager,
+        private TranslatorInterface $translator,
     ) {
     }
 
+    /**
+     * An error for one contact fails that contact only. It can contain private details, so its message only goes to the log. When it closes the entity manager, the contacts after it get no result, because nothing more can be saved.
+     */
     public function dispatchCustomEvent(
         AbstractEventAccessor $config,
         ArrayCollection $logs,
@@ -55,18 +62,33 @@ class LegacyEventDispatcher
 
         /** @var LeadEventLog $log */
         foreach ($logs as $log) {
+            if (!$this->entityManager->isOpen()) {
+                break;
+            }
+
             $this->contactTracker->setSystemContact($log->getLead());
 
-            if (isset($settings['eventName'])) {
-                $event  = $this->dispatchEventName($settings['eventName'], $settings, $log);
-                $result = $event->getResult();
-            } else {
-                if (!is_callable($settings['callback'])) {
-                    // No use to keep trying for the other logs as it won't ever work
-                    break;
-                }
+            try {
+                if (isset($settings['eventName'])) {
+                    $event  = $this->dispatchEventName($settings['eventName'], $settings, $log);
+                    $result = $event->getResult();
+                } else {
+                    if (!is_callable($settings['callback'])) {
+                        // No use to keep trying for the other logs as it won't ever work
+                        break;
+                    }
 
-                $result = $this->dispatchCallback($settings, $log);
+                    $result = $this->dispatchCallback($settings, $log);
+                }
+            } catch (\Throwable $error) {
+                $this->logger->error(sprintf(
+                    'CAMPAIGN: Error executing action ID %s for contact ID %s - %s',
+                    $log->getEvent()->getId(),
+                    $log->getLead()->getId(),
+                    $error->getMessage(),
+                ));
+
+                $result = ['result' => false, 'errors' => $this->translator->trans('mautic.core.error.unexpected')];
             }
 
             // To know this log has been executed
