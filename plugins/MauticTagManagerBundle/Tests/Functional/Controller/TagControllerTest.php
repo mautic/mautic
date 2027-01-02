@@ -75,6 +75,24 @@ final class TagControllerTest extends MauticMysqlTestCase
         $this->assertStringNotContainsString('tag2', (string) $clientResponseContent, 'The return must not contain tag2');
     }
 
+    public function testLiveSearchReturnsOnlyTagResults(): void
+    {
+        $this->client->request(Request::METHOD_GET, '/s/tags');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorCount(1, '#page-list-wrapper #list-search');
+        $this->assertSelectorCount(1, '#page-list-wrapper > .page-list');
+
+        $this->client->xmlHttpRequest(Request::METHOD_GET, '/s/tags?tmpl=list&search=tag1');
+
+        $this->assertResponseIsSuccessful();
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $results  = new Crawler($response['newContent']);
+
+        $this->assertCount(0, $results->filter('#list-search, #page-list-wrapper, .page-list'));
+        $this->assertSame(['tag1'], $results->filter('#tagsTable tbody td:nth-child(2) a')->each(static fn (Crawler $tag): string => $tag->text()));
+    }
+
     public function testIndexActionWhenFilteredByDescription(): void
     {
         $matchingTag = $this->tagRepository->findOneBy(['tag' => 'tag1']);
