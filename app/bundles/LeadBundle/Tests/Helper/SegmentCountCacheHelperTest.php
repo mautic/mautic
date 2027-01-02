@@ -189,7 +189,7 @@ final class SegmentCountCacheHelperTest extends TestCase
 
         $this->cacheProviderMock
             ->method('getItem')
-            ->willReturnCallback(function ($key) use ($segmentId, $cacheItem): ?\Symfony\Component\Cache\CacheItem {
+            ->willReturnCallback(function ($key) use ($segmentId, $cacheItem): ?CacheItem {
                 if ($key === 'segment.'.$segmentId.'.lead') {
                     return $cacheItem;
                 }
@@ -219,7 +219,7 @@ final class SegmentCountCacheHelperTest extends TestCase
             ->willReturnCallback(fn (string $key): bool => $key === 'segment.'.$segmentId.'.lead');
         $this->cacheProviderMock
             ->method('getItem')
-            ->willReturnCallback(function ($key) use ($segmentId, $cacheItem): ?\Symfony\Component\Cache\CacheItem {
+            ->willReturnCallback(function ($key) use ($segmentId, $cacheItem): ?CacheItem {
                 if (in_array($key, ['segment.'.$segmentId.'.lead', 'segment.'.$segmentId.'.lead.recount'])) {
                     return $cacheItem;
                 }
@@ -232,5 +232,57 @@ final class SegmentCountCacheHelperTest extends TestCase
 
         // Assert that the cache item value is still 0 (not negative)
         $this->assertSame(0, $cacheItem->get());
+    }
+
+    /**
+     * An increment on a segment with no stored count leaves the count missing, so the next read counts the segment.
+     */
+    public function testIncrementSegmentContactCountLeavesAMissingCountMissing(): void
+    {
+        $segmentId = 1;
+        $this->keepCacheItemsInMemory([]);
+
+        $this->segmentCountCacheHelper->incrementSegmentContactCount($segmentId);
+
+        $this->assertFalse($this->segmentCountCacheHelper->hasSegmentContactCount($segmentId));
+    }
+
+    /**
+     * An increment on a segment with a stored count adds one to it.
+     */
+    public function testIncrementSegmentContactCountAddsOneToAStoredCount(): void
+    {
+        $segmentId = 1;
+        $this->keepCacheItemsInMemory(['segment.'.$segmentId.'.lead' => 5]);
+
+        $this->segmentCountCacheHelper->incrementSegmentContactCount($segmentId);
+
+        $this->assertSame(6, $this->segmentCountCacheHelper->getSegmentContactCount($segmentId));
+    }
+
+    /**
+     * Makes the mocked cache pool keep the values it saves in memory, starting with the given ones.
+     *
+     * @param array<string, int> $values the stored values by cache key
+     */
+    private function keepCacheItemsInMemory(array $values): void
+    {
+        $storedValues = new \ArrayObject($values);
+
+        $this->cacheProviderMock
+            ->method('getItem')
+            ->willReturnCallback(fn (string $key): CacheItem => $this->createCacheItem($key, $storedValues[$key] ?? null, isset($storedValues[$key])));
+
+        $this->cacheProviderMock
+            ->method('hasItem')
+            ->willReturnCallback(fn (string $key): bool => isset($storedValues[$key]));
+
+        $this->cacheProviderMock
+            ->method('save')
+            ->willReturnCallback(function (CacheItem $item) use ($storedValues): bool {
+                $storedValues[$item->getKey()] = $item->get();
+
+                return true;
+            });
     }
 }

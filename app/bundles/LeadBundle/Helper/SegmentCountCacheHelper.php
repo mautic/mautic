@@ -71,12 +71,36 @@ class SegmentCountCacheHelper
     }
 
     /**
+     * Adds one to the stored contact count of a segment. A segment with no stored count keeps none, so the next read
+     * counts its contacts.
+     *
+     * @param int $segmentId the segment whose count grows
+     *
      * @throws InvalidArgumentException
      */
     public function incrementSegmentContactCount(int $segmentId): void
     {
-        $count = $this->hasSegmentContactCount($segmentId) ? $this->getSegmentContactCount($segmentId) : 0;
-        $this->setSegmentContactCount($segmentId, ++$count);
+        $this->changeSegmentContactCount($segmentId, 1);
+    }
+
+    /**
+     * Adds the difference to the stored contact count of a segment, down to zero at the least.
+     *
+     * @return bool false when the segment has no stored count, so there was nothing to change
+     *
+     * @throws InvalidArgumentException
+     */
+    public function changeSegmentContactCount(int $segmentId, int $difference): bool
+    {
+        $item = $this->cacheProvider->getItem($this->generateCacheKey($segmentId));
+
+        if (!$item->isHit()) {
+            return false;
+        }
+
+        $this->setSegmentContactCount($segmentId, max(0, (int) $item->get() + $difference));
+
+        return true;
     }
 
     /**
@@ -95,13 +119,7 @@ class SegmentCountCacheHelper
     public function decrementSegmentContactCount(int $segmentId): void
     {
         if ($this->hasSegmentContactCount($segmentId)) {
-            $count = $this->getSegmentContactCount($segmentId);
-
-            if ($count <= 0) {
-                $count = 1;
-            }
-
-            $this->setSegmentContactCount($segmentId, --$count);
+            $this->changeSegmentContactCount($segmentId, -1);
         }
     }
 
