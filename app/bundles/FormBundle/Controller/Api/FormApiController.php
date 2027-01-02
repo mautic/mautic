@@ -419,7 +419,8 @@ final class FormApiController extends CommonApiController
             return $this->returnError($msg, Response::HTTP_NOT_FOUND);
         }
 
-        if (empty($actionParams['type'])) {
+        $type = $actionParams['type'] ?? null;
+        if (!is_scalar($type) || '' === (string) $type) {
             $msg = $this->getFormErrorMessage(['type' => $this->translator->trans('mautic.core.value.required', [], 'validators')]);
 
             return $this->returnError($msg, Response::HTTP_BAD_REQUEST);
