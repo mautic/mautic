@@ -221,6 +221,29 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
      */
     public function setEvents(Campaign $entity, $sessionEvents, array $sessionConnections, array $deletedEvents): array
     {
+        $events = $this->buildEvents($entity, $sessionEvents, $sessionConnections, $deletedEvents);
+
+        // Persist events if campaign is being edited
+        if ($entity->getId()) {
+            $this->eventRepository->saveEntities($events);
+
+            $this->handleDeletedEventsWithRedirect($deletedEvents);
+        }
+
+        return $events;
+    }
+
+    /**
+     * Puts the events in the campaign without saving them, so that they can be checked first. They are saved with the campaign.
+     *
+     * @param iterable<array<string, mixed>> $sessionEvents
+     * @param mixed[]                        $sessionConnections
+     * @param mixed[]                        $deletedEvents
+     *
+     * @return Event[]
+     */
+    public function buildEvents(Campaign $entity, $sessionEvents, array $sessionConnections, array $deletedEvents): array
+    {
         $existingEvents = $entity->getEvents()->toArray();
         $events         = [];
         $hierarchy      = [];
@@ -351,13 +374,6 @@ class CampaignModel extends CommonFormModel implements GlobalSearchInterface
                 return $aOrder <=> $bOrder;
             }
         );
-
-        // Persist events if campaign is being edited
-        if ($entity->getId()) {
-            $this->eventRepository->saveEntities($events);
-
-            $this->handleDeletedEventsWithRedirect($deletedEvents);
-        }
 
         return $events;
     }
