@@ -98,12 +98,7 @@ final class ContactExportSchedulerModel extends AbstractCommonModel
 
             if (!$permissions['lead:leads:viewother']) {
                 // Show only owner's contacts.
-                $filter['force'] = [
-                    [
-                        'column' => 'l.owner',
-                        'expr'   => 'eq',
-                    ],
-                ];
+                $filter['force'] = [$this->getOwnerFilter($this->userHelper->getUser(true))];
             }
         }
 
@@ -137,12 +132,20 @@ final class ContactExportSchedulerModel extends AbstractCommonModel
 
     public function processAndGetExportFilePath(ContactExportScheduler $contactExportScheduler): string
     {
-        $data            = $contactExportScheduler->getData();
+        $data = $contactExportScheduler->getData();
+
+        // Older queue entries stored the Doctrine association without a requester ID.
+        foreach ((array) ($data['filter']['force'] ?? []) as $key => $filter) {
+            if (['column' => 'l.owner', 'expr' => 'eq'] === $filter) {
+                $data['filter']['force'][$key] = $this->getOwnerFilter($contactExportScheduler->getUser());
+            }
+        }
+
         $fileType        = $data['fileType'];
         $resultsCallback = fn ($contact) => $contact->getProfileFields();
         $iterator        = new IteratorExportDataModel(
             $this->leadModel,
-            $contactExportScheduler->getData(),
+            $data,
             $resultsCallback,
             true
         );
@@ -151,6 +154,20 @@ final class ContactExportSchedulerModel extends AbstractCommonModel
         $fileName          = 'contacts_export_'.$scheduledDateTime->format(self::EXPORT_FILE_NAME_DATE_FORMAT);
 
         return $this->exportResultsAs($iterator, $fileType, $fileName);
+    }
+
+    /**
+     * @return array{column: string, expr: string, value: int}
+     */
+    private function getOwnerFilter(?User $requester): array
+    {
+        $requesterId = $requester?->getId() ?? throw new \LogicException('An owner-restricted contact export requires a requesting user.');
+
+        return [
+            'column' => 'l.owner_id',
+            'expr'   => 'eq',
+            'value'  => $requesterId,
+        ];
     }
 
     private function getEmailMessageWithLink(User $user, string $filePath): string
