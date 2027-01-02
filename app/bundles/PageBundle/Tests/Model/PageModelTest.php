@@ -11,6 +11,7 @@ use Mautic\PageBundle\Entity\Hit;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Tests\PageTestAbstract;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 
 final class PageModelTest extends PageTestAbstract
@@ -128,6 +129,28 @@ final class PageModelTest extends PageTestAbstract
             $query = $pageModel->getHitQuery($request);
             $this->assertUtmQuery($query);
         }
+    }
+
+    #[DataProvider('encodedPageUrlProvider')]
+    public function testPageUrlParametersAreDecodedOnce(string $queryString, string $name, string $expected): void
+    {
+        $request = new Request(['page_url' => 'https://www.domain.com/testpage/?'.$queryString]);
+
+        $query = $this->getPageModel()->getHitQuery($request);
+
+        $this->assertSame($expected, $query[$name]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function encodedPageUrlProvider(): iterable
+    {
+        yield 'plus sign in an email address' => ['email=jane%2Bnews%40example.com', 'email', 'jane+news@example.com'];
+        yield 'plus sign in a UTM tag' => ['utm_campaign=B2B%2BSaaS', 'utm_campaign', 'B2B+SaaS'];
+        yield 'percent sign followed by digits' => ['utm_content=save%2520now', 'utm_content', 'save%20now'];
+        yield 'space written as a plus sign' => ['utm_campaign=spring+sale', 'utm_campaign', 'spring sale'];
+        yield 'space written as %20' => ['utm_campaign=spring%20sale', 'utm_campaign', 'spring sale'];
     }
 
     public function testTimezoneQueryProcessPageHit(): void
