@@ -6,6 +6,7 @@ namespace Mautic\EmailBundle\Tests\Helper\DTO;
 
 use Mautic\EmailBundle\Helper\DTO\AddressDTO;
 use Mautic\EmailBundle\Helper\Exception\TokenNotFoundOrEmptyException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class AddressDTOTest extends TestCase
@@ -62,6 +63,31 @@ final class AddressDTOTest extends TestCase
             'other@somewhere.com',
             (new AddressDTO('{contactfield=other_email}', ''))->getEmailTokenValue($contact)
         );
+    }
+
+    /**
+     * @param array<string, string|null> $contact
+     */
+    #[DataProvider('provideEmailFields')]
+    public function testEmailFieldValuesAreFoundWithoutDefaults(string $email, array $contact, bool $hasValues): void
+    {
+        $this->assertSame($hasValues, (new AddressDTO($email))->hasEmailFieldValues($contact));
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string|null>, bool}>
+     */
+    public static function provideEmailFields(): iterable
+    {
+        yield 'a value' => ['{contactfield=other_email}', ['other_email' => 'other@somewhere.com'], true];
+        yield 'a value and a default' => ['{contactfield=other_email|default@somewhere.com}', ['other_email' => 'other@somewhere.com'], true];
+        yield 'only a default' => ['{contactfield=other_email|default@somewhere.com}', ['other_email' => ''], false];
+        yield 'a value of spaces' => ['{contactfield=other_email|default@somewhere.com}', ['other_email' => ' '], false];
+        yield 'a field that the contact does not have' => ['{contactfield=other_email}', ['id' => '1'], false];
+        yield 'one of two fields' => ['{contactfield=alias}@{contactfield=domain|somewhere.com}', ['alias' => 'other', 'domain' => null], false];
+        yield 'both fields' => ['{contactfield=alias}@{contactfield=domain|somewhere.com}', ['alias' => 'other', 'domain' => 'example.com'], true];
+        yield 'no contact' => ['{contactfield=other_email}', [], false];
+        yield 'no field' => ['someone@somewhere.com', ['other_email' => 'other@somewhere.com'], false];
     }
 
     public function testTokenValuesReturned(): void

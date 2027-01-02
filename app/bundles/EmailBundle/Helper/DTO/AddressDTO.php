@@ -106,6 +106,23 @@ final class AddressDTO
     }
 
     /**
+     * Tells whether the contact has a value for every field in the email address. The default of a field does not count as a value.
+     *
+     * @param array<string,mixed> $contact
+     */
+    public function hasEmailFieldValues(array $contact): bool
+    {
+        if (!$contact || !$this->isEmailTokenized()) {
+            return false;
+        }
+
+        $emailWithoutDefaults = (string) preg_replace('/\|[^}]*/', '', $this->email);
+        $fieldValues          = array_map(fn ($value): string => trim((string) $value), TokenHelper::findLeadTokens($emailWithoutDefaults, $contact));
+
+        return !in_array('', $fieldValues, true);
+    }
+
+    /**
      * @return array<string,?string>
      */
     public function getAddressArray(): array

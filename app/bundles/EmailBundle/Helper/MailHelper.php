@@ -468,10 +468,11 @@ class MailHelper
 
             // Metadata has to be set for each recipient
             foreach ($this->queuedRecipients as $email => $name) {
-                $from        = $this->fromEmailHelper->getFromAddressConsideringOwner($this->getFrom(), $this->lead, $this->email);
+                $from        = $this->fromEmailHelper->getFromAddressConsideringOwner($this->getConfiguredFrom(), $this->lead, $this->email);
                 $fromAddress = $from->getEmail();
-                // Use composite key (email + name) to ensure contacts with same email but different from names are grouped separately
-                $metadataKey = $fromAddress.'|'.($from->getName() ?? '');
+                $replyTo     = $this->getReplyToOfQueuedContact($from);
+                // Use composite key (email + name + reply-to) so contacts that share a sender but not the reply-to address get separate batches
+                $metadataKey = $fromAddress.'|'.($from->getName() ?? '')."\0".$replyTo;
                 $tokens      = $this->getTokens();
 
                 $tokens['{signature}'] = '';
@@ -483,6 +484,7 @@ class MailHelper
                 if (!isset($this->metadata[$metadataKey])) {
                     $this->metadata[$metadataKey] = [
                         'from'     => $from,
+                        'replyTo'  => $replyTo,
                         'contacts' => [],
                     ];
                 }
@@ -561,15 +563,11 @@ class MailHelper
                 $email = $this->email;
 
                 if (!empty($metadatum['from'])) {
-                    $this->setFrom($metadatum['from']->getEmail(), $metadatum['from']->getName());
                     $this->setMessageFrom(new AddressDTO($metadatum['from']->getEmail(), $metadatum['from']->getName()));
                 } else {
                     $this->setMessageFrom($this->fromEmailHelper->getFrom($email));
                 }
-                $this->setReplyToForQueueMessage(
-                    $email,
-                    ($email && $email->getUseOwnerAsMailer()) ? $metadatum['from']->getEmail() : null
-                );
+                $this->setReplyToForQueueMessage($email, $metadatum['replyTo']);
 
                 foreach ($metadatum['contacts'] as $email => $contact) {
                     $this->message->addMetadata($email, $contact);
@@ -1995,29 +1993,28 @@ class MailHelper
                 $this->lead['owner_id'] = 0;
             }
 
-            $from = $this->fromEmailHelper->getFromAddressConsideringOwner($this->getFrom(), $this->lead, $email);
+            $from = $this->fromEmailHelper->getFromAddressConsideringOwner($this->getConfiguredFrom(), $this->lead, $email);
             $this->setMessageFrom($from);
 
             return;
         }
 
-        if ($email) {
-            $fromEmail = $email->getFromAddress();
-            $fromName  = $email->getFromName();
-            if (!empty($fromEmail) || !empty($fromName)) {
-                if (empty($fromName)) {
-                    $fromName = $this->getFrom()->getName();
-                } elseif (empty($fromEmail)) {
-                    $fromEmail = $this->getFrom()->getEmail();
-                }
-
-                $this->from = new AddressDTO($fromEmail, $fromName);
-            }
-        }
-
-        $from = $this->fromEmailHelper->getFromAddressDto($this->getFrom(), $this->lead, $email);
+        $from = $this->fromEmailHelper->getFromAddressDto($this->getConfiguredFrom(), $this->lead, $email);
 
         $this->setMessageFrom($from);
+    }
+
+    /**
+     * Returns the email's own sender with its contact fields still as text. The mailer's sender fills in what the email leaves empty.
+     */
+    private function getConfiguredFrom(): AddressDTO
+    {
+        $from = $this->getFrom();
+
+        return new AddressDTO(
+            $this->email?->getFromAddress() ?: $from->getEmail(),
+            $this->email?->getFromName() ?: $from->getName()
+        );
     }
 
     private function setReplyToForSingleMessage(?Email $emailToSend): void
@@ -2050,6 +2047,18 @@ class MailHelper
 
         // 4. Set the reply to address from the global config if nothing from above is set.
         $this->setMessageReplyTo($this->getReplyTo());
+    }
+
+    /**
+     * Returns the owner of the current contact, or the given sender when no owner was found. Null when the reply-to address does not depend on the contact.
+     */
+    private function getReplyToOfQueuedContact(AddressDTO $from): ?string
+    {
+        if (!$this->email?->getUseOwnerAsMailer() || null !== $this->email->getReplyToAddress()) {
+            return null;
+        }
+
+        return $this->fromEmailHelper->getLastOwnerEmail() ?? $from->getEmail();
     }
 
     private function setReplyToForQueueMessage(?Email $emailToSend, ?string $ownerEmailFromBatch = null): void

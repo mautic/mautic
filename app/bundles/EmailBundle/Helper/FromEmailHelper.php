@@ -37,6 +37,9 @@ class FromEmailHelper
     }
 
     /**
+     * The contact's owner comes before the given address, unless the email's own from address holds a contact field that gives a valid address for the contact.
+     * The owner is kept for the signature and the reply-to address in both cases.
+     *
      * @param mixed[] $contact
      */
     public function getFromAddressConsideringOwner(AddressDTO $address, ?array $contact = null, ?Email $email = null): AddressDTO
@@ -44,20 +47,22 @@ class FromEmailHelper
         // Reset last owner
         $this->lastOwner = null;
 
-        // Check for token
-        if ($address->isEmailTokenized() || $address->isNameTokenized()) {
-            return $this->getEmailFromToken($address, $contact, true, $email);
-        }
-
         if (!$contact) {
-            return $address;
+            return $this->getFromAddressDto($address, null, $email);
         }
 
         try {
-            return $this->getFromEmailAsOwner($contact, $email);
+            $ownerAddress = $this->getFromEmailAsOwner($contact, $email);
         } catch (OwnerNotFoundException) {
-            return $this->getFrom($email);
+            return $this->getFromAddressDto($address, $contact, $email);
         }
+
+        $isOwnFromAddress = !$email || $email->getFromAddress();
+        if (!$isOwnFromAddress || !$address->hasEmailFieldValues($contact)) {
+            return $ownerAddress;
+        }
+
+        return $this->getAddressWithFieldValues($address, $contact) ?? $ownerAddress;
     }
 
     /**
@@ -70,7 +75,7 @@ class FromEmailHelper
 
         // Check for token
         if ($address->isEmailTokenized() || $address->isNameTokenized()) {
-            return $this->getEmailFromToken($address, $contact, false, $email);
+            return $this->getEmailFromToken($address, $contact);
         }
 
         return $address;
@@ -105,6 +110,14 @@ class FromEmailHelper
         }
 
         throw new OwnerNotFoundException();
+    }
+
+    /**
+     * Returns the email address of the owner found for the last contact.
+     */
+    public function getLastOwnerEmail(): ?string
+    {
+        return $this->lastOwner['email'] ?? null;
     }
 
     public function hasSignature(): bool
@@ -169,30 +182,53 @@ class FromEmailHelper
     }
 
     /**
+     * Returns the name of the default sender. Its contact field is replaced also when the default address has no value.
+     *
+     * @param array<string,mixed>|null $contact
+     */
+    private function getDefaultName(?array $contact = null): ?string
+    {
+        $defaultFrom = $this->defaultFrom ?: $this->getSystemDefaultFrom();
+
+        try {
+            return $defaultFrom->isNameTokenized() ? $defaultFrom->getNameTokenValue($contact) : $defaultFrom->getName();
+        } catch (TokenNotFoundOrEmptyException) {
+            return null;
+        }
+    }
+
+    /**
      * @param mixed[] $contact
      */
-    private function getEmailFromToken(AddressDTO $address, ?array $contact = null, bool $asOwner = true, ?Email $email = null): AddressDTO
+    private function getEmailFromToken(AddressDTO $address, ?array $contact = null): AddressDTO
+    {
+        return $this->getAddressWithFieldValues($address, $contact) ?? $this->getDefaultFrom($contact);
+    }
+
+    /**
+     * Returns the address with its contact fields replaced. Null when they give no valid email address.
+     *
+     * @param mixed[]|null $contact
+     */
+    private function getAddressWithFieldValues(AddressDTO $address, ?array $contact): ?AddressDTO
     {
         try {
             $name = $address->isNameTokenized() ? $address->getNameTokenValue($contact) : $address->getName();
         } catch (TokenNotFoundOrEmptyException) {
-            $name = $this->defaultFrom ? $this->defaultFrom->getName() : $this->getSystemDefaultFrom()->getName();
+            $name = $this->getDefaultName($contact);
         }
 
         try {
             $emailAddress = $address->isEmailTokenized() ? $address->getEmailTokenValue($contact) : $address->getEmail();
-
-            return new AddressDTO($emailAddress, $name);
         } catch (TokenNotFoundOrEmptyException) {
-            if ($contact && $asOwner) {
-                try {
-                    return $this->getFromEmailAsOwner($contact, $email);
-                } catch (OwnerNotFoundException) {
-                }
-            }
-
-            return $this->getDefaultFrom($contact);
+            return null;
         }
+
+        if ($address->isEmailTokenized() && !filter_var($emailAddress, FILTER_VALIDATE_EMAIL)) {
+            return null;
+        }
+
+        return new AddressDTO($emailAddress, $name);
     }
 
     /**
