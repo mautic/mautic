@@ -104,7 +104,7 @@ final class CalculatorHelper
      */
     public static function getWeekFromDayString($date): string
     {
-        return (new \DateTime($date))->format('Y-W');
+        return (new \DateTime($date))->format('o-W');
     }
 
     /**
@@ -113,7 +113,7 @@ final class CalculatorHelper
      *
      * @throws \Exception
      */
-    public static function getWeekLabel($date, $labelFormat = 'Y-W'): string
+    public static function getWeekLabel($date, $labelFormat = 'o-W'): string
     {
         return (new \DateTime(self::getWeekDateString($date)))->format($labelFormat);
     }
@@ -121,7 +121,7 @@ final class CalculatorHelper
     public static function getWeekDateString($date): string
     {
         if (!preg_match('/^([0-9]{4})-([0-9]{2})$/', $date, $matches)) {
-            throw new \InvalidArgumentException('Invalid argument, Y-W format is required.');
+            throw new \InvalidArgumentException('Invalid argument, o-W format is required.');
         }
         $year = $matches[1];
         $week = $matches[2];

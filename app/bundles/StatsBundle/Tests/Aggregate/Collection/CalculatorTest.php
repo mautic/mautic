@@ -6,6 +6,7 @@ namespace Mautic\StatsBundle\Tests\Aggregate\Collection;
 
 use Mautic\StatsBundle\Aggregate\Calculator;
 use Mautic\StatsBundle\Aggregate\Collection\DAO\StatsDAO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class CalculatorTest extends TestCase
@@ -475,7 +476,7 @@ final class CalculatorTest extends TestCase
             '2018-50' => 0,
             '2018-51' => 0,
             '2018-52' => 0,
-            '2018-01' => 0,
+            '2019-01' => 0,
             '2019-02' => 0,
             '2019-03' => 0,
             '2019-04' => 0,
@@ -525,7 +526,55 @@ final class CalculatorTest extends TestCase
             '2019-48' => 0,
             '2019-49' => 100,
         ];
-        $this->assertSame($expected, $this->getCalculator()->getSumsByWeek('Y-W')->getStats());
+        $this->assertSame($expected, $this->getCalculator()->getSumsByWeek()->getStats());
+    }
+
+    /**
+     * @param array<string, int> $sends
+     * @param array<string, int> $expected
+     */
+    #[DataProvider('weeksAroundNewYearProvider')]
+    public function testSumByWeekUsesTheIsoWeekYearAroundNewYear(string $from, string $to, array $sends, array $expected): void
+    {
+        $stats = new StatsDAO();
+
+        foreach ($sends as $day => $count) {
+            [$year, $month, $dayOfMonth] = array_map(intval(...), explode('-', $day));
+            $stats->getYear($year)
+                ->getMonth($month)
+                ->getDay($dayOfMonth)
+                ->getHour(12)
+                ->setCount($count);
+        }
+
+        $calculator = new Calculator($stats, new \DateTime($from), new \DateTime($to));
+
+        $this->assertSame($expected, $calculator->getSumsByWeek()->getStats());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, array<string, int>, array<string, int>}>
+     */
+    public static function weeksAroundNewYearProvider(): iterable
+    {
+        yield 'week 53 runs into January' => [
+            '2026-12-21',
+            '2027-01-10',
+            ['2026-12-30' => 5, '2027-01-01' => 7],
+            ['2026-52' => 0, '2026-53' => 12, '2027-01' => 0],
+        ];
+        yield 'range starts in December of the next ISO year' => [
+            '2025-12-29',
+            '2026-01-18',
+            ['2026-01-05' => 4],
+            ['2026-01' => 0, '2026-02' => 4, '2026-03' => 0],
+        ];
+        yield 'range ends a week before ISO week 1' => [
+            '2025-12-08',
+            '2025-12-22',
+            ['2025-12-10' => 2],
+            ['2025-50' => 2, '2025-51' => 0, '2025-52' => 0],
+        ];
     }
 
     public function testSumByHoursReturnsExpectedCount(): void
