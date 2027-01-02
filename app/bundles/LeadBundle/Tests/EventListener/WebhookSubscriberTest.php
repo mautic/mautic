@@ -7,6 +7,7 @@ namespace Mautic\LeadBundle\Tests\EventListener;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\ChannelSubscriptionChange;
 use Mautic\LeadBundle\Event\CompanyEvent;
@@ -16,6 +17,7 @@ use Mautic\LeadBundle\Event\ListChangeEvent;
 use Mautic\LeadBundle\EventListener\WebhookSubscriber;
 use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\WebhookBundle\Entity\Event as WebhookEvent;
 use Mautic\WebhookBundle\Model\WebhookModel;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -28,6 +30,11 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
      * @var \PHPUnit\Framework\MockObject\MockObject&WebhookModel
      */
     private \PHPUnit\Framework\MockObject\MockObject $mockModel;
+
+    /**
+     * @var array<int, array{0: string, 1: array<string, mixed>}>
+     */
+    private array $queuedWebhooks = [];
 
     protected function setUp(): void
     {
@@ -196,16 +203,42 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $dispatcher->dispatch($event, LeadEvents::COMPANY_POST_DELETE);
     }
 
+    /**
+     * A segment change with no webhook listening to it loads no contact and queues nothing.
+     */
+    public function testSegmentBatchChangeWithoutAWebhookLoadsNoContact(): void
+    {
+        $changeEvent = $this->createMock(ListChangeEvent::class);
+        $changeEvent->method('getLeads')->willReturn([['id' => 1], ['id' => 2]]);
+
+        $leadModel      = $this->createMock(LeadModel::class);
+        $leadRepository = $this->createMock(LeadRepository::class);
+
+        $leadModel->expects($this->never())
+            ->method('getEntity');
+
+        $leadRepository->expects($this->never())
+            ->method('detachEntity');
+
+        $subscriber = new WebhookSubscriber($this->createWebhookModel([]), $leadModel, $leadRepository);
+
+        $subscriber->onSegmentBatchChange($changeEvent);
+
+        $this->assertSame([], $this->queuedWebhooks);
+    }
+
     public function testOnSegmentChangeWithArrayContact(): void
     {
         $changeEvent = $this->createMock(ListChangeEvent::class);
 
+        $segment       = new LeadList();
         $contact       = ['id' => 1];
         $contactEntity = new Lead();
         $contactEntity->setId($contact['id']);
 
         $changeEvent->method('getLeads')->willReturn([$contact]);
         $changeEvent->method('getLead')->willReturn(null);
+        $changeEvent->method('getList')->willReturn($segment);
         $changeEvent->method('wasAdded')->willReturn(true);
 
         $leadRepository = $this->createMock(LeadRepository::class);
@@ -214,41 +247,34 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
             ->with($contactEntity);
 
         $leadModel    = $this->createMock(LeadModel::class);
-        $webhookModel = $this->createMock(WebhookModel::class);
+        $webhookModel = $this->createWebhookModel([new WebhookEvent()]);
 
         $leadModel->expects($this->once())
             ->method('getEntity')
             ->with($contact['id'])
             ->willReturn($contactEntity);
 
-        $webhookModel->expects($this->once())
-            ->method('queueWebhooksByType')
-            ->with(
-                LeadEvents::LEAD_LIST_CHANGE,
-                [
-                    'contact'  => $contactEntity,
-                    'segment'  => $changeEvent->getList(),
-                    'action'   => 'added',
-                ]
-            );
-
         $example = new WebhookSubscriber($webhookModel, $leadModel, $leadRepository);
 
         $example->onSegmentChange($changeEvent);
+
+        $this->assertSame([[LeadEvents::LEAD_LIST_CHANGE, ['contact' => $contactEntity, 'segment' => $segment, 'action' => 'added']]], $this->queuedWebhooks);
     }
 
     public function testOnSegmentBatchChangeWithObjectContact(): void
     {
         $changeEvent = $this->createMock(ListChangeEvent::class);
 
+        $segment       = new LeadList();
         $contactEntity = new Lead();
 
         $changeEvent->method('getLeads')->willReturn([$contactEntity]);
         $changeEvent->method('getLead')->willReturn(null);
+        $changeEvent->method('getList')->willReturn($segment);
         $changeEvent->method('wasAdded')->willReturn(true);
 
         $leadModel      = $this->createMock(LeadModel::class);
-        $webhookModel   = $this->createMock(WebhookModel::class);
+        $webhookModel   = $this->createWebhookModel([new WebhookEvent()]);
         $leadRepository = $this->createMock(LeadRepository::class);
 
         $leadRepository->expects($this->never())
@@ -257,36 +283,29 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
         $leadModel->expects($this->never())
             ->method('getEntity');
 
-        $webhookModel->expects($this->once())
-            ->method('queueWebhooksByType')
-            ->with(
-                LeadEvents::LEAD_LIST_CHANGE,
-                [
-                    'contact'  => $contactEntity,
-                    'segment'  => $changeEvent->getList(),
-                    'action'   => 'added',
-                ]
-            );
-
         $example = new WebhookSubscriber($webhookModel, $leadModel, $leadRepository);
 
         $example->onSegmentBatchChange($changeEvent);
+
+        $this->assertSame([[LeadEvents::LEAD_LIST_CHANGE, ['contact' => $contactEntity, 'segment' => $segment, 'action' => 'added']]], $this->queuedWebhooks);
     }
 
     public function testOnSegmentBatchChangeWithArrayContact(): void
     {
         $changeEvent = $this->createMock(ListChangeEvent::class);
 
+        $segment       = new LeadList();
         $contact       = ['id' => 1];
         $contactEntity = new Lead();
         $contactEntity->setId($contact['id']);
 
         $changeEvent->method('getLeads')->willReturn([$contact]);
         $changeEvent->method('getLead')->willReturn(null);
+        $changeEvent->method('getList')->willReturn($segment);
         $changeEvent->method('wasAdded')->willReturn(true);
 
         $leadModel      = $this->createMock(LeadModel::class);
-        $webhookModel   = $this->createMock(WebhookModel::class);
+        $webhookModel   = $this->createWebhookModel([new WebhookEvent()]);
         $leadRepository = $this->createMock(LeadRepository::class);
 
         $leadRepository->expects($this->once())
@@ -298,19 +317,30 @@ final class WebhookSubscriberTest extends \PHPUnit\Framework\TestCase
             ->with($contact['id'])
             ->willReturn($contactEntity);
 
-        $webhookModel->expects($this->once())
-            ->method('queueWebhooksByType')
-            ->with(
-                LeadEvents::LEAD_LIST_CHANGE,
-                [
-                    'contact'  => $contactEntity,
-                    'segment'  => $changeEvent->getList(),
-                    'action'   => 'added',
-                ]
-            );
-
         $example = new WebhookSubscriber($webhookModel, $leadModel, $leadRepository);
 
         $example->onSegmentBatchChange($changeEvent);
+
+        $this->assertSame([[LeadEvents::LEAD_LIST_CHANGE, ['contact' => $contactEntity, 'segment' => $segment, 'action' => 'added']]], $this->queuedWebhooks);
+    }
+
+    /**
+     * Returns a webhook model that finds the given webhook events, and records the event type and payload of each queueWebhooksByType() call.
+     *
+     * @param WebhookEvent[] $webhookEvents
+     */
+    private function createWebhookModel(array $webhookEvents): WebhookModel
+    {
+        $webhookModel = $this->createStub(WebhookModel::class);
+
+        $webhookModel->method('getEventWebooksByType')
+            ->willReturn($webhookEvents);
+
+        $webhookModel->method('queueWebhooksByType')
+            ->willReturnCallback(function (string $eventType, array $payload): void {
+                $this->queuedWebhooks[] = [$eventType, $payload];
+            });
+
+        return $webhookModel;
     }
 }
