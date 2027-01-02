@@ -92,13 +92,15 @@ final class ForeignValueFilterQueryBuilder extends BaseFilterQueryBuilder
                 $queryBuilder->addLogic($queryBuilder->expr()->notExists($subQueryBuilder->getSQL()), $filter->getGlue());
                 break;
             case 'notLike':
+            case 'notBetween':
                 $subQueryBuilder
                     ->select('NULL')->from($filter->getTable(), $tableAlias)
                     ->andWhere($tableAlias.'.'.$foreignContactColumn.' = '.$leadsTableAlias.'.id');
 
-                $expression = $subQueryBuilder->expr()->or(
+                $matchOperator = 'notLike' === $filterOperator ? 'like' : 'between';
+                $expression    = $subQueryBuilder->expr()->or(
                     $subQueryBuilder->expr()->isNull($tableAlias.'.'.$filter->getField()),
-                    $subQueryBuilder->expr()->like($tableAlias.'.'.$filter->getField(), $filterParametersHolder)
+                    $subQueryBuilder->expr()->{$matchOperator}($tableAlias.'.'.$filter->getField(), $filterParametersHolder)
                 );
 
                 $subQueryBuilder->andWhere($expression);
