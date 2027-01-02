@@ -231,6 +231,8 @@ final class Interval implements ScheduleModeInterface
                 throw new \LogicException('The Mautic accepts only 0-6 as day of week (0 is Sunday).');
             }
 
+            // The day of the week depends on the timezone, so check it in the contact's.
+            $groupDateTime        = $this->getGroupExecutionDateWithTimeZone($contact, $eventId, $groupDateTime);
             $dayBeforeAdvancement = (int) $groupDateTime->format('w');
 
             // Schedule for the next day of the week if applicable
