@@ -367,16 +367,16 @@ final readonly class ReportSubscriber implements EventSubscriberInterface
         switch ($context) {
             case self::CONTEXT_PAGES:
                 $qb->from(MAUTIC_TABLE_PREFIX.'pages', 'p')
-                    ->leftJoin('p', MAUTIC_TABLE_PREFIX.'pages', 'tp', 'p.id = tp.id')
-                    ->leftJoin('p', MAUTIC_TABLE_PREFIX.'pages', 'vp', 'p.id = vp.id');
+                    ->leftJoin('p', MAUTIC_TABLE_PREFIX.'pages', 'tp', 'tp.id = p.translation_parent_id')
+                    ->leftJoin('p', MAUTIC_TABLE_PREFIX.'pages', 'vp', 'vp.id = p.variant_parent_id');
                 $event->addCategoryLeftJoin($qb, 'p');
                 break;
             case self::CONTEXT_PAGE_HITS:
                 $event->applyDateFiltersWithoutNullValues($qb, 'date_hit', 'ph');
                 $qb->from(MAUTIC_TABLE_PREFIX.'page_hits', 'ph')
                     ->leftJoin('ph', MAUTIC_TABLE_PREFIX.'pages', 'p', 'ph.page_id = p.id')
-                    ->leftJoin('p', MAUTIC_TABLE_PREFIX.'pages', 'tp', 'p.id = tp.id')
-                    ->leftJoin('p', MAUTIC_TABLE_PREFIX.'pages', 'vp', 'p.id = vp.id')
+                    ->leftJoin('p', MAUTIC_TABLE_PREFIX.'pages', 'tp', 'tp.id = p.translation_parent_id')
+                    ->leftJoin('p', MAUTIC_TABLE_PREFIX.'pages', 'vp', 'vp.id = p.variant_parent_id')
                     ->leftJoin('ph', MAUTIC_TABLE_PREFIX.'page_redirects', 'r', 'r.id = ph.redirect_id')
                     ->leftJoin('ph', MAUTIC_TABLE_PREFIX.'lead_devices', 'ds', 'ds.id = ph.device_id');
 
