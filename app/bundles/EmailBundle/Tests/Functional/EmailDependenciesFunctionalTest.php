@@ -6,6 +6,7 @@ namespace Mautic\EmailBundle\Tests\Functional;
 
 use Mautic\CampaignBundle\Tests\Functional\Fixtures\FixtureHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\EmailBundle\Tests\Functional\Fixtures\EmailFixturesHelper;
 use Mautic\FormBundle\Entity\Action;
 use Mautic\FormBundle\Entity\Form;
@@ -27,6 +28,59 @@ final class EmailDependenciesFunctionalTest extends MauticMysqlTestCase
         parent::setUp();
         $this->campaignFixturesHelper = new FixtureHelper($this->em);
         $this->emailFixturesHelper    = new EmailFixturesHelper($this->em);
+    }
+
+    public function testSegmentEmailLookupReturnsOnlyLinkedEmailIds(): void
+    {
+        $segment = $this->createSegment('target-segment');
+        $otherSegment = $this->createSegment('other-segment');
+        $emptySegment = $this->createSegment('empty-segment');
+
+        $firstEmail = $this->emailFixturesHelper->createEmail(
+            name: 'First linked email',
+            emailType: 'list',
+            segments: [$segment],
+        );
+
+        $secondEmail = $this->emailFixturesHelper->createEmail(
+            name: 'Second linked email',
+            emailType: 'list',
+            segments: [$segment, $otherSegment],
+        );
+
+        $unrelatedEmail = $this->emailFixturesHelper->createEmail(
+            name: 'Unrelated segment email',
+            emailType: 'list',
+            segments: [$otherSegment],
+        );
+
+        $templateEmail = $this->emailFixturesHelper->createEmail(
+            name: 'Standalone template email',
+            emailType: 'template',
+        );
+
+        $this->em->flush();
+
+        $emailModel = self::getContainer()->get(EmailModel::class);
+
+        $ids = $emailModel->getEmailsIdsWithDependenciesOnSegment(
+            $segment->getId()
+        );
+
+        $this->assertEqualsCanonicalizing(
+            [$firstEmail->getId(), $secondEmail->getId()],
+            $ids
+        );
+
+        $this->assertNotContains($unrelatedEmail->getId(), $ids);
+        $this->assertNotContains($templateEmail->getId(), $ids);
+
+        $this->assertSame(
+            [],
+            $emailModel->getEmailsIdsWithDependenciesOnSegment(
+                $emptySegment->getId()
+            )
+        );
     }
 
     public function testEmailUsageInSegments(): void

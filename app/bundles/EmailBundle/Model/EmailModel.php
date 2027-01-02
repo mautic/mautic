@@ -2337,7 +2337,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
 
     public function getEmailsIdsWithDependenciesOnSegment($segmentId): array
     {
-        $entities =  $this->getEntities(
+        $entities = parent::getEntities(
             [
                 'filter'         => [
                     'force' => [
