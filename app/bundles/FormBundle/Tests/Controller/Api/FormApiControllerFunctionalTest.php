@@ -1001,6 +1001,8 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
     /**
      * Checks that a plugin can use "0" as the type of its action, which PHP sees as empty.
      */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testActionOfTheTypeZeroIsSaved(): void
     {
         $this->client->jsonRequest(Request::METHOD_POST, '/api/forms/new', ['name' => 'Form with a plugin action', 'actions' => [['name' => 'Plugin action', 'type' => '0']]]);
