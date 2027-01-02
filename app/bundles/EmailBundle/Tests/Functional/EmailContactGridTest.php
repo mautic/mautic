@@ -161,6 +161,34 @@ final class EmailContactGridTest extends MauticMysqlTestCase
         $this->assertSame([$mergedContact->getId()], $this->getContactIds($crawler));
     }
 
+    /**
+     * A plugin can keep the contact IDs as text. The names of the merge records stand for such a column here.
+     */
+    public function testNewestContactComesFirstWhenContactIdsAreText(): void
+    {
+        $contact      = $this->createLead('John', '', 'john@contact.email');
+        $olderContact = $this->createLead('Alex', '', 'alex@contact.email');
+        $newerContact = $this->createLead('Ada', '', 'ada@contact.email');
+        $this->em->flush();
+        $contactsTable = $this->em->getClassMetadata(Lead::class)->getTableName();
+        $this->connection->update($contactsTable, ['id' => 999999], ['id' => $olderContact->getId()]);
+        $this->connection->update($contactsTable, ['id' => 1000000], ['id' => $newerContact->getId()]);
+        foreach (['999999', '1000000'] as $contactIdAsText) {
+            $mergeRecord = new MergeRecord();
+            $mergeRecord->setContact($contact);
+            $mergeRecord->setMergedId(0);
+            $mergeRecord->setName($contactIdAsText);
+            $mergeRecord->setDateAdded();
+            $this->em->persist($mergeRecord);
+        }
+        $this->em->flush();
+
+        $crawler = $this->requestContactsGrid($contact->getId(), 'contact_merge_records', 'contact_id', 'name');
+
+        $this->assertTotal(2, $crawler);
+        $this->assertSame([1000000, 999999], $this->getContactIds($crawler));
+    }
+
     public function testNoContactsAreReadWhenTheCountIsZero(): void
     {
         $email = $this->createEmail('Hello');
