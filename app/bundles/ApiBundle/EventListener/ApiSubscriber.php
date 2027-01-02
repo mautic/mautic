@@ -86,6 +86,33 @@ final readonly class ApiSubscriber
         }
     }
 
+    /**
+     * Deny MCP requests if MCP access is disabled.
+     */
+    #[AsEventListener(
+        event: KernelEvents::REQUEST,
+        priority: 31 // After the router
+    )]
+    public function onMcpRequest(RequestEvent $event): void
+    {
+        if ('_mcp_endpoint_mautic' !== $event->getRequest()->attributes->get('_route') || $this->coreParametersHelper->get('api_mcp_enabled')) {
+            return;
+        }
+
+        $event->setResponse(new JsonResponse(
+            [
+                'errors' => [
+                    [
+                        'message' => $this->translator->trans('mautic.api.error.mcp.disabled'),
+                        'code'    => Response::HTTP_FORBIDDEN,
+                        'type'    => 'mcp_disabled',
+                    ],
+                ],
+            ],
+            Response::HTTP_FORBIDDEN
+        ));
+    }
+
     #[AsEventListener(
         event: KernelEvents::RESPONSE,
     )]

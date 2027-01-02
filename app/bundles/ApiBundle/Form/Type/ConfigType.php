@@ -28,6 +28,17 @@ final class ConfigType extends AbstractType
         );
 
         $builder->add(
+            'api_mcp_enabled',
+            YesNoButtonGroupType::class,
+            [
+                'label' => 'mautic.api.config.form.api.mcp_enabled',
+                'data'  => (bool) ($options['data']['api_mcp_enabled'] ?? false),
+                'help'  => 'mautic.api.config.form.api.mcp_enabled.help',
+                'attr'  => ['data-show-on' => '{"config_apiconfig_api_enabled_1":"checked"}'],
+            ]
+        );
+
+        $builder->add(
             'api_enable_basic_auth',
             YesNoButtonGroupType::class,
             [

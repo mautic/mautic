@@ -397,8 +397,23 @@ $container->loadFromExtension('fm_elfinder', [
     ],
 ]);
 
+$container->loadFromExtension('mcp', [
+    'servers' => [
+        'mautic' => [
+            'name'     => 'Mautic',
+            'registry' => ['tools' => ['Mautic\\ApiBundle\\Mcp\\']],
+            'http'     => [
+                'path'          => '/api/mcp',
+                'allowed_hosts' => ['%router.request_context.host%'],
+            ],
+            'session' => ['store' => 'cache'],
+        ],
+    ],
+]);
+
 // API Platform Configuration
 $container->loadFromExtension('api_platform', [
+    'mcp'               => false,
     'title'             => 'Mautic API',
     'description'       => 'API endpoints for Mautic',
     'version'           => '1.0.0',
