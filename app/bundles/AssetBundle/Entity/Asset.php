@@ -60,6 +60,8 @@ class Asset extends FormEntity implements UuidInterface
 
     public const TABLE_NAME = 'assets';
 
+    private const REMOTE_MIME_SAMPLE_SIZE = 16384;
+
     /**
      * @var int|null
      */
@@ -1367,7 +1369,8 @@ class Asset extends FormEntity implements UuidInterface
         }
 
         $ch = $this->buildRemoteCurl();
-        curl_setopt($ch, CURLOPT_RANGE, '0-1023');
+        // Office packages can put the first xl/, word/ or ppt/ entry after several KB of metadata.
+        curl_setopt($ch, CURLOPT_RANGE, '0-'.(self::REMOTE_MIME_SAMPLE_SIZE - 1));
 
         $chunk = curl_exec($ch);
 
@@ -1375,9 +1378,85 @@ class Asset extends FormEntity implements UuidInterface
             return '';
         }
 
-        $mimeType = (string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($chunk);
+        // A server may ignore Range and return a document that fileinfo can identify in full.
+        $finfo    = new \finfo(FILEINFO_MIME_TYPE);
+        $mimeType = (string) $finfo->buffer($chunk);
+
+        // Older libmagic versions inspect only four ZIP entries. Retry at the first Office part.
+        if (in_array($mimeType, ['application/octet-stream', 'application/zip'], true) && str_starts_with($chunk, "PK\x03\x04")) {
+            $mimeType = $this->detectOfficeMimeType($chunk, $finfo) ?? $mimeType;
+        }
 
         return $this->extractMimeType($mimeType);
+    }
+
+    private function detectOfficeMimeType(string $chunk, \finfo $finfo): ?string
+    {
+        $offset           = 0;
+        $officeOffset     = null;
+        $hasManifest      = false;
+        $hasRelationships = false;
+        while (null !== $offset && $offset + 30 <= strlen($chunk)) {
+            $header = unpack('a4signature/x2/vflags/x10/Vsize/x4/vnameLength/vextraLength', $chunk, $offset);
+            if (!$header || "PK\x03\x04" !== $header['signature']) {
+                return null;
+            }
+
+            $dataStart = $offset + 30 + $header['nameLength'] + $header['extraLength'];
+            if ($dataStart > strlen($chunk)) {
+                return null;
+            }
+
+            $name = substr($chunk, $offset + 30, $header['nameLength']);
+            if ('[Content_Types].xml' === $name) {
+                $hasManifest = true;
+            } elseif ('_rels/.rels' === $name) {
+                $hasRelationships = true;
+            } elseif (str_starts_with($name, 'xl/') || str_starts_with($name, 'word/') || str_starts_with($name, 'ppt/')) {
+                $officeOffset ??= $offset;
+            }
+
+            // ZIP entries can appear in any order, including the Office part before its metadata.
+            if ($hasManifest && $hasRelationships && null !== $officeOffset) {
+                $candidate = (string) $finfo->buffer(substr($chunk, $officeOffset, self::REMOTE_MIME_SAMPLE_SIZE));
+
+                return str_starts_with($candidate, 'application/vnd.openxmlformats-officedocument.') ? $candidate : null;
+            }
+
+            // Bit 3 puts the sizes in a data descriptor after the compressed data.
+            $offset = $header['flags'] & 0x08
+                ? $this->findStreamedZipHeader($chunk, $dataStart)
+                : $dataStart + $header['size'];
+        }
+
+        return null;
+    }
+
+    private function findStreamedZipHeader(string $chunk, int $dataStart): ?int
+    {
+        // A local header signature can occur inside the data. Check the preceding descriptor's
+        // compressed size against the bytes consumed: optional signature, CRC, then two sizes.
+        $search = $dataStart + 12;
+        while ($search < strlen($chunk) && false !== ($offset = strpos($chunk, "PK\x03\x04", $search))) {
+            // ZIP64 uses eight-byte sizes. On 32-bit PHP only the low word can be non-zero.
+            foreach ([4 => 'V', 8 => 8 === \PHP_INT_SIZE ? 'P' : 'Vx4'] as $width => $format) {
+                $crcOffset = $offset - 4 - 2 * $width;
+                $length    = $crcOffset - $dataStart;
+                if ($length < 0) {
+                    continue;
+                }
+
+                $size = substr($chunk, $crcOffset + 4, $width);
+                if ($size === pack($format, $length)
+                    || ($length >= 4 && "PK\x07\x08" === substr($chunk, $crcOffset - 4, 4) && $size === pack($format, $length - 4))) {
+                    return $offset;
+                }
+            }
+
+            $search = $offset + 4;
+        }
+
+        return null;
     }
 
     private function extractMimeType(string $mimeType): string
