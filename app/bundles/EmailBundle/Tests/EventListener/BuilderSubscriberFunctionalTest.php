@@ -60,6 +60,42 @@ final class BuilderSubscriberFunctionalTest extends MauticMysqlTestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{string, array{content: string, filters: mixed[]}, bool}>
+     */
+    public static function dataUnsubscribeHeaderIsAddedWhenTheEmailHasTheLink(): iterable
+    {
+        $filter = [['glue' => 'and', 'field' => 'email', 'object' => 'lead', 'type' => 'email', 'operator' => '!empty', 'filter' => null, 'display' => null]];
+
+        yield 'Default unsubscribe text' => ['{unsubscribe_text}', ['content' => '', 'filters' => []], true];
+        yield 'Default version of a dynamic content' => ['{dynamiccontent="Footer"}', ['content' => '{unsubscribe_text}', 'filters' => []], true];
+        yield 'Other version of a dynamic content' => ['{dynamiccontent="Footer"}', ['content' => '', 'filters' => [['content' => '<a href="{unsubscribe_url}">Stop</a>', 'filters' => $filter]]], true];
+        yield 'Dynamic content without the link' => ['{dynamiccontent="Footer"}', ['content' => 'Footer', 'filters' => []], false];
+        yield 'Dynamic content that is not in the email' => ['Text', ['content' => '{unsubscribe_text}', 'filters' => []], false];
+    }
+
+    /**
+     * @param array{content: string, filters: mixed[]} $dynamicContent
+     */
+    #[DataProvider('dataUnsubscribeHeaderIsAddedWhenTheEmailHasTheLink')]
+    public function testUnsubscribeHeaderIsAddedWhenTheEmailHasTheLink(string $content, array $dynamicContent, bool $expected): void
+    {
+        $segment = $this->createSegment('Segment', 'segment');
+        $this->createContacts(1, $segment);
+        $email = $this->createEmail('Email subject', $segment, '<!DOCTYPE html><html><body>'.$content.'</body></html>');
+        $email->setDynamicContent([['tokenName' => 'Footer', ...$dynamicContent]]);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->sendMessages($email, 1);
+
+        $message = $this->getMailerMessage();
+        $this->assertInstanceOf(MauticMessage::class, $message);
+        $this->assertSame($expected, 1 === preg_match('~/unsubscribe/~', $message->getHtmlBody()), 'The link in the email');
+        $this->assertSame($expected, $message->getHeaders()->has('List-Unsubscribe'), 'The header for mail apps');
+        $this->assertSame($expected, $message->getHeaders()->has('List-Unsubscribe-Post'));
+    }
+
     private function createEmail(string $subject, LeadList $segment, string $emailContent): Email
     {
         $email = new Email();

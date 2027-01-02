@@ -1350,11 +1350,11 @@ class MailHelper
         */
 
         $email               = $this->email;
-        $unsubscribeBodyText = $this->coreParametersHelper->get('unsubscribe_text') ?? '';
+        $unsubscribeBodyText = $this->coreParametersHelper->get('unsubscribe_text') ?: '|URL|'; // The default text has the link
         if (!$email
             || $email->getSendToDnc()
             || $this->coreParametersHelper->get('disable_unsubscribe_link_header')
-            || !self::isUnsubscribeHeadersRequired($this->getBody(), $unsubscribeBodyText)) {
+            || !self::isUnsubscribeHeadersRequired($this->getBodyWithDynamicContent($email), $unsubscribeBodyText)) {
             return $headers;
         }
 
@@ -1385,6 +1385,25 @@ class MailHelper
         }
 
         return true;
+    }
+
+    /**
+     * Adds every version of each dynamic content, because all contacts of a batch get the same headers.
+     */
+    private function getBodyWithDynamicContent(Email $email): string
+    {
+        $body = $this->getBody();
+        if (!str_contains($body, '{dynamiccontent=')) {
+            return $body;
+        }
+
+        foreach ($email->getDynamicContent() as $dynamicContent) {
+            if (str_contains($body, '{dynamiccontent="'.$dynamicContent['tokenName'].'"}')) {
+                $body .= $dynamicContent['content'].implode('', array_column($dynamicContent['filters'] ?? [], 'content'));
+            }
+        }
+
+        return $body;
     }
 
     private function getUnsubscribeHeader(): string|false
