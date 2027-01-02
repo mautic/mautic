@@ -32,6 +32,8 @@ final class FormSearchFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSearchResult('form%3Anewsletter-form', [$submittedContact], [$otherSubmittedContact, $notSubmittedContact]);
         $this->assertSearchResult('!form%3Anewsletter-form', [$otherSubmittedContact, $notSubmittedContact], [$submittedContact]);
+        $this->assertSearchResult(rawurlencode('form:newsletter-form OR email:no-form-contact@example.test'), [$submittedContact, $notSubmittedContact], [$otherSubmittedContact]);
+        $this->assertSearchResult(rawurlencode('!(form:newsletter-form OR email:no-form-contact@example.test)'), [$otherSubmittedContact], [$submittedContact, $notSubmittedContact]);
         $this->assertSearchResult('form%3Amissing-form', [], [$submittedContact, $otherSubmittedContact, $notSubmittedContact]);
         $this->assertSearchResult('form%3A', [], [$submittedContact, $otherSubmittedContact, $notSubmittedContact]);
     }

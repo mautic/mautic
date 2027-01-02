@@ -892,6 +892,344 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         yield 'segment names are shown without view permission' => ['canViewSegments' => false];
     }
 
+    public function testParenthesizedLiteralUrlSearchRetainsSchemePortAndPath(): void
+    {
+        $matching = $this->createEmail('url-literal-match', 'https://example.invalid:8443/path', 'template', 'blank', 'Content');
+        $other = $this->createEmail('url-literal-other', 'Unrelated subject', 'template', 'blank', 'Content');
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(https://example.invalid:8443/path)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($matching->getName(), $crawler->text());
+        $this->assertStringNotContainsString($other->getName(), $crawler->text());
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(!https://example.invalid:8443/path)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($matching->getName(), $crawler->text());
+        $this->assertStringContainsString($other->getName(), $crawler->text());
+    }
+
+    public function testParenthesizedUnknownColonPrefixRemainsANegatedLiteral(): void
+    {
+        $matching = $this->createEmail('clock-literal-match', 'prefix clock:12:30 suffix', 'template', 'blank', 'Content');
+        $exact = $this->createEmail('clock-literal-exact', '12:30', 'template', 'blank', 'Content');
+        $other = $this->createEmail('clock-literal-other', 'Unrelated subject', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(!12:30)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($matching->getName(), $crawler->text());
+        $this->assertStringContainsString($other->getName(), $crawler->text());
+        $this->assertStringNotContainsString($exact->getName(), $crawler->text());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(+12:30)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($exact->getName(), $crawler->text());
+        $this->assertStringNotContainsString($matching->getName(), $crawler->text());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('(!+12:30)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($exact->getName(), $crawler->text());
+        $this->assertStringContainsString($matching->getName(), $crawler->text());
+    }
+
+    #[DataProvider('zeroColonSearches')]
+    public function testZeroColonPrefixKeepsTheWholeExactSubject(string $query, bool $negated): void
+    {
+        $clock = $this->createEmail('zero-clock-exact', '0:30', 'template', 'blank', 'Content');
+        $seconds = $this->createEmail('zero-clock-seconds', '30', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString(($negated ? $seconds : $clock)->getName(), $crawler->text());
+        $this->assertStringNotContainsString(($negated ? $clock : $seconds)->getName(), $crawler->text());
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function zeroColonSearches(): iterable
+    {
+        yield 'exact literal' => ['(+0:30)', false];
+        yield 'negated exact literal' => ['(!+0:30)', true];
+    }
+
+    /**
+     * @param list<int> $included
+     * @param list<int> $excluded
+     */
+    #[DataProvider('unsupportedColonMatchModes')]
+    public function testBareUnknownPrefixKeepsExactMatchWithoutChangingParenthesizedLiterals(string $query, array $included, array $excluded): void
+    {
+        $emails = [
+            $this->createEmail('unknown-exact-match', 'clock:beta', 'template', 'blank', 'Content'),
+            $this->createEmail('unknown-containing-match', 'prefix clock:beta suffix', 'template', 'blank', 'Content'),
+            $this->createEmail('unknown-unrelated', 'Unrelated subject', 'template', 'blank', 'Content'),
+        ];
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        foreach ($included as $index) {
+            $this->assertStringContainsString($emails[$index]->getName(), $crawler->text(), $query);
+        }
+        foreach ($excluded as $index) {
+            $this->assertStringNotContainsString($emails[$index]->getName(), $crawler->text(), $query);
+        }
+    }
+
+    /** @return iterable<string, array{string, list<int>, list<int>}> */
+    public static function unsupportedColonMatchModes(): iterable
+    {
+        yield 'bare prefix is exact' => ['clock:beta', [0], [1, 2]];
+        yield 'parenthesized literal is substring' => ['(clock:beta)', [0, 1], [2]];
+        yield 'bare negated prefix is exact' => ['!clock:beta', [1, 2], [0]];
+        yield 'parenthesized negated literal is substring' => ['(!clock:beta)', [2], [0, 1]];
+        yield 'explicit parenthesized exact match' => ['(+clock:beta)', [0], [1, 2]];
+        yield 'nested literal is substring' => ['((clock:beta))', [0, 1], [2]];
+        yield 'empty supported command is invalid' => ['(subject:)', [], [0, 1, 2]];
+        yield 'empty negated supported command is invalid' => ['(!subject:)', [], [0, 1, 2]];
+    }
+
+    #[DataProvider('urlLikeSubjectCommands')]
+    public function testUrlLikeSubjectCommandDoesNotSearchEmailNames(string $query, bool $negated): void
+    {
+        $matching = $this->createEmail('scoped-slash-subject', 'Prefix //release suffix', 'template', 'blank', 'Content');
+        $other = $this->createEmail('name-//release-only', 'Unrelated', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString(($negated ? $other : $matching)->getName(), $crawler->text());
+        $this->assertStringNotContainsString(($negated ? $matching : $other)->getName(), $crawler->text());
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function urlLikeSubjectCommands(): iterable
+    {
+        yield 'bare field command' => ['subject://release', false];
+        yield 'parenthesized field command' => ['(subject://release)', false];
+        yield 'negated field command' => ['!subject://release', true];
+        yield 'field command within inherited scope' => ['subject:(subject://release)', false];
+    }
+
+    #[DataProvider('opaqueColonValues')]
+    public function testUnknownAndEmptyColonPrefixesKeepTheirLiteralValue(string $query, string $matchingSubject, string $otherSubject, bool $negated): void
+    {
+        $matching = $this->createEmail('opaque-value-match', $matchingSubject, 'template', 'blank', 'Content');
+        $other = $this->createEmail('opaque-value-other', $otherSubject, 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString(($negated ? $other : $matching)->getName(), $crawler->text());
+        $this->assertStringNotContainsString(($negated ? $matching : $other)->getName(), $crawler->text());
+    }
+
+    /** @return iterable<string, array{string, string, string, bool}> */
+    public static function opaqueColonValues(): iterable
+    {
+        yield 'double negated quoted tail retains whole literal' => ['!(!clock:"a"b)', 'prefix clock:"a"b suffix', 'Unrelated', false];
+        yield 'quoted tail remains one negated literal' => ['(!clock:"a"b)', 'prefix clock:"a"b suffix', 'Unrelated', true];
+        yield 'quoted tail remains one positive literal' => ['(clock:"a"b)', 'prefix clock:"a"b suffix', 'Unrelated', false];
+        yield 'signed timezone value' => ['(!+UTC:+03:00)', 'UTC:+03:00', 'UTC:03:00', true];
+        yield 'empty unknown prefix is literal' => ['(clock:)', 'prefix clock: suffix', 'Unrelated', false];
+        yield 'empty negated unknown prefix is literal' => ['(!clock:)', 'prefix clock: suffix', 'Unrelated', true];
+        yield 'quoted empty unknown value stays quoted' => ['(clock:"")', 'prefix clock:"" suffix', 'prefix clock: suffix', false];
+        yield 'modifier-only opaque value' => ['(!+UTC:+)', 'UTC:+', 'UTC:', true];
+        yield 'nested modifier-only opaque value' => ['((!+UTC:+))', 'UTC:+', 'UTC:', true];
+        yield 'empty prefix' => ['(+:30)', ':30', '30', false];
+        yield 'negated empty prefix' => ['(!+:30)', ':30', '30', true];
+        yield 'zero literal' => ['(+0)', '0', '30', false];
+    }
+
+    #[DataProvider('scopedNegatedSearches')]
+    public function testSingleAndCompoundSubjectGroupsKeepNegation(string $query, bool $includeOther): void
+    {
+        $beta = $this->createEmail('scoped-negative-beta', 'beta subject', 'template', 'blank', 'Content');
+        $gamma = $this->createEmail('scoped-negative-gamma', 'gamma', 'template', 'blank', 'Content');
+        $other = $this->createEmail('scoped-negative-other', 'Unrelated', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($beta->getName(), $crawler->text());
+        $this->assertStringContainsString($gamma->getName(), $crawler->text());
+        if ($includeOther) {
+            $this->assertStringContainsString($other->getName(), $crawler->text());
+        } else {
+            $this->assertStringNotContainsString($other->getName(), $crawler->text());
+        }
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function scopedNegatedSearches(): iterable
+    {
+        yield 'single term' => ['subject:(!beta)', true];
+        yield 'compound group' => ['subject:(!beta AND gamma)', false];
+    }
+
+    public function testOuterNegationSurvivesAnInnerExactMatch(): void
+    {
+        $exact = $this->createEmail('negated-exact-match', 'beta', 'template', 'blank', 'Content');
+        $partial = $this->createEmail('negated-partial-match', 'beta update', 'template', 'blank', 'Content');
+        $other = $this->createEmail('negated-unrelated-match', 'gamma', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:!(+beta)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($exact->getName(), $crawler->text());
+        $this->assertStringContainsString($partial->getName(), $crawler->text());
+        $this->assertStringContainsString($other->getName(), $crawler->text());
+    }
+
+    #[DataProvider('unquotedCommandModifiers')]
+    public function testSupportedCommandValueModifiersAndQuotedLiterals(string $query, array $expected): void
+    {
+        $subjects = ['beta', 'beta update', '!beta', '+beta'];
+        $emails = [];
+        foreach ($subjects as $key => $subject) {
+            $emails[$key] = $this->createEmail('command-modifier-item-'.$key, $subject, 'template', 'blank', 'Content');
+        }
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        foreach ($emails as $key => $email) {
+            if (in_array($key, $expected, true)) {
+                $this->assertStringContainsString($email->getName(), $crawler->text());
+            } else {
+                $this->assertStringNotContainsString($email->getName(), $crawler->text());
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string, list<int>}> */
+    public static function unquotedCommandModifiers(): iterable
+    {
+        yield 'negation' => ['subject:!beta', []];
+        yield 'exact' => ['subject:+beta', [0]];
+        yield 'quoted bang' => ['subject:"!beta"', [2]];
+        yield 'quoted plus' => ['subject:"+beta"', [3]];
+    }
+
+    #[DataProvider('emptyPrefixLiterals')]
+    public function testAnEmptyPrefixDoesNotIntroduceValueModifiers(string $query): void
+    {
+        $literal = $this->createEmail('empty-prefix-literal-item', ':!+30', 'template', 'blank', 'Content');
+        $number = $this->createEmail('empty-prefix-number-item', '+30', 'template', 'blank', 'Content');
+        $beta = $this->createEmail('empty-prefix-second-item', 'beta', 'template', 'blank', 'Content');
+        $other = $this->createEmail('empty-prefix-other-item', 'gamma', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($literal->getName(), $crawler->text());
+        $this->assertStringContainsString($beta->getName(), $crawler->text());
+        $this->assertStringNotContainsString($number->getName(), $crawler->text());
+        $this->assertStringNotContainsString($other->getName(), $crawler->text());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function emptyPrefixLiterals(): iterable
+    {
+        yield 'scoped group' => ['subject:(:!+30 OR beta)'];
+        yield 'explicit subject value' => ['subject::!+30 OR subject:beta'];
+        yield 'unscoped group' => ['(:!+30 OR subject:beta)'];
+    }
+
+    #[DataProvider('nestedSingleGroupNegations')]
+    public function testSingleGroupNegationIsSeparateFromItsTerm(string $query, array $expected): void
+    {
+        $emails = [
+            $this->createEmail('double-group-first', 'beta', 'template', 'blank', 'Content'),
+            $this->createEmail('double-group-second', 'beta update', 'template', 'blank', 'Content'),
+            $this->createEmail('double-group-other', 'gamma', 'template', 'blank', 'Content'),
+        ];
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        foreach ($emails as $key => $email) {
+            if (in_array($key, $expected, true)) {
+                $this->assertStringContainsString($email->getName(), $crawler->text());
+            } else {
+                $this->assertStringNotContainsString($email->getName(), $crawler->text());
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string, list<int>}> */
+    public static function nestedSingleGroupNegations(): iterable
+    {
+        yield 'scoped double negation' => ['subject:!(!beta)', [0, 1]];
+        yield 'prefix outside group' => ['!subject:(!beta)', [0, 1]];
+        yield 'nested exact' => ['subject:!(+!beta)', [0]];
+        yield 'single outer negation control' => ['subject:!(+beta)', [1, 2]];
+        yield 'global group' => ['!(!beta)', [0, 1]];
+    }
+
+    #[DataProvider('literalOperatorSearches')]
+    public function testOperatorWordsInsideValuesRemainSearchable(string $query, string $subject): void
+    {
+        $matching = $this->createEmail('match-item-alpha', $subject, 'template', 'blank', 'Content');
+        $other = $this->createEmail('other-item-beta', 'Beta', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode($query));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($matching->getName(), $crawler->text());
+        $this->assertStringNotContainsString($other->getName(), $crawler->text());
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function literalOperatorSearches(): iterable
+    {
+        yield 'explicit command value' => ['subject:OR', 'OR'];
+        yield 'quoted command value' => ['subject:"AND"', 'AND'];
+        yield 'quoted global value' => ['"OR"', 'OR'];
+    }
+
+    public function testOperatorWordValueAndFollowingOrKeepBothBranches(): void
+    {
+        $word = $this->createEmail('match-alpha-key', 'OR', 'template', 'blank', 'Content');
+        $name = $this->createEmail('keyword-beta', 'Unrelated', 'template', 'blank', 'Content');
+        $other = $this->createEmail('keyword-none', 'Skip', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:OR OR name:beta'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($word->getName(), $crawler->text());
+        $this->assertStringContainsString($name->getName(), $crawler->text());
+        $this->assertStringNotContainsString($other->getName(), $crawler->text());
+    }
+
+    public function testExplicitAndUnsupportedCommandsInsideSubjectScope(): void
+    {
+        $rejected = $this->createEmail('scope-beta-rejected', 'Unrelated', 'template', 'blank', 'Content');
+        $other = $this->createEmail('scope-other-allowed', 'Unrelated', 'template', 'blank', 'Content');
+        $alpha = $this->createEmail('scope-alpha-allowed', 'alpha', 'template', 'blank', 'Content');
+        $nameOnly = $this->createEmail('prefix-clock:12:30-suffix', 'Unrelated', 'template', 'blank', 'Content');
+        $subjectOnly = $this->createEmail('clock-subject-allowed', 'clock:12:30', 'template', 'blank', 'Content');
+        $this->em->flush();
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:(alpha OR !name:beta)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($rejected->getName(), $crawler->text());
+        $this->assertStringContainsString($other->getName(), $crawler->text());
+        $this->assertStringContainsString($alpha->getName(), $crawler->text());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:(alpha OR clock: OR name:beta)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($rejected->getName(), $crawler->text());
+        $this->assertStringContainsString($alpha->getName(), $crawler->text());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:(alpha OR clock: name:beta)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($rejected->getName(), $crawler->text());
+        $this->assertStringContainsString($alpha->getName(), $crawler->text());
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('subject:(clock:12:30 OR name:scope-no-such-entry)'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($nameOnly->getName(), $crawler->text());
+        $this->assertStringContainsString($subjectOnly->getName(), $crawler->text());
+    }
+
+    public function testMixedSearchOperatorsEvaluateAndBeforeOr(): void
+    {
+        $first  = $this->createEmail('boolean-first', 'First', 'template', 'blank', 'First');
+        $second = $this->createEmail('boolean-second', 'Second', 'template', 'blank', 'Second');
+        $third  = $this->createEmail('boolean-third', 'Third', 'template', 'blank', 'Third');
+        $this->em->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails?search='.urlencode('name:boolean-first OR name:boolean-second AND name:boolean-third'));
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString($first->getName(), $crawler->text());
+        $this->assertStringNotContainsString($second->getName(), $crawler->text());
+        $this->assertStringNotContainsString($third->getName(), $crawler->text());
+    }
+
     public function testAbTestAction(): void
     {
         $segment        = $this->createSegment(self::SEGMENT_B, 'segment-B');

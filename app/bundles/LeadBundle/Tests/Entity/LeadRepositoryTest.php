@@ -27,6 +27,48 @@ final class LeadRepositoryTest extends \PHPUnit\Framework\TestCase
         $this->repository = $this->configureRepository(Lead::class);
     }
 
+    public function testNegatedGroupsDoNotSupplyOuterSegmentSourceContext(): void
+    {
+        $translator = $this->createStub(\Symfony\Contracts\Translation\TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn (string $id): string => match ($id) {
+            'mautic.lead.lead.searchcommand.list' => 'segment',
+            'mautic.lead.lead.searchcommand.source' => 'segment_source',
+            default => $id,
+        });
+        $this->repository->autowireCommonRepository($translator);
+        $reflection = new \ReflectionClass(LeadRepository::class);
+        $reflection->getProperty('searchSegmentIdsByAlias')->setValue($this->repository, ['a' => [10], 'b' => [20]]);
+        $method = $reflection->getMethod('getSearchSegmentIdsByAlias');
+        $filters = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('!(segment:a) segment_source:manually_removed OR segment:b');
+        $this->assertSame(['a' => [10], 'b' => [20]], $method->invoke($this->repository, $filters));
+        $this->assertSame(['b' => [20]], $method->invoke($this->repository, $filters, false));
+        $paired = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('!(segment:a segment_source:manually_removed)');
+        $this->assertSame(['a' => [10]], $method->invoke($this->repository, $paired));
+        $this->assertSame([], $method->invoke($this->repository, $paired, false));
+    }
+
+    public function testNegatedOrGroupRetainsItsOwnSegmentSourceContext(): void
+    {
+        $translator = $this->createStub(\Symfony\Contracts\Translation\TranslatorInterface::class);
+        $translator->method('trans')->willReturnCallback(static fn (string $id): string => match ($id) {
+            'mautic.lead.lead.searchcommand.list' => 'segment',
+            'mautic.lead.lead.searchcommand.source' => 'segment_source',
+            default => $id,
+        });
+        $this->repository->autowireCommonRepository($translator);
+        $reflection = new \ReflectionClass(LeadRepository::class);
+        $reflection->getProperty('searchSegmentIdsByAlias')->setValue($this->repository, ['a' => [10]]);
+        $reflection->getProperty('activeSearchSegmentIds')->setValue($this->repository, []);
+        $filters = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('!(segment:a OR segment_source:manually_removed)');
+        $reflection->getMethod('prepareSegmentSourceBranches')->invoke($this->repository, $filters);
+        $this->assertSame([[10]], array_values($reflection->getProperty('sourceSegmentIds')->getValue($this->repository)));
+        $reflection->getProperty('searchSegmentIdsByAlias')->setValue($this->repository, ['a' => [10], 'missing' => [0]]);
+        $reflection->getProperty('sourceSegmentIds')->setValue($this->repository, []);
+        $filters = \Mautic\CoreBundle\Helper\SearchStringHelper::parseSearchString('!(segment:(a OR missing) OR segment_source:manually_removed)');
+        $reflection->getMethod('prepareSegmentSourceBranches')->invoke($this->repository, $filters);
+        $this->assertSame([[10, 0]], array_values($reflection->getProperty('sourceSegmentIds')->getValue($this->repository)));
+    }
+
     public function testBooleanWithPrepareDbalFieldsForSave(): void
     {
         $trait  = $this->createStub(LeadRepository::class);

@@ -1056,14 +1056,110 @@ class CommonRepository extends ServiceEntityRepository
             $type = 'and';
         }
 
-        $parameters  = [];
-        $expressions = $qb->expr()->{"{$type}X"}();
+        $operatorTypes = [];
+        foreach (array_slice($parseFilters, 1) as $filter) {
+            $operatorTypes[] = 'or' === ($filter->type ?? null) ? 'or' : 'and';
+        }
 
+        if (count(array_unique($operatorTypes)) > 1) {
+            $parameters  = [];
+            $expressions = $this->buildMixedOperatorExpression(
+                $parseFilters,
+                $qb,
+                $parameters
+            );
+
+            return [$expressions, $parameters];
+        }
+
+        // SearchStringHelper stores the operator on the filter following it.
+        // Inspect all filters as well so sparse or nested parser output cannot
+        // accidentally turn an OR group into an AND group.
+        foreach ($parseFilters as $filter) {
+            if ('or' === ($filter->type ?? null)) {
+                $type = 'or';
+                break;
+            }
+        }
+
+        return $this->buildHomogeneousSearchExpression($parseFilters, $qb, $type);
+    }
+
+    /**
+     * @param array<\stdClass> $parseFilters
+     *
+     * @return array{0: mixed, 1: array<mixed>}
+     */
+    private function buildHomogeneousSearchExpression(array $parseFilters, QueryBuilder|DbalQueryBuilder $qb, string $type): array
+    {
+        $parameters  = [];
+        if ($qb instanceof DbalQueryBuilder) {
+            // DBAL 3 ignores null parts. Keep the composite empty and mutable
+            // for existing repository overrides without deprecated factories.
+            $expressions = $qb->expr()->{$type}(null);
+        } else {
+            $expressions = $qb->expr()->{"{$type}X"}();
+        }
         if ($parseFilters) {
             $this->parseSearchFilters($parseFilters, $qb, $expressions, $parameters);
         }
 
         return [$expressions, $parameters];
+    }
+
+    /**
+     * Build a mixed search expression using the usual boolean precedence: AND groups are evaluated before OR.
+     *
+     * @param iterable<\stdClass> $parseFilters
+     * @param array<mixed>        $parameters
+     */
+    private function buildMixedOperatorExpression(iterable $parseFilters, QueryBuilder|DbalQueryBuilder $qb, array &$parameters): mixed
+    {
+        $filterGroups = [];
+        $currentGroup = [];
+        foreach ($parseFilters as $filter) {
+            if ('or' === ($filter->type ?? null) && [] !== $currentGroup) {
+                $filterGroups[] = $currentGroup;
+                $currentGroup   = [];
+            }
+            $currentGroup[] = $filter;
+        }
+        if ([] !== $currentGroup) {
+            $filterGroups[] = $currentGroup;
+        }
+
+        $andGroups = [];
+        foreach ($filterGroups as $group) {
+            // Keep each filter's identity: segment-source context pairs are
+            // keyed by the original objects. The outer OR is already consumed.
+            [$expression, $groupParameters] = $this->buildHomogeneousSearchExpression($group, $qb, 'and');
+            $parameters = array_merge($parameters, $groupParameters);
+            if ($expression->count() > 0) {
+                $andGroups[] = $expression;
+            }
+        }
+
+        if ([] === $andGroups) {
+            return null;
+        }
+
+        if (1 === count($andGroups)) {
+            return $andGroups[0];
+        }
+
+        return $this->combineSearchExpressions($qb, 'or', $andGroups);
+    }
+
+    /**
+     * @param array<mixed> $expressions
+     */
+    private function combineSearchExpressions(QueryBuilder|DbalQueryBuilder $qb, string $operator, array $expressions): mixed
+    {
+        if ($qb instanceof DbalQueryBuilder) {
+            return 'and' === $operator ? $qb->expr()->and(...$expressions) : $qb->expr()->or(...$expressions);
+        }
+
+        return 'and' === $operator ? $qb->expr()->andX(...$expressions) : $qb->expr()->orX(...$expressions);
     }
 
     /**
@@ -1144,8 +1240,8 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param QueryBuilder $q
-     * @param object       $filter
+     * @param QueryBuilder|DbalQueryBuilder $q
+     * @param object                        $filter
      */
     protected function addStandardCatchAllWhereClause(&$q, $filter, array $columns): array
     {
@@ -1158,30 +1254,21 @@ class CommonRepository extends ServiceEntityRepository
             }
         }
 
-        $ormQb = true;
-
-        if ($q instanceof QueryBuilder) {
-            $xFunc    = 'orX';
-            $exprFunc = 'like';
-        } else {
-            $ormQb = false;
-            if ($filter->not) {
-                $xFunc    = 'andX';
-                $exprFunc = 'notLike';
+        $ormQb = $q instanceof QueryBuilder;
+        $exprFunc = !$ormQb && $filter->not ? 'notLike' : 'like';
+        $expr = $q instanceof DbalQueryBuilder
+            ? ($filter->not ? $q->expr()->and(null) : $q->expr()->or(null)) // @phpstan-ignore argument.type, argument.type (DBAL 3 discards null parts to create an empty mutable composite.)
+            : $q->expr()->orX();
+        foreach ($columns as $col) {
+            $comparison = $q->expr()->{$exprFunc}($col, ":{$unique}");
+            if ($expr instanceof CompositeExpression) {
+                $expr = $expr->with($comparison);
             } else {
-                $xFunc    = 'orX';
-                $exprFunc = 'like';
+                $expr->add($comparison);
             }
         }
 
-        $expr = $q->expr()->{$xFunc}();
-        foreach ($columns as $col) {
-            $expr->add(
-                $q->expr()->{$exprFunc}($col, ":{$unique}")
-            );
-        }
-
-        if ($filter->not) {
+        if ($ormQb && $filter->not) {
             $expr = $q->expr()->not($expr);
         }
 
@@ -1572,8 +1659,9 @@ class CommonRepository extends ServiceEntityRepository
             if ([] !== $advancedFilterStrings) {
                 foreach ($advancedFilterStrings as $parseString) {
                     $parsed = $filterHelper->parseString($parseString);
-
-                    $advancedFilters->root = array_merge($advancedFilters->root, $parsed->root);
+                    // Forced search strings and the user's search are independent AND groups.
+                    // Keep the full tree available to repository-specific search context.
+                    $advancedFilters->root[] = (object) ['type' => 'and', 'children' => $parsed->root];
                     $filterHelper->mergeCommands($advancedFilters, $parsed->commands);
                 }
                 $this->advancedFilterCommands = $advancedFilters->commands;
@@ -1777,12 +1865,12 @@ class CommonRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param \StdClass                     $parseFilters
+     * @param \StdClass|array<\stdClass>    $parseFilters
      * @param QueryBuilder|DbalQueryBuilder $qb
      */
     protected function parseSearchFilters($parseFilters, $qb, $expressions, &$parameters)
     {
-        foreach ($parseFilters as $f) { /** @phpstan-ignore-line we are iterating over StdClass. We should refactor this into a collection of DTO objects in M6 */
+        foreach ($parseFilters as $f) {
             [$expr, $params] = $this->getSearchFilterExpression($qb, $f);
 
             if ([] !== $params) {
@@ -1800,32 +1888,116 @@ class CommonRepository extends ServiceEntityRepository
      */
     private function getSearchFilterExpression($qb, \stdClass $filter): array
     {
-        if ($filter->missingValue ?? false) {
+        if (($filter->urlLikeLiteral ?? false) && preg_match('/^([a-z][a-z0-9+.-]*):(\/\/.*)$/iD', $filter->string, $url)) {
+            $command = $url[1];
+            $value = $url[2];
+            if ($this->isSupportedSearchCommand($command, $value)) {
+                $filter = clone $filter;
+                $filter->command = $command;
+                $filter->string = $value;
+                unset($filter->urlLikeLiteral);
+            }
+        }
+        if (($filter->missingValue ?? false) && $this->isMissingSearchValue($filter)) {
             return [$qb->expr()->eq(1, 0), []];
         }
 
         if (isset($filter->children)) {
-            return $this->addAdvancedSearchWhereClause($qb, $filter);
+            $literalTerm = null;
+            if ($filter->singleLiteralCommand ?? false) {
+                $first = $filter->children[0] ?? null;
+                if (null !== $first && isset($first->literalCommandValue) && '' !== $first->command) {
+                    $command = $first->command;
+                    $value = $first->string;
+                    if (!$this->isSupportedSearchCommand($command, $value)) {
+                        // The first child retains the whole original value.
+                        // A quote's tail is not an extra predicate for an
+                        // unsupported command that used to be one literal.
+                        $literalTerm = clone $first;
+                    }
+                }
+            }
+            if (null !== $literalTerm) {
+                // Route the opaque literal through the overridable parser
+                // hook. Plugins may preserve or extend literal handling; a
+                // direct private-method call would silently bypass them.
+                [$expression, $parameters] = $this->buildHomogeneousSearchExpression([$literalTerm], $qb, 'and');
+            } else {
+                [$expression, $parameters] = $this->addAdvancedSearchWhereClause($qb, $filter);
+            }
+            $hasExpression = $expression instanceof CompositeExpression || $expression instanceof Query\Expr\Composite
+                ? $expression->count() > 0
+                : !empty($expression);
+
+            if (!empty($filter->not) && $hasExpression) {
+                $expression = 'NOT ('.$expression.')';
+            }
+
+            return [$expression, $parameters];
         }
 
-        if (!empty($filter->command)) {
-            if ($this->isSupportedSearchCommand($filter->command, $filter->string)) {
+        if (isset($filter->command) && '' !== $filter->command) {
+            // The command normalizer uses references. Keep them local so a
+            // later clone cannot share referenced properties with the parser.
+            $command = $filter->command;
+            $subcommand = $filter->string;
+            if ($this->isSupportedSearchCommand($command, $subcommand)) {
+                $filter->command = $command;
+                $filter->string = $subcommand;
+
                 return $this->addSearchCommandWhereClause($qb, $filter);
             }
 
             // treat the command:string as if its a single word
-            $filter->string = $filter->command.':'.$filter->string;
-            $filter->not    = false;
-            $filter->strict = true;
+            $literal = clone $filter;
+            $literal->string = $filter->command.':'.($filter->literalCommandValue ?? $filter->string);
+            if (isset($filter->literalCommandValue)) {
+                $literal->not = $filter->commandPrefixNot;
+                $literal->strict = $filter->commandPrefixStrict;
+                unset($literal->literalCommandValue, $literal->commandPrefixNot, $literal->commandPrefixStrict, $literal->missingValue);
+            }
+            if ($filter->literalFallbackStrict ?? false) {
+                $literal->strict = 1;
+            }
+            if (!empty($filter->inheritedCommand)) {
+                // Unsupported prefixes remain literal within the outer scope;
+                // supported explicit commands were handled above.
+                $literal->command = $filter->inheritedCommand;
+                unset($literal->inheritedCommand);
 
-            return $this->addCatchAllWhereClause($qb, $filter);
+                return $this->getSearchFilterExpression($qb, $literal);
+            }
+
+            return $this->addCatchAllWhereClause($qb, $literal);
         }
 
-        if ($filter->string) {
+        if (isset($filter->string) && '' !== $filter->string) {
             return $this->addCatchAllWhereClause($qb, $filter);
         }
 
         return [null, []];
+    }
+
+    private function isMissingSearchValue(\stdClass $filter): bool
+    {
+        // Syntactic emptiness is not enough: an unsupported command may fall
+        // back to a nonempty literal even when its value is only a modifier.
+        if (isset($filter->children)) {
+            foreach ($filter->children as $child) {
+                if (!$this->isMissingSearchValue($child)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        if (!($filter->missingValue ?? false)) {
+            return false;
+        }
+        $command = $filter->command ?? '';
+        $value = $filter->string ?? '';
+
+        return !isset($filter->literalCommandValue) || $this->isSupportedSearchCommand($command, $value);
     }
 
     /**
