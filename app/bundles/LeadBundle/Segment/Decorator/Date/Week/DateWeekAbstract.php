@@ -20,12 +20,11 @@ abstract class DateWeekAbstract extends DateOptionAbstract
 
     protected function getValueForBetweenRange(DateTimeHelper $dateTimeHelper)
     {
-        $dateFormat = $this->dateOptionParameters->hasTimePart() ? 'Y-m-d H:i:s' : 'Y-m-d';
-        $startWith  = $dateTimeHelper->toLocalString($dateFormat);
+        $startWith = $dateTimeHelper->toLocalString('Y-m-d');
 
         $modifier = $this->getModifierForBetweenRange().' -1 second';
         $dateTimeHelper->modify($modifier);
-        $endWith = $dateTimeHelper->toLocalString($dateFormat);
+        $endWith = $dateTimeHelper->toLocalString('Y-m-d');
 
         return [$startWith, $endWith];
     }

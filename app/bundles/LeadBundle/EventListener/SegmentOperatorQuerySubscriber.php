@@ -71,7 +71,7 @@ final class SegmentOperatorQuerySubscriber implements EventSubscriberInterface
         if (!$event->operatorIsOneOf(
             'neq',
             'notLike',
-            'notBetween', // Used only for date with week combination (NOT EQUAL [this week, next week, last week])
+            'notBetween', // Used for relative dates (NOT EQUAL [today, this week, -3 days])
             'notIn',
             OperatorOptions::EXCLUDING_ALL, // For non-multiselect fields (e.g. select/country), treat as notIn
         )) {
@@ -180,7 +180,7 @@ final class SegmentOperatorQuerySubscriber implements EventSubscriberInterface
             'lt',
             'lte',
             'in',
-            'between', // Used only for date with week combination (EQUAL [this week, next week, last week])
+            'between', // Used for relative dates (EQUAL [today, this week, -3 days])
             'regexp',
             'notRegexp', // Different behaviour from 'notLike' because of BC (do not use condition for NULL). Could be changed in Mautic 3.
             'inLast',

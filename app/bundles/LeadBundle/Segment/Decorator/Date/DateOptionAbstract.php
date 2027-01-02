@@ -9,6 +9,8 @@ use Mautic\LeadBundle\Segment\Decorator\FilterDecoratorInterface;
 
 abstract class DateOptionAbstract implements FilterDecoratorInterface
 {
+    use UtcRangeTrait;
+
     public function __construct(
         protected DateDecorator $dateDecorator,
         protected DateOptionParameters $dateOptionParameters,
@@ -30,7 +32,7 @@ abstract class DateOptionAbstract implements FilterDecoratorInterface
     abstract protected function getModifierForBetweenRange();
 
     /**
-     * This function returns a value if between range is needed. Could return string for like operator or array for between operator
+     * This function returns a value for a date field if between range is needed. Could return string for like operator or array for between operator
      * Eg. //LIKE 2018-01-23% for today, //LIKE 2017-12-% for last month, //LIKE 2017-% for last year, array for this week.
      *
      * @return string|array
@@ -38,7 +40,7 @@ abstract class DateOptionAbstract implements FilterDecoratorInterface
     abstract protected function getValueForBetweenRange(DateTimeHelper $dateTimeHelper);
 
     /**
-     * This function returns an operator if between range is needed. Could return like or between.
+     * This function returns an operator for a date field if between range is needed. Could return like or between.
      *
      * @return string
      */
@@ -65,11 +67,15 @@ abstract class DateOptionAbstract implements FilterDecoratorInterface
      */
     public function getOperator(ContactSegmentFilterCrate $contactSegmentFilterCrate)
     {
-        if ($this->dateOptionParameters->isBetweenRequired()) {
-            return $this->getOperatorForBetweenRange($contactSegmentFilterCrate);
+        if (!$this->dateOptionParameters->isBetweenRequired()) {
+            return $this->dateDecorator->getOperator($contactSegmentFilterCrate);
         }
 
-        return $this->dateDecorator->getOperator($contactSegmentFilterCrate);
+        if ($this->dateOptionParameters->hasTimePart()) {
+            return '!=' === $contactSegmentFilterCrate->getOperator() ? 'notBetween' : 'between';
+        }
+
+        return $this->getOperatorForBetweenRange($contactSegmentFilterCrate);
     }
 
     /**
@@ -87,11 +93,13 @@ abstract class DateOptionAbstract implements FilterDecoratorInterface
      */
     public function getParameterValue(ContactSegmentFilterCrate $contactSegmentFilterCrate): mixed
     {
+        if ($this->dateOptionParameters->hasTimePart()) {
+            return $this->getUtcParameterValue();
+        }
+
         $dateTimeHelper = $this->dateOptionParameters->getDefaultDate();
 
         $this->modifyBaseDate($dateTimeHelper);
-
-        $dateFormat = $this->dateOptionParameters->hasTimePart() ? 'Y-m-d H:i:s' : 'Y-m-d';
 
         if ($this->dateOptionParameters->isBetweenRequired()) {
             return $this->getValueForBetweenRange($dateTimeHelper);
@@ -103,7 +111,27 @@ abstract class DateOptionAbstract implements FilterDecoratorInterface
             $dateTimeHelper->modify($modifier);
         }
 
-        return $dateTimeHelper->toLocalString($dateFormat);
+        return $dateTimeHelper->toLocalString('Y-m-d');
+    }
+
+    /**
+     * Returns the value for a date and time field: both limits of the local period in UTC, or the limit that the operator needs.
+     *
+     * @return array{string, string}|string
+     */
+    private function getUtcParameterValue(): array|string
+    {
+        $dateTimeHelper = new DateTimeHelper($this->dateOptionParameters->getDefaultDate()->getLocalDateTime());
+
+        $this->modifyBaseDate($dateTimeHelper);
+
+        [$firstSecond, $lastSecond] = $this->getUtcRange($dateTimeHelper, $this->getModifierForBetweenRange());
+
+        if ($this->dateOptionParameters->isBetweenRequired()) {
+            return [$firstSecond, $lastSecond];
+        }
+
+        return $this->dateOptionParameters->shouldUseLastDayOfRange() ? $lastSecond : $firstSecond;
     }
 
     public function getQueryType(ContactSegmentFilterCrate $contactSegmentFilterCrate): string
