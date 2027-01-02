@@ -37,6 +37,9 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\TransportException as MessengerTransportException;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\LogicException;
 use Symfony\Component\Mime\Header\HeaderInterface;
@@ -1503,6 +1506,62 @@ final class MailHelperTest extends TestCase
         $this->assertCount(0, $metadataAfterSend, 'Metadata should be cleared after sending to prevent memory leaks');
     }
 
+    public function testQueueErrorFailsEveryContactOfTheBatch(): void
+    {
+        $mailer = $this->createMailHelperWithBatch($this->contacts, $this->createUnavailableQueue());
+
+        $this->assertFalse($mailer->flushQueue());
+        $this->assertEqualsCanonicalizing(
+            array_column($this->contacts, 'email'),
+            $mailer->getErrors()['failures']
+        );
+        $this->assertEqualsCanonicalizing([[1], [2], [3], [4]], array_values($mailer->getFailedContactIds()));
+        $this->assertSame([], $mailer->metadata);
+        $this->assertSame([], $mailer->message->getMetadata());
+    }
+
+    public function testCopyOfABatchFailsNoContactWhoseMessageIsQueued(): void
+    {
+        $mailer = $this->createMailHelperWithBatch([$this->contacts[0], $this->contacts[2]], $this->createUnavailableQueue(1));
+        $mailer->setCc([$this->contacts[0]['email']]);
+        $mailer->setBcc([$this->contacts[0]['email']]);
+
+        $this->assertFalse($mailer->flushQueue());
+        $this->assertSame([$this->contacts[2]['email']], $mailer->getErrors()['failures']);
+        $this->assertSame([$this->contacts[2]['email'] => [$this->contacts[2]['id']]], $mailer->getFailedContactIds());
+    }
+
+    public function testFailedContactIdTellsWhichContactWithTheSameAddressFailed(): void
+    {
+        $contacts = [$this->contacts[0], $this->contacts[2]];
+        foreach ($contacts as &$contact) {
+            $contact['email'] = 'shared@somewhere.com';
+        }
+        unset($contact);
+        $mailer = $this->createMailHelperWithBatch($contacts, $this->createUnavailableQueue(1));
+
+        $mailer->flushQueue();
+        $this->assertSame(['shared@somewhere.com' => [$this->contacts[2]['id']]], $mailer->getFailedContactIds());
+
+        $mailer->flushQueue();
+        $this->assertSame([], $mailer->getFailedContactIds());
+    }
+
+    public function testQueueErrorIsThrownToTheNextUserOfTheMailer(): void
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+
+        $mailer = $this->createMailHelper(new Mailer(new SmtpTransport(), $this->createUnavailableQueue()));
+        $mailer->failRecipientsOnQueueError();
+        $mailer->reset();
+        $mailer->setSubject('Subject');
+        $mailer->setBody('content');
+        $mailer->addTo('user@example.com');
+
+        $this->expectException(MessengerTransportException::class);
+        $mailer->send();
+    }
+
     public function testSetCcWithIndexedArray(): void
     {
         $mailer = $this->createMailHelperWithTransport(new SmtpTransport());
@@ -1580,6 +1639,60 @@ final class MailHelperTest extends TestCase
     private function createMailHelperWithTransport(object $transport): MailHelper
     {
         return $this->createMailHelper(new Mailer($transport));
+    }
+
+    /**
+     * Creates a mailer whose batch holds an email from their owner to each contact. Contact 2 has no owner.
+     *
+     * @param array<array<string,string|int>> $contacts
+     */
+    private function createMailHelperWithBatch(array $contacts, MessageBusInterface $emailQueue): MailHelper
+    {
+        $this->coreParametersHelper->method('get')->willReturnMap($this->defaultParams);
+        $this->contactRepository->method('getLeadOwner')->willReturnCallback(static fn (int $ownerId): array => [
+            'email'      => "owner{$ownerId}@owner.com",
+            'first_name' => "owner {$ownerId}",
+            'last_name'  => null,
+            'signature'  => "owner {$ownerId}",
+        ]);
+
+        $email = new Email();
+        $email->setSubject('Subject');
+        $email->setCustomHtml('content');
+        $email->setUseOwnerAsMailer(true);
+
+        $mailer = $this->createMailHelper(new Mailer(new BatchTransport(), $emailQueue));
+        $mailer->setEmail($email);
+        $mailer->enableQueue();
+        $mailer->failRecipientsOnQueueError();
+
+        foreach ($contacts as $contact) {
+            $mailer->addTo($contact['email']);
+            $mailer->setLead($contact);
+            $mailer->queue();
+        }
+
+        return $mailer;
+    }
+
+    /**
+     * Creates a queue that takes the given number of emails and rejects the next one. No email may be tried after that.
+     */
+    private function createUnavailableQueue(int $availableEmailCount = 0): MessageBusInterface
+    {
+        $triedEmailCount = 0;
+        $messageBus      = $this->createMock(MessageBusInterface::class);
+        $messageBus->expects($this->exactly($availableEmailCount + 1))
+            ->method('dispatch')
+            ->willReturnCallback(static function (object $message) use ($availableEmailCount, &$triedEmailCount): Envelope {
+                if (++$triedEmailCount > $availableEmailCount) {
+                    throw new MessengerTransportException('The queue is unavailable');
+                }
+
+                return Envelope::wrap($message);
+            });
+
+        return $messageBus;
     }
 
     private function createMailHelper(Mailer $symfonyMailer): MailHelper

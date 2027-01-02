@@ -9,6 +9,9 @@ use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserInvite;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Messenger\Exception\TransportException;
+use Symfony\Component\Messenger\Transport\TransportInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class PublicControllerTest extends MauticMysqlTestCase
 {
@@ -69,6 +72,25 @@ final class PublicControllerTest extends MauticMysqlTestCase
 
         $responseData = $clientResponse->getContent();
         $this->assertStringContainsString('A new password has been generated and will be emailed to you, if this user exists. If you do not receive it within a few minutes, check your spam box and/or contact the system administrator.', (string) $responseData);
+    }
+
+    public function testPasswordResetShowsAnErrorWhenTheEmailQueueIsUnavailable(): void
+    {
+        $emailQueue = $this->createStub(TransportInterface::class);
+        $emailQueue->method('send')->willThrowException(new TransportException('The queue is unavailable'));
+        self::getContainer()->set('messenger.transport.email', $emailQueue);
+
+        $crawler = $this->client->request(Request::METHOD_GET, self::PASSWORD_RESET_URI);
+        $form    = $crawler->selectButton('Reset password')->form();
+        $form['passwordreset[identifier]']->setValue('admin');
+
+        $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString(
+            self::getContainer()->get(TranslatorInterface::class)->trans('mautic.user.user.notice.passwordreset.error', [], 'flashes'),
+            (string) $this->client->getResponse()->getContent()
+        );
     }
 
     public function testPasswordResetActionWithoutUserWithSaml(): void

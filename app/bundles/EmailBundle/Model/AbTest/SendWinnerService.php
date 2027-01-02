@@ -26,6 +26,8 @@ final class SendWinnerService
 
     private bool $tryAgain = false;
 
+    private bool $isBroadcastStopped = false;
+
     public function __construct(
         private readonly EmailModel $emailModel,
         private readonly AbTestResultService $abTestResultService,
@@ -35,10 +37,16 @@ final class SendWinnerService
     }
 
     /**
+     * Each call starts without the messages and the result of an earlier one, so a retry in the same process reports only its own.
+     *
      * @throws \Exception
      */
     public function processWinnerEmails(?int $emailId = null): void
     {
+        $this->outputMessages     = [];
+        $this->tryAgain           = false;
+        $this->isBroadcastStopped = false;
+
         if (null === $emailId) {
             $emails = $this->emailModel->getEmailsToSendWinnerVariant();
         } else {
@@ -63,6 +71,10 @@ final class SendWinnerService
             } catch (NotReadyToSendWinnerException $e) {
                 $this->addOutputMessage($e->getMessage());
             }
+
+            if ($this->isBroadcastStopped) {
+                break;
+            }
         }
 
         if (null === $emailId) {
@@ -81,7 +93,7 @@ final class SendWinnerService
 
     public function shouldTryAgain(): bool
     {
-        return $this->tryAgain;
+        return $this->tryAgain || $this->isBroadcastStopped;
     }
 
     /**
@@ -171,5 +183,10 @@ final class SendWinnerService
         $event = new ChannelBroadcastEvent('email', $emailId);
         $event->setAbTestWinner(true);
         $this->eventDispatcher->dispatch($event, ChannelEvents::CHANNEL_BROADCAST);
+
+        if (null !== $event->getError()) {
+            $this->isBroadcastStopped = true;
+            $this->addOutputMessage($event->getError());
+        }
     }
 }

@@ -67,11 +67,11 @@ final class SendWinnerEmailCommand extends ModeratedCommand
             $output->writeln($e->getMessage());
         }
 
+        $this->completeRun();
+
         if ($this->sendWinnerService->shouldTryAgain()) {
             return Command::FAILURE;
         }
-
-        $this->completeRun();
 
         return Command::SUCCESS;
     }

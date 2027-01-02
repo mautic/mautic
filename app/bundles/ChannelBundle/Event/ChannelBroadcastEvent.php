@@ -47,6 +47,8 @@ final class ChannelBroadcastEvent extends Event
 
     private ?int $threadId = null;
 
+    private ?string $error = null;
+
     public function __construct(
         /**
          * Specific channel.
@@ -183,5 +185,21 @@ final class ChannelBroadcastEvent extends Event
     public function setAbTestWinner(bool $abTestWinner): void
     {
         $this->abTestWinner = $abTestWinner;
+    }
+
+    /**
+     * Gets the error that stopped the sending of a channel, for example an unavailable queue.
+     */
+    public function getError(): ?string
+    {
+        return $this->error;
+    }
+
+    /**
+     * Sets the error that stopped the sending of a channel. The command shows it and ends with an error.
+     */
+    public function setError(string $error): void
+    {
+        $this->error = $error;
     }
 }

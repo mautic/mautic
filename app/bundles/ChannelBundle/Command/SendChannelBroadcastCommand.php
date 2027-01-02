@@ -180,6 +180,12 @@ final class SendChannelBroadcastCommand extends ModeratedCommand
 
         $this->completeRun();
 
+        if (null !== $event->getError()) {
+            $output->writeln('<error>'.$event->getError().'</error>');
+
+            return Command::FAILURE;
+        }
+
         return Command::SUCCESS;
     }
 }

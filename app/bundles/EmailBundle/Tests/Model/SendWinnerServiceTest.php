@@ -393,6 +393,27 @@ final class SendWinnerServiceTest extends TestCase
         $this->sendWinnerService->processWinnerEmails($emailId);
     }
 
+    public function testSecondCallReportsOnlyItsOwnResult(): void
+    {
+        $email   = $this->createEmailMockWithId(5);
+        $variant = $this->createEmailMockWithId(7);
+        $email->addVariantChild($variant);
+        $variant->setVariantParent($email);
+        $email->setVariantSettings(['totalWeight' => 40, 'winnerCriteria' => 'email.openrate', 'sendWinnerDelay' => 2]);
+        $this->emailModel->method('getEntity')->willReturn($email);
+        $this->emailModel->method('isReadyToSendWinner')->willReturn(false);
+        $this->emailModel->method('getEmailsToSendWinnerVariant')->willReturn([]);
+
+        $this->sendWinnerService->processWinnerEmails(5);
+
+        $this->assertTrue($this->sendWinnerService->shouldTryAgain());
+
+        $this->sendWinnerService->processWinnerEmails();
+
+        $this->assertFalse($this->sendWinnerService->shouldTryAgain());
+        $this->assertSame(['No emails to send'], $this->sendWinnerService->getOutputMessages());
+    }
+
     /**
      * @return Email&MockObject
      */

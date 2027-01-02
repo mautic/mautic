@@ -104,6 +104,13 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
      */
     protected $emailSettings = [];
 
+    private bool $isEmailQueueUnavailable = false;
+
+    /**
+     * @var array<int, string>
+     */
+    private array $pendingContactsOfLastSend = [];
+
     public function __construct(
         protected IpLookupHelper $ipLookupHelper,
         protected ThemeHelperInterface $themeHelper,
@@ -1096,6 +1103,25 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
     }
 
     /**
+     * Tells whether the message queue did not take an email of the last send. The send stopped then, and the contacts
+     * who did not get the email are still pending.
+     */
+    public function isEmailQueueUnavailable(): bool
+    {
+        return $this->isEmailQueueUnavailable;
+    }
+
+    /**
+     * Gets the failed contacts of the last send who are still pending, because the message queue was unavailable. The other failed contacts, such as those with an invalid address, are not in it.
+     *
+     * @return array<int, string> the email addresses by contact ID
+     */
+    public function getPendingContactsOfLastSend(): array
+    {
+        return $this->pendingContactsOfLastSend;
+    }
+
+    /**
      * Send an email to lead lists.
      *
      * @param array    $lists
@@ -1117,6 +1143,8 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         ?int $maxThreads = null,
         ?int $threadId = null,
     ): array {
+        $this->isEmailQueueUnavailable = false;
+
         // get the leads
         if (empty($lists)) {
             $lists = $email->getLists();
@@ -1195,6 +1223,10 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
                     $failedRecipientsByList[$options['listId']] = $listErrors;
                 }
 
+                if ($this->isEmailQueueUnavailable()) {
+                    break 2;
+                }
+
                 if (null !== $limit && 0 == $limit) {
                     break;
                 }
@@ -1214,7 +1246,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             }
         }
 
-        if ($progress) {
+        if ($progress && !$this->isEmailQueueUnavailable()) {
             $progress->finish();
         }
 
@@ -1396,6 +1428,9 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         $dncAsError          = ArrayHelper::getValue('dnc_as_error', $options, false);
         $errors              = [];
 
+        $this->isEmailQueueUnavailable   = false;
+        $this->pendingContactsOfLastSend = [];
+
         if (empty($channel)) {
             $channel = $options['source'] ?? [];
         }
@@ -1520,11 +1555,13 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             }
         }
 
+        $emailEntities = [];
         foreach ($groupedContactsByEmail as $parentId => $translatedEmails) {
             $useSettings = $emailSettings[$parentId];
             foreach ($translatedEmails as $translatedId => $contacts) {
                 /** @var Email $emailEntity */
-                $emailEntity = ($translatedId === $parentId) ? $useSettings['entity'] : $useSettings['translations'][$translatedId];
+                $emailEntity                  = ($translatedId === $parentId) ? $useSettings['entity'] : $useSettings['translations'][$translatedId];
+                $emailEntities[$translatedId] = $emailEntity;
 
                 $this->sendModel->setEmail($emailEntity, $channel, $customHeaders, $assetAttachments)
                     ->setListId($listId);
@@ -1542,13 +1579,6 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
 
                         $this->sendModel->setContact($contact, $tokens)
                             ->send();
-
-                        // Update the counters on the entity so campaign a/b tests are handled correctly
-                        $emailEntity->increaseSentCount();
-
-                        if (!empty($emailSettings[$parentId]['isVariant'])) {
-                            $emailEntity->increaseVariantSentCount();
-                        }
                     } catch (FailedToSendToContactException) {
                         // move along to the next contact
                     }
@@ -1568,12 +1598,19 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
         // Get sent counts to update email stats
         $sentCounts = $this->sendModel->getSentCounts();
 
+        $this->isEmailQueueUnavailable   = $this->sendModel->isEmailQueueUnavailable();
+        $this->pendingContactsOfLastSend = $this->sendModel->getPendingContacts();
+
         // Reset the model for the next send
         $this->sendModel->reset();
 
         // Update sent counts
         foreach ($sentCounts as $emailId => $count) {
             $isVariant = $this->isEmailVariant($emailId, $emailSettings);
+
+            if (isset($emailEntities[$emailId])) {
+                $this->addToSentCounts($emailEntities[$emailId], (int) $count, $isVariant);
+            }
 
             // Retry a few times in case of deadlock errors
             $strikes = 3;
@@ -2480,6 +2517,18 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
 
         // Default to false if not found (shouldn't happen in normal operation)
         return false;
+    }
+
+    /**
+     * Adds the contacts who got the email to the counts in memory. The next send of an A/B test reads them there.
+     */
+    private function addToSentCounts(Email $email, int $contactCount, bool $isVariant): void
+    {
+        $email->setSentCount($email->getSentCount() + $contactCount);
+
+        if ($isVariant) {
+            $email->setVariantSentCount($email->getVariantSentCount() + $contactCount);
+        }
     }
 
     /**

@@ -17,6 +17,11 @@ class SendEmailToContact
 {
     private array $failedContacts = [];
 
+    /**
+     * @var array<int, string>
+     */
+    private array $pendingContacts = [];
+
     private array $errorMessages = [];
 
     private array $badEmails = [];
@@ -38,6 +43,8 @@ class SendEmailToContact
     private int $statBatchCounter = 0;
 
     private array $contact = [];
+
+    private bool $isEmailQueueUnavailable = false;
 
     public function __construct(
         private readonly MailHelper $mailer,
@@ -63,11 +70,21 @@ class SendEmailToContact
             }
         }
 
+        $this->isEmailQueueUnavailable = $this->isEmailQueueUnavailable();
+
         if ($resetMailer) {
             $this->mailer->reset(true);
         }
 
         return $this;
+    }
+
+    /**
+     * Tells whether the message queue did not take an email since the last reset. No other contact is tried after that.
+     */
+    public function isEmailQueueUnavailable(): bool
+    {
+        return $this->isEmailQueueUnavailable || $this->mailer->isEmailQueueUnavailable();
     }
 
     /**
@@ -98,6 +115,7 @@ class SendEmailToContact
 
         // Enable the queue if applicable to the transport
         $this->mailer->enableQueue();
+        $this->mailer->failRecipientsOnQueueError();
 
         if ($this->mailer->setEmail($email, true, $assetAttachments)) {
             $this->mailer->setSource($channel);
@@ -136,6 +154,8 @@ class SendEmailToContact
             $this->failContact(false, $this->emailEntityErrors);
         }
 
+        $this->failContactIfEmailQueueIsUnavailable();
+
         $this->mailer->setTokens($tokens);
         $this->mailer->setLead($contact);
         $this->mailer->setIdHash(); // auto generates
@@ -147,6 +167,7 @@ class SendEmailToContact
         } catch (BatchQueueMaxException) {
             // Queue full so flush then try again
             $this->flush(false);
+            $this->failContactIfEmailQueueIsUnavailable();
 
             if (!$this->mailer->addTo($contact['email'], $contact['firstname'].' '.$contact['lastname'])) {
                 $this->failContact();
@@ -170,7 +191,7 @@ class SendEmailToContact
         // queue or send the message
         if (!$success) {
             unset($errors['failures']);
-            $this->failContact(false, implode('; ', (array) $errors));
+            $this->failContact(false, $this->getErrorMessage((array) $errors));
         }
     }
 
@@ -182,12 +203,15 @@ class SendEmailToContact
         $this->badEmails         = [];
         $this->errorMessages     = [];
         $this->failedContacts    = [];
+        $this->pendingContacts   = [];
         $this->emailEntityErrors = null;
         $this->emailEntityId     = null;
         $this->emailSentCounts   = [];
         $this->listId            = null;
         $this->statBatchCounter  = 0;
         $this->contact           = [];
+
+        $this->isEmailQueueUnavailable = false;
 
         $this->mailer->reset();
     }
@@ -208,6 +232,16 @@ class SendEmailToContact
     }
 
     /**
+     * Gets the failed contacts who are still pending, because the message queue was unavailable.
+     *
+     * @return array<int, string> the email addresses by contact ID
+     */
+    public function getPendingContacts(): array
+    {
+        return $this->pendingContacts;
+    }
+
+    /**
      * @param bool  $hasBadEmail
      * @param array $errorMessages
      *
@@ -222,11 +256,10 @@ class SendEmailToContact
             $errorMessages = implode('; ', $errorMessages);
         }
 
-        $this->errorMessages[$this->contact['id']]  = $errorMessages;
-        $this->failedContacts[$this->contact['id']] = $this->contact['email'];
+        $this->addFailedContact((int) $this->contact['id'], $this->contact['email'], $errorMessages);
 
         try {
-            $stat = $this->statHelper->getStat($this->contact['email']);
+            $stat = $this->statHelper->getStat($this->contact['email'], (int) $this->contact['id']);
             $this->downEmailSentCount($stat->getEmailId());
             $this->statHelper->markForDeletion($stat);
         } catch (StatNotFoundException) {
@@ -239,29 +272,71 @@ class SendEmailToContact
         throw new FailedToSendToContactException($errorMessages);
     }
 
+    /**
+     * Fails the contact without a try.
+     *
+     * @throws FailedToSendToContactException
+     */
+    private function failContactIfEmailQueueIsUnavailable(): void
+    {
+        if ($this->isEmailQueueUnavailable()) {
+            $this->failContact(false, [$this->getErrorMessage([])]);
+        }
+    }
+
+    /**
+     * Records the failure. A contact who fails while the message queue is unavailable is still pending.
+     */
+    private function addFailedContact(int $contactId, string $emailAddress, string $errorMessage): void
+    {
+        $this->failedContacts[$contactId] = $emailAddress;
+        $this->errorMessages[$contactId]  = $errorMessage;
+
+        if ($this->isEmailQueueUnavailable()) {
+            $this->pendingContacts[$contactId] = $emailAddress;
+        }
+    }
+
+    /**
+     * Gets one message from the errors of the mailer. The details of an unavailable queue are only in the log.
+     *
+     * @param string[] $mailerErrors
+     */
+    private function getErrorMessage(array $mailerErrors): string
+    {
+        if ($this->isEmailQueueUnavailable()) {
+            return $this->translator->trans('mautic.email.queue.unavailable');
+        }
+
+        return implode('; ', $mailerErrors);
+    }
+
     protected function processSendFailures(array $sendFailures): void
     {
         $failedEmailAddresses = $sendFailures['failures'];
         unset($sendFailures['failures']);
-        $error = implode('; ', $sendFailures);
+        $error = $this->getErrorMessage($sendFailures);
+
+        $failedContactIds = $this->mailer->getFailedContactIds();
 
         // Delete the stat
-        foreach ($failedEmailAddresses as $failedEmail) {
-            try {
-                /** @var Reference $stat */
-                $stat = $this->statHelper->getStat($failedEmail);
-            } catch (StatNotFoundException) {
-                continue;
+        foreach (array_unique($failedEmailAddresses) as $failedEmail) {
+            foreach ($failedContactIds[$failedEmail] ?? [null] as $contactId) {
+                try {
+                    /** @var Reference $stat */
+                    $stat = $this->statHelper->getStat($failedEmail, $contactId);
+                } catch (StatNotFoundException) {
+                    continue;
+                }
+
+                // Add lead ID to list of failures
+                $this->addFailedContact((int) $stat->getLeadId(), $failedEmail, $error);
+
+                $this->statHelper->markForDeletion($stat);
+
+                // Down sent counts
+                $this->downEmailSentCount($stat->getEmailId());
             }
-
-            // Add lead ID to list of failures
-            $this->failedContacts[$stat->getLeadId()]  = $failedEmail;
-            $this->errorMessages[$stat->getLeadId()]   = $error;
-
-            $this->statHelper->markForDeletion($stat);
-
-            // Down sent counts
-            $this->downEmailSentCount($stat->getEmailId());
         }
     }
 

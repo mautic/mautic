@@ -318,7 +318,13 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->mailHelper->method('flushQueue')->willReturn(true);
         $this->mailHelper->method('addTo')->willReturn(true);
         $this->mailHelper->method('queue')->willReturn([true, []]);
-        $this->mailHelper->method('setEmail')->willReturn(true);
+        $currentEmail = null;
+        $this->mailHelper->method('setEmail')
+            ->willReturnCallback(function (Email $email) use (&$currentEmail): bool {
+                $currentEmail = $email;
+
+                return true;
+            });
         $this->translator
             ->method('hasId')
             ->willReturn(false);
@@ -367,9 +373,9 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $parentEmail->setVariantStartDate($variantDate);
 
         $this->mailHelper->method('createEmailStat')
-            ->willReturnCallback(function () use ($parentEmail): Stat {
+            ->willReturnCallback(function () use (&$currentEmail): Stat {
                 $stat = new Stat();
-                $stat->setEmail($parentEmail);
+                $stat->setEmail($currentEmail);
 
                 return $stat;
             });
@@ -434,7 +440,13 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $this->mailHelper->method('flushQueue')->willReturn(true);
         $this->mailHelper->method('addTo')->willReturn(true);
         $this->mailHelper->method('queue')->willReturn([true, []]);
-        $this->mailHelper->method('setEmail')->willReturn(true);
+        $currentEmail = null;
+        $this->mailHelper->method('setEmail')
+            ->willReturnCallback(function (Email $email) use (&$currentEmail): bool {
+                $currentEmail = $email;
+
+                return true;
+            });
         $this->translator
             ->method('hasId')
             ->willReturn(false);
@@ -483,9 +495,9 @@ final class EmailModelTest extends \PHPUnit\Framework\TestCase
         $parentEmail->setVariantStartDate($variantDate);
 
         $this->mailHelper->method('createEmailStat')
-            ->willReturnCallback(function () use ($parentEmail): Stat {
+            ->willReturnCallback(function () use (&$currentEmail): Stat {
                 $stat = new Stat();
-                $stat->setEmail($parentEmail);
+                $stat->setEmail($currentEmail);
 
                 return $stat;
             });
