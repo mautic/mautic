@@ -10,15 +10,26 @@ use Mautic\CoreBundle\Event\EntityImportEvent;
 use Mautic\CoreBundle\Helper\ImportHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\User;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class CampaignImportControllerTest extends MauticMysqlTestCase
 {
+    /**
+     * @var string[]
+     */
+    private array $createdFiles = [];
+
     protected function setUp(): void
     {
         $this->useCleanupRollback = false;
         parent::setUp();
+    }
+
+    protected function beforeTearDown(): void
+    {
+        (new Filesystem())->remove($this->createdFiles);
     }
 
     public function testNewAction(): void
@@ -136,7 +147,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
         $session->save();
 
         $importHelper = $this->createMock(ImportHelper::class);
-        $importHelper->method('readZipFile')->willReturn([]);
+        $importHelper->method('readZipFileWithoutAssets')->willReturn([]);
         self::getContainer()->set(ImportHelper::class, $importHelper);
 
         $this->client->request('GET', '/s/campaign/import/progress');
@@ -166,7 +177,7 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
         $session->save();
 
         $importHelper = $this->createMock(ImportHelper::class);
-        $importHelper->method('readZipFile')->willReturn(FixtureHelper::getPayload());
+        $importHelper->method('readZipFileWithoutAssets')->willReturn(FixtureHelper::getPayload());
         self::getContainer()->set(ImportHelper::class, $importHelper);
 
         $this->client->request('GET', '/s/campaign/import/progress');
@@ -174,6 +185,46 @@ final class CampaignImportControllerTest extends MauticMysqlTestCase
 
         $this->assertEquals(Response::HTTP_OK, $response->getStatusCode());
         @unlink($fakePath);
+    }
+
+    /**
+     * The import can still be cancelled after its preview, so only the import itself copies the files of the archive.
+     */
+    public function testOnlyTheImportCopiesTheAssetsAndItNamesTheSkippedImages(): void
+    {
+        $user = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $this->assertInstanceOf(User::class, $user);
+        $this->loginUser($user);
+
+        $assetName            = 'import_'.bin2hex(random_bytes(8));
+        $assetPath            = self::getContainer()->getParameter('mautic.upload_dir').'/'.$assetName.'.txt';
+        $zipPath              = sys_get_temp_dir().'/'.$assetName.'.zip';
+        $this->createdFiles[] = $assetPath;
+        $this->createdFiles[] = $zipPath;
+
+        (new Filesystem())->dumpFile($assetPath, 'used by an asset');
+        $zip = new \ZipArchive();
+        $zip->open($zipPath, \ZipArchive::CREATE);
+        $zip->addFromString('entity_data.json', json_encode(FixtureHelper::getPayload(), JSON_THROW_ON_ERROR));
+        $zip->addFromString('assets/'.$assetName.'.txt', 'from the archive');
+        $zip->addFromString('assets/'.$assetName.'.svg', 'not XML');
+        $zip->close();
+
+        $this->client->request(Request::METHOD_GET, '/');
+        $session = $this->client->getRequest()->getSession();
+        $session->set('mautic.campaign.import.step', 2);
+        $session->set('mautic.campaign.import.file', $zipPath);
+        $session->save();
+
+        $this->client->request(Request::METHOD_GET, '/s/campaign/import/progress');
+        $this->assertResponseIsSuccessful();
+        $this->assertStringEqualsFile($assetPath, 'used by an asset');
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/campaign/import/progress');
+        $this->assertResponseIsSuccessful();
+        $this->assertStringEqualsFile($assetPath, 'from the archive');
+        $this->assertStringContainsString('Import successful', $crawler->text());
+        $this->assertStringContainsString('The image '.$assetName.'.svg was not imported, because it is not a valid SVG file or is too large.', $crawler->text());
     }
 
     public function testProgressActionImportEmptyFile(): void

@@ -11,6 +11,7 @@ use Mautic\CoreBundle\Helper\ImportHelper;
 use Mautic\CoreBundle\Helper\PathsHelper;
 use Mautic\CoreBundle\ProcessSignal\ProcessSignalService;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -23,7 +24,7 @@ final class ImportHelperTest extends TestCase
 
     private ImportHelper $importHelper;
 
-    private string $mediaDir;
+    private string $uploadDir;
 
     private PathsHelper&MockObject $pathsHelper;
 
@@ -52,12 +53,11 @@ final class ImportHelperTest extends TestCase
         $pathsHelper->method('getTemporaryPath')->willReturn($testTempDir);
         $filesystem->mkdir($testTempDir);
 
-        $this->mediaDir = $systemTempDirBase.'/media';
-        $pathsHelper->method('getMediaPath')->willReturn($this->mediaDir);
-        $filesystem->mkdir($this->mediaDir);
+        $this->uploadDir = $systemTempDirBase.'/uploads';
+        $filesystem->mkdir($this->uploadDir);
 
-        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
-        $coreParametersHelper->method('get')->willReturn([
+        $this->pathsHelper  = $pathsHelper;
+        $this->importHelper = new ImportHelper($pathsHelper, $this->createCoreParametersHelper([
             'txt',
             'ics',
             'svg',
@@ -70,10 +70,7 @@ final class ImportHelperTest extends TestCase
             'dll',
             'sh',
             'bash',
-        ]);
-
-        $this->pathsHelper  = $pathsHelper;
-        $this->importHelper = new ImportHelper($pathsHelper, $coreParametersHelper);
+        ]));
     }
 
     protected function tearDown(): void
@@ -208,11 +205,11 @@ final class ImportHelperTest extends TestCase
         $zip = new \ZipArchive();
         $zip->open($zipPath, \ZipArchive::CREATE);
         $zip->addFromString('campaign.json', json_encode($jsonData));
-        $zip->addFromString('assets/'.$assetFilename, 'image content');
+        $zip->addFromString('assets/'.$assetFilename, '<svg xmlns="http://www.w3.org/2000/svg"/>');
         $zip->close();
 
         $this->assertSame($jsonData, $this->importHelper->readZipFile($zipPath));
-        $this->assertFileExists($this->mediaDir.'/files/'.$assetFilename);
+        $this->assertFileExists($this->uploadDir.'/'.$assetFilename);
     }
 
     /**
@@ -228,9 +225,7 @@ final class ImportHelperTest extends TestCase
     #[DataProvider('exportedImageProvider')]
     public function testReadFromZipAllowsExportedImagesMissingFromConfiguredExtensions(string $assetFilename): void
     {
-        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
-        $coreParametersHelper->method('get')->willReturn(['csv', 'pdf', 'txt']);
-        $importHelper = new ImportHelper($this->pathsHelper, $coreParametersHelper);
+        $importHelper = new ImportHelper($this->pathsHelper, $this->createCoreParametersHelper(['csv', 'pdf', 'txt']));
 
         $jsonData      = ['key' => 'value'];
         $zipPath       = sys_get_temp_dir().'/exported_image_'.uniqid().'.zip';
@@ -239,11 +234,11 @@ final class ImportHelperTest extends TestCase
         $zip = new \ZipArchive();
         $zip->open($zipPath, \ZipArchive::CREATE);
         $zip->addFromString('entity_data.json', json_encode($jsonData));
-        $zip->addFromString('assets/'.$assetFilename, 'image content');
+        $zip->addFromString('assets/'.$assetFilename, '<svg xmlns="http://www.w3.org/2000/svg"/>');
         $zip->close();
 
         $this->assertSame($jsonData, $importHelper->readZipFile($zipPath));
-        $this->assertFileExists($this->mediaDir.'/files/'.$assetFilename);
+        $this->assertFileExists($this->uploadDir.'/'.$assetFilename);
     }
 
     /**
@@ -272,7 +267,7 @@ final class ImportHelperTest extends TestCase
         $zip->close();
 
         $this->assertSame($jsonData, $this->importHelper->readZipFile($zipPath));
-        $this->assertStringEqualsFile($this->mediaDir.'/files/documents/readme.txt', 'Safe asset');
+        $this->assertStringEqualsFile($this->uploadDir.'/documents/readme.txt', 'Safe asset');
     }
 
     /**
@@ -355,5 +350,264 @@ final class ImportHelperTest extends TestCase
         $this->expectExceptionMessage('Suspicious compression ratio');
 
         $this->importHelper->readZipFile($zipFilePath);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, string}>
+     */
+    public static function provideUnreadableData(): iterable
+    {
+        yield 'invalid JSON' => [['entity_data.json' => '{"key": '], 'Invalid JSON'];
+        yield 'null' => [['entity_data.json' => 'null'], 'Invalid JSON'];
+        yield 'text' => [['entity_data.json' => '"campaign"'], 'Invalid JSON'];
+        yield 'no JSON file' => [[], 'JSON file not found'];
+    }
+
+    /**
+     * @param array<string, string> $dataFiles
+     */
+    #[DataProvider('provideUnreadableData')]
+    public function testFilesInTheUploadDirStayWhenTheDataCannotBeRead(array $dataFiles, string $expectedMessage): void
+    {
+        file_put_contents($this->uploadDir.'/logo.png', 'used by an asset');
+        $zipPath      = $this->createZip($dataFiles + ['assets/logo.png' => 'from the archive']);
+        $errorMessage = '';
+
+        try {
+            $this->importHelper->readZipFile($zipPath);
+        } catch (\RuntimeException $exception) {
+            $errorMessage = $exception->getMessage();
+        }
+
+        $this->assertStringContainsString($expectedMessage, $errorMessage);
+        $this->assertStringEqualsFile($this->uploadDir.'/logo.png', 'used by an asset');
+        $this->assertNull($this->importHelper->getImportedFilePath('logo.png'));
+    }
+
+    /**
+     * The import can still be cancelled after its preview.
+     */
+    #[TestWith(['/uploads'], 'outside the temporary directory')]
+    #[TestWith(['/tmp/assets'], 'inside the temporary directory')]
+    public function testOnlyTheImportChangesTheUploadDir(string $uploadDir): void
+    {
+        $this->uploadDir = dirname($this->pathsHelper->getTemporaryPath()).$uploadDir;
+        (new Filesystem())->dumpFile($this->uploadDir.'/logo.png', 'used by an asset');
+        $importHelper = new ImportHelper($this->pathsHelper, $this->createCoreParametersHelper([]));
+        $zipPath      = $this->createZip([
+            'entity_data.json' => '{"key": "value"}',
+            'assets/logo.png'  => 'from the archive',
+            'assets/new.png'   => 'from the archive',
+        ]);
+
+        $this->assertSame(['key' => 'value'], $importHelper->readZipFileWithoutAssets($zipPath));
+        $this->assertStringEqualsFile($this->uploadDir.'/logo.png', 'used by an asset');
+        $this->assertFileDoesNotExist($this->uploadDir.'/new.png');
+
+        $this->assertSame(['key' => 'value'], $importHelper->readZipFile($zipPath));
+        $this->assertStringEqualsFile($this->uploadDir.'/logo.png', 'from the archive');
+        $this->assertStringEqualsFile($this->uploadDir.'/new.png', 'from the archive');
+    }
+
+    #[TestWith(['readZipFile', '{"key": "value"}'], 'import')]
+    #[TestWith(['readZipFile', '{"key": '], 'import of invalid JSON')]
+    #[TestWith(['readZipFileWithoutAssets', '{"key": "value"}'], 'preview')]
+    #[TestWith(['readZipFileWithoutAssets', '{"key": '], 'preview of invalid JSON')]
+    public function testNoExtractedFileIsLeft(string $method, string $entityData): void
+    {
+        $zipPath = $this->createZip(['entity_data.json' => $entityData, 'assets/logo.png' => 'from the archive']);
+
+        try {
+            $this->importHelper->{$method}($zipPath);
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('Invalid JSON', $exception->getMessage());
+        }
+
+        $this->assertSame([], glob($this->pathsHelper->getTemporaryPath().'/*'));
+    }
+
+    /**
+     * @return iterable<string, array{string, 1?: string}>
+     */
+    public static function provideSvgScripts(): iterable
+    {
+        yield 'event attribute' => ['<g onload="alert(1)"/>'];
+        yield 'script element' => ['<script>alert(1)</script>'];
+        yield 'link' => ['<a href="javascript:alert(1)"/>'];
+        yield 'link with another XLink prefix' => ['<a xmlns:x="http://www.w3.org/1999/xlink" x:href="javascript:alert(1)"/>'];
+        yield 'link with a tab in its scheme' => ['<a href="java&#9;script:alert(1)"/>'];
+        yield 'link to HTML in a data URL' => ['<a href="data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;"/>'];
+        yield 'set of a link' => ['<a><set attributeName="href" to="javascript:alert(1)"/></a>'];
+        yield 'animation of a link' => ['<a><animate attributeName="xlink:href" values="javascript:alert(1);#"/></a>'];
+        yield 'HTML element' => ['<iframe xmlns="http://www.w3.org/1999/xhtml" srcdoc="alert(1)"/>'];
+        yield 'entity' => ['&code;', '<!DOCTYPE svg [<!ENTITY code "&#60;script>alert(1)&#60;/script>">]>'];
+    }
+
+    /**
+     * The upload directory can be one that the web server serves, so an SVG must be safe before it gets there.
+     */
+    #[DataProvider('provideSvgScripts')]
+    public function testImportedSvgLosesItsScripts(string $script, string $documentType = ''): void
+    {
+        $importedSvg = $this->importSvg('<rect width="10" height="10"/>'.$script, $documentType);
+
+        $this->assertStringNotContainsString('alert(1)', $importedSvg);
+        $this->assertStringContainsString('<rect', $importedSvg);
+    }
+
+    public function testImportedSvgKeepsItsLinksAndImages(): void
+    {
+        $contents = '<a href="https://example.com/?a=1&amp;b=2"/><a href="#shape"/><image href="data:image/png;base64,iVBORw0KGgo="/><animate attributeName="opacity" values="0;1"/><text>Año</text>';
+
+        $this->assertStringContainsString($contents, $this->importSvg($contents));
+    }
+
+    public function testImportedSvgIsSavedAsUtf8(): void
+    {
+        $importedSvg = $this->importSvg("<text>A\xF1o</text>", '<?xml version="1.0" encoding="ISO-8859-1"?>');
+
+        $this->assertStringContainsString('<text>Año</text>', $importedSvg);
+    }
+
+    /**
+     * Some drawing programs, such as Adobe Illustrator, declare entities in the document type and use them in the drawing.
+     */
+    public function testImportedSvgHoldsTheTextOfItsEntities(): void
+    {
+        $importedSvg = $this->importSvg(
+            '<g xmlns:x="&namespace;" fill="&color;"><text>&label;</text></g>',
+            '<!DOCTYPE svg [<!ENTITY namespace "http://ns.adobe.com/Extensibility/1.0/"><!ENTITY color "#ff0000"><!ENTITY label "Hello">]>',
+        );
+
+        $this->assertStringContainsString('<g xmlns:x="http://ns.adobe.com/Extensibility/1.0/" fill="#ff0000"><text>Hello</text></g>', $importedSvg);
+    }
+
+    public function testImportedSvgDoesNotGetTheContentsOfAnotherFile(): void
+    {
+        $privateFile = $this->uploadDir.'/private.txt';
+        file_put_contents($privateFile, 'private');
+
+        $importedSvg = $this->importSvg('<text>&file;</text>', '<!DOCTYPE svg [<!ENTITY file SYSTEM "file://'.$privateFile.'">]>');
+
+        $this->assertStringContainsString('<text/>', $importedSvg);
+    }
+
+    public function testCompressedSvgLosesItsScriptsAndStaysCompressed(): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><text>Hello</text></svg>';
+
+        $this->importHelper->readZipFile($this->createZip([
+            'entity_data.json'       => '{"key": "value"}',
+            'assets/compressed.svgz' => (string) gzencode($svg),
+            'assets/plain.svgz'      => $svg,
+        ]));
+
+        $expectedSvg = '<svg xmlns="http://www.w3.org/2000/svg"><text>Hello</text></svg>';
+        $this->assertSame($expectedSvg, gzdecode((string) file_get_contents($this->uploadDir.'/compressed.svgz')));
+        $this->assertStringEqualsFile($this->uploadDir.'/plain.svgz', $expectedSvg);
+    }
+
+    /**
+     * Imports an archive with one SVG and returns what the upload directory gets.
+     */
+    private function importSvg(string $contents, string $prolog = ''): string
+    {
+        $this->importHelper->readZipFile($this->createZip([
+            'entity_data.json' => '{"key": "value"}',
+            'assets/logo.SVG'  => $prolog.'<svg xmlns="http://www.w3.org/2000/svg">'.$contents.'</svg>',
+        ]));
+
+        return (string) file_get_contents($this->uploadDir.'/logo.SVG');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideInvalidSvgs(): iterable
+    {
+        yield 'not XML' => ['<html><script>alert(1)</script>'];
+        yield 'empty' => ['  '];
+        yield 'cut compressed file' => [substr((string) gzencode('<svg xmlns="http://www.w3.org/2000/svg"><text>Hello</text></svg>'), 0, 40)];
+    }
+
+    #[DataProvider('provideInvalidSvgs')]
+    public function testSvgThatIsNotXmlIsNotImported(string $contents): void
+    {
+        $this->importHelper->readZipFile($this->createZip(['entity_data.json' => '{"key": "value"}', 'assets/broken.svg' => $contents]));
+
+        $this->assertFileDoesNotExist($this->uploadDir.'/broken.svg');
+        $this->assertNull($this->importHelper->getImportedFilePath('broken.svg'));
+        $this->assertSame(['broken.svg'], $this->importHelper->getSkippedFilePaths());
+    }
+
+    /**
+     * The limits of the archive count only the compressed size of the image.
+     */
+    public function testCompressedSvgThatIsTooLargeIsNotImported(): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg">'.str_repeat('<text>'.str_repeat('a', 1024 * 1024).'</text>', 10).'</svg>';
+
+        $this->importHelper->readZipFile($this->createZip(['entity_data.json' => '{"key": "value"}', 'assets/large.svgz' => (string) gzencode($svg)]));
+
+        $this->assertFileDoesNotExist($this->uploadDir.'/large.svgz');
+        $this->assertNull($this->importHelper->getImportedFilePath('large.svgz'));
+        $this->assertSame(['large.svgz'], $this->importHelper->getSkippedFilePaths());
+    }
+
+    public function testSkippedFilesAreThoseOfTheLastArchive(): void
+    {
+        $this->importHelper->readZipFile($this->createZip(['entity_data.json' => '{"key": "value"}', 'assets/first.svg' => 'not XML']));
+        $this->importHelper->readZipFile($this->createZip(['entity_data.json' => '{"key": "value"}', 'assets/sub/second.svg' => 'not XML', 'assets/logo.png' => 'logo']));
+
+        $this->assertSame(['sub/second.svg'], $this->importHelper->getSkippedFilePaths());
+    }
+
+    public function testImportedFilesAreThoseOfTheLastArchive(): void
+    {
+        file_put_contents($this->uploadDir.'/private.png', 'used by an asset');
+
+        $this->importHelper->readZipFile($this->createZip(['entity_data.json' => '{"key": "value"}', 'assets/first.png' => 'first']));
+        $this->assertSame($this->uploadDir.'/first.png', $this->importHelper->getImportedFilePath('first.png'));
+        $this->assertNull($this->importHelper->getImportedFilePath('private.png'));
+
+        $this->importHelper->readZipFile($this->createZip(['entity_data.json' => '{"key": "value"}', 'assets/sub/second.png' => 'second']));
+        $this->assertSame($this->uploadDir.'/sub/second.png', $this->importHelper->getImportedFilePath('sub/second.png'));
+        $this->assertNull($this->importHelper->getImportedFilePath('first.png'));
+    }
+
+    /**
+     * Creates an archive and returns its path.
+     *
+     * @param array<string, string> $contents the content of each file by its path in the archive
+     */
+    private function createZip(array $contents): string
+    {
+        $zipPath       = sys_get_temp_dir().'/import_files_'.uniqid().'.zip';
+        $this->paths[] = $zipPath;
+
+        $zip = new \ZipArchive();
+        $zip->open($zipPath, \ZipArchive::CREATE);
+        foreach ($contents as $path => $content) {
+            $zip->addFromString($path, $content);
+        }
+        $zip->close();
+
+        return $zipPath;
+    }
+
+    /**
+     * Returns settings with the given allowed extensions and an upload directory outside the media directory.
+     *
+     * @param list<string> $allowedExtensions
+     */
+    private function createCoreParametersHelper(array $allowedExtensions): CoreParametersHelper
+    {
+        $coreParametersHelper = $this->createStub(CoreParametersHelper::class);
+        $coreParametersHelper->method('get')->willReturnMap([
+            ['allowed_extensions', [], $allowedExtensions],
+            ['upload_dir', null, $this->uploadDir],
+        ]);
+
+        return $coreParametersHelper;
     }
 }

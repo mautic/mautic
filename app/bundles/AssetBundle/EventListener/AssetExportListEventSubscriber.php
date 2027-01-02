@@ -6,13 +6,13 @@ namespace Mautic\AssetBundle\EventListener;
 
 use Mautic\AssetBundle\Entity\Asset;
 use Mautic\AssetBundle\Event\AssetExportListEvent;
-use Mautic\CoreBundle\Helper\PathsHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 final readonly class AssetExportListEventSubscriber implements EventSubscriberInterface
 {
     public function __construct(
-        private PathsHelper $pathsHelper,
+        private CoreParametersHelper $coreParametersHelper,
     ) {
     }
 
@@ -31,6 +31,8 @@ final readonly class AssetExportListEventSubscriber implements EventSubscriberIn
             return;
         }
 
+        $uploadDir = rtrim((string) $this->coreParametersHelper->get('upload_dir'), '/');
+
         foreach ($event->getEntityData() as $section) {
             if (!is_array($section)) {
                 continue;
@@ -45,8 +47,7 @@ final readonly class AssetExportListEventSubscriber implements EventSubscriberIn
                 $path     = $asset['path'] ?? null;
 
                 if ('local' === $location && !empty($path)) {
-                    $assetPath = $this->pathsHelper->getSystemPath('media').'/files/'.$path;
-                    $event->setList($assetPath);
+                    $event->setList($uploadDir.'/'.$path);
                 }
             }
         }

@@ -490,7 +490,12 @@ final class CampaignApiController extends CommonApiController
             // Like an archive that can't be read
             return $this->handleView($this->view(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST));
         }
-        $view = $this->view([$this->translator->trans('mautic.campaign.campaign.import.finished', [], 'messages')], Response::HTTP_CREATED);
+        $messages = [$this->translator->trans('mautic.campaign.campaign.import.finished', [], 'messages')];
+        foreach ($importHelper->getSkippedFilePaths() as $skippedFile) {
+            $messages[] = $this->translator->trans('mautic.campaign.campaign.import.file_skipped', ['%file%' => $skippedFile], 'messages');
+        }
+
+        $view = $this->view($messages, Response::HTTP_CREATED);
         $this->setSerializationContext($view);
 
         return $this->handleView($view);
