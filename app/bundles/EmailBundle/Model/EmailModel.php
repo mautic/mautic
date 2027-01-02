@@ -880,7 +880,7 @@ class EmailModel extends FormModel implements AjaxLookupModelInterface, GlobalSe
             // Populate the data
             $chart->setDataset(
                 null,
-                array_values($stats),
+                array_map(static fn (string $device) => $stats[$device], array_values($devices)),
                 0
             );
         } else {
