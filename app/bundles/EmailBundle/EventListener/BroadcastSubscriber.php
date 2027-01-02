@@ -98,9 +98,12 @@ final readonly class BroadcastSubscriber implements EventSubscriberInterface
 
             if ($emailEntity->shouldCheckForUnpublishEmail()) {
                 $isNotParallelSending = !$event->getThreadId() || 1 === $event->getThreadId();
-                $totalPendingCount ??= $this->model->getPendingLeads($emailEntity, null, true);
-                // only If no pending and nothing was sent
-                if ($isNotParallelSending && !$totalPendingCount && !$sentCount) {
+
+                if ($sentCount || $failedCount) {
+                    $this->model->invalidatePendingCountCache((int) $emailEntity->getId());
+                }
+
+                if (!$sentCount && $isNotParallelSending && !($totalPendingCount ?? $this->model->getPendingLeads($emailEntity, null, true))) {
                     $emailEntity->setIsPublished(false);
                     $this->model->saveEntity($emailEntity);
                     $event->getOutput()?->writeln('Email "'.$emailEntity->getName().'" has been unpublished as there are no more pending contacts to send to.');
