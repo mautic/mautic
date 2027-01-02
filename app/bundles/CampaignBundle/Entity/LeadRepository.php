@@ -3,7 +3,9 @@
 namespace Mautic\CampaignBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\QueryBuilder;
+use Doctrine\DBAL\Types\Types;
 use Mautic\CampaignBundle\Entity\Result\CountResult;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CoreBundle\Entity\CommonRepository;
@@ -504,6 +506,38 @@ class LeadRepository extends CommonRepository
             ->setParameter('contactIds', $contactIds, ArrayParameterType::INTEGER)
             ->setParameter('campaignId', (int) $campaignId)
             ->executeStatement();
+    }
+
+    /**
+     * Saves a new membership row, unless the contact is already in the campaign.
+     * The insert skips an existing row, so two adds of the same contact at the same moment
+     * never reach the primary key error, and the existing row is left as it is.
+     *
+     * @return bool true when the row was inserted, false when the contact was already a member
+     */
+    public function insertMembershipUnlessPresent(Lead $campaignMember): bool
+    {
+        return 1 === $this->getEntityManager()->getConnection()->executeStatement(
+            'INSERT IGNORE INTO '.$this->getTableName().' (campaign_id, lead_id, date_added, manually_removed, manually_added, date_last_exited, rotation) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [
+                $campaignMember->getCampaign()->getId(),
+                $campaignMember->getLead()->getId(),
+                $campaignMember->getDateAdded(),
+                $campaignMember->wasManuallyRemoved(),
+                $campaignMember->wasManuallyAdded(),
+                $campaignMember->getDateLastExited(),
+                $campaignMember->getRotation(),
+            ],
+            [
+                ParameterType::INTEGER,
+                ParameterType::INTEGER,
+                Types::DATETIME_MUTABLE,
+                Types::BOOLEAN,
+                Types::BOOLEAN,
+                Types::DATETIME_MUTABLE,
+                ParameterType::INTEGER,
+            ]
+        );
     }
 
     private function getCampaignSegments(?int $campaignId): array

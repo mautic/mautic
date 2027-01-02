@@ -47,6 +47,10 @@ final class AdderTest extends \PHPUnit\Framework\TestCase
             ->willReturn(true);
 
         $this->leadRepository->expects($this->once())
+            ->method('insertMembershipUnlessPresent')
+            ->willReturn(true);
+
+        $this->leadRepository->expects($this->never())
             ->method('saveEntity');
 
         $campaignMember = $this->getAdder()->createNewMembership($contact, $campaign, true);
@@ -55,6 +59,29 @@ final class AdderTest extends \PHPUnit\Framework\TestCase
         $this->assertEquals($campaign, $campaignMember->getCampaign());
         $this->assertEquals(true, $campaignMember->wasManuallyAdded());
         $this->assertEquals(2, $campaignMember->getRotation());
+    }
+
+    public function testContactAddedByAnotherRequestFirstIsNotAddedAgain(): void
+    {
+        $campaign = $this->createMock(Campaign::class);
+        $campaign->method('getId')
+            ->willReturn(1);
+
+        $contact = $this->createMock(Lead::class);
+        $contact->method('getId')
+            ->willReturn(2);
+
+        $this->leadRepository->expects($this->once())
+            ->method('insertMembershipUnlessPresent')
+            ->willReturn(false);
+
+        $this->leadRepository->expects($this->never())
+            ->method('saveEntity');
+
+        $this->expectException(ContactCannotBeAddedToCampaignException::class);
+        $this->expectExceptionMessage('Contact is already in the campaign');
+
+        $this->getAdder()->createNewMembership($contact, $campaign, false);
     }
 
     public function testManuallyRemovedAddedBackWhenManualActionAddsTheMember(): void
