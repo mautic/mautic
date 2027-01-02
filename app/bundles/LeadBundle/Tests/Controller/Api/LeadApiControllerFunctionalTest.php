@@ -207,6 +207,56 @@ final class LeadApiControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertSame(1, $countStageChanges());
     }
 
+    public function testEditIsAConflictWhenAnotherRequestDeletedTheContact(): void
+    {
+        [$deletedContactId, $remainingContactId] = $this->createContactsOfASkippedMerge();
+
+        $this->client->request(Request::METHOD_PATCH, "/api/contacts/{$deletedContactId}/edit", ['email' => 'deleted@example.com', 'firstname' => 'Changed']);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
+        $this->em->clear();
+        $this->assertSame('Remaining', $this->em->find(Lead::class, $remainingContactId)->getFirstname());
+    }
+
+    public function testBatchEditIsAConflictOnlyForTheContactThatAnotherRequestDeleted(): void
+    {
+        [$deletedContactId, $remainingContactId] = $this->createContactsOfASkippedMerge();
+        $otherContact                            = $this->createLead('Other', '', 'other@example.com');
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_PATCH, '/api/contacts/batch/edit', [
+            ['id' => $deletedContactId, 'email' => 'deleted@example.com', 'firstname' => 'Changed'],
+            ['id' => $otherContact->getId(), 'firstname' => 'Changed'],
+        ]);
+
+        $this->assertResponseIsSuccessful();
+        $response = json_decode($this->client->getResponse()->getContent(), true);
+        $this->assertSame([Response::HTTP_CONFLICT, Response::HTTP_OK], $response['statusCodes']);
+        $this->assertSame([$otherContact->getId()], array_column($response['contacts'], 'id'));
+        $this->em->clear();
+        $this->assertSame('Remaining', $this->em->find(Lead::class, $remainingContactId)->getFirstname());
+        $this->assertSame('Changed', $this->em->find(Lead::class, $otherContact->getId())->getFirstname());
+    }
+
+    /**
+     * Creates two contacts and makes their merge return the second one, as it does when another request deleted the first one.
+     *
+     * @return array{int, int} the IDs of the deleted and of the remaining contact
+     */
+    private function createContactsOfASkippedMerge(): array
+    {
+        $deletedContact   = $this->createLead('Deleted', '', 'deleted@example.com');
+        $remainingContact = $this->createLead('Remaining', '', 'remaining@example.com');
+        $this->em->flush();
+        $remainingContactId = $remainingContact->getId();
+
+        $contactMerger = $this->createStub(ContactMerger::class);
+        $contactMerger->method('merge')->willReturnCallback(fn (): Lead => $this->em->find(Lead::class, $remainingContactId));
+        self::getContainer()->set('mautic.lead.merger', $contactMerger);
+
+        return [$deletedContact->getId(), $remainingContactId];
+    }
+
     private function doTestSingleEndpointCanHandleMergedContacts(string $method, string $email, int $expectedStatusCode, callable $assertResponse): void
     {
         $contact1 = new Lead();

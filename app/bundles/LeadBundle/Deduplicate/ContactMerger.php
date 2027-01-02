@@ -51,6 +51,10 @@ class ContactMerger
     }
 
     /**
+     * Merges the loser into the winner and deletes the loser. When another request has already merged or deleted one of
+     * them, the other one is returned, the loser too, and only its custom fields and its points are loaded again. Its
+     * points that are not saved yet stay, and its next save adds them.
+     *
      * @throws SameContactException
      */
     public function merge(Lead $winner, Lead $loser): Lead
@@ -66,6 +70,19 @@ class ContactMerger
 
     private function performMerge(Lead $winner, Lead $loser): Lead
     {
+        $existingContactIds = $this->repo->lockContacts($winner, $loser);
+        if (1 === count($existingContactIds)) {
+            $this->logger->debug('CONTACT: ID# '.$loser->getId().' is not merged into ID# '.$winner->getId().' because another request has already merged or deleted one of them');
+            $remainingContact = [$winner->getId()] === $existingContactIds ? $winner : $loser;
+            $remainingContact->setFields($this->leadRepository->getFieldValues($remainingContact->getId()));
+
+            if ([] === $remainingContact->getPointChanges()) {
+                $remainingContact->setActualPoints($remainingContact->getField('points')['value'] ?? $remainingContact->getPoints());
+            }
+
+            return $remainingContact;
+        }
+
         $this->logger->debug('CONTACT: ID# '.$loser->getId().' will be merged into ID# '.$winner->getId());
 
         // Dispatch pre merge event

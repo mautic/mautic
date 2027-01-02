@@ -88,6 +88,9 @@ final class ContactDeduper
     }
 
     /**
+     * Merges each contact into the next one. When another request already merged one of the two, the one that is left is
+     * loaded again, so what it got from that request goes on to the contact after it.
+     *
      * @param Lead[] $duplicates
      */
     public function mergeContacts(array $duplicates): void
@@ -98,12 +101,17 @@ final class ContactDeduper
 
         $loser = reset($duplicates);
         while ($winner = next($duplicates)) {
+            $remainingContact = $winner;
             try {
-                $this->contactMerger->merge($winner, $loser);
+                $remainingContact = $this->contactMerger->merge($winner, $loser);
             } catch (SameContactException) {
             }
 
-            $loser = $winner;
+            if (null === $loser->deletedId) {
+                $this->leadRepository->reloadContact($remainingContact);
+            }
+
+            $loser = $remainingContact;
         }
     }
 
