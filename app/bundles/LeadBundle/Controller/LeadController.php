@@ -1510,8 +1510,12 @@ final class LeadController extends FormController
                     $mailer->setSubject($subject);
 
                     // Set the email entity template so the email configuration like preheader would apply.
+                    // Overrides stay on a copy, so a saved template is not flushed with this send.
                     if ($email['templates']) {
                         $emailEntity = $this->emailRepository->find($email['templates']);
+                        if ($emailEntity instanceof Email) {
+                            $emailEntity = $this->copyTemplateForOneOffSend($emailEntity);
+                        }
                     }
 
                     // Overwrite the mailer with the values from the form.
@@ -1619,6 +1623,40 @@ final class LeadController extends FormController
                 ],
             ]
         );
+    }
+
+    /**
+     * Form values apply to this send only. The stored template keeps its own subject, body and DNC setting.
+     */
+    private function copyTemplateForOneOffSend(Email $template): Email
+    {
+        $plainText        = $template->getPlainText();
+        $emailType        = $template->getEmailType();
+        $id               = $template->getId();
+        $revision         = $template->getRevision();
+        $sentCount        = $template->getSentCount();
+        $readCount        = $template->getReadCount();
+        $variantSentCount = $template->getVariantSentCount();
+        $variantReadCount = $template->getVariantReadCount();
+        $isPublished      = $template->getIsPublished();
+        $dateAdded        = $template->getDateAdded();
+        $copy             = clone $template;
+        $copy->setPlainText($plainText);
+        $copy->setEmailType($emailType);
+        $copy->setRevision($revision);
+        $copy->setSentCount($sentCount);
+        $copy->setReadCount($readCount);
+        $copy->setVariantSentCount($variantSentCount);
+        $copy->setVariantReadCount($variantReadCount);
+        $copy->setIsPublished($isPublished);
+        if ($dateAdded instanceof \DateTimeInterface) {
+            $copy->setDateAdded(new \DateTime($dateAdded->format('Y-m-d H:i:s.u'), $dateAdded->getTimezone()));
+        }
+        if (null !== $id) {
+            $copy->setId($id);
+        }
+
+        return $copy;
     }
 
     /**
