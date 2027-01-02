@@ -714,7 +714,7 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             ->where("entity.{$entityColumnName} = :entityId")
             ->setParameter('entityId', $entityId, ParameterType::INTEGER);
 
-        if (!$this->hasContactForeignKey(MAUTIC_TABLE_PREFIX.$joinTable, $contactColumnName)) {
+        if (!$this->hasContactForeignKey($joinTable, $contactColumnName)) {
             $query->join('entity', MAUTIC_TABLE_PREFIX.'leads', 'l', "l.id = entity.{$contactColumnName}");
         }
 
@@ -722,11 +722,11 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
     }
 
     /**
-     * Checks if the database has a foreign key from a column to the ID of the contacts.
+     * Checks if the database has a foreign key from a column of a join table to the ID of the contacts.
      *
      * A key with more columns does not count, because it allows the ID of a deleted contact when another column of the row is NULL.
      */
-    private function hasContactForeignKey(string $tableName, string $columnName): bool
+    public function hasContactForeignKey(string $joinTable, string $contactColumnName): bool
     {
         return (bool) $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->select('1')
@@ -739,8 +739,8 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
             ->having('COUNT(*) = 1')
             ->andHaving('MAX(COLUMN_NAME) = :columnName')
             ->andHaving("MAX(REFERENCED_COLUMN_NAME) = 'id'")
-            ->setParameter('tableName', $tableName)
-            ->setParameter('columnName', $columnName)
+            ->setParameter('tableName', MAUTIC_TABLE_PREFIX.$joinTable)
+            ->setParameter('columnName', $contactColumnName)
             ->setParameter('contactsTableName', MAUTIC_TABLE_PREFIX.'leads')
             ->executeQuery()
             ->fetchOne();

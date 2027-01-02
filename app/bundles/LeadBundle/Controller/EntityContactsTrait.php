@@ -12,7 +12,7 @@ trait EntityContactsTrait
     /**
      * Without filters, the contacts are counted in the join table alone, and they are sorted by its contact column.
      * The database reads both from one index of that table, so a list of many contacts opens fast.
-     * Without a join table, the contacts are counted and sorted in the contacts table.
+     * Without a join table, or without a foreign key from its contact column, the contacts table is used too.
      *
      * @param string|int              $entityId
      * @param int                     $page
@@ -93,11 +93,13 @@ trait EntityContactsTrait
 
         $pageHelper = $pageHelperFactory->make("mautic.{$sessionVar}", $page);
 
+        /** @var LeadRepository $repo */
+        $repo = $this->getModel('lead')->getRepository();
+
         $contactColumnName = $contactColumnName ?: 'lead_id';
-        $defaultOrderBy    = $entityJoinTable ? 'entity.'.$contactColumnName : 'l.id';
 
         $filter     = ['string' => $search, 'force' => []];
-        $orderBy    = $orderBy ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderby', $defaultOrderBy);
+        $orderBy    = $orderBy ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderby') ?: $this->getDefaultContactOrder($repo, $entityJoinTable, $contactColumnName);
         $orderByDir = $orderByDir ?: $request->getSession()->get('mautic.'.$sessionVar.'.contact.orderbydir', 'DESC');
 
         $limit = $request->getSession()->get(
@@ -109,9 +111,6 @@ trait EntityContactsTrait
         if ($start < 0) {
             $start = 0;
         }
-
-        /** @var LeadRepository $repo */
-        $repo = $this->getModel('lead')->getRepository();
 
         $isFiltered    = $this->isContactListFiltered($search, $contactFilter, $additionalJoins, $dateFrom, $dateTo);
         $hasNoContacts = false;
@@ -204,6 +203,14 @@ trait EntityContactsTrait
                 ],
             ]
         );
+    }
+
+    /**
+     * A table of a plugin may have no foreign key and keep the contact IDs as text, which does not sort like a number.
+     */
+    private function getDefaultContactOrder(LeadRepository $contactRepository, ?string $joinTable, string $contactColumnName): string
+    {
+        return $joinTable && $contactRepository->hasContactForeignKey($joinTable, $contactColumnName) ? 'entity.'.$contactColumnName : 'l.id';
     }
 
     /**
