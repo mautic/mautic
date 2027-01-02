@@ -7,6 +7,7 @@ namespace Mautic\CampaignBundle\Command;
 use Doctrine\Common\Collections\ArrayCollection;
 use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\Event;
+use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Event\MaxAllowedRecordsReachedInSingleProcessEvent;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
 use Mautic\CampaignBundle\Executioner\EventExecutioner;
@@ -41,6 +42,13 @@ final class ResumeStuckCampaignCommand extends Command
 
     private const MAX_ALLOWED_RECORDS_EACH_PROCESS = 500;
 
+    /**
+     * A step that was due later than this stays locked, in case a run is in progress after all.
+     *
+     * It is no proof that the run was killed, as a run that is behind locks steps that were due long ago.
+     */
+    private const LOCKED_STEPS_DUE_BEFORE          = '-1 hour';
+
     public function __construct(
         private TranslatorInterface $translator,
         private EventModel $eventModel,
@@ -50,6 +58,7 @@ final class ResumeStuckCampaignCommand extends Command
         private ProcessSignalService $processSignalService,
         private EventDispatcherInterface $eventDispatcher,
         private CoreParametersHelper $coreParametersHelper,
+        private LeadEventLogRepository $leadEventLogRepository,
     ) {
         parent::__construct();
     }
@@ -66,6 +75,12 @@ final class ResumeStuckCampaignCommand extends Command
                 null,
                 InputOption::VALUE_NONE,
                 'Find next events without executing them.'
+            )
+            ->addOption(
+                '--unlock-scheduled',
+                null,
+                InputOption::VALUE_NONE,
+                $this->translator->trans('mautic.campaign.resume_stuck.unlock_scheduled')
             )
             ->addOption(
                 '--min-contact-id',
@@ -115,6 +130,10 @@ final class ResumeStuckCampaignCommand extends Command
                 $output->writeln('<error>Campaign with ID '.$campaignId.' is not published or is deleted.</error>');
 
                 return Command::FAILURE;
+            }
+
+            if ($input->getOption('unlock-scheduled')) {
+                $this->unlockStepsOfKilledRuns($campaignId, $batchLimit, $contactLimiter, $isDryRun, $output);
             }
 
             return $this->processEvents($campaignId, $batchLimit, $contactLimiter, $isDryRun, $output);
@@ -274,6 +293,35 @@ final class ResumeStuckCampaignCommand extends Command
         }
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Unlocks the scheduled steps that a killed run left locked, as mautic:campaigns:trigger skips a locked step forever.
+     *
+     * Such a step is executed again from its start. The killed run may have reached some of its contacts already.
+     */
+    private function unlockStepsOfKilledRuns(int $campaignId, int $batchLimit, ContactLimiter $contactLimiter, bool $isDryRun, OutputInterface $output): void
+    {
+        $dueBefore    = new \DateTime(self::LOCKED_STEPS_DUE_BEFORE, new \DateTimeZone('UTC'));
+        $minContactId = $contactLimiter->getMinContactId();
+        $maxContactId = $contactLimiter->getMaxContactId();
+
+        if ($isDryRun) {
+            $lockedCount = $this->leadEventLogRepository->countLockedScheduled($campaignId, $dueBefore, $minContactId, $maxContactId);
+            $output->writeln('<comment>'.$this->translator->trans('mautic.campaign.resume_stuck.locked_events', ['%count%' => $lockedCount]).'</comment>');
+
+            return;
+        }
+
+        $unlockedCount = 0;
+        $lastId        = 0;
+        while ([] !== $ids = $this->leadEventLogRepository->getLockedScheduledIds($campaignId, $dueBefore, $lastId, max(1, $batchLimit), $minContactId, $maxContactId)) {
+            $unlockedCount += $this->leadEventLogRepository->unlockScheduled($ids);
+            $lastId = max($ids);
+            $this->processSignalService->throwExceptionIfSignalIsCaught();
+        }
+
+        $output->writeln('<info>'.$this->translator->trans('mautic.campaign.resume_stuck.unlocked_events', ['%count%' => $unlockedCount]).'</info>');
     }
 
     /**

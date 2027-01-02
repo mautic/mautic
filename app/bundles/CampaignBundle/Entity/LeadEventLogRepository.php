@@ -5,6 +5,7 @@ namespace Mautic\CampaignBundle\Entity;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Cache\QueryCacheProfile;
+use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
 use Doctrine\DBAL\Types\Types;
 use Mautic\CampaignBundle\DTO\EventLogStatsDto;
 use Mautic\CampaignBundle\Executioner\ContactFinder\Limiter\ContactLimiter;
@@ -479,6 +480,96 @@ class LeadEventLogRepository extends CommonRepository
             ->setParameter('ids', $ids, ArrayParameterType::INTEGER);
 
         return new ArrayCollection($q->getQuery()->getResult());
+    }
+
+    /**
+     * Returns the next IDs after $lastId of the scheduled steps that a run locked and never finished, for example because
+     * the server stopped it.
+     *
+     * The steps of a run in progress look the same, so make sure that there is none before unlocking them.
+     *
+     * @return int[]
+     */
+    public function getLockedScheduledIds(int $campaignId, \DateTimeInterface $dueBefore, int $lastId, int $limit, ?int $minContactId = null, ?int $maxContactId = null): array
+    {
+        $ids = $this->createLockedScheduledQuery($campaignId, $dueBefore, $minContactId, $maxContactId)
+            ->select('log.id')
+            ->andWhere('log.id > :lastId')
+            ->setParameter('lastId', $lastId)
+            ->orderBy('log.id')
+            ->setMaxResults($limit)
+            ->executeQuery()
+            ->fetchFirstColumn();
+
+        return array_map(intval(...), $ids);
+    }
+
+    /**
+     * Counts the steps that getLockedScheduledIds() returns.
+     */
+    public function countLockedScheduled(int $campaignId, \DateTimeInterface $dueBefore, ?int $minContactId = null, ?int $maxContactId = null): int
+    {
+        return (int) $this->createLockedScheduledQuery($campaignId, $dueBefore, $minContactId, $maxContactId)
+            ->select('COUNT(log.id)')
+            ->executeQuery()
+            ->fetchOne();
+    }
+
+    /**
+     * A contact whose next step has a record already is not stuck. A decision does not count, as the contact makes it at any time.
+     */
+    private function createLockedScheduledQuery(int $campaignId, \DateTimeInterface $dueBefore, ?int $minContactId, ?int $maxContactId): DbalQueryBuilder
+    {
+        $query = $this->getEntityManager()->getConnection()->createQueryBuilder();
+        $query->from(MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'log')
+            ->innerJoin(
+                'log',
+                MAUTIC_TABLE_PREFIX.'campaign_leads',
+                'member',
+                'member.campaign_id = log.campaign_id AND member.lead_id = log.lead_id AND member.rotation = log.rotation'
+            )
+            ->where('log.campaign_id = :campaignId')
+            ->andWhere('log.is_scheduled = :isScheduled')
+            ->andWhere('log.version > :initialVersion')
+            ->andWhere('log.trigger_date <= :dueBefore')
+            ->andWhere('member.manually_removed = :isRemoved')
+            ->andWhere(sprintf(
+                'NOT EXISTS (SELECT 1 FROM %1$scampaign_events next_event INNER JOIN %1$scampaign_lead_event_log next_log ON next_log.event_id = next_event.id WHERE next_event.parent_id = log.event_id AND next_event.event_type != :decision AND next_log.lead_id = log.lead_id AND next_log.rotation = log.rotation)',
+                MAUTIC_TABLE_PREFIX
+            ))
+            ->setParameter('campaignId', $campaignId)
+            ->setParameter('isScheduled', true, Types::BOOLEAN)
+            ->setParameter('initialVersion', OptimisticLockInterface::INITIAL_VERSION)
+            ->setParameter('dueBefore', $dueBefore, Types::DATETIME_MUTABLE)
+            ->setParameter('isRemoved', false, Types::BOOLEAN)
+            ->setParameter('decision', Event::TYPE_DECISION);
+
+        if ($minContactId) {
+            $query->andWhere('log.lead_id >= :minContactId')->setParameter('minContactId', $minContactId);
+        }
+        if ($maxContactId) {
+            $query->andWhere('log.lead_id <= :maxContactId')->setParameter('maxContactId', $maxContactId);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Gives locked steps back, so that the next run executes them. A step that was finished meanwhile stays as it is.
+     *
+     * @param int[] $ids
+     */
+    public function unlockScheduled(array $ids): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->createQueryBuilder()
+            ->update($this->getTableName())
+            ->set('version', ':initialVersion')
+            ->where('id IN (:ids)')
+            ->andWhere('is_scheduled = :isScheduled')
+            ->setParameter('initialVersion', OptimisticLockInterface::INITIAL_VERSION)
+            ->setParameter('ids', $ids, ArrayParameterType::INTEGER)
+            ->setParameter('isScheduled', true, Types::BOOLEAN)
+            ->executeStatement();
     }
 
     /**
