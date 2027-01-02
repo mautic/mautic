@@ -9,8 +9,12 @@ use Mautic\EmailBundle\Entity\Stat;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\ListLead;
+use Mautic\LeadBundle\Event\SegmentDictionaryGenerationEvent;
+use Mautic\LeadBundle\LeadEvents;
+use Mautic\LeadBundle\Segment\Query\Filter\ForeignValueFilterQueryBuilder;
 use Mautic\PageBundle\Entity\Hit;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class NotEqualRelativeDateSegmentFunctionalTest extends MauticMysqlTestCase
 {
@@ -60,10 +64,35 @@ final class NotEqualRelativeDateSegmentFunctionalTest extends MauticMysqlTestCas
     }
 
     /**
+     * Checks that an empty date is in no week. Only a plugin can add a filter for a date that can be empty.
+     */
+    public function testEmptyDateIsNotInTheWeek(): void
+    {
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(
+            LeadEvents::SEGMENT_DICTIONARY_ON_GENERATE,
+            static function (SegmentDictionaryGenerationEvent $event): void {
+                $event->addTranslation('page_left_date', [
+                    'type'          => ForeignValueFilterQueryBuilder::getServiceId(),
+                    'foreign_table' => 'page_hits',
+                    'field'         => 'date_left',
+                ]);
+            }
+        );
+        $this->createContactWithActivity('Earlier and an empty date', ['-1 year', null]);
+        $this->createContactWithActivity('In the week and an empty date', ['monday this week +2 days 12:00', null]);
+        $this->createContactWithActivity('Only an empty date', [null]);
+
+        $segment = $this->createNotEqualSegment('page_left_date', 'this week');
+        $this->buildSegment($segment);
+
+        $this->assertSame(['Earlier and an empty date', 'Only an empty date'], $this->getMemberNames($segment));
+    }
+
+    /**
      * Creates a contact with one sent email and one page hit at each moment.
      *
-     * @param string   $name    the first name of the contact
-     * @param string[] $moments the moments in UTC
+     * @param string             $name    the first name of the contact
+     * @param array<string|null> $moments the moments in UTC, or null for one a year ago whose page hit has no date of leaving
      */
     private function createContactWithActivity(string $name, array $moments): void
     {
@@ -72,7 +101,7 @@ final class NotEqualRelativeDateSegmentFunctionalTest extends MauticMysqlTestCas
         $this->em->persist($contact);
 
         foreach ($moments as $moment) {
-            $date = new \DateTime($moment, new \DateTimeZone('UTC'));
+            $date = new \DateTime($moment ?? '-1 year', new \DateTimeZone('UTC'));
 
             $stat = new Stat();
             $stat->setLead($contact);
@@ -83,6 +112,7 @@ final class NotEqualRelativeDateSegmentFunctionalTest extends MauticMysqlTestCas
             $hit = new Hit();
             $hit->setLead($contact);
             $hit->setDateHit($date);
+            $hit->setDateLeft(null === $moment ? null : $date);
             $hit->setCode(200);
             $hit->setTrackingId('tracking-id');
             $this->em->persist($hit);
