@@ -11,6 +11,8 @@ use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
  * Reads a setting that holds a list. Unlike "json:resolve:", it decodes the JSON first and then puts the values of parameters
  * and environment variables in each text. So these values can hold any character, and two percent signs that have no
  * parameter's name between them stay as they are.
+ *
+ * A setting that is no JSON yet, for example because an environment variable holds the whole list, still uses "json:resolve:".
  */
 final readonly class JsonResolveProcessor implements EnvVarProcessorInterface
 {
@@ -24,9 +26,9 @@ final readonly class JsonResolveProcessor implements EnvVarProcessorInterface
      */
     public function getEnv(string $prefix, string $name, \Closure $getEnv): ?array
     {
-        $settings = $getEnv('json:'.$name);
+        $settings = json_decode((string) $getEnv($name), true);
 
-        return null === $settings ? null : $this->resolveList($settings, $getEnv);
+        return is_array($settings) ? $this->resolveList($settings, $getEnv) : $getEnv('json:resolve:'.$name);
     }
 
     public static function getProvidedTypes(): array
