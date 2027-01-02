@@ -86,11 +86,17 @@ final readonly class EmailSubscriber implements EventSubscriberInterface
                     $token->getObjectName()
                 );
 
-                $url  = $token->getBaseURL().'/'.$integrationObject['integration_object_id'];
+                if (null === $integrationObject) {
+                    $event->addToken($token->getToken(), $token->getDefaultValue());
+
+                    return;
+                }
+
+                $url  = $token->getBaseURL()."/{$integrationObject['integration_object_id']}";
                 $link = "<a href=\"{$url}\" >".$token->getLinkText().'</a>';
                 $event->addToken($token->getToken(), $link);
             } catch (EntityNotFoundException) {
-                return;
+                $event->addToken($token->getToken(), $token->getDefaultValue());
             }
         });
     }
