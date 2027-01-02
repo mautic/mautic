@@ -494,6 +494,29 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertFalse($rows[1]->isPublished());
     }
 
+    public function testEditRejectsSegmentsThatUseEachOther(): void
+    {
+        $editedSegment = $this->saveSegment('Edited segment', 'edited-segment');
+        $otherSegment  = $this->saveSegment('Other segment', 'other-segment', $this->createSegmentFilters($editedSegment));
+        $this->em->clear();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/segments/edit/'.$editedSegment->getId());
+        $form    = $crawler->selectButton('leadlist_buttons_apply')->form();
+        $values  = $form->getPhpValues();
+
+        $values['leadlist']['filters'] = $this->createSegmentFilters($otherSegment);
+        $this->client->request(Request::METHOD_POST, $form->getUri(), $values);
+
+        $this->assertResponseIsSuccessful();
+        $expectedErrorMessage = $this->translator->trans('mautic.core.segment.circular_dependency_exists', [], 'validators');
+        $this->assertStringContainsString($expectedErrorMessage, (string) $this->client->getResponse()->getContent());
+
+        $this->em->clear();
+        $savedSegment = $this->listRepo->find($editedSegment->getId());
+        $this->assertInstanceOf(LeadList::class, $savedSegment);
+        $this->assertSame($editedSegment->getFilters(), $savedSegment->getFilters());
+    }
+
     public function testDeleteUsedInCampaignSegment(): void
     {
         $list1  = $this->saveSegment('s1', 's1');
@@ -1099,6 +1122,23 @@ final class ListControllerFunctionalTest extends MauticMysqlTestCase
             'type'     => 'email',
             'operator' => '!empty',
             'display'  => '',
+        ]];
+    }
+
+    /**
+     * Returns filters that include the contacts of another segment.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function createSegmentFilters(LeadList $usedSegment): array
+    {
+        return [[
+            'glue'       => 'and',
+            'field'      => 'leadlist',
+            'object'     => 'lead',
+            'type'       => 'leadlist',
+            'operator'   => 'in',
+            'properties' => ['filter' => [$usedSegment->getId()]],
         ]];
     }
 }

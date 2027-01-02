@@ -2,21 +2,20 @@
 
 namespace Mautic\CoreBundle\Form\Validator\Constraints;
 
-use Mautic\LeadBundle\Model\ListModel;
+use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Segment\OperatorOptions;
-use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 
 /**
- * Throws an exception if the field alias is equal some segment filter keyword.
- * It would cause odd behavior with segment filters otherwise.
+ * Adds a violation if the filters of a segment use that same segment, directly or through other segments.
  */
 final class CircularDependencyValidator extends ConstraintValidator
 {
     public function __construct(
-        private readonly ListModel $model,
-        private readonly RequestStack $requestStack,
+        private readonly LeadListRepository $leadListRepository,
     ) {
     }
 
@@ -25,31 +24,21 @@ final class CircularDependencyValidator extends ConstraintValidator
      */
     public function validate($filters, Constraint $constraint): void
     {
-        $dependentSegmentIds = $this->flatten(array_map(fn ($id): array => $this->reduceToSegmentIds($this->model->getEntity($id)->getFilters()), $this->reduceToSegmentIds($filters)));
-
-        try {
-            $segmentId = $this->getSegmentIdFromRequest();
-            if (in_array($segmentId, $dependentSegmentIds)) {
-                $this->context->addViolation($constraint->message);
-            }
-        } catch (\UnexpectedValueException) {
-            // Segment ID is not in the request. May be new segment.
+        $segmentId = $this->getSegmentIdFromForm();
+        if (null !== $segmentId && $this->isSegmentUsed($segmentId, $filters)) {
+            $this->context->addViolation($constraint->message);
         }
     }
 
     /**
-     * @throws \UnexpectedValueException
+     * Returns null for a new segment. No other segment can use it yet, so it cannot be part of a circle.
      */
-    private function getSegmentIdFromRequest(): int
+    private function getSegmentIdFromForm(): ?int
     {
-        $request     = $this->requestStack->getCurrentRequest();
-        $routeParams = $request->request->all()['_route_params'] ?? [];
+        $form    = $this->context->getRoot();
+        $segment = $form instanceof FormInterface ? $form->getData() : null;
 
-        if (empty($routeParams['objectId'])) {
-            throw new \UnexpectedValueException('Segment ID is missing in the request');
-        }
-
-        return (int) $routeParams['objectId'];
+        return $segment instanceof LeadList ? $segment->getId() : null;
     }
 
     private function reduceToSegmentIds(array $filters): array
@@ -69,5 +58,29 @@ final class CircularDependencyValidator extends ConstraintValidator
     private function flatten(array $array): array
     {
         return array_unique(array_reduce($array, array_merge(...), []));
+    }
+
+    /**
+     * Checks whether the filters use the segment, directly or through other segments. The filters can still name a deleted segment, which uses nothing.
+     *
+     * @param array<int, array<string, mixed>> $filters
+     */
+    private function isSegmentUsed(int $segmentId, array $filters): bool
+    {
+        $visitedSegmentIds = [];
+        $segmentIdsToRead  = $this->reduceToSegmentIds($filters);
+
+        while ([] !== $segmentIdsToRead) {
+            if (in_array($segmentId, $segmentIdsToRead)) {
+                return true;
+            }
+
+            $visitedSegmentIds += array_fill_keys($segmentIdsToRead, true);
+            $usedSegments     = $this->leadListRepository->findBy(['id' => $segmentIdsToRead, 'deleted' => null]);
+            $usedFilters      = array_merge(...array_map(fn (LeadList $usedSegment): array => $usedSegment->getFilters(), $usedSegments));
+            $segmentIdsToRead = array_filter($this->reduceToSegmentIds($usedFilters), fn (int|string $usedSegmentId): bool => !isset($visitedSegmentIds[$usedSegmentId]));
+        }
+
+        return false;
     }
 }
