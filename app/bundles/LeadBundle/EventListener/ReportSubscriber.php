@@ -273,7 +273,7 @@ final class ReportSubscriber implements EventSubscriberInterface
             case self::CONTEXT_CONTACT_ATTRIBUTION_MULTI:
             case self::CONTEXT_CONTACT_ATTRIBUTION_FIRST:
             case self::CONTEXT_CONTACT_ATTRIBUTION_LAST:
-                $localDateTriggered = 'CONVERT_TZ(log.date_triggered,\'UTC\',\''.date_default_timezone_get().'\')';
+                $localDateTriggered = fn (string $logAlias): string => "CONVERT_TZ({$logAlias}.date_triggered,'UTC','".date_default_timezone_get()."')";
                 $event->applyDateFilters($qb, 'attribution_date', 'l', true);
                 $qb->from(MAUTIC_TABLE_PREFIX.'leads', 'l')
                     ->join('l', MAUTIC_TABLE_PREFIX.'campaign_lead_event_log', 'log', 'l.id = log.lead_id')
@@ -286,7 +286,7 @@ final class ReportSubscriber implements EventSubscriberInterface
                             $qb->expr()->eq('log.is_scheduled', 0),
                             $qb->expr()->isNotNull('l.attribution'),
                             $qb->expr()->neq('l.attribution', 0),
-                            $qb->expr()->lte("DATE({$localDateTriggered})", 'DATE(l.attribution_date)')
+                            $qb->expr()->lte("DATE({$localDateTriggered('log')})", 'DATE(l.attribution_date)')
                         )
                     );
 
@@ -311,9 +311,12 @@ final class ReportSubscriber implements EventSubscriberInterface
 
                 $alias = str_replace('contact.attribution.', '', $context);
 
+                // Must use the same conditions as the main query to count or pick from the same decisions
                 $expr = $subQ->expr()->and(
                     $subQ->expr()->eq("{$alias}e.event_type", $subQ->expr()->literal('decision')),
-                    $subQ->expr()->eq("{$alias}log.lead_id", 'log.lead_id')
+                    $subQ->expr()->eq("{$alias}log.is_scheduled", 0),
+                    $subQ->expr()->eq("{$alias}log.lead_id", 'log.lead_id'),
+                    $subQ->expr()->lte("DATE({$localDateTriggered("{$alias}log")})", 'DATE(l.attribution_date)')
                 );
 
                 $subsetFilters = ['log.campaign_id', 'c.name', 'channel', 'channel_action', 'e.name'];
@@ -925,6 +928,8 @@ final class ReportSubscriber implements EventSubscriberInterface
 
                     if (isset($row['activity_count']) && isset($row['attribution'])) {
                         $row['attribution'] = round($row['attribution'] / $row['activity_count'], 2);
+                        // Only needed for the division, it is not a column of the report
+                        unset($row['activity_count']);
                     }
 
                     if (isset($row['attribution'])) {
