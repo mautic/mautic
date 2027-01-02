@@ -7,23 +7,20 @@ use GuzzleHttp\Psr7\Query;
 final class UrlHelper
 {
     /**
-     * Append query string to URL.
+     * Appends a query string to a URL, before its anchor. The query that the URL already has stays as it is.
      */
     public static function appendQueryToUrl(string $url, string $appendQueryString): string
     {
-        $query     = parse_url($url, PHP_URL_QUERY);
-
-        if ($query) {
-            $appendQueryString = '&'.$appendQueryString;
-        } else {
-            $appendQueryString = '?'.$appendQueryString;
+        $anchorParts = explode('#', $url, 2);
+        $queryParts  = explode('?', $anchorParts[0], 2);
+        $separator   = '&';
+        if (!isset($queryParts[1])) {
+            $separator = '?';
+        } elseif ('' === $queryParts[1] || str_ends_with($queryParts[1], '&')) {
+            $separator = '';
         }
 
-        $anchorParts = explode('#', $url);
-        // join url without anchor + $appendQueryString
-        $url = $anchorParts[0].$appendQueryString;
-        // prevent & or ? twice
-        $url = str_replace(['&&', '??'], ['&', '?'], $url);
+        $url = $anchorParts[0].$separator.ltrim($appendQueryString, '?&');
 
         // anchor
         if (isset($anchorParts[1])) {

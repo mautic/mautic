@@ -460,6 +460,8 @@ final class PublicController extends AbstractFormController
     }
 
     /**
+     * A link to an asset gets the clickthrough value also when it is broken, so the download isn't tracked either.
+     *
      * @throws \Exception
      */
     public function redirectAction(
@@ -507,35 +509,25 @@ final class PublicController extends AbstractFormController
         // simulated clicks from 3rd party services such as URL shorteners out, or carries a privacy signal.
         // With link click tracking off, every click is handled as untracked.
         // The visitor is only looked up when the click is tracked, since the lookup stores their IP address.
-        $isRequestTrackable = $ipLookupHelper->isRequestTrackable();
-        $isClickTrackable   = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
+        $isRequestTrackable   = $ipLookupHelper->isRequestTrackable();
+        $isClickTrackable     = $isRequestTrackable && $this->coreParametersHelper->get('track_link_clicks', true);
+        [$clickthrough, $clickthroughError] = $this->decodeClickthrough($ct);
+        $isClickthroughBroken               = $isClickTrackable && null !== $clickthroughError;
+
+        if ($isClickthroughBroken) {
+            $logger->warning('Invalid clickthrough value: '.$clickthroughError, ['redirectId' => $redirectId]);
+            $isClickTrackable = false;
+        }
 
         $isHitTrackable = false;
         if (null !== $ct && '' !== $ct) {
             if ($isClickTrackable) {
                 // Search replace lead fields in the URL
-                try {
-                    $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $ct]);
-                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
-                } catch (InvalidDecodedStringException $e) {
-                    // Invalid ct value so we must unset it
-                    // and process the request without it
-
-                    $logger->warning(sprintf('Invalid clickthrough value: %s', $ct), ['exception' => $e]);
-
-                    $request->request->remove('ct');
-                    $request->query->remove('ct');
-                    $lead           = $contactRequestHelper->getContactFromQuery();
-                    $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
-                }
+                $lead           = $contactRequestHelper->getContactFromQuery(['ct' => $clickthrough]);
+                $isHitTrackable = $pageModel->hitPage($redirect, $request, 200, $lead);
 
                 if ($lead) {
-                    try {
-                        $emailId = (int) (ClickthroughHelper::decodeArrayFromUrl($ct)['email'] ?? null);
-                    } catch (InvalidDecodedStringException) {
-                        $emailId = null;
-                    }
-
+                    $emailId  = (int) ($clickthrough['email'] ?? null);
                     $urlEvent = new UrlTokenReplaceEvent($url, $lead, $emailId ?: null);
                     $this->dispatcher->dispatch($urlEvent);
                     $url = $urlEvent->getContent();
@@ -546,18 +538,13 @@ final class PublicController extends AbstractFormController
             }
 
             if (str_contains($url, $this->generateUrl('mautic_asset_download'))) {
-                if (str_contains($url, '?')) {
-                    $url .= '&ct='.$ct;
-                } else {
-                    $url .= '?ct='.$ct;
-                }
+                $url = UrlHelper::appendQueryToUrl($url, http_build_query(['ct' => $ct]));
             }
         }
 
         // A click from a message is still counted, with nothing that links it to the visitor. A clickthrough
         // that doesn't decode counts as no clickthrough.
-        $clickthrough = $isClickTrackable ? [] : $this->decodeClickthrough($ct);
-        if ([] !== $clickthrough) {
+        if (!$isClickTrackable && [] !== $clickthrough) {
             try {
                 $pageModel->countUntrackedClick($redirect, $clickthrough);
             } catch (DBALException $e) {
@@ -574,7 +561,11 @@ final class PublicController extends AbstractFormController
 
         // The cookie tells the page or asset the link leads to whether this visitor is tracked. With link click
         // tracking off the click isn't recorded, but the visitor still may be, so it follows the request and not the setting.
-        $isTrackingBlocked = $isClickTrackable ? !$isHitTrackable : !$isRequestTrackable;
+        $isTrackingBlocked = match (true) {
+            $isClickTrackable     => !$isHitTrackable,
+            $isClickthroughBroken => (bool) $request->cookies->get('Blocked-Tracking'),
+            default               => !$isRequestTrackable,
+        };
 
         $response =  $this->redirect($url);
         $response->headers->setCookie(new Cookie('Blocked-Tracking', (string) $isTrackingBlocked, strtotime('now + 15 seconds')));
@@ -583,19 +574,27 @@ final class PublicController extends AbstractFormController
     }
 
     /**
-     * @return array<string, mixed>
+     * Returns the decoded value and, when a value was sent that gives nothing, the reason. The value and the message of the exception stay out of the reason, because they can hold the IDs of a contact and a message.
+     *
+     * @return array{array<string, mixed>, ?string}
      */
     private function decodeClickthrough(mixed $ct): array
     {
-        if (!is_string($ct) || '' === $ct) {
-            return [];
+        if (null === $ct || '' === $ct) {
+            return [[], null];
+        }
+
+        if (!is_string($ct)) {
+            return [[], 'it is a list'];
         }
 
         try {
-            return ClickthroughHelper::decodeArrayFromUrl($ct);
+            $clickthrough = ClickthroughHelper::decodeArrayFromUrl($ct);
         } catch (InvalidDecodedStringException) {
-            return [];
+            return [[], 'it is not a serialized array'];
         }
+
+        return [$clickthrough, [] === $clickthrough ? 'it is empty' : null];
     }
 
     /**

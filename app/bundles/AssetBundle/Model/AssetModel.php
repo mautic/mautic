@@ -104,6 +104,8 @@ class AssetModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * A clickthrough value that gives nothing, such as one cut by mail software, comes from a message, but nobody can tell who the visitor is. That download is handled as untracked, so it doesn't create a contact.
+     *
      * @param array $systemEntry
      *
      * @throws \Doctrine\ORM\ORMException
@@ -137,9 +139,17 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         // Denied (401) or missing (404) files weren't downloaded, so they don't count as downloads
         $countsAsDownload = $code < Response::HTTP_BAD_REQUEST;
 
+        $ct                   = empty($systemEntry) ? $request->query->all()['ct'] ?? $request->request->all()['ct'] ?? '' : '';
+        $clickthrough         = is_string($ct) ? $this->decodeArrayFromUrl($ct) : [];
+        $isClickthroughBroken = '' !== $ct && [] === $clickthrough;
+
+        if ($isClickthroughBroken) {
+            $this->logger->warning('Invalid clickthrough value: the download is not linked to a contact', ['assetId' => $asset->getId()]);
+        }
+
         // The asset tracks downloads and the request is trackable (includes IP, bot, privacy signal, and prefetch checks).
         // The asset goes first, since the trackability check looks up and stores the visitor's IP address.
-        if (!$asset->getTrackDownloads() || !$this->ipLookupHelper->isRequestTrackable()) {
+        if (!$asset->getTrackDownloads() || $isClickthroughBroken || !$this->ipLookupHelper->isRequestTrackable()) {
             // Still counted, but with nothing that links it to the visitor. Without an identifier it can't count as unique.
             // Bots, excluded IP addresses and prefetches aren't counted, privacy signals are.
             if ($countsAsDownload && empty($systemEntry) && $this->ipLookupHelper->isRequestCountable()) {
@@ -154,10 +164,7 @@ class AssetModel extends FormModel implements GlobalSearchInterface
         // Download triggered by lead
         if (empty($systemEntry)) {
             // check for any clickthrough info
-            $clickthrough = $request->get('ct', false);
             if (!empty($clickthrough)) {
-                $clickthrough = $this->decodeArrayFromUrl($clickthrough);
-
                 if (!empty($clickthrough['lead'])) {
                     $lead = $this->leadModel->getEntity($clickthrough['lead']);
                     if (null !== $lead) {

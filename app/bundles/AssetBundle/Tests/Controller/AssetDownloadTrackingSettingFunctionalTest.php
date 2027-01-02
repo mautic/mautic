@@ -12,6 +12,9 @@ use Mautic\CoreBundle\Helper\ClickthroughHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadDevice;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -55,6 +58,25 @@ final class AssetDownloadTrackingSettingFunctionalTest extends MauticMysqlTestCa
         $this->assertSame([], $this->getDownloadContactIds($asset));
         $this->assertNoTrackingCookieSet();
         $this->assertNotInstanceOf(IpAddress::class, $this->em->getRepository(IpAddress::class)->findOneBy(['ipAddress' => self::VISITOR_IP]), 'the visitor\'s IP address is not stored');
+    }
+
+    public function testDownloadWithABrokenClickthroughIsCountedAndLogged(): void
+    {
+        $asset = $this->createAsset();
+        $this->logoutUser();
+        $logger = self::getContainer()->get(LoggerInterface::class);
+        $this->assertInstanceOf(Logger::class, $logger);
+        $logHandler = new TestHandler();
+        $logger->pushHandler($logHandler);
+
+        $this->download($asset, ['ct' => 'not-a-clickthrough'], ['REMOTE_ADDR' => self::VISITOR_IP]);
+
+        $this->assertCounts($asset, 1, 0);
+        $this->assertSame([], $this->getDownloadContactIds($asset));
+        $this->assertTrue($logHandler->hasWarning([
+            'message' => 'Invalid clickthrough value: the download is not linked to a contact',
+            'context' => ['assetId' => $asset->getId()],
+        ]), 'the value stays out of the log, because it can contain the IDs of a contact and a message');
     }
 
     public function testDownloadFromTrackedVisitorIsRecordedOnTheirContact(): void

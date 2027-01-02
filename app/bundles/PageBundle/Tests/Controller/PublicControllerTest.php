@@ -263,17 +263,8 @@ final class PublicControllerTest extends TestCase
             ->method('isRequestTrackable')
             ->willReturn(true);
 
-        $getContactFromRequestCallback = function ($queryFields) use ($clickTrough): null {
-            if (empty($queryFields)) {
-                return null;
-            }
-
-            throw new InvalidDecodedStringException($clickTrough);
-        };
-
-        $this->contactRequestHelper->expects($this->exactly(2))
-            ->method('getContactFromQuery')
-            ->willReturnCallback($getContactFromRequestCallback);
+        $this->contactRequestHelper->expects($this->never())->method('getContactFromQuery');
+        $this->pageModel->expects($this->never())->method('hitPage');
 
         $this->router->expects($this->once())
             ->method('generate')
@@ -287,6 +278,12 @@ final class PublicControllerTest extends TestCase
             ]);
 
         $this->request->query->set('ct', $clickTrough);
+
+        // The value can hold the IDs of a contact and a message, so only the reason is logged
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())
+            ->method('warning')
+            ->with('Invalid clickthrough value: it is not a serialized array', ['redirectId' => $redirectId]);
 
         $controller = new PublicController(
             $this->createStub(ManagerRegistry::class),
@@ -305,7 +302,7 @@ final class PublicControllerTest extends TestCase
             $this->request,
             $this->contactRequestHelper,
             $this->ipLookupHelper,
-            $this->logger,
+            $logger,
             $this->redirectModel,
             $this->pageModel,
             $redirectId
@@ -338,17 +335,8 @@ final class PublicControllerTest extends TestCase
             ->method('isRequestTrackable')
             ->willReturn(true);
 
-        $getContactFromRequestCallback = function ($queryFields) use ($clickThrough): null {
-            if (empty($queryFields)) {
-                return null;
-            }
-
-            throw new InvalidDecodedStringException($clickThrough);
-        };
-
-        $this->contactRequestHelper->expects($this->exactly(2))
-            ->method('getContactFromQuery')
-            ->willReturnCallback($getContactFromRequestCallback);
+        $this->contactRequestHelper->expects($this->never())->method('getContactFromQuery');
+        $this->pageModel->expects($this->never())->method('hitPage');
 
         $this->router->expects($this->once())
             ->method('generate')
