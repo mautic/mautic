@@ -19,6 +19,21 @@ final class TrackableModelFunctionalTest extends MauticMysqlTestCase
         $this->trackableModel = self::getContainer()->get(TrackableModel::class);
     }
 
+    public function testEachLinkGetsOneRowWhenTheContentIsParsedAgain(): void
+    {
+        $content = '<a href="https://example.com/page?a=1&amp;b=2">Page</a><a href="https://example.com/PAGE?a=1&amp;b=2">Other page</a><a href="{product_url}">Product</a>';
+        $tokens  = ['{product_url}' => 'https://example.com/product '];
+
+        $this->trackableModel->parseContentForTrackables($content, $tokens, 'email', 1);
+        $this->trackableModel->parseContentForTrackables($content, $tokens, 'email', 1);
+        $this->trackableModel->getTrackableByUrl(' https://example.com/product ', 'email', 1);
+
+        $this->assertEqualsCanonicalizing(
+            ['https://example.com/page?a=1&b=2', 'https://example.com/PAGE?a=1&b=2', 'https://example.com/product'],
+            array_column($this->trackableModel->getTrackableList('email', 1), 'url')
+        );
+    }
+
     /**
      * @param string[] $expectedTrackedUrls
      * @param string[] $expectedUntrackedHtml
