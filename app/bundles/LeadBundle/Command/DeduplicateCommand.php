@@ -15,6 +15,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Stopwatch\Stopwatch;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsCommand(
     name: DeduplicateCommand::NAME,
@@ -32,6 +33,7 @@ final class DeduplicateCommand extends Command
     public function __construct(
         private readonly ContactDeduper $contactDeduper,
         private readonly ParameterBagInterface $params,
+        private readonly TranslatorInterface $translator,
     ) {
         parent::__construct();
     }
@@ -73,9 +75,9 @@ final class DeduplicateCommand extends Command
         $stopwatch       = new Stopwatch();
 
         if (!$duplicateCount) {
-            $output->writeln('<error>No contacts to deduplicate.</error>');
+            $output->writeln("<info>{$this->translator->trans('mautic.lead.command.deduplicate.no_duplicates')}</info>");
 
-            return Command::FAILURE;
+            return Command::SUCCESS;
         }
 
         $stopwatch->start('deduplicate');
@@ -132,11 +134,14 @@ final class DeduplicateCommand extends Command
         $output->writeln('');
         $output->writeln('All processes have finished. The output of each process is below.');
 
+        $failedCount = 0;
+
         foreach ($processQueue->getProcessed() as $process) {
             $output->writeln("<comment>{$process->getCommandLine()}</comment>");
             if (0 === $process->getExitCode()) {
                 $output->writeln("<info>{$process->getOutput()}</info>");
             } else {
+                ++$failedCount;
                 $output->writeln("<error>{$process->getErrorOutput()}</error>");
             }
         }
@@ -146,6 +151,16 @@ final class DeduplicateCommand extends Command
         $event = $stopwatch->stop('deduplicate');
         $output->writeln('');
         $output->writeln("Duration: {$event->getDuration()} ms, Memory: {$event->getMemory()} bytes");
+
+        if ($failedCount > 0) {
+            $failureSummary = $this->translator->trans('mautic.lead.command.deduplicate.processes_failed', [
+                '%failed%'    => $failedCount,
+                '%processes%' => $processQueue->getProcessedCount(),
+            ]);
+            $output->writeln("<error>{$failureSummary}</error>");
+
+            return Command::FAILURE;
+        }
 
         return Command::SUCCESS;
     }

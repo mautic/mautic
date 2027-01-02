@@ -10,6 +10,7 @@ use Mautic\LeadBundle\Command\DeduplicateCommand;
 use Mautic\LeadBundle\Deduplicate\ContactDeduper;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
+use Symfony\Component\Console\Command\Command;
 
 final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 {
@@ -49,7 +50,19 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 
         $output = $this->testSymfonyCommand(DeduplicateCommand::NAME);
 
+        $this->assertSame(Command::SUCCESS, $output->getStatusCode(), $output->getDisplay());
         $this->assertSame(3, $contactRepository->count([]), $output->getDisplay());
+    }
+
+    public function testDeduplicateCommandSucceedsWithoutDuplicates(): void
+    {
+        $this->saveContact('john@doe.email');
+        $this->em->flush();
+
+        $output = $this->testSymfonyCommand(DeduplicateCommand::NAME);
+
+        $this->assertSame(Command::SUCCESS, $output->getStatusCode());
+        $this->assertStringContainsString('No contacts to deduplicate.', $output->getDisplay());
     }
 
     public function testDeduplicateCommandWithAnotherUniqueFieldAndAnd(): void
@@ -81,6 +94,7 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 
         $output = $this->testSymfonyCommand(DeduplicateCommand::NAME);
 
+        $this->assertSame(Command::SUCCESS, $output->getStatusCode(), $output->getDisplay());
         $this->assertSame(5, $contactRepository->count([]), $output->getDisplay());
     }
 
@@ -113,7 +127,40 @@ final class DeduplicateCommandFunctionalTest extends MauticMysqlTestCase
 
         $output = $this->testSymfonyCommand(DeduplicateCommand::NAME);
 
+        $this->assertSame(Command::SUCCESS, $output->getStatusCode(), $output->getDisplay());
         $this->assertSame(3, $contactRepository->count([]), $output->getDisplay());
+    }
+
+    /**
+     * A row that points to a contact makes the database reject the delete of this contact, so its merge fails.
+     */
+    public function testDeduplicateCommandFailsWhenOneOfItsProcessesFails(): void
+    {
+        $contactRepository = $this->em->getRepository(Lead::class);
+        $blockedContacts   = [$this->saveContact('john@doe.email'), $this->saveContact('john@doe.email')];
+        $this->saveContact('anna@munic.email');
+        $this->saveContact('anna@munic.email');
+        $this->em->flush();
+
+        $contactTable   = $this->em->getClassMetadata(Lead::class)->getTableName();
+        $referenceTable = $contactTable.'_reference';
+
+        $this->connection->executeStatement("CREATE TABLE {$referenceTable} (lead_id BIGINT UNSIGNED NOT NULL, FOREIGN KEY (lead_id) REFERENCES {$contactTable} (id)) ENGINE=InnoDB");
+
+        try {
+            foreach ($blockedContacts as $contact) {
+                $this->connection->insert($referenceTable, ['lead_id' => $contact->getId()]);
+            }
+
+            $output = $this->testSymfonyCommand(DeduplicateCommand::NAME, ['--batch' => 1]);
+
+            $this->assertSame(2, $contactRepository->count(['email' => 'john@doe.email']), $output->getDisplay());
+            $this->assertSame(1, $contactRepository->count(['email' => 'anna@munic.email']), $output->getDisplay());
+            $this->assertSame(Command::FAILURE, $output->getStatusCode());
+            $this->assertStringContainsString('1 of 2 processes failed.', $output->getDisplay());
+        } finally {
+            $this->connection->executeStatement("DROP TABLE {$referenceTable}");
+        }
     }
 
     private function saveContact(string $email, ?string $phone = null): Lead
