@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\DependencyInjection\EnvVarProcessor;
+use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBag;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 
@@ -21,7 +22,7 @@ final class JsonResolveProcessorTest extends TestCase
     #[DataProvider('provideSettings')]
     public function testEachTextIsResolved(array $settings, array $expectedSettings): void
     {
-        $this->assertSame($expectedSettings, $this->readSettings($settings));
+        $this->assertSame($expectedSettings, $this->readSettings(json_encode($settings, JSON_THROW_ON_ERROR)));
     }
 
     /**
@@ -47,26 +48,51 @@ final class JsonResolveProcessorTest extends TestCase
 
     public function testNullStaysNull(): void
     {
-        $this->assertNull($this->readSettings(null));
+        $this->assertNull($this->readSettings('null'));
+    }
+
+    #[DataProvider('provideTextsWithListsFromTheEnvironment')]
+    public function testEnvironmentVariableCanHoldTheWholeListOrAPartOfIt(string $settings): void
+    {
+        $this->assertSame(['one', 'two'], $this->readSettings($settings));
+    }
+
+    /**
+     * @return iterable<string, string[]>
+     */
+    public static function provideTextsWithListsFromTheEnvironment(): iterable
+    {
+        yield 'whole list' => ['%env(LIST)%'];
+        yield 'part of the list' => ['["one", %env(LAST_ITEM)%]'];
+    }
+
+    public function testTextThatIsNoJsonIsRejected(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Invalid JSON in env var');
+
+        $this->readSettings('one, two');
     }
 
     /**
      * Reads the settings from an environment variable, like the container does.
      *
-     * @param array<mixed>|null $settings
-     *
      * @return array<mixed>|null
      */
-    private function readSettings(?array $settings): ?array
+    private function readSettings(string $settings): ?array
     {
         $container            = new Container(new ParameterBag(['kernel.environment' => 'test', 'double_quote' => 'a"b', 'backslash' => 'a\b', 'list' => []]));
         $symfonyProcessor     = new EnvVarProcessor($container);
-        $environmentVariables = ['SETTINGS' => json_encode($settings, JSON_THROW_ON_ERROR), 'PASSWORD' => 'a"b\c'];
+        $environmentVariables = ['SETTINGS' => $settings, 'PASSWORD' => 'a"b\c', 'LIST' => '["one", "two"]', 'LAST_ITEM' => '"two"'];
 
-        $getEnv = static fn (string $name): mixed => match ($name) {
-            'json:SETTINGS'   => $symfonyProcessor->getEnv('json', 'SETTINGS', static fn (string $name): string => $environmentVariables[$name]),
-            'strrev:PASSWORD' => strrev($environmentVariables['PASSWORD']),
-            default           => $environmentVariables[$name],
+        $getEnv = static function (string $name) use (&$getEnv, $symfonyProcessor, $environmentVariables): mixed {
+            if (isset($environmentVariables[$name])) {
+                return $environmentVariables[$name];
+            }
+
+            [$prefix, $nameWithoutPrefix] = explode(':', $name, 2);
+
+            return 'strrev' === $prefix ? strrev($getEnv($nameWithoutPrefix)) : $symfonyProcessor->getEnv($prefix, $nameWithoutPrefix, $getEnv);
         };
 
         return (new JsonResolveProcessor(new ContainerBag($container)))->getEnv('jsonResolve', 'SETTINGS', $getEnv);
