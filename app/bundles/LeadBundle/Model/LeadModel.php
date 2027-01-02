@@ -490,13 +490,12 @@ class LeadModel extends FormModel
             }
         }
 
-        $updatedFields   = $entity->getUpdatedFields();
-        $changeLogEntity = null;
+        $updatedFields = $entity->getUpdatedFields();
         if (isset($updatedFields['company'])) {
             $companyFieldMatches['company']            = $updatedFields['company'];
             [$company, $leadAdded, $companyEntity]     = IdentifyCompanyHelper::identifyLeadsCompany($companyFieldMatches, $entity, $this->companyModel);
             if ($leadAdded) {
-                $changeLogEntity = $entity->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
+                $entity->addCompanyChangeLogEntry('form', 'Identify Company', 'Lead added to the company, '.$company['companyname'], $company['id']);
             }
         }
 
@@ -516,10 +515,6 @@ class LeadModel extends FormModel
             $this->setPrimaryCompany($companyEntity->getId(), $entity->getId());
         } elseif (array_key_exists('company', $updatedFields) && empty($updatedFields['company'])) {
             $this->companyModel->getCompanyLeadRepository()->removeContactPrimaryCompany($entity->getId());
-        }
-
-        if (null !== $changeLogEntity) {
-            $this->em->detach($changeLogEntity);
         }
     }
 

@@ -13,6 +13,9 @@ use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\DataObject\LeadManipulator;
+use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyChangeLog;
+use Mautic\LeadBundle\Entity\CompanyLead;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
 use Mautic\LeadBundle\Entity\LeadRepository;
@@ -1171,6 +1174,38 @@ final class CampaignSubscriberFunctionalTest extends MauticMysqlTestCase
         $this->assertInstanceOf(LeadManipulator::class, $leadManipulator);
         $this->assertSame('campaign', $leadManipulator->getBundleName());
         $this->assertSame('trigger-action', $leadManipulator->getObjectName());
+    }
+
+    /**
+     * The points are given with a second save of the contact in the same run.
+     */
+    public function testUpdateCompanyBeforePointsAddsOneCompanyHistoryEntry(): void
+    {
+        $company = new Company();
+        $company->setName('Old Corp');
+        $this->em->persist($company);
+
+        $contact        = $this->createContact('history@email.com');
+        $contactCompany = new CompanyLead();
+        $contactCompany->setCompany($company);
+        $contactCompany->setLead($contact);
+        $contactCompany->setDateAdded(new \DateTime());
+        $contactCompany->setPrimary(true);
+        $this->em->persist($contactCompany);
+
+        $campaign = $this->createCampaign();
+        $this->addContactToCampaign($campaign, $contact);
+        $updateCompany = $this->createEvent($campaign, 'Update company', 'lead.updatecompany', 'action', ['companyname' => 'New Corp']);
+        $givePoints    = $this->createEvent($campaign, 'Give points', 'lead.changepoints', 'action', ['points' => 5]);
+        $givePoints->setParent($updateCompany);
+        $this->em->persist($givePoints);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->testSymfonyCommand('mautic:campaigns:trigger', ['--campaign-id' => $campaign->getId()]);
+
+        $this->assertSame(5, $this->contactRepository->getEntity($contact->getId())->getPoints());
+        $this->assertSame(1, $this->em->getRepository(CompanyChangeLog::class)->count(['lead' => $contact->getId()]));
     }
 
     private function addContactToCampaign(Campaign $campaign, Lead $lead): void

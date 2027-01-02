@@ -10,6 +10,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\Mapping\MappingException;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyChangeLog;
 use Mautic\LeadBundle\Entity\CompanyLead;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
@@ -73,6 +74,25 @@ final class LeadModelFunctionalTest extends MauticMysqlTestCase
         /** @var LeadModel $model */
         $model = self::getContainer()->get(LeadModel::class);
         $model->saveEntity($lead);
+    }
+
+    /**
+     * The entry leaves the memory together with its contact, so a long process does not collect the entries.
+     */
+    public function testSecondSaveOfAContactAddsNoCompanyHistoryEntry(): void
+    {
+        $leadModel = self::getContainer()->get(LeadModel::class);
+        $contact   = new Lead();
+        $leadModel->setFieldValues($contact, ['email' => 'history@test.com', 'company' => 'History Corp'], false, true, true);
+        $leadModel->saveEntity($contact);
+
+        $contact->adjustPoints(10);
+        $leadModel->saveEntity($contact);
+
+        $this->assertSame(1, $this->em->getRepository(CompanyChangeLog::class)->count(['lead' => $contact->getId()]));
+
+        $this->em->detach($contact);
+        $this->assertSame([], $this->em->getUnitOfWork()->getIdentityMap()[CompanyChangeLog::class] ?? []);
     }
 
     public function testMultipleAssignedCompany(): void

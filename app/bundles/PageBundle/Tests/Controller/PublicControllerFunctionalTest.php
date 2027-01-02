@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Mautic\PageBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\LeadBundle\Entity\CompanyChangeLog;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\Tag;
 use Mautic\PageBundle\Entity\Page;
+use Mautic\PointBundle\Entity\Point;
 use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,6 +22,37 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->client->request('GET', '/mtracking.gif?url=http%3A%2F%2Fmautic.org');
 
         $this->assertResponseStatusCodeSame(200);
+    }
+
+    /**
+     * The points are given with a second save of the contact in the same request.
+     */
+    public function testVisitWithACompanyAndPointsAddsOneCompanyHistoryEntry(): void
+    {
+        $point = new Point();
+        $point->setName('Visit');
+        $point->setType('url.hit');
+        $point->setDelta(5);
+        $point->setIsPublished(true);
+        $point->setProperties([
+            'page_url'          => 'https://example.com*',
+            'page_hits'         => null,
+            'first_time'        => false,
+            'accumulative_time' => null,
+            'returns_within'    => null,
+            'returns_after'     => null,
+        ]);
+        $this->em->persist($point);
+        $this->em->flush();
+        $this->logoutUser();
+
+        $this->client->request(Request::METHOD_POST, '/mtc/event', ['page_url' => 'https://example.com/?companyname=History+Corp']);
+        $this->assertResponseIsSuccessful();
+        $contactId = json_decode($this->client->getResponse()->getContent(), true)['id'];
+
+        $this->em->clear();
+        $this->assertSame(5, $this->em->find(Lead::class, $contactId)->getPoints());
+        $this->assertSame(1, $this->em->getRepository(CompanyChangeLog::class)->count(['lead' => $contactId]));
     }
 
     #[DataProvider('xssPayloadsProvider')]
