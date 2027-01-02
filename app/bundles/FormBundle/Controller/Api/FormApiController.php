@@ -289,6 +289,14 @@ final class FormApiController extends CommonApiController
                     $requestActionIds[] = $actionParams['id'];
                 }
 
+                if ('PATCH' === $method) {
+                    $actionParams += ['type' => $actionEntity?->getType()];
+                }
+
+                if ($error = $this->getActionError($actionEntity, $actionParams)) {
+                    return $error;
+                }
+
                 $actionEntity->setForm($entity);
 
                 $actionForm = $this->createActionEntityForm($actionEntity, $actionParams);
@@ -387,6 +395,37 @@ final class FormApiController extends CommonApiController
         );
 
         return $this->returnError($msg, Response::HTTP_BAD_REQUEST);
+    }
+
+    /**
+     * Returns an error for an action that does not exist or has no type.
+     *
+     * @param array<string, mixed> $actionParams
+     *
+     * @return array<string, array<mixed>|int|string|null>|Response|null
+     */
+    private function getActionError(?Action $actionEntity, array $actionParams): array|Response|null
+    {
+        if (!$actionEntity instanceof Action) {
+            $msg = $this->translator->trans(
+                'mautic.core.error.entity.not.found',
+                [
+                    '%entity%' => $this->translator->trans('mautic.form.action'),
+                    '%id%'     => $actionParams['id'],
+                ],
+                'flashes'
+            );
+
+            return $this->returnError($msg, Response::HTTP_NOT_FOUND);
+        }
+
+        if (empty($actionParams['type'])) {
+            $msg = $this->getFormErrorMessage(['type' => $this->translator->trans('mautic.core.value.required', [], 'validators')]);
+
+            return $this->returnError($msg, Response::HTTP_BAD_REQUEST);
+        }
+
+        return null;
     }
 
     /**
