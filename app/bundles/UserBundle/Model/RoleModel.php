@@ -93,6 +93,28 @@ final class RoleModel extends FormModel implements GlobalSearchInterface
     }
 
     /**
+     * Writes the raw permissions of a role again from the permissions that the role holds.
+     */
+    public function updateRawPermissions(Role $role): void
+    {
+        $rawPermissions = [];
+
+        foreach ($role->getPermissions() as $permission) {
+            $bundle           = $permission->getBundle();
+            $permissionObject = $this->security->getPermissionObject($bundle, false);
+            $levelsByName     = $permissionObject ? $permissionObject->convertBitsToPermissionNames([
+                $bundle => [['name' => $permission->getName(), 'bitwise' => $permission->getBitwise()]],
+            ]) : [];
+
+            foreach ($levelsByName as $name => $levels) {
+                $rawPermissions[$bundle.':'.$name] = $levels;
+            }
+        }
+
+        $role->setRawPermissions($rawPermissions);
+    }
+
+    /**
      * @throws PreconditionRequiredHttpException
      */
     public function deleteEntity($entity): void
