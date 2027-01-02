@@ -3,8 +3,10 @@
 namespace Mautic\LeadBundle\Segment\Decorator\Date\Other;
 
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
+use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
 use Mautic\LeadBundle\Segment\Decorator\Date\DateOptionParameters;
+use Mautic\LeadBundle\Segment\Decorator\Date\UtcRangeTrait;
 use Mautic\LeadBundle\Segment\Decorator\DateDecorator;
 use Mautic\LeadBundle\Segment\Decorator\FilterDecoratorInterface;
 use Mautic\LeadBundle\Segment\Decorator\ParseDateFilterValueTrait;
@@ -13,6 +15,7 @@ use Mautic\LeadBundle\Segment\OperatorOptions;
 final class DateRelativeInterval implements FilterDecoratorInterface
 {
     use ParseDateFilterValueTrait;
+    use UtcRangeTrait;
 
     /**
      * @param string $originalValue
@@ -43,10 +46,10 @@ final class DateRelativeInterval implements FilterDecoratorInterface
     public function getOperator(ContactSegmentFilterCrate $contactSegmentFilterCrate)
     {
         if ('=' === $contactSegmentFilterCrate->getOperator()) {
-            return 'like';
+            return $contactSegmentFilterCrate->hasTimeParts() ? 'between' : 'like';
         }
         if ('!=' === $contactSegmentFilterCrate->getOperator()) {
-            return 'notLike';
+            return $contactSegmentFilterCrate->hasTimeParts() ? 'notBetween' : 'notLike';
         }
 
         return $this->dateDecorator->getOperator($contactSegmentFilterCrate);
@@ -62,11 +65,18 @@ final class DateRelativeInterval implements FilterDecoratorInterface
 
     public function getParameterValue(ContactSegmentFilterCrate $contactSegmentFilterCrate): mixed
     {
-        $date = $this->dateOptionParameters->getDefaultDate();
-        $date->modify($this->parseDateFilterValue(
-            $this->originalValue,
-            $contactSegmentFilterCrate->getOperator())
-        );
+        $date     = $this->dateOptionParameters->getDefaultDate();
+        $interval = $this->parseDateFilterValue($this->originalValue, $contactSegmentFilterCrate->getOperator());
+
+        if ($contactSegmentFilterCrate->hasTimeParts() && $this->dateOptionParameters->isBetweenRequired()) {
+            $localDate = new DateTimeHelper($date->getLocalDateTime());
+            $localDate->modify($interval);
+            $localDate->modify('midnight');
+
+            return $this->getUtcRange($localDate, '+1 day');
+        }
+
+        $date->modify($interval);
 
         $operator = $this->getOperator($contactSegmentFilterCrate);
         $format   = 'Y-m-d';
