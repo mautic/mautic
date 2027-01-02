@@ -37,10 +37,16 @@ final class SendWinnerService
     }
 
     /**
+     * Each call starts without the messages and the result of an earlier one, so a retry in the same process reports only its own.
+     *
      * @throws \Exception
      */
     public function processWinnerEmails(?int $emailId = null): void
     {
+        $this->outputMessages     = [];
+        $this->tryAgain           = false;
+        $this->isBroadcastStopped = false;
+
         if (null === $emailId) {
             $emails = $this->emailModel->getEmailsToSendWinnerVariant();
         } else {
@@ -59,7 +65,6 @@ final class SendWinnerService
             return;
         }
 
-        $this->isBroadcastStopped = false;
         foreach ($emails as $email) {
             try {
                 $this->processWinnerEmail($email);
