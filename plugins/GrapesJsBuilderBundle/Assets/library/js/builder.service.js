@@ -1240,6 +1240,15 @@ export default class BuilderService {
           formsOpts: false,
           useCustomTheme: false,
         },
+        [grapesjstuiimageeditor]: {
+          // TUI saves the image through the current zoom, so reset it before Apply runs.
+          onApplyButton: (button) =>
+            button.addEventListener(
+              'click',
+              () => this.editor.Commands.get('tui-image-editor').imageEditor.resetZoom(),
+              true
+            ),
+        },
         grapesjsmautic: BuilderService.getMauticConf('page-html'),
         [grapesjsckeditor]: {
           ckeditor_module: ckeditorModuleUrl,
