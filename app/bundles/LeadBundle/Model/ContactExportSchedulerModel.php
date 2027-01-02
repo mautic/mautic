@@ -63,7 +63,11 @@ final class ContactExportSchedulerModel extends AbstractCommonModel
     public function prepareData(array $permissions): array
     {
         $search     = $this->requestStack->getSession()->get('mautic.lead.filter', '');
-        $orderBy    = $this->requestStack->getSession()->get('mautic.lead.orderby', 'l.last_active');
+        $orderBy    = $this->requestStack->getSession()->get('mautic.lead.orderby') ?: 'l.last_active';
+        if ('l.id' !== $orderBy) {
+            // Breaks ties, so each contact is in one batch only
+            $orderBy .= ', l.id';
+        }
         $orderByDir = $this->requestStack->getSession()->get('mautic.lead.orderbydir', 'DESC');
         $indexMode  = $this->requestStack->getSession()->get('mautic.lead.indexmode', 'list');
 

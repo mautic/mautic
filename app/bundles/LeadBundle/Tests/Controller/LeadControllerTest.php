@@ -443,7 +443,7 @@ final class LeadControllerTest extends MauticMysqlTestCase
                     ],
                 ],
             ],
-            'orderBy'        => 'l.last_active',
+            'orderBy'        => 'l.last_active, l.id',
             'orderByDir'     => 'DESC',
             'withTotalCount' => true,
             'fileType'       => 'csv',
