@@ -45,6 +45,20 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
      */
     private array $cachedEvents = [];
 
+    /**
+     * The leads whose trigger events run now, by lead ID.
+     *
+     * @var array<int, true>
+     */
+    private array $leadsWithRunningEvents = [];
+
+    /**
+     * The leads whose points changed while their trigger events ran, by lead ID.
+     *
+     * @var array<int, Lead>
+     */
+    private array $leadsWithNewPoints = [];
+
     public function __construct(
         protected IpLookupHelper $ipLookupHelper,
         protected LeadModel $leadModel,
@@ -100,6 +114,8 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
     }
 
     /**
+     * A new trigger can run its events for the existing leads. When an event changes the points of its lead, the triggers for the new points run after all these events are done and logged.
+     *
      * @param Trigger $entity
      * @param bool    $unlock
      */
@@ -114,8 +130,11 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
             $events      = $entity->getEvents();
 
             $persist     = [];
+            $triedEvents = [];
             $ipAddress   = $this->ipLookupHelper->getIpAddress();
             $pointGroup  = $entity->getGroup();
+
+            $this->leadsWithNewPoints = [];
 
             foreach ($events as $event) {
                 $args = [
@@ -168,7 +187,8 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
 
                 /** @var Lead $l */
                 foreach ($leads as $l) {
-                    if ($this->triggerEvent($event->convertToArray(), $l, true)) {
+                    $triedEvents[$l->getId()][$event->getId()] = true;
+                    if ($this->triggerEventForExistingLead($event, $l)) {
                         $log = new LeadTriggerLog();
                         $log->setIpAddress($ipAddress);
                         $log->setEvent($event);
@@ -183,6 +203,25 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
             if ([] !== $persist) {
                 $this->triggerEventRepository->saveEntities($persist);
             }
+
+            foreach ($this->leadsWithNewPoints as $leadId => $lead) {
+                $this->triggerEventsExceptTried($lead, $triedEvents[$leadId] ?? []);
+            }
+        }
+    }
+
+    /**
+     * Triggers an event of a saved trigger without the triggers for the points that the event gives.
+     *
+     * @phpstan-impure
+     */
+    private function triggerEventForExistingLead(TriggerEvent $event, Lead $lead): bool
+    {
+        $this->leadsWithRunningEvents[$lead->getId()] = true;
+        try {
+            return (bool) $this->triggerEvent($event->convertToArray(), $lead, true);
+        } finally {
+            unset($this->leadsWithRunningEvents[$lead->getId()]);
         }
     }
 
@@ -360,8 +399,12 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
             'config' => $event['properties'],
         ];
 
+        $callbackObject = null;
         if (is_array($settings['callback'])) {
             $reflection = new \ReflectionMethod($settings['callback'][0], $settings['callback'][1]);
+            if (is_object($settings['callback'][0])) {
+                $callbackObject = $settings['callback'][0];
+            }
         } elseif (str_contains($settings['callback'], '::')) {
             $parts      = explode('::', $settings['callback']);
             $reflection = new \ReflectionMethod($parts[0], $parts[1]);
@@ -378,15 +421,55 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
             }
         }
 
-        return $reflection->invokeArgs($this, $pass);
+        return $reflection->invokeArgs($callbackObject, $pass);
     }
 
     /**
      * Trigger events for the current lead.
+     * An event can change the points of its lead, as the email it sends does when a point action rewards sent emails.
+     * The triggers for the new points then run after the events of the first change are done and logged, each event at most once.
      */
     public function triggerEvents(Lead $lead): void
     {
-        $points = $lead->getPoints();
+        if (isset($this->leadsWithRunningEvents[$lead->getId()])) {
+            $this->leadsWithNewPoints[$lead->getId()] = $lead;
+
+            return;
+        }
+
+        $this->triggerEventsExceptTried($lead, []);
+    }
+
+    /**
+     * Triggers the events for the lead's points until its points reach no new event.
+     *
+     * @param array<int, true> $triedEvents the events that must not run, by event ID
+     */
+    private function triggerEventsExceptTried(Lead $lead, array $triedEvents): void
+    {
+        $leadId                                = $lead->getId();
+        $this->leadsWithRunningEvents[$leadId] = true;
+        try {
+            do {
+                $newlyTriedEvents = $this->triggerUntriedEvents($lead, $triedEvents);
+                $triedEvents += $newlyTriedEvents;
+            } while ([] !== $newlyTriedEvents);
+        } finally {
+            unset($this->leadsWithRunningEvents[$leadId], $this->leadsWithNewPoints[$leadId]);
+        }
+    }
+
+    /**
+     * Triggers the events for the lead's current points, except those already logged for the lead or already tried.
+     *
+     * @param array<int, true> $triedEvents
+     *
+     * @return array<int, true> the events tried by this call, by event ID
+     */
+    private function triggerUntriedEvents(Lead $lead, array $triedEvents): array
+    {
+        $newlyTriedEvents = [];
+        $points           = $lead->getPoints();
 
         // find all published triggers that is applicable to this points
         $events       = $this->triggerEventRepository->getPublishedByPointTotal($points);
@@ -401,11 +484,12 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
             $persist       = [];
 
             foreach ($events as $event) {
-                if (isset($appliedEvents[$event['id']])) {
+                if (isset($appliedEvents[$event['id']]) || isset($triedEvents[$event['id']])) {
                     // don't apply the event to the lead if it's already been done
                     continue;
                 }
 
+                $newlyTriedEvents[$event['id']] = true;
                 if ($this->triggerEvent($event, $lead, true)) {
                     $log = new LeadTriggerLog();
                     $log->setIpAddress($ipAddress);
@@ -421,6 +505,8 @@ class TriggerModel extends CommonFormModel implements GlobalSearchInterface
                 $this->triggerEventRepository->detachEntities($persist);
             }
         }
+
+        return $newlyTriedEvents;
     }
 
     /**

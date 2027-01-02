@@ -42,10 +42,9 @@ final readonly class PointEventHelper
                 $leadCredentials       = $lead->getProfileFields();
                 $leadCredentials['id'] = $lead->getId();
 
-                $options   = ['source' => ['trigger', $event['id']]];
-                $emailSent = $this->emailModel->sendEmail($email, $leadCredentials, $options);
+                $options = ['source' => ['trigger', $event['id']]];
 
-                return !is_array($emailSent);
+                return true === $this->emailModel->sendEmail($email, $leadCredentials, $options);
             }
         }
 
