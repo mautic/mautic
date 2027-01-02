@@ -12,6 +12,9 @@ use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\ConstraintViolationListInterface;
 
 /**
  * Rejects the texts and numbers of a form that are too big for their database column. The database rejects them too, but
@@ -19,6 +22,12 @@ use Symfony\Component\Form\FormInterface;
  */
 final class ColumnLimitExtension extends AbstractTypeExtension
 {
+    /**
+     * The entity that the values of a form with an array as its data are saved in. A form with an entity as its data does not
+     * need it.
+     */
+    public const ENTITY_OPTION = 'column_limits_entity';
+
     /**
      * Runs after the validation of Symfony, so that a field with an error gets no second one.
      */
@@ -41,6 +50,12 @@ final class ColumnLimitExtension extends AbstractTypeExtension
         }, self::LISTENER_PRIORITY);
     }
 
+    public function configureOptions(OptionsResolver $resolver): void
+    {
+        $resolver->setDefault(self::ENTITY_OPTION, null);
+        $resolver->setAllowedTypes(self::ENTITY_OPTION, ['null', 'string']);
+    }
+
     /**
      * @return iterable<class-string>
      */
@@ -54,17 +69,32 @@ final class ColumnLimitExtension extends AbstractTypeExtension
      */
     private function addErrors(FormInterface $form): void
     {
-        $data = $form->getData();
         foreach ($form as $field) {
             $this->addErrors($field);
 
-            if (!is_object($data) || !$field->isSubmitted() || !$field->getConfig()->getMapped() || 0 !== $field->getErrors()->count()) {
+            if (!$field->isSubmitted() || !$field->getConfig()->getMapped() || 0 !== $field->getErrors()->count()) {
                 continue;
             }
 
-            foreach ($this->columnLimitChecker->getViolations($data, (string) $field->getPropertyPath()) as $violation) {
+            foreach ($this->getViolations($form, $field) as $violation) {
                 $field->addError(new FormError((string) $violation->getMessage(), $violation->getMessageTemplate(), $violation->getParameters(), $violation->getPlural(), $violation));
             }
         }
+    }
+
+    /**
+     * @param FormInterface<mixed> $form
+     * @param FormInterface<mixed> $field
+     */
+    private function getViolations(FormInterface $form, FormInterface $field): ConstraintViolationListInterface
+    {
+        $data        = $form->getData();
+        $entityClass = $form->getConfig()->getOption(self::ENTITY_OPTION);
+
+        return match (true) {
+            is_object($data)      => $this->columnLimitChecker->getEntityViolations($data, (string) $field->getPropertyPath()),
+            null !== $entityClass => $this->columnLimitChecker->getValueViolations($entityClass, $field->getName(), $field->getData()),
+            default               => new ConstraintViolationList(),
+        };
     }
 }

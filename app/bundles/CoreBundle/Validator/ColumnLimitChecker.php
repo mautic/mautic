@@ -30,21 +30,50 @@ final readonly class ColumnLimitChecker
     }
 
     /**
-     * Returns no violations for a property that has no column.
+     * Returns no violations for an object that is no entity and for a property that has no column.
      */
-    public function getViolations(object $object, string $property): ConstraintViolationListInterface
+    public function getEntityViolations(object $object, string $property): ConstraintViolationListInterface
     {
-        $class = DefaultProxyClassNameResolver::getClass($object);
+        $metadata = $this->getMetadata(DefaultProxyClassNameResolver::getClass($object), $property);
+
+        return $metadata instanceof ClassMetadata ? $this->getViolations($metadata, $property, $metadata->getFieldValue($object, $property)) : new ConstraintViolationList();
+    }
+
+    /**
+     * Checks a value that is not in its entity yet. Returns no violations for a property that has no column.
+     *
+     * @param class-string $entityClass
+     */
+    public function getValueViolations(string $entityClass, string $property, mixed $value): ConstraintViolationListInterface
+    {
+        $metadata = $this->getMetadata($entityClass, $property);
+
+        return $metadata instanceof ClassMetadata ? $this->getViolations($metadata, $property, $value) : new ConstraintViolationList();
+    }
+
+    /**
+     * Returns null for a class that is no entity and for a property that has no column.
+     *
+     * @param class-string $class
+     *
+     * @return ClassMetadata<object>|null
+     */
+    private function getMetadata(string $class, string $property): ?ClassMetadata
+    {
         if ($this->entityManager->getMetadataFactory()->isTransient($class)) {
-            return new ConstraintViolationList();
+            return null;
         }
 
         $metadata = $this->entityManager->getClassMetadata($class);
-        if (!$metadata->hasField($property)) {
-            return new ConstraintViolationList();
-        }
 
-        $value      = $metadata->getFieldValue($object, $property);
+        return $metadata->hasField($property) ? $metadata : null;
+    }
+
+    /**
+     * @param ClassMetadata<object> $metadata
+     */
+    private function getViolations(ClassMetadata $metadata, string $property, mixed $value): ConstraintViolationListInterface
+    {
         $constraint = $this->getConstraint($metadata, $property, $value);
 
         return $constraint instanceof Constraint ? $this->validator->validate($value, $constraint) : new ConstraintViolationList();
