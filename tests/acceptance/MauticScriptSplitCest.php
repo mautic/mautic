@@ -298,7 +298,7 @@ return ['kaleidoscoperegistration', 'kaleidoscoperegistroes'].every(function (fo
 
     return form && typeof form.onsubmit === 'function';
 });
-JS, 10);
+JS, \AcceptanceTester::TIMEOUT);
 
         // The fixture loads the scripts in the head, where no element can get the focus
         $focusedField = $I->executeJS(<<<'JS'
