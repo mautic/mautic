@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Tests\EventListener;
 
+use Mautic\CampaignBundle\Entity\Campaign;
+use Mautic\CampaignBundle\Entity\Event;
+use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\ReportBundle\Tests\Functional\AbstractReportSubscriberTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestCase
 {
@@ -203,6 +207,66 @@ final class ReportSubscriberFunctionalTest extends AbstractReportSubscriberTestC
         ];
         $this->verifyReport($report->getId(), $expectedReport);
         $this->verifyApiReport($report->getId(), $expectedReport);
+    }
+
+    /**
+     * @param array<int, array{string, string}> $expectedReport
+     */
+    #[DataProvider('dataAttributionReports')]
+    public function testAttributionReportIgnoresDecisionsAfterTheAttributionDate(string $source, array $expectedReport): void
+    {
+        $contact = $this->createContact('buyer@example.com');
+        $this->createDecision($contact, 'A', '-14 days');
+        $this->createDecision($contact, 'Scheduled', '-12 days', true);
+        $this->createDecision($contact, 'B', '-10 days');
+        $this->createDecision($contact, 'Later 1', '-2 days');
+        $this->createDecision($contact, 'Later 2', '-1 day');
+        $this->em->flush();
+        $this->connection->update(
+            MAUTIC_TABLE_PREFIX.'leads',
+            ['attribution' => 1000, 'attribution_date' => (new \DateTime('-5 days'))->format('Y-m-d')],
+            ['id' => $contact->getId()]
+        );
+
+        $report = $this->createReport(
+            source: $source,
+            columns: ['c.name', 'l.attribution'],
+            order: [['column' => 'c.name', 'direction' => 'ASC']]
+        );
+
+        $this->verifyReport($report->getId(), $expectedReport);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<int, array{string, string}>}>
+     */
+    public static function dataAttributionReports(): iterable
+    {
+        yield 'first touch' => ['contact.attribution.first', [['A', '1,000.0000']]];
+        yield 'last touch' => ['contact.attribution.last', [['B', '1,000.0000']]];
+        yield 'multi touch' => ['contact.attribution.multi', [['A', '500.0000'], ['B', '500.0000']]];
+    }
+
+    private function createDecision(Lead $contact, string $campaignName, string $date, bool $isScheduled = false): void
+    {
+        $campaign = new Campaign();
+        $campaign->setName($campaignName);
+        $this->em->persist($campaign);
+
+        $event = new Event();
+        $event->setCampaign($campaign);
+        $event->setName('Submits form');
+        $event->setType('form.submit');
+        $event->setEventType('decision');
+        $this->em->persist($event);
+
+        $log = new LeadEventLog();
+        $log->setLead($contact);
+        $log->setCampaign($campaign);
+        $log->setEvent($event);
+        $log->setDateTriggered(new \DateTime($date.' 12:00', new \DateTimeZone('UTC')));
+        $log->setIsScheduled($isScheduled);
+        $this->em->persist($log);
     }
 
     public function createDnc(string $channel, Lead $contact, int $reason): DoNotContact
