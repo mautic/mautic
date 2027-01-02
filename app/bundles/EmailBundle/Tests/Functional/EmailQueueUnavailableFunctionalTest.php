@@ -9,6 +9,7 @@ use Mautic\CampaignBundle\Entity\LeadEventLog;
 use Mautic\ChannelBundle\Entity\MessageQueue;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
+use Mautic\EmailBundle\Command\SendWinnerEmailCommand;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
@@ -20,7 +21,9 @@ use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mailer\Mailer;
@@ -239,7 +242,7 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
         $secondWinner = $this->createEmailWithWinningVariant();
         $this->em->clear();
 
-        $commandTester = $this->testSymfonyCommand('mautic:email:sendwinner');
+        $commandTester = $this->sendWinnersWithLock();
 
         $this->assertSame(Command::FAILURE, $commandTester->getStatusCode(), $commandTester->getDisplay());
         $this->assertStringContainsString($this->translate('mautic.email.send.stopped.queue_unavailable'), $commandTester->getDisplay());
@@ -248,14 +251,26 @@ final class EmailQueueUnavailableFunctionalTest extends MauticMysqlTestCase
         $this->assertPendingContactCount(1, $this->em->find(Email::class, $secondWinner->getId()));
 
         $this->setEmailQueue(2);
-        $commandTester = $this->testSymfonyCommand('mautic:email:sendwinner');
+        $commandTester = $this->sendWinnersWithLock();
 
         $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertStringNotContainsString($this->translate('mautic.email.send.stopped.queue_unavailable'), $commandTester->getDisplay());
         $this->assertPendingContactCount(0, $this->em->find(Email::class, $secondWinner->getId()));
 
         $this->testSymfonyCommand('mautic:broadcasts:send', ['--channel' => 'email']);
 
         $this->assertPendingContactCount(0, $this->em->find(Email::class, $firstWinner->getId()));
+    }
+
+    /**
+     * Runs the command with its lock, which testSymfonyCommand() leaves out.
+     */
+    private function sendWinnersWithLock(): CommandTester
+    {
+        $commandTester = new CommandTester((new Application(self::$kernel))->find(SendWinnerEmailCommand::COMMAND_NAME));
+        $commandTester->execute([]);
+
+        return $commandTester;
     }
 
     /**
