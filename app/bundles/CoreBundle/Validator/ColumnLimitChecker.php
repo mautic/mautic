@@ -88,9 +88,21 @@ final readonly class ColumnLimitChecker
 
         return match (true) {
             Types::STRING === $type && is_string($value)   => new Length(max: $this->getMaxLength($metadata, $property, mb_strlen($value))),
-            Types::INTEGER === $type && is_numeric($value) => new Range(min: IntHelper::MIN_INTEGER_VALUE, max: IntHelper::MAX_INTEGER_VALUE),
+            Types::INTEGER === $type && is_numeric($value) => $this->getIntegerRange($metadata, $property),
             default                                        => null,
         };
+    }
+
+    /**
+     * @param ClassMetadata<object> $metadata
+     */
+    private function getIntegerRange(ClassMetadata $metadata, string $property): Range
+    {
+        $isUnsigned = $metadata->getFieldMapping($property)['options']['unsigned'] ?? false;
+
+        return $isUnsigned
+            ? new Range(min: 0, max: IntHelper::MAX_UNSIGNED_INTEGER_VALUE)
+            : new Range(min: IntHelper::MIN_INTEGER_VALUE, max: IntHelper::MAX_INTEGER_VALUE);
     }
 
     /**
