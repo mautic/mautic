@@ -22,30 +22,30 @@ foreach ($bundles as $bundle) {
 foreach ($mauticParams as $k => $v) {
     switch (true) {
         case is_bool($v):
-            $type = 'bool:';
+            $type = 'bool:resolve:';
             break;
         case is_int($v):
             // some configuration entries require processor to return explicit int, instead of string|int type,
             // which is returned by \Mautic\CoreBundle\DependencyInjection\EnvProcessor\IntNullableProcessor
             if ('rememberme_lifetime' === $k) {
-                $type = 'int:';
+                $type = 'int:resolve:';
                 break;
             }
 
-            $type = 'intNullable:';
+            $type = 'intNullable:resolve:';
             break;
         case is_array($v):
-            $type = 'json:';
+            $type = 'jsonResolve:';
             break;
         case is_float($v):
-            $type = 'float:';
+            $type = 'float:resolve:';
             break;
         default:
-            $type = 'nullable:';
+            $type = 'nullable:resolve:';
     }
 
     // Add to the container with the applicable processor
-    $container->setParameter("mautic.{$k}", sprintf('%%env(%sresolve:MAUTIC_%s)%%', $type, mb_strtoupper($k)));
+    $container->setParameter("mautic.{$k}", sprintf('%%env(%sMAUTIC_%s)%%', $type, mb_strtoupper($k)));
 }
 
 // Set the router URI for CLI
