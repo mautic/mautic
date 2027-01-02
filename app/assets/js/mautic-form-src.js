@@ -612,7 +612,7 @@ var t,e;t=this,e=function(){"use strict";function t(t,e){var n=Object.keys(t);if
                         // Focus on the first invalid field
                         if (MauticFormValidations[formId] && MauticFormValidations[formId][firstInvalidField]) {
                             const invalidField = MauticFormValidations[formId][firstInvalidField];
-                            const invalidElement = document.getElementsByName('mauticform[' + invalidField.name + ']')[0];
+                            const invalidElement = theForm.querySelector('[name="mauticform[' + invalidField.name + ']"]');
                             if (invalidElement) {
                                 invalidElement.focus();
                             }
