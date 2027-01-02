@@ -36,7 +36,7 @@ final class AjaxController extends CommonAjaxController
             $actions = $this->stageModel->getStageActions();
 
             if (isset($actions['actions'][$type])) {
-                $themes = ['MauticStageBundle:FormTheme\Action'];
+                $themes = ['@MauticStage/FormTheme/Action/_stageaction_properties_row.html.twig'];
                 if (!empty($actions['actions'][$type]['formTheme'])) {
                     $themes[] = $actions['actions'][$type]['formTheme'];
                 }

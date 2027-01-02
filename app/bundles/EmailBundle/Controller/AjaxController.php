@@ -46,7 +46,7 @@ final class AjaxController extends CommonAjaxController
             $emailModel,
             fn ($formType, $formOptions): FormInterface => $this->createForm(AbTestPropertiesType::class, [], ['formType' => $formType, 'formTypeOptions' => $formOptions]),
             fn (FormInterface $form): string => $this->renderView('@MauticEmail/AbTest/form.html.twig', ['form' => $this->setFormTheme($form, $twig, ['@MauticEmail/AbTest/form.html.twig', '@MauticEmail/FormTheme/Email/layout.html.twig'])]),
-            'email_abtest_settings',
+            'page_abtest_settings',
             'emailform'
         ));
     }
