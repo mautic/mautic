@@ -253,6 +253,31 @@ final class LeadRepositoryFunctionalTest extends MauticMysqlTestCase
         }
     }
 
+    /**
+     * @param string[] $storedEmails
+     * @param string[] $expectedEmails
+     */
+    #[DataProvider('dataForGetContactsByEmail')]
+    public function testGetContactsByEmailTriesTheAddressWithoutSuffixLast(string $email, array $storedEmails, array $expectedEmails): void
+    {
+        $this->createLeads($storedEmails, true);
+
+        $leadRepository = $this->em->getRepository(Lead::class);
+        $this->assertInstanceOf(LeadRepository::class, $leadRepository);
+
+        $this->assertSame($expectedEmails, array_map(static fn (Lead $contact): ?string => $contact->getEmail(), array_values($leadRepository->getContactsByEmail($email))));
+    }
+
+    /**
+     * @return iterable<string, array{string, string[], string[]}>
+     */
+    public static function dataForGetContactsByEmail(): iterable
+    {
+        yield 'a contact has the address with the suffix' => ['john+news@doe.com', ['john+news@doe.com', 'john@doe.com'], ['john+news@doe.com']];
+        yield 'two contacts have the address without the suffix' => ['john+news@doe.com', ['john@doe.com', 'john@doe.com', 'doe@doe.com'], ['john@doe.com', 'john@doe.com']];
+        yield 'the address has no suffix' => ['john@doe.com', ['john+news@doe.com'], []];
+    }
+
     public function testIfLeadExists(): void
     {
         /** @var LeadRepository $repo */

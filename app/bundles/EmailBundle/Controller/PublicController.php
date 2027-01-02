@@ -25,7 +25,6 @@ use Mautic\FormBundle\Model\FormModel;
 use Mautic\IntegrationsBundle\Exception\IntegrationNotFoundException;
 use Mautic\IntegrationsBundle\Helper\IntegrationsHelper;
 use Mautic\LeadBundle\Controller\FrequencyRuleTrait;
-use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\LeadModel;
@@ -308,10 +307,10 @@ final class PublicController extends CommonFormController
                 // share the same session/device and the contact is known.
                 $successSessionName .= ".{$lead->getId()}";
             } elseif (!$hasStat) {
-                $contacts = $this->leadRepository->getContactsByEmail($urlEmail);
+                $contacts = $model->getContactsOfOpenedLink($urlEmail);
                 $lead     = null;
-                if (is_array($contacts) && count($contacts) > 0) {
-                    $lead  = array_pop($contacts);
+                if ([] !== $contacts) {
+                    $lead  = end($contacts);
                 } else {
                     $message = $this->translator->trans('mautic.email.stat_record.not_found');
                 }
@@ -321,7 +320,7 @@ final class PublicController extends CommonFormController
                 if ($hasStat) {
                     $message = $this->getUnsubscribeMessage($idHash, $model, $stat);
                 } elseif ($lead && $lead instanceof Lead) {
-                    $message = $this->getUnsubscribeMessageLead($idHash, $model, $lead, $urlEmail);
+                    $message = $this->getUnsubscribeMessageForContacts($idHash, $model, $contacts, $urlEmail);
                 }
             } elseif ($lead) {
                 $params = ['idHash' => $idHash, 'urlEmail' => $urlEmail];
@@ -973,14 +972,24 @@ final class PublicController extends CommonFormController
 
     public function getUnsubscribeMessage(string $idHash, $model, $stat): string
     {
-        $model->setDoNotContact($stat, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED);
+        $model->unsubscribeStatRecipient($stat);
 
         return $this->getUnsubscribeText($stat->getEmailAddress(), $idHash);
     }
 
     public function getUnsubscribeMessageLead(string $idHash, EmailModel $model, Lead $lead, string $urlEmail): string
     {
-        $model->setDoNotContactLead($lead, $this->translator->trans('mautic.email.dnc.unsubscribed'), DoNotContact::UNSUBSCRIBED);
+        return $this->getUnsubscribeMessageForContacts($idHash, $model, [$lead], $urlEmail);
+    }
+
+    /**
+     * Unsubscribes the contacts with the address of the link and returns the text for the page.
+     *
+     * @param Lead[] $contacts
+     */
+    private function getUnsubscribeMessageForContacts(string $idHash, EmailModel $model, array $contacts, string $urlEmail): string
+    {
+        $model->unsubscribeContacts($contacts);
 
         return $this->getUnsubscribeText($urlEmail, $idHash);
     }
@@ -1085,10 +1094,28 @@ final class PublicController extends CommonFormController
         return array_merge($showParamsBasedOnConfiguration, $showParamsBasedOnContent);
     }
 
+    /**
+     * Handles an RFC 8058 one-click unsubscribe. When the email stat is gone, the contacts are found by the
+     * signed email address in the link.
+     *
+     * @param EmailModel  $model      the email model that adds the Do Not Contact entry
+     * @param Stat|null   $stat       the email stat of the link, null when it is gone
+     * @param string|null $urlEmail   the email address in the link
+     * @param string|null $secretHash the signature of that address in the link
+     *
+     * @return Response the unsubscribed text, 400 without an address or signature, 403 when they do not match the stat, or 404 when no contact is found
+     */
     private function oneClickUnsubscribe(EmailModel $model, ?Stat $stat, ?string $urlEmail, ?string $secretHash): Response
     {
         if (!$stat) {
-            return new Response($this->translator->trans('mautic.email.stat_record.not_found'), Response::HTTP_NOT_FOUND);
+            $contacts = $this->getContactsBySignedEmail($urlEmail, $secretHash);
+            if ([] === $contacts) {
+                return new Response($this->translator->trans('mautic.email.stat_record.not_found'), Response::HTTP_NOT_FOUND);
+            }
+
+            $model->unsubscribeContacts($contacts);
+
+            return new Response($this->translator->trans('mautic.lead.do.not.contact_unsubscribed'));
         }
 
         if (!$urlEmail || !$secretHash) {
@@ -1105,11 +1132,27 @@ final class PublicController extends CommonFormController
             return new Response($this->translator->trans('mautic.email.stat_record.not_found'), Response::HTTP_FORBIDDEN);
         }
 
-        // RFC 8058 One-Click unsubscribe
-        $unsubscribeComment = $this->translator->trans('mautic.email.dnc.unsubscribed');
-        $model->setDoNotContact($stat, $unsubscribeComment, DoNotContact::UNSUBSCRIBED);
+        $model->unsubscribeStatRecipient($stat);
 
         return new Response($this->translator->trans('mautic.lead.do.not.contact_unsubscribed'));
+    }
+
+    /**
+     * Finds the contacts of a signed email address, with the same check as the unsubscribe page. An address with a + suffix
+     * does not match the one without it, because the two can belong to different people.
+     *
+     * @param string|null $urlEmail   the email address in the link
+     * @param string|null $secretHash the signature of that address in the link
+     *
+     * @return Lead[] every contact with the address, or none when the signature does not match
+     */
+    private function getContactsBySignedEmail(?string $urlEmail, ?string $secretHash): array
+    {
+        if (!$urlEmail || !$secretHash || !$this->emailAddressLinkMatcher->matchesLink($urlEmail, $secretHash)) {
+            return [];
+        }
+
+        return $this->leadRepository->getLeadsByFieldValue('email', $urlEmail);
     }
 
     /**

@@ -200,15 +200,21 @@ class LeadRepository extends CommonRepository implements CustomFieldRepositoryIn
      */
     public function getContactsByEmail($email)
     {
-        $contacts = $this->getLeadsByFieldValue('email', $email);
+        return $this->getLeadsByFieldValue('email', $email) ?: $this->getContactsByEmailWithoutSuffix((string) $email);
+    }
 
-        // Attempt to search for contacts without a + suffix
-        if (empty($contacts) && preg_match('#^(.*?)\+(.*?)@(.*?)$#', $email, $parts)) {
-            $email    = $parts[1].'@'.$parts[3];
-            $contacts = $this->getLeadsByFieldValue('email', $email);
+    /**
+     * Finds the contacts with the address that is left when the + suffix is taken off.
+     *
+     * @return Lead[] none when the address has no + suffix
+     */
+    public function getContactsByEmailWithoutSuffix(string $email): array
+    {
+        if (!preg_match('#^(.*?)\+(.*?)@(.*?)$#', $email, $parts)) {
+            return [];
         }
 
-        return $contacts;
+        return $this->getLeadsByFieldValue('email', $parts[1].'@'.$parts[3]);
     }
 
     /**

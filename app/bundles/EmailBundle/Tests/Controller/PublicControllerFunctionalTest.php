@@ -7,16 +7,20 @@ namespace Mautic\EmailBundle\Tests\Controller;
 use Doctrine\ORM\ORMException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\EmailBundle\Controller\PublicController;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
 use Mautic\EmailBundle\Event\TransportWebhookEvent;
 use Mautic\EmailBundle\Helper\MailHashHelper;
+use Mautic\EmailBundle\Model\EmailModel;
 use Mautic\FormBundle\Entity\Form;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\DoNotContactRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Event\LeadEvent;
+use Mautic\LeadBundle\LeadEvents;
 use Mautic\PageBundle\Entity\Page;
 use Mautic\PageBundle\Entity\PageRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -38,6 +42,10 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         'testHeadRequestWithNoShowContactPreferences',
         'testUnsubscribeWithExistingStatRejectsDifferentValidEmailHashPair',
         'testUnsubscribeWithDeletedStatAllowsValidEmailHashPair',
+        'testUnsubscribeWithoutTheContactOfTheEmailReachesEveryContactWithTheAddress',
+        'testUnsubscribeWithASuffixInTheAddressDoesNotReachTheAddressWithoutIt',
+        'testOpenedLinkWithASuffixInTheAddressUnsubscribesOneContactWithoutIt',
+        'testErrorOnOneContactWithTheAddressUnsubscribesNone',
     ];
 
     protected function setUp(): void
@@ -69,6 +77,9 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
             case 'testResubscribeSuccessMessageContainsDirectUnsubscribeLinkWhenValidationDisabled':
             case 'testUnsubscribeSuccessMessageContainsDirectResubscribeLinkWhenValidationDisabled':
                 $this->configParams['validate_unsubscribe_emails'] = false;
+                break;
+            case 'testErrorOnOneContactWithTheAddressUnsubscribesNone':
+                $this->useCleanupRollback = false;
                 break;
         }
 
@@ -214,6 +225,185 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $dncCollection = $stat->getLead()->getDoNotContact();
         $this->assertCount(1, $dncCollection);
         $this->assertEquals(DoNotContact::UNSUBSCRIBED, $dncCollection->first()->getReason());
+    }
+
+    /**
+     * A one-click unsubscribe whose email stat is gone and whose signature does not match the address is not found and writes nothing.
+     */
+    public function testOneClickUnsubscribeWithDeletedStatAndWrongHashIsNotFound(): void
+    {
+        $contact = new Lead();
+        $contact->setEmail('one.click@mautic.tld');
+        $this->em->persist($contact);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_POST, '/email/unsubscribe/deleted-stat-hash/one.click@mautic.tld/'.$this->getSecretHash('other@mautic.tld'), [
+            'List-Unsubscribe' => 'One-Click',
+        ]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+
+        /** @var DoNotContactRepository $dncRepository */
+        $dncRepository = $this->em->getRepository(DoNotContact::class);
+
+        $this->assertCount(0, $dncRepository->findBy(['lead' => $contact->getId()]));
+    }
+
+    /**
+     * A deleted contact leaves its email stat without a contact. Then only the address of the link tells who unsubscribes.
+     *
+     * @param array<string, string> $parameters
+     */
+    #[DataProvider('unsubscribeRequestsWithoutTheContactOfTheEmail')]
+    public function testUnsubscribeWithoutTheContactOfTheEmailReachesEveryContactWithTheAddress(string $method, array $parameters, bool $hasStat): void
+    {
+        $trackingHash = $hasStat ? $this->getStat()->getTrackingHash() : 'deleted-stat-hash';
+        $contacts     = [$this->createLead(), $this->createLead()];
+        $otherContact = new Lead();
+        $otherContact->setEmail('other@mautic.tld');
+        $this->em->persist($otherContact);
+        $this->em->flush();
+        $savedContactIds = [];
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(LeadEvents::LEAD_POST_SAVE, static function (LeadEvent $event) use (&$savedContactIds): void {
+            $savedContactIds[] = $event->getLead()->getId();
+        });
+
+        $this->client->request($method, '/email/unsubscribe/'.$trackingHash.'/john@doe.email/'.$this->getSecretHash('john@doe.email'), $parameters);
+
+        self::assertResponseIsSuccessful();
+        $doNotContactRepository = $this->em->getRepository(DoNotContact::class);
+        foreach ($contacts as $contact) {
+            $this->assertSame(1, $doNotContactRepository->count(['lead' => $contact->getId(), 'channel' => 'email', 'reason' => DoNotContact::UNSUBSCRIBED]));
+            $this->assertContains($contact->getId(), $savedContactIds);
+        }
+        $this->assertSame(0, $doNotContactRepository->count(['lead' => $otherContact->getId()]));
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: array<string, string>, 2: bool}>
+     */
+    public static function unsubscribeRequestsWithoutTheContactOfTheEmail(): iterable
+    {
+        yield 'one-click, the contact was deleted' => [Request::METHOD_POST, ['List-Unsubscribe' => 'One-Click'], true];
+        yield 'one-click, the stat was deleted' => [Request::METHOD_POST, ['List-Unsubscribe' => 'One-Click'], false];
+        yield 'link opened, the contact was deleted' => [Request::METHOD_GET, [], true];
+        yield 'link opened, the stat was deleted' => [Request::METHOD_GET, [], false];
+    }
+
+    /**
+     * Not every mail provider delivers an address with a + suffix to the owner of the address without it.
+     *
+     * @param array<string, string> $parameters
+     */
+    #[DataProvider('unsubscribeRequestsWithASuffixInTheAddress')]
+    public function testUnsubscribeWithASuffixInTheAddressDoesNotReachTheAddressWithoutIt(string $method, array $parameters, bool $hasStat, int $expectedStatusCode): void
+    {
+        $contact = $this->createLead();
+        if ($hasStat) {
+            $this->getStat()->setEmailAddress('john+news@doe.email');
+        }
+        $this->em->flush();
+
+        $trackingHash = $hasStat ? 'tracking_hash_unsubscribe_form_email' : 'deleted-stat-hash';
+        $this->client->request($method, '/email/unsubscribe/'.$trackingHash.'/john+news@doe.email/'.$this->getSecretHash('john+news@doe.email'), $parameters);
+
+        self::assertResponseStatusCodeSame($expectedStatusCode);
+        $this->assertSame(0, $this->em->getRepository(DoNotContact::class)->count(['lead' => $contact->getId()]));
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>, bool, int}>
+     */
+    public static function unsubscribeRequestsWithASuffixInTheAddress(): iterable
+    {
+        yield 'one-click, the contact was deleted' => [Request::METHOD_POST, ['List-Unsubscribe' => 'One-Click'], true, Response::HTTP_OK];
+        yield 'one-click, the stat was deleted' => [Request::METHOD_POST, ['List-Unsubscribe' => 'One-Click'], false, Response::HTTP_NOT_FOUND];
+        yield 'link opened, the contact was deleted' => [Request::METHOD_GET, [], true, Response::HTTP_OK];
+    }
+
+    /**
+     * An opened link whose email stat is gone still reaches one contact with the address without the suffix, never all of them.
+     */
+    public function testOpenedLinkWithASuffixInTheAddressUnsubscribesOneContactWithoutIt(): void
+    {
+        $this->createLead()->setLastActive(new \DateTime('2026-01-02'));
+        $lastContact = $this->createLead();
+        $lastContact->setLastActive(new \DateTime('2026-01-01'));
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, '/email/unsubscribe/deleted-stat-hash/john+news@doe.email/'.$this->getSecretHash('john+news@doe.email'));
+
+        self::assertResponseIsSuccessful();
+        $entries = $this->em->getRepository(DoNotContact::class)->findAll();
+        $this->assertCount(1, $entries);
+        $this->assertSame($lastContact->getId(), $entries[0]->getLead()?->getId());
+    }
+
+    /**
+     * The contacts with the address are unsubscribed together, so an error after they are saved does not leave some of them unsubscribed. The contacts are saved in batches of 20.
+     */
+    #[DataProvider('numbersOfContactsWithTheAddress')]
+    public function testErrorOnOneContactWithTheAddressUnsubscribesNone(int $contactCount): void
+    {
+        for ($number = 1; $number <= $contactCount; ++$number) {
+            $this->createLead();
+        }
+        $this->em->flush();
+        $entryCounts            = [];
+        $doNotContactRepository = $this->em->getRepository(DoNotContact::class);
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(LeadEvents::LEAD_POST_SAVE, static function () use (&$entryCounts, $doNotContactRepository, $contactCount): void {
+            $entryCounts[] = $doNotContactRepository->count([]);
+            if ($contactCount === count($entryCounts)) {
+                throw new \RuntimeException('Made up');
+            }
+        });
+
+        $this->client->request(Request::METHOD_POST, '/email/unsubscribe/deleted-stat-hash/john@doe.email/'.$this->getSecretHash('john@doe.email'), ['List-Unsubscribe' => 'One-Click']);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_INTERNAL_SERVER_ERROR);
+        $this->assertSame(array_fill(0, $contactCount, $contactCount), $entryCounts);
+        $this->assertSame(0, $doNotContactRepository->count([]));
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function numbersOfContactsWithTheAddress(): iterable
+    {
+        yield 'one batch' => [2];
+        yield 'more than one batch' => [21];
+    }
+
+    public function testUnsubscribeOnlyReachesTheContactOfTheEmail(): void
+    {
+        $contact            = $this->createLead();
+        $contactSameAddress = $this->createLead();
+        $stat               = $this->getStat(null, $contact);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_POST, $this->buildUnsubscribeUrl($stat), ['List-Unsubscribe' => 'One-Click']);
+
+        self::assertResponseIsSuccessful();
+        $doNotContactRepository = $this->em->getRepository(DoNotContact::class);
+        $this->assertSame(1, $doNotContactRepository->count(['lead' => $contact->getId()]));
+        $this->assertSame(0, $doNotContactRepository->count(['lead' => $contactSameAddress->getId()]));
+    }
+
+    /**
+     * Code that calls the public method with one contact unsubscribes only that contact.
+     */
+    public function testUnsubscribeMessageOfOneContact(): void
+    {
+        $contact            = $this->createLead();
+        $contactSameAddress = $this->createLead();
+        $this->em->flush();
+
+        $message = self::getContainer()->get(PublicController::class)->getUnsubscribeMessageLead('deleted-stat-hash', self::getContainer()->get(EmailModel::class), $contact, 'john@doe.email');
+
+        $this->assertStringContainsString('john@doe.email', (string) $message);
+        $doNotContactRepository = $this->em->getRepository(DoNotContact::class);
+        $this->assertSame(1, $doNotContactRepository->count(['lead' => $contact->getId(), 'channel' => 'email', 'reason' => DoNotContact::UNSUBSCRIBED]));
+        $this->assertSame(0, $doNotContactRepository->count(['lead' => $contactSameAddress->getId()]));
     }
 
     public function testOneClickUnsubscribeWithWrongSecretHashIsForbidden(): void

@@ -12,17 +12,17 @@ final readonly class EmailAddressLinkMatcher
 
     public function matchesLink(string $value, string $secretHash, ?string $statEmailAddress = null): bool
     {
-        $matchesSecretHash = $this->mailHash->getEmailHash($value) === $secretHash;
+        $matchesSecretHash = hash_equals($this->mailHash->getEmailHash($value), $secretHash);
         $normalizedValue   = strtolower($value);
         if (!$matchesSecretHash && $normalizedValue !== $value) {
-            $matchesSecretHash = $this->mailHash->getEmailHash($normalizedValue) === $secretHash;
+            $matchesSecretHash = hash_equals($this->mailHash->getEmailHash($normalizedValue), $secretHash);
         }
 
         $matchesStatEmail = true;
         if (null !== $statEmailAddress) {
             $matchesStatEmail  = strtolower($value) === strtolower($statEmailAddress);
             $matchesSecretHash = $matchesSecretHash
-                || $this->mailHash->getEmailHash($statEmailAddress) === $secretHash;
+                || hash_equals($this->mailHash->getEmailHash($statEmailAddress), $secretHash);
         }
 
         return $matchesSecretHash && $matchesStatEmail;
