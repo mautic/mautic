@@ -16,7 +16,7 @@ final class RedisTagAwareAdapter extends TagAwareAdapter
      * @param mixed[] $servers
      */
     public function __construct(
-        #[Autowire(env: 'json:resolve:MAUTIC_CACHE_ADAPTER_REDIS')]
+        #[Autowire(param: 'mautic.cache_adapter_redis')]
         array $servers,
 
         #[Autowire(env: 'string:resolve:MAUTIC_CACHE_PREFIX')]
