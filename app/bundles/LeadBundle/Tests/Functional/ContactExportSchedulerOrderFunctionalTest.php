@@ -52,7 +52,7 @@ final class ContactExportSchedulerOrderFunctionalTest extends MauticMysqlTestCas
         $request->setSession($session);
 
         /** @var RequestStack $requestStack */
-        $requestStack = self::getContainer()->get('request_stack');
+        $requestStack = self::getContainer()->get(RequestStack::class);
         $requestStack->push($request);
         try {
             /** @var ContactExportSchedulerModel $model */
@@ -88,7 +88,7 @@ final class ContactExportSchedulerOrderFunctionalTest extends MauticMysqlTestCas
         $request->setSession($session);
 
         /** @var RequestStack $requestStack */
-        $requestStack = self::getContainer()->get('request_stack');
+        $requestStack = self::getContainer()->get(RequestStack::class);
         $requestStack->push($request);
         try {
             /** @var ContactExportSchedulerModel $model */
