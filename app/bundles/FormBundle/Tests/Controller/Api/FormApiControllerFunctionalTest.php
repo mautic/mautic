@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mautic\FormBundle\Tests\Controller\Api;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\FormBundle\Entity\Action;
 use Mautic\FormBundle\Entity\Field;
 use Mautic\FormBundle\Entity\FieldRepository;
 use Mautic\FormBundle\Entity\Form;
@@ -22,10 +23,19 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
 {
     protected $useCleanupRollback = false;
+
+    private const UNKNOWN_ID = 999999;
+
+    private const POINTS_ACTION = [
+        'name'       => 'Add points',
+        'type'       => 'lead.pointschange',
+        'properties' => ['operator' => 'plus', 'points' => 2],
+    ];
 
     protected function setUp(): void
     {
@@ -917,5 +927,98 @@ final class FormApiControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->assertSame($newFormName, $response['form']['name']);
         $this->assertTrue($response['form']['isPublished']);
+    }
+
+    #[DataProvider('provideMethodsAndUrls')]
+    public function testUnknownActionIsNotFound(string $method, string $url): void
+    {
+        $form = $this->createFormWithAction();
+
+        $this->client->request($method, sprintf($url, $form['id']), ['name' => 'New name', 'actions' => [['id' => self::UNKNOWN_ID] + self::POINTS_ACTION]]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        $translator      = self::getContainer()->get(TranslatorInterface::class);
+        $expectedMessage = $translator->trans('mautic.core.error.entity.not.found', ['%entity%' => $translator->trans('mautic.form.action'), '%id%' => self::UNKNOWN_ID], 'flashes');
+        $this->assertSame([$expectedMessage], array_column($this->getResponseData()['errors'], 'message'));
+        $this->assertSame([self::POINTS_ACTION['name']], $this->getActionNames($form['id']));
+    }
+
+    #[DataProvider('provideMethodsAndUrls')]
+    public function testActionWithoutATypeIsRejected(string $method, string $url): void
+    {
+        $form = $this->createFormWithAction();
+
+        $this->client->request($method, sprintf($url, $form['id']), ['name' => 'New name', 'actions' => [['name' => 'Action without a type']]]);
+
+        $this->assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $expectedMessage = 'type: '.self::getContainer()->get(TranslatorInterface::class)->trans('mautic.core.value.required', [], 'validators');
+        $this->assertSame([$expectedMessage], array_column($this->getResponseData()['errors'], 'message'));
+        $this->assertSame([self::POINTS_ACTION['name']], $this->getActionNames($form['id']));
+    }
+
+    /**
+     * @return iterable<string, string[]>
+     */
+    public static function provideMethodsAndUrls(): iterable
+    {
+        yield 'new form' => [Request::METHOD_POST, '/api/forms/new'];
+        yield 'PATCH' => [Request::METHOD_PATCH, '/api/forms/%d/edit'];
+        yield 'PUT' => [Request::METHOD_PUT, '/api/forms/%d/edit'];
+    }
+
+    public function testBatchEditSavesTheOtherFormsWhenAnActionIsNotFound(): void
+    {
+        $form      = $this->createFormWithAction();
+        $otherForm = $this->createFormWithAction();
+
+        $this->client->request(Request::METHOD_PATCH, '/api/forms/batch/edit', [
+            ['id' => $form['id'], 'actions' => [['id' => self::UNKNOWN_ID] + self::POINTS_ACTION]],
+            ['id' => $otherForm['id'], 'name' => 'New name'],
+        ]);
+
+        $this->assertSame([Response::HTTP_NOT_FOUND, Response::HTTP_OK], $this->getResponseData()['statusCodes']);
+        $this->em->clear();
+        $this->assertSame('New name', self::getContainer()->get(FormRepository::class)->find($otherForm['id'])?->getName());
+    }
+
+    public function testPatchOfAnActionNeedsNoType(): void
+    {
+        $form = $this->createFormWithAction();
+
+        $this->client->request(Request::METHOD_PATCH, "/api/forms/{$form['id']}/edit", ['actions' => [['id' => $form['actions'][0]['id'], 'name' => 'New action name']]]);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(['New action name'], $this->getActionNames($form['id']));
+        $this->assertSame(self::POINTS_ACTION['type'], $this->getResponseData()['form']['actions'][0]['type']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function createFormWithAction(): array
+    {
+        $this->client->request(Request::METHOD_POST, '/api/forms/new', ['name' => 'Form with an action', 'actions' => [self::POINTS_ACTION]]);
+        $this->assertResponseStatusCodeSame(Response::HTTP_CREATED);
+        $this->em->clear();
+
+        return $this->getResponseData()['form'];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getResponseData(): array
+    {
+        return json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @return string[]
+     */
+    private function getActionNames(int $formId): array
+    {
+        $this->em->clear();
+
+        return array_map(static fn (Action $action): string => $action->getName(), $this->em->getRepository(Action::class)->findBy(['form' => $formId]));
     }
 }
