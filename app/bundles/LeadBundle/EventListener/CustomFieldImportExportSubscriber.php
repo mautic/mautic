@@ -99,26 +99,12 @@ final class CustomFieldImportExportSubscriber implements EventSubscriberInterfac
             $isNew = !$field;
 
             $field ??= new LeadField();
-            $elementForDenormalize = $element;
-            unset($elementForDenormalize['id']);
-
             $this->serializer->denormalize(
-                $elementForDenormalize,
+                $this->getFieldData($element, $field),
                 LeadField::class,
                 null,
                 ['object_to_populate' => $field]
             );
-
-            if ($isNew) {
-                $alias       = $element['alias'] ?? $field->getAlias() ?? '';
-                $uniqueAlias = $this->fieldModel->generateUniqueFieldAlias($alias);
-                $field->setAlias($uniqueAlias);
-
-                // Field lists are keyed by label, so a field sharing the label of an existing one could not be selected
-                if ($uniqueAlias !== $alias && $this->leadFieldRepository->findOneBy(['label' => $field->getLabel(), 'object' => $field->getObject()])) {
-                    $field->setLabel(sprintf('%s (%s)', $field->getLabel(), $uniqueAlias));
-                }
-            }
 
             $this->fieldModel->saveEntity($field);
             $event->addEntityIdMap((int) $element['id'], $field->getId());
@@ -170,6 +156,51 @@ final class CustomFieldImportExportSubscriber implements EventSubscriberInterfac
             'label',
             $this->entityManager
         );
+    }
+
+    /**
+     * Returns the data of an imported field with the alias and the label that it gets here.
+     *
+     * A new field gets another alias when its own is taken. A saved field keeps its alias, because its column has that name.
+     *
+     * @param array<string, mixed> $element the imported field
+     * @param LeadField            $field   the saved field, or a new one
+     *
+     * @return array<string, mixed>
+     */
+    private function getFieldData(array $element, LeadField $field): array
+    {
+        $importedAlias = $element['alias'] ?? $field->getAlias() ?? '';
+        $alias         = $field->getId() ? $field->getAlias() : $this->fieldModel->generateUniqueFieldAlias($importedAlias);
+        $label         = $element['label'] ?? $field->getLabel();
+
+        $fieldData          = $element;
+        $fieldData['alias'] = $alias;
+        unset($fieldData['id']);
+
+        if ($alias !== $importedAlias && $this->isLabelTaken($label, $element['object'] ?? $field->getObject(), $field)) {
+            $fieldData['label'] = sprintf('%s (%s)', $label, $alias);
+        }
+
+        return $fieldData;
+    }
+
+    /**
+     * Checks if another field has the label. Field lists are keyed by label, so one of the two could not be selected.
+     *
+     * @param string|null $label  the label
+     * @param string|null $object the object of the field
+     * @param LeadField   $field  the field that may have the label itself
+     */
+    private function isLabelTaken(?string $label, ?string $object, LeadField $field): bool
+    {
+        foreach ($this->leadFieldRepository->findBy(['label' => $label, 'object' => $object]) as $fieldWithLabel) {
+            if ($fieldWithLabel !== $field) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

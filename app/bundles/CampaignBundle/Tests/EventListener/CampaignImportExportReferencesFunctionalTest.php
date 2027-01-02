@@ -393,6 +393,36 @@ final class CampaignImportExportReferencesFunctionalTest extends MauticMysqlTest
         $this->assertSame("Imported custom ({$importedAlias})", $fieldList[$importedAlias]);
     }
 
+    /**
+     * Checks that the events still use the imported field after the same file is imported again.
+     */
+    public function testSecondImportKeepsTheEventsOnTheImportedField(): void
+    {
+        $this->dropColumns('leads', 'imported_twice');
+        $field = new LeadField();
+        $field->setLabel('Imported twice');
+        $field->setAlias('imported_twice');
+        $field->setType('text');
+        $field->setObject('lead');
+        self::getContainer()->get(FieldModel::class)->saveEntity($field);
+
+        $campaign = $this->createCampaign([
+            'lead.updatelead'  => ['action', ['imported_twice' => 'value']],
+            'lead.field_value' => ['condition', ['field' => 'imported_twice', 'operator' => '=', 'value' => 'value']],
+        ]);
+        $export                                     = $this->exportCampaign($campaign);
+        $export[LeadField::ENTITY_NAME][0]['uuid'] = Uuid::uuid4()->toString();
+
+        foreach (['first', 'second'] as $import) {
+            self::getContainer()->get(EventDispatcherInterface::class)->dispatch(new EntityImportEvent(Campaign::ENTITY_NAME, $export, null));
+            $this->em->clear();
+
+            $events = $this->getImportedEvents($campaign->getId());
+            $this->assertSame('imported_twice_1', $events['lead.field_value']->getProperties()['properties']['field'], $import);
+            $this->assertSame(['imported_twice_1' => 'value'], $events['lead.updatelead']->getProperties()['properties'], $import);
+        }
+    }
+
     public function testImportedFormCanBeSubmitted(): void
     {
         $form = $this->createFormWithEmailField('Form Submitted', 'formsubmitted');
