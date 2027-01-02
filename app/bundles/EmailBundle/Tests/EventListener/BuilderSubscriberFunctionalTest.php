@@ -74,6 +74,8 @@ final class BuilderSubscriberFunctionalTest extends MauticMysqlTestCase
         yield 'Default version of a dynamic content' => ['{dynamiccontent="Footer"}', ['content' => '{unsubscribe_text}', 'filters' => []], true, true];
         yield 'Version of a dynamic content for this contact' => ['{dynamiccontent="Footer"}', ['content' => 'Footer', 'filters' => $version('!empty')], true, true];
         yield 'Version of a dynamic content for other contacts' => ['{dynamiccontent="Footer"}', ['content' => 'Footer', 'filters' => $version('empty')], false, true];
+        yield 'Dynamic content in another letter case' => ['{dynamiccontent="footer"}', ['content' => '{unsubscribe_text}', 'filters' => []], true, true];
+        yield 'Link in another letter case' => ['<a href="{UNSUBSCRIBE_URL}">Stop</a>', ['content' => '', 'filters' => []], true, true];
         yield 'Dynamic content without the link' => ['{dynamiccontent="Footer"}', ['content' => 'Footer', 'filters' => []], false, false];
         yield 'Dynamic content that is not in the email' => ['Text', ['content' => '{unsubscribe_text}', 'filters' => []], false, false];
     }

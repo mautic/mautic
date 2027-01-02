@@ -1380,8 +1380,9 @@ class MailHelper
 
     public static function isUnsubscribeHeadersRequired(string $content, string $unsubscribeTextBody): bool
     {
-        if (!str_contains($content, '{unsubscribe_url}')) {
-            return str_contains($content, '{unsubscribe_text}') && str_contains($unsubscribeTextBody, '|URL|');
+        // searchReplaceTokens() ignores the letter case of the tokens
+        if (false === stripos($content, '{unsubscribe_url}')) {
+            return false !== stripos($content, '{unsubscribe_text}') && str_contains($unsubscribeTextBody, '|URL|');
         }
 
         return true;
@@ -1393,12 +1394,12 @@ class MailHelper
     private function getBodyWithDynamicContent(Email $email): string
     {
         $body = $this->getBody();
-        if (!str_contains($body, '{dynamiccontent=')) {
+        if (false === stripos($body, '{dynamiccontent=')) {
             return $body;
         }
 
         foreach ($email->getDynamicContent() as $dynamicContent) {
-            if (str_contains($body, '{dynamiccontent="'.$dynamicContent['tokenName'].'"}')) {
+            if (false !== stripos($body, '{dynamiccontent="'.$dynamicContent['tokenName'].'"}')) {
                 $body .= $dynamicContent['content'].implode('', array_column($dynamicContent['filters'] ?? [], 'content'));
             }
         }
