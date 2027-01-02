@@ -283,11 +283,9 @@ class FocusModel extends FormModel implements GlobalSearchInterface
         // will be converted to clickables
         $fields             = $form ? $form->getFields()->toArray() : [];
         [$pages, $lastPage] = $this->formModel->getPages($fields);
-        $displayManager     = $viewOnlyFields = null;
-        if ($form) {
-            $viewOnlyFields = $this->formModel->getCustomComponents()['viewOnlyFields'];
-            $displayManager = new DisplayManager($form, !empty($viewOnlyFields) ? $viewOnlyFields : []);
-        }
+        $customComponents   = $form ? $this->formModel->getCustomComponents() : [];
+        $viewOnlyFields     = $customComponents['viewOnlyFields'] ?? [];
+        $displayManager     = $form ? new DisplayManager($form, $viewOnlyFields) : null;
         $formContent        = ($form instanceof \Mautic\FormBundle\Entity\Form) ? $this->twig->render(
             '@MauticFocus/Builder/form.html.twig',
             [
@@ -299,6 +297,7 @@ class FocusModel extends FormModel implements GlobalSearchInterface
                 'preview'        => $isPreview,
                 'contactFields'  => $this->leadFieldModel->getFieldListWithProperties(),
                 'companyFields'  => $this->leadFieldModel->getFieldListWithProperties('company'),
+                'fieldSettings'  => $customComponents['fields'],
                 'viewOnlyFields' => $viewOnlyFields,
                 'displayManager' => $displayManager,
                 'trackingEnabled' => $trackingEnabled,

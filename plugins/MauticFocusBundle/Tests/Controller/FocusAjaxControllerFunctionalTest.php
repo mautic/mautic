@@ -5,15 +5,71 @@ declare(strict_types=1);
 namespace MauticPlugin\MauticFocusBundle\Tests\Controller;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\FormBundle\Entity\Field;
+use Mautic\FormBundle\Entity\Form;
+use Mautic\FormBundle\Event\FormBuilderEvent;
+use Mautic\FormBundle\FormEvents;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PageBundle\Entity\Hit;
 use MauticPlugin\MauticFocusBundle\Entity\Focus;
 use MauticPlugin\MauticFocusBundle\Entity\Stat;
 use MauticPlugin\MauticFocusBundle\Model\FocusModel;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\HttpFoundation\Request;
 
 final class FocusAjaxControllerFunctionalTest extends MauticMysqlTestCase
 {
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testPreviewRendersRegisteredCustomFormField(): void
+    {
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(
+            FormEvents::FORM_ON_BUILD,
+            static function (FormBuilderEvent $event): void {
+                $event->addFormField('test.custom', [
+                    'label'    => 'Custom field',
+                    'formType' => FormType::class,
+                    'template' => '@MauticForm/Field/text.html.twig',
+                ]);
+            },
+        );
+
+        $form = new Form();
+        $form->setName('Focus custom form');
+        $form->setAlias('focuscustomform');
+
+        $field = new Field();
+        $field->setLabel('Custom field');
+        $field->setAlias('custom_field');
+        $field->setType('test.custom');
+        $field->setIsCustom(true);
+        $field->setOrder(1);
+        $field->setForm($form);
+        $form->addField('custom_field', $field);
+
+        $this->em->persist($form);
+        $this->em->flush();
+
+        $focus = $this->createFocus('Focus with custom form');
+        $this->setCsrfHeader();
+        $this->client->xmlHttpRequest(Request::METHOD_POST, '/s/ajax?action=plugin:focus:generatePreview', [
+            'focus' => [
+                'type'       => 'form',
+                'style'      => 'notification',
+                'form'       => $form->getId(),
+                'properties' => $focus->getProperties(),
+            ],
+        ]);
+
+        $this->assertResponseIsSuccessful();
+        $preview = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertArrayHasKey('html', $preview);
+        $this->assertStringContainsString('name="mauticform[custom_field]"', (string) $preview['html']);
+    }
+
     public function testViewsCount(): void
     {
         /** @var FocusModel $focusModel */
