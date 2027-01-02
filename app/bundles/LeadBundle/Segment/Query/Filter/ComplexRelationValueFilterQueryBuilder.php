@@ -83,7 +83,7 @@ class ComplexRelationValueFilterQueryBuilder extends BaseFilterQueryBuilder
             case 'lt':
             case 'lte':
             case 'in':
-            case 'between':   // Used only for date with week combination (EQUAL [this week, next week, last week])
+            case 'between':   // Used for relative dates (EQUAL [today, this week, -3 days])
             case 'regexp':
             case 'notRegexp': // Different behaviour from 'notLike' because of BC (do not use condition for NULL). Could be changed in Mautic 3.
             case 'inLast':
@@ -94,7 +94,7 @@ class ComplexRelationValueFilterQueryBuilder extends BaseFilterQueryBuilder
                 );
                 break;
             case 'notLike':
-            case 'notBetween': // Used only for date with week combination (NOT EQUAL [this week, next week, last week])
+            case 'notBetween': // Used for relative dates (NOT EQUAL [today, this week, -3 days])
             case 'notIn':
                 $expression = $queryBuilder->expr()->or(
                     $queryBuilder->expr()->{$filterOperator}($tableAlias.'.'.$filter->getField(), $filterParametersHolder),
