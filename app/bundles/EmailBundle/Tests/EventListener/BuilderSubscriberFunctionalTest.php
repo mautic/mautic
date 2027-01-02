@@ -61,24 +61,28 @@ final class BuilderSubscriberFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
-     * @return iterable<string, array{string, array{content: string, filters: mixed[]}, bool}>
+     * @return iterable<string, array{string, array{content: string, filters: mixed[]}, bool, bool}>
      */
     public static function dataUnsubscribeHeaderIsAddedWhenTheEmailHasTheLink(): iterable
     {
-        $filter = [['glue' => 'and', 'field' => 'email', 'object' => 'lead', 'type' => 'email', 'operator' => '!empty', 'filter' => null, 'display' => null]];
+        $version = static fn (string $operator): array => [[
+            'content' => '<a href="{unsubscribe_url}">Stop</a>',
+            'filters' => [['glue' => 'and', 'field' => 'email', 'object' => 'lead', 'type' => 'email', 'operator' => $operator, 'filter' => null, 'display' => null]],
+        ]];
 
-        yield 'Default unsubscribe text' => ['{unsubscribe_text}', ['content' => '', 'filters' => []], true];
-        yield 'Default version of a dynamic content' => ['{dynamiccontent="Footer"}', ['content' => '{unsubscribe_text}', 'filters' => []], true];
-        yield 'Other version of a dynamic content' => ['{dynamiccontent="Footer"}', ['content' => '', 'filters' => [['content' => '<a href="{unsubscribe_url}">Stop</a>', 'filters' => $filter]]], true];
-        yield 'Dynamic content without the link' => ['{dynamiccontent="Footer"}', ['content' => 'Footer', 'filters' => []], false];
-        yield 'Dynamic content that is not in the email' => ['Text', ['content' => '{unsubscribe_text}', 'filters' => []], false];
+        yield 'Default unsubscribe text' => ['{unsubscribe_text}', ['content' => '', 'filters' => []], true, true];
+        yield 'Default version of a dynamic content' => ['{dynamiccontent="Footer"}', ['content' => '{unsubscribe_text}', 'filters' => []], true, true];
+        yield 'Version of a dynamic content for this contact' => ['{dynamiccontent="Footer"}', ['content' => 'Footer', 'filters' => $version('!empty')], true, true];
+        yield 'Version of a dynamic content for other contacts' => ['{dynamiccontent="Footer"}', ['content' => 'Footer', 'filters' => $version('empty')], false, true];
+        yield 'Dynamic content without the link' => ['{dynamiccontent="Footer"}', ['content' => 'Footer', 'filters' => []], false, false];
+        yield 'Dynamic content that is not in the email' => ['Text', ['content' => '{unsubscribe_text}', 'filters' => []], false, false];
     }
 
     /**
      * @param array{content: string, filters: mixed[]} $dynamicContent
      */
     #[DataProvider('dataUnsubscribeHeaderIsAddedWhenTheEmailHasTheLink')]
-    public function testUnsubscribeHeaderIsAddedWhenTheEmailHasTheLink(string $content, array $dynamicContent, bool $expected): void
+    public function testUnsubscribeHeaderIsAddedWhenTheEmailHasTheLink(string $content, array $dynamicContent, bool $hasLink, bool $hasHeaders): void
     {
         $segment = $this->createSegment('Segment', 'segment');
         $this->createContacts(1, $segment);
@@ -91,9 +95,9 @@ final class BuilderSubscriberFunctionalTest extends MauticMysqlTestCase
 
         $message = $this->getMailerMessage();
         $this->assertInstanceOf(MauticMessage::class, $message);
-        $this->assertSame($expected, 1 === preg_match('~/unsubscribe/~', $message->getHtmlBody()), 'The link in the email');
-        $this->assertSame($expected, $message->getHeaders()->has('List-Unsubscribe'), 'The header for mail apps');
-        $this->assertSame($expected, $message->getHeaders()->has('List-Unsubscribe-Post'));
+        $this->assertSame($hasLink, str_contains($message->getHtmlBody(), '/unsubscribe/'), 'The link in the email');
+        $this->assertSame($hasHeaders, $message->getHeaders()->has('List-Unsubscribe'), 'The header for mail apps');
+        $this->assertSame($hasHeaders, $message->getHeaders()->has('List-Unsubscribe-Post'));
     }
 
     private function createEmail(string $subject, LeadList $segment, string $emailContent): Email
