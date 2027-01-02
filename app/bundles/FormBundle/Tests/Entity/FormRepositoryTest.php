@@ -93,6 +93,25 @@ final class FormRepositoryTest extends TestCase
         $this->assertContains('mautic.form.form.searchcommand.hasactions', $this->repository->getSearchCommands());
     }
 
+    #[DataProvider('provideResultsTableNames')]
+    public function testGetFormTableIdViaResults(string $tableNameFormat, ?string $expectedFormId): void
+    {
+        $resultsTableName = str_replace('{prefix}', MAUTIC_TABLE_PREFIX, $tableNameFormat);
+
+        $this->assertSame($expectedFormId, $this->repository->getFormTableIdViaResults($resultsTableName));
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function provideResultsTableNames(): iterable
+    {
+        yield 'a results table' => ['{prefix}form_results_2_contact', '2'];
+        yield 'a report on a results table' => ['form.results.{prefix}form_results_2_contact', '2'];
+        yield 'a form whose alias looks like a results table' => ['{prefix}form_results_2_{prefix}form_results_1_contact', '2'];
+        yield 'another table' => ['{prefix}form_submissions', null];
+    }
+
     #[DataProvider('ormSearchCommandDataProvider')]
     public function testAddSearchCommandWhereClauseBuildsFiltersWithOrmQueryBuilder(string $command, string $expected): void
     {

@@ -76,6 +76,29 @@ final class DeleteSubmissionsOfDeletedContactsCommandTest extends MauticMysqlTes
         $this->assertInstanceOf(Submission::class, self::getContainer()->get(SubmissionRepository::class)->find($keptSubmissionId));
     }
 
+    public function testSubmittedValuesAreDeletedWithAnAliasInMixedCase(): void
+    {
+        $form                 = $this->createFormViaApi($this->getPayLoad());
+        $submissionRepository = self::getContainer()->get(SubmissionRepository::class);
+        $oldTableName         = $submissionRepository->getResultsTableName($form['id'], $form['alias']);
+        $form['alias']        = 'MixedCase';
+        $newTableName         = $submissionRepository->getResultsTableName($form['id'], $form['alias']);
+        $this->connection->executeStatement("RENAME TABLE {$oldTableName} TO {$newTableName}");
+        $this->connection->update(MAUTIC_TABLE_PREFIX.'forms', ['alias' => $form['alias']], ['id' => $form['id']]);
+        $this->em->clear();
+
+        $deletedContact = $this->createContact('deleted@example.com');
+        $this->createTrackedSubmission($form, $deletedContact, 'Deleted');
+        $this->deleteContactViaApi($deletedContact);
+        $this->assertSame(['Deleted'], $this->getResultsNames($form));
+
+        $this->em->clear();
+        $this->testSymfonyCommand(DeleteSubmissionsOfDeletedContactsCommand::COMMAND_NAME);
+
+        $this->assertSame(0, $this->getSubmissionCount($form));
+        $this->assertSame([], $this->getResultsNames($form));
+    }
+
     public function testDeletedSubmissionsNoLongerCountTowardTheSubmissionLimit(): void
     {
         $form           = $this->createFormViaApi($this->getPayLoad());

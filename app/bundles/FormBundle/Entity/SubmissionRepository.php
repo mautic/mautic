@@ -680,16 +680,52 @@ class SubmissionRepository extends CommonRepository
     }
 
     /**
+     * MySQL and MariaDB compare table names without case when lower_case_table_names is not 0, and with 1 they also store them in lowercase. The names are returned with the prefix in the case of Mautic's configuration, as getResultsTableName() does.
+     *
      * @return string[]
      */
     public function getExistingResultsTableNames(): array
     {
         $tableNamePrefix = MAUTIC_TABLE_PREFIX.'form_results_';
-
-        return array_values(array_filter(
+        $isCaseSensitive = $this->areTableNamesCaseSensitive();
+        $tableNames      = array_filter(
             $this->getEntityManager()->getConnection()->createSchemaManager()->listTableNames(),
-            static fn (string $tableName): bool => str_starts_with($tableName, $tableNamePrefix)
+            static fn (string $tableName): bool => $isCaseSensitive ? str_starts_with($tableName, $tableNamePrefix) : 0 === stripos($tableName, $tableNamePrefix)
+        );
+
+        return array_values(array_map(
+            static fn (string $tableName): string => $tableNamePrefix.substr($tableName, strlen($tableNamePrefix)),
+            $tableNames
         ));
+    }
+
+    /**
+     * The whole table names are compared by the case rules of the database, because the alias of a form can have capital letters.
+     *
+     * @param Form[] $forms
+     *
+     * @return int[] the IDs of the forms whose results table exists
+     */
+    public function getIdsOfFormsWithResultsTable(array $forms): array
+    {
+        $normalizeCase      = $this->areTableNamesCaseSensitive() ? strval(...) : mb_strtolower(...);
+        $existingTableNames = array_flip(array_map($normalizeCase, $this->getExistingResultsTableNames()));
+        $formIds            = [];
+
+        foreach ($forms as $form) {
+            $formId = (int) $form->getId();
+
+            if (isset($existingTableNames[$normalizeCase($this->getResultsTableName($formId, $form->getAlias()))])) {
+                $formIds[] = $formId;
+            }
+        }
+
+        return $formIds;
+    }
+
+    private function areTableNamesCaseSensitive(): bool
+    {
+        return 0 === (int) $this->getEntityManager()->getConnection()->fetchOne('SELECT @@lower_case_table_names');
     }
 
     /**

@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CoreBundle\Helper\ExitCode;
 use Mautic\FormBundle\Entity\FormRepository;
+use Mautic\FormBundle\Entity\SubmissionRepository;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -30,6 +31,7 @@ final class DeleteOrphanFormResultsTableCommand extends Command
         private readonly LoggerInterface $logger,
         private readonly TranslatorInterface $translator,
         private readonly FormRepository $formRepository,
+        private readonly SubmissionRepository $submissionRepository,
     ) {
         parent::__construct();
 
@@ -38,7 +40,7 @@ final class DeleteOrphanFormResultsTableCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $orphanFormResultsTableNames = $this->getOrphanFormResultsTable();
+        $orphanFormResultsTableNames = $this->getOrphanFormResultsTableNames();
 
         $sm = $this->conn->createSchemaManager();
 
@@ -59,39 +61,34 @@ final class DeleteOrphanFormResultsTableCommand extends Command
     }
 
     /**
-     * @return array<int,mixed>
+     * Returns the results tables of deleted forms. The tables are read before the forms, so the table of a form created in the meantime is not among them.
      *
-     * @throws \Doctrine\DBAL\Driver\Exception
+     * @return string[]
+     *
+     * @throws \Doctrine\DBAL\Exception
      */
-    private function getOrphanFormResultsTable(): array
+    private function getOrphanFormResultsTableNames(): array
     {
-        $validFormTables = [];
+        $resultsTableNames = $this->submissionRepository->getExistingResultsTableNames();
+        $formIds           = array_map(
+            $this->getFormIdOfResultsTable(...),
+            array_column($this->formRepository->getValidFormResultsTable(), 'validFormTable')
+        );
 
-        try {
-            $validFormTables = $this->formRepository->getValidFormResultsTable();
-        } catch (\Exception $e) {
-            $this->logger->error('An exception occurred in retrieving orphan form results table');
-            $this->logger->error($e->getMessage());
-        }
+        return array_filter($resultsTableNames, function (string $tableName) use ($formIds): bool {
+            $formId = $this->getFormIdOfResultsTable($tableName);
 
-        $tempTables = [];
+            return null !== $formId && !in_array($formId, $formIds, true);
+        });
+    }
 
-        foreach ($validFormTables as $table) {
-            $tempTables[] = $table['validFormTable'];
-        }
+    /**
+     * Returns the form ID right after the prefix of the results tables. A name with another text there is not the table of a form, even with an ID later in the name.
+     */
+    private function getFormIdOfResultsTable(string $tableName): ?string
+    {
+        preg_match('/^'.preg_quote(MAUTIC_TABLE_PREFIX.'form_results_', '/').'([0-9]+)_/', $tableName, $matches);
 
-        $validFormTables = $tempTables;
-
-        $allTables = $this->conn->createSchemaManager()->listTableNames();
-
-        $inValidFormResultsTable = [];
-
-        foreach ($allTables as $tableName) {
-            if (str_contains($tableName, 'form_results') && !in_array($tableName, $validFormTables)) {
-                $inValidFormResultsTable[] = $tableName;
-            }
-        }
-
-        return $inValidFormResultsTable;
+        return $matches[1] ?? null;
     }
 }

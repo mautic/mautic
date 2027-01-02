@@ -120,16 +120,16 @@ final class DeleteSubmissionsOfDeletedContactsCommand extends Command
             default               => $this->formRepository->findBy(['id' => array_keys($counts)], ['id' => 'ASC']),
         };
 
-        $existingResultsTables = $dryRun || [] === $forms
+        $formIdsWithResultsTable = $dryRun || [] === $forms
             ? []
-            : array_flip($this->submissionRepository->getExistingResultsTableNames());
+            : $this->submissionRepository->getIdsOfFormsWithResultsTable($forms);
         $total = 0;
 
         foreach ($forms as $form) {
             try {
                 $count = $dryRun
                     ? ($counts[(int) $form->getId()] ?? 0)
-                    : $this->deleteSubmissionsOfForm($form, $batchLimit, $existingResultsTables, $output);
+                    : $this->deleteSubmissionsOfForm($form, $batchLimit, in_array((int) $form->getId(), $formIdsWithResultsTable, true), $output);
             } catch (\Exception $e) {
                 $this->logger->error('An exception occurred while deleting the submissions of deleted contacts.', ['formId' => $form->getId(), 'exception' => $e]);
                 $output->writeln('<error>'.$e->getMessage().'</error>');
@@ -156,17 +156,13 @@ final class DeleteSubmissionsOfDeletedContactsCommand extends Command
         return ExitCode::SUCCESS;
     }
 
-    /**
-     * @param array<string, int> $existingResultsTables
-     */
-    private function deleteSubmissionsOfForm(Form $form, int $batchLimit, array $existingResultsTables, OutputInterface $output): int
+    private function deleteSubmissionsOfForm(Form $form, int $batchLimit, bool $resultsTableExists, OutputInterface $output): int
     {
-        $formId             = (int) $form->getId();
-        $resultsTableExists = isset($existingResultsTables[$this->submissionRepository->getResultsTableName($formId, $form->getAlias())]);
-        $fileFields         = $resultsTableExists ? $this->getFileFields($form) : [];
-        $deleted            = 0;
-        $kept               = 0;
-        $lastId             = 0;
+        $formId     = (int) $form->getId();
+        $fileFields = $resultsTableExists ? $this->getFileFields($form) : [];
+        $deleted    = 0;
+        $kept       = 0;
+        $lastId     = 0;
 
         do {
             $submissionIds = $this->submissionRepository->getSubmissionIdsOfDeletedContacts($formId, $batchLimit, $lastId);
