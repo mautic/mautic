@@ -114,27 +114,34 @@
                             }
                         }
                     });
-                    if (nbItems) {
-                        // Re-append new back to the top
-                        if (hasNew) {
-                            hasNew.prependTo(select);
-                        }
-                        select.trigger("chosen:updated");
-
-                        setTimeout( function() {
-                            // Hack to force chosen to hide already selected values from the list
-                            var e = $.Event("keyup.chosen");
-                            e.which = 93; // Windows/Command
-                            field.trigger(e);
-                        }, 5);
-                    } else {
-                        select.data().chosen.no_results_clear();
-                        select.data().chosen.no_results(field.val());
+                    // Re-append new back to the top
+                    if (hasNew) {
+                        hasNew.prependTo(select);
                     }
+                    select.trigger("chosen:updated");
+                    field.val(searchValue);
+
+                    setTimeout(function () {
+                        var chosen = select.data("chosen");
+                        if (!chosen || !chosen.results_showing || field.val() !== searchValue) {
+                            return;
+                        }
+
+                        // Reapply Chosen's filter after rebuilding its list.
+                        var e = $.Event("keyup.chosen");
+                        e.which = 93; // Windows/Command
+                        field.trigger(e);
+
+                        if (!nbItems && !chosen.search_results.find(".no-results").length) {
+                            // Retained options can match locally even when the lookup returned nothing.
+                            chosen.result_clear_highlight();
+                            chosen.update_results_content("");
+                            chosen.no_results(searchValue);
+                        }
+                    }, 5);
                     if (settings.success != null) {
                         settings.success(data);
                     }
-                    var returnVar = field.val(searchValue);
 
                     // Force width
                     div = $('<div />');
@@ -153,7 +160,7 @@
                         'width': w + 'px'
                     });
 
-                    return returnVar;
+                    return field;
                 };
                 return this.timer = setTimeout(function () {
                     if (chosenXhr) {
