@@ -24,6 +24,10 @@ trait CustomFieldRepositoryTrait
      */
     protected $uniqueIdentifiersOperator;
 
+    protected function configureCustomFieldPageQuery(QueryBuilder $query, int $total): void
+    {
+    }
+
     /**
      * @param string $object
      * @param array  $args
@@ -78,6 +82,7 @@ trait CustomFieldRepositoryTrait
 
             $this->buildOrderByClause($dq, $args);
             $this->buildLimiterClauses($dq, $args);
+            $this->configureCustomFieldPageQuery($dq, (int) $total);
 
             $dq->resetQueryPart('select');
             $this->buildSelectClause($dq, $args);
