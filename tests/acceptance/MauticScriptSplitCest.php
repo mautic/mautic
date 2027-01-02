@@ -287,6 +287,36 @@ JS);
         $this->assertNoTrackingIdentifiers($I, $this->grabBrowserState($I));
     }
 
+    public function submittedFormGetsTheFocusWhenAnotherFormHasTheSameField(\AcceptanceTester $I): void
+    {
+        // Both forms have a required field named mauticform[email]
+        $mauticUrl = $this->getMauticUrl($I);
+        $this->loadScripts($I, [$mauticUrl.'/form/generate.js?id=1', $mauticUrl.'/form/generate.js?id=2']);
+        $I->waitForJS(<<<'JS'
+return ['kaleidoscoperegistration', 'kaleidoscoperegistroes'].every(function (formId) {
+    var form = document.getElementById('mauticform_' + formId);
+
+    return form && typeof form.onsubmit === 'function';
+});
+JS, 10);
+
+        // The fixture loads the scripts in the head, where no element can get the focus
+        $focusedField = $I->executeJS(<<<'JS'
+document.querySelectorAll('.mauticform_wrapper').forEach(function (wrapper) {
+    document.body.appendChild(wrapper);
+});
+
+var form = document.getElementById('mauticform_kaleidoscoperegistroes');
+form.querySelector('[name="mauticform[nombre]"]').value = 'Embed visitor';
+form.querySelector('[name="mauticform[email]"]').value = '';
+form.requestSubmit();
+
+return document.activeElement.id;
+JS);
+
+        $I->assertSame('mauticform_input_kaleidoscoperegistroes_email', $focusedField);
+    }
+
     public function essentialScriptLoadsFormSdkOnceForRepeatedInitialization(\AcceptanceTester $I): void
     {
         $scriptUrl = $this->getMauticUrl($I).'/mautic-essential.js';
