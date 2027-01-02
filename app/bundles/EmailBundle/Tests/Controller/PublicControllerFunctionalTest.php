@@ -35,6 +35,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
     private const UNSUBSCRIBE_TESTS = [
         'testUnsubscribeWithEmailStat',
         'testUnsubscribeEmail',
+        'testDirectUnsubscribeRequiresConfirmation',
         'testHeadRequestWithNoShowContactPreferences',
         'testUnsubscribeWithExistingStatRejectsDifferentValidEmailHashPair',
         'testUnsubscribeWithDeletedStatAllowsValidEmailHashPair',
@@ -107,7 +108,8 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $stat = $this->getStat($form);
         $this->em->flush();
 
-        $crawler = $this->client->request('GET', $this->buildUnsubscribeUrl($stat));
+        $this->client->request('GET', $this->buildUnsubscribeUrl($stat));
+        $crawler = $this->client->submitForm('Unsubscribe');
         $this->assertResponseIsSuccessful();
 
         $this->assertStringContainsString('form/submit?formId='.$stat->getEmail()->getUnsubscribeForm()->getId(), (string) $crawler->filter('form')->eq(0)->attr('action'));
@@ -170,7 +172,8 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $stat = $this->getStat($form);
         $this->em->flush();
 
-        $crawler = $this->client->request('GET', $this->buildUnsubscribeUrl($stat));
+        $this->client->request('GET', $this->buildUnsubscribeUrl($stat));
+        $crawler = $this->client->submitForm('Unsubscribe');
 
         $this->assertStringContainsString('form/submit?formId='.$stat->getEmail()->getUnsubscribeForm()->getId(), (string) $crawler->filter('form')->eq(0)->attr('action'));
         $this->assertResponseIsSuccessful();
@@ -182,7 +185,8 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $stat = $this->getStat($form);
         $this->em->flush();
 
-        $crawler = $this->client->request('GET', $this->buildUnsubscribeUrl($stat));
+        $this->client->request('GET', $this->buildUnsubscribeUrl($stat));
+        $crawler = $this->client->submitForm('Unsubscribe');
 
         $this->assertStringContainsString('form/submit?formId='.$stat->getEmail()->getUnsubscribeForm()->getId(), (string) $crawler->filter('form')->eq(0)->attr('action'));
         $this->assertResponseIsSuccessful();
@@ -196,10 +200,32 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
 
         $this->em->flush();
 
-        $crawler = $this->client->request('GET', $this->buildUnsubscribeUrl($stat));
+        $this->client->request('GET', $this->buildUnsubscribeUrl($stat));
+        $crawler = $this->client->submitForm('Unsubscribe');
 
         $this->assertStringNotContainsString('form/submit?formId=', $crawler->html());
         $this->assertResponseIsSuccessful();
+    }
+
+    public function testDirectUnsubscribeRequiresConfirmation(): void
+    {
+        $lead = $this->createLead();
+        $stat = $this->getStat(null, $lead);
+        $this->em->flush();
+        $url = $this->buildUnsubscribeUrl($stat);
+        $dnc = $this->em->getRepository(DoNotContact::class);
+
+        $this->client->request('GET', $url);
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $dnc->findBy(['lead' => $lead]));
+
+        $this->client->request('POST', $url, ['unsubscribe' => ['confirm' => '']]);
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $dnc->findBy(['lead' => $lead]));
+
+        $this->client->submitForm('Unsubscribe');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $dnc->findBy(['lead' => $lead]));
     }
 
     public function testOneClickUnsubscribeAction(): void
@@ -519,6 +545,10 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $uri = '/email/unsubscribe/'.$statHash.'/'.$email.'/'.$emailHash;
         $this->client->request(Request::METHOD_GET, $uri);
         $this->assertResponseIsSuccessful();
+        if ($addedRow) {
+            $this->client->submitForm('Unsubscribe');
+            self::assertResponseIsSuccessful();
+        }
         $clientResponse = $this->client->getResponse();
         $this->assertStringContainsString($message, (string) $clientResponse->getContent());
 
@@ -650,6 +680,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
             Request::METHOD_GET,
             '/email/unsubscribe/existing-tracking-hash/john@doe.email/'.$this->getSecretHash('john@doe.email')
         );
+        $this->client->submitForm('Unsubscribe');
 
         $this->assertStringContainsString('We are sorry to see you go! john@doe.email will no longer receive emails from us. If this was by mistake, click here to re-subscribe.', strip_tags((string) $this->client->getResponse()->getContent()));
         self::assertResponseIsSuccessful();
@@ -722,6 +753,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
             Request::METHOD_GET,
             '/email/unsubscribe/'.$staleTrackingHash.'/request@mautic.tld/'.$this->getSecretHash('request@mautic.tld')
         );
+        $this->client->submitForm('Unsubscribe');
 
         self::assertResponseIsSuccessful();
         $content = (string) $this->client->getResponse()->getContent();
@@ -759,7 +791,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Confirm your email address', strip_tags($crawler->html()));
     }
 
-    public function testValidateEmailFormRedirectsToUnsubscribeWithValidEmail(): void
+    public function testValidatedEmailUnsubscribesWithoutAnotherConfirmation(): void
     {
         $stat       = $this->getStat();
         $email      = $stat->getEmailAddress();
@@ -877,7 +909,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('/email/validate/unsubscribe/'.$secretHash.'/'.$idHash, (string) $this->client->getResponse()->getContent());
     }
 
-    public function testWebviewReturns404ForAnonymousUser(): void
+    public function testUnsubscribeAllRequiresConfirmationFromPreferenceCenter(): void
     {
         // Create a lead and email stat
         $lead = $this->createLead();
@@ -895,8 +927,13 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $href = $unsubscribeAllLink->attr('href');
 
         // Click the link for unsubscribe all
+        $this->client->request('HEAD', $href);
+        self::assertResponseIsSuccessful();
         $this->client->request('GET', $href);
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $this->em->getRepository(DoNotContact::class)->findBy(['lead' => $lead]));
 
+        $this->client->submitForm('Unsubscribe');
         self::assertResponseIsSuccessful();
 
         // Assert that the response contains the expected string
@@ -1063,6 +1100,7 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
             Request::METHOD_GET,
             '/email/unsubscribe/'.$idHash.'/'.$email.'/'.$secretHash
         );
+        $this->client->submitForm('Unsubscribe');
 
         $this->assertTrue($this->client->getResponse()->isOk());
         $this->assertStringContainsString(
@@ -1087,10 +1125,11 @@ final class PublicControllerFunctionalTest extends MauticMysqlTestCase
         $idHash     = $stat->getTrackingHash();
         $this->em->flush();
 
-        $crawler = $this->client->request(
+        $this->client->request(
             Request::METHOD_GET,
             '/email/unsubscribe/'.$idHash.'/'.$email.'/'.$secretHash
         );
+        $crawler = $this->client->submitForm('Unsubscribe');
 
         $this->assertTrue($this->client->getResponse()->isOk());
         $this->assertCount(1, $crawler->filter('svg[fill="darkred"]'));

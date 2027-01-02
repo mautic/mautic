@@ -1,0 +1,10 @@
+{% extends '@MauticCore/Theme/message.html.twig' %}
+
+{% block message_content %}
+    <div class="row align-self-center justify-content-center">
+        <div class="col-xs-12 col-sm-8 col-md-6 text-center">
+            <h1>{{ 'mautic.email.unsubscribe.confirm'|trans }}</h1>
+            {{ form(form) }}
+        </div>
+    </div>
+{% endblock %}
