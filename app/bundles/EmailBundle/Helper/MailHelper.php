@@ -1350,11 +1350,11 @@ class MailHelper
         */
 
         $email               = $this->email;
-        $unsubscribeBodyText = $this->coreParametersHelper->get('unsubscribe_text') ?? '';
+        $unsubscribeBodyText = $this->coreParametersHelper->get('unsubscribe_text') ?: '|URL|'; // The default text has the link
         if (!$email
             || $email->getSendToDnc()
             || $this->coreParametersHelper->get('disable_unsubscribe_link_header')
-            || !self::isUnsubscribeHeadersRequired($this->getBody(), $unsubscribeBodyText)) {
+            || !self::isUnsubscribeHeadersRequired($this->getBodyWithDynamicContent($email), $unsubscribeBodyText)) {
             return $headers;
         }
 
@@ -1380,11 +1380,33 @@ class MailHelper
 
     public static function isUnsubscribeHeadersRequired(string $content, string $unsubscribeTextBody): bool
     {
-        if (!str_contains($content, '{unsubscribe_url}')) {
-            return str_contains($content, '{unsubscribe_text}') && str_contains($unsubscribeTextBody, '|URL|');
+        // searchReplaceTokens() ignores the letter case of the tokens
+        if (false === stripos($content, '{unsubscribe_url}')) {
+            return false !== stripos($content, '{unsubscribe_text}') && str_contains($unsubscribeTextBody, '|URL|');
         }
 
         return true;
+    }
+
+    /**
+     * Adds every version of each dynamic content, because all contacts of a batch get the same headers.
+     * Like the mailer, it goes through the blocks in order: a block inside an earlier one is in the email too.
+     */
+    private function getBodyWithDynamicContent(Email $email): string
+    {
+        $body = $this->getBody();
+        if (false === stripos($body, '{dynamiccontent=')) {
+            return $body;
+        }
+
+        foreach ($email->getDynamicContent() as $dynamicContent) {
+            if (false !== stripos($body, '{dynamiccontent="'.$dynamicContent['tokenName'].'"}')) {
+                // One version per line, so that pieces of two versions can't form a token
+                $body .= "\n".implode("\n", [$dynamicContent['content'], ...array_column($dynamicContent['filters'] ?? [], 'content')]);
+            }
+        }
+
+        return $body;
     }
 
     private function getUnsubscribeHeader(): string|false
