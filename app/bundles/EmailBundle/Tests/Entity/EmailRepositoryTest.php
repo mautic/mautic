@@ -144,6 +144,30 @@ final class EmailRepositoryTest extends TestCase
         yield [[96, 98, 103], "SELECT count(*) as count, MIN(l.id) as min_id, MAX(l.id) as max_id FROM {prefix}leads l WHERE (l.id NOT IN (SELECT dnc.lead_id FROM {prefix}lead_donotcontact dnc WHERE (dnc.lead_id = l.id) AND (dnc.channel = 'email'))) AND (NOT EXISTS (SELECT null FROM {prefix}email_stats stat WHERE (stat.lead_id = l.id) AND (stat.lead_id IS NOT NULL) AND (stat.email_id = 5))) AND (l.id NOT IN (SELECT mq.lead_id FROM {prefix}message_queue mq WHERE (mq.lead_id = l.id) AND (mq.status <> 'sent') AND (mq.channel = 'email') AND (mq.channel_id = 5))) AND (l.id IN (SELECT ll.lead_id FROM {prefix}lead_lists_leads ll WHERE (ll.lead_id = l.id) AND (ll.leadlist_id IN (:listIds)) AND (ll.manually_removed = 0))) AND (l.id NOT IN (SELECT ll.lead_id FROM {prefix}lead_lists_leads ll FORCE INDEX (`PRIMARY`) WHERE ll.leadlist_id IN (:excludedListIds))) AND (l.id NOT IN (SELECT lc.lead_id FROM {prefix}lead_categories lc INNER JOIN {prefix}emails e ON e.category_id = lc.category_id WHERE (e.id = 5) AND (lc.manually_removed = 1))) AND (l.id >= :minContactId) AND (l.id <= :maxContactId) AND ((l.email IS NOT NULL) AND (l.email <> ''))"];
     }
 
+    /**
+     * @param string[] $expectedOrder
+     */
+    #[DataProvider('provideLimits')]
+    public function testGetEmailPendingQueryWithLimitIsOrderedByContactId(bool $countOnly, ?int $limit, array $expectedOrder): void
+    {
+        $this->mockExcludedListIds([]);
+
+        $query = $this->repo->getEmailPendingQuery(5, null, [22], $countOnly, $limit);
+
+        $this->assertSame($limit, $query->getMaxResults());
+        $this->assertSame($expectedOrder, $query->getQueryPart('orderBy'));
+    }
+
+    /**
+     * @return iterable<string, array{bool, ?int, string[]}>
+     */
+    public static function provideLimits(): iterable
+    {
+        yield 'contacts with a limit' => [false, 50, ['l.id ASC']];
+        yield 'contacts without a limit' => [false, null, []];
+        yield 'count with a limit' => [true, 50, []];
+    }
+
     public function testGetUniqueCliks(): void
     {
         $queryBuilder = $this->createMock(QueryBuilder::class);

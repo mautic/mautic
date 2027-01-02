@@ -341,6 +341,10 @@ class EmailRepository extends CommonRepository
         if (!empty($limit)) {
             $q->setFirstResult(0)
                 ->setMaxResults($limit);
+
+            if (!$countOnly) {
+                $q->orderBy('l.id', 'ASC');
+            }
         }
 
         return $q;

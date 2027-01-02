@@ -12,10 +12,13 @@ use Mautic\ChannelBundle\Entity\MessageQueueRepository;
 use Mautic\CoreBundle\Entity\IpAddress;
 use Mautic\CoreBundle\Entity\VariantEntityInterface;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\CoreBundle\Test\ReflectionHelper;
 use Mautic\CoreBundle\Tests\Functional\CreateTestEntitiesTrait;
 use Mautic\EmailBundle\Entity\Email;
 use Mautic\EmailBundle\Entity\Stat;
+use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Model\EmailModel;
+use Mautic\EmailBundle\Tests\Helper\Transport\FailingTransport;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\FrequencyRule;
 use Mautic\LeadBundle\Entity\Lead;
@@ -30,6 +33,8 @@ use Mautic\PageBundle\Entity\Redirect;
 use Mautic\PageBundle\Entity\Trackable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Mailer\Transport\Transports;
 
 final class EmailModelFunctionalTest extends MauticMysqlTestCase
 {
@@ -73,6 +78,61 @@ final class EmailModelFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals(8, $sentCount);
         [$sentCount] = $this->emailModel->sendEmailToLists($email, [$segment], null, null, null, null, null, 3, 3);
         $this->assertEquals(8, $sentCount);
+    }
+
+    /**
+     * @param int[] $failingContacts   the positions of the contacts whose email the mail server rejects
+     * @param int   $expectedSentCount how many contacts get the email
+     */
+    #[DataProvider('provideFailingContacts')]
+    public function testSendEmailToListsInBatchesTriesEachContactOnce(array $failingContacts, ?int $limit, int $expectedSentCount): void
+    {
+        $contacts = $this->generateContacts(6);
+        $segment  = $this->createSegment();
+        $this->addContactsToSegment($contacts, $segment);
+        $email     = $this->createEmail($segment);
+        $transport = new FailingTransport(array_map(static fn (int $position): string => "test{$position}@some.email", $failingContacts));
+        ReflectionHelper::setValue(self::getContainer()->get(MailHelper::class), 'mailer', new Mailer(new Transports(['main' => $transport])));
+
+        [$sentCount, $failedCount, $failedRecipientsByList] = $this->emailModel->sendEmailToLists($email, [$segment], $limit, 2);
+
+        $addresses = array_map(static fn (Lead $contact): string => $contact->getEmail(), array_slice($contacts, 0, $limit));
+        $this->assertEqualsCanonicalizing($addresses, $transport->recipients, 'Each contact is tried once.');
+        $this->assertSame($expectedSentCount, $sentCount);
+        $this->assertSame(count($failingContacts), $failedCount);
+        $failedRecipients = [];
+        foreach ($failingContacts as $position) {
+            $failedRecipients[$contacts[$position]->getId()] = $contacts[$position]->getEmail();
+        }
+        $this->assertEquals([$segment->getId() => $failedRecipients], $failedRecipientsByList);
+        $this->assertCount($expectedSentCount, $this->em->getRepository(Stat::class)->findBy(['email' => $email, 'isFailed' => false]));
+    }
+
+    /**
+     * @return iterable<string, array{int[], ?int, int}>
+     */
+    public static function provideFailingContacts(): iterable
+    {
+        yield 'the mail server is down' => [[0, 1, 2, 3, 4, 5], null, 0];
+        yield 'the first batch fails' => [[0, 1], null, 4];
+        yield 'one contact of each batch fails' => [[0, 3, 4], null, 3];
+        yield 'the first batch fails and there is a limit' => [[0, 1], 4, 2];
+    }
+
+    public function testSendEmailToListsInBatchesStartsAgainForTheNextSegment(): void
+    {
+        $contacts      = $this->generateContacts(6);
+        $firstSegment  = $this->createSegment();
+        $secondSegment = $this->createSegment();
+        $this->addContactsToSegment(array_slice($contacts, 3), $firstSegment);
+        $this->addContactsToSegment(array_slice($contacts, 0, 3), $secondSegment);
+        $email = $this->createEmail($firstSegment);
+        $email->addList($secondSegment);
+        $this->em->flush();
+
+        [$sentCount] = $this->emailModel->sendEmailToLists($email, [$firstSegment, $secondSegment], null, 2);
+
+        $this->assertSame(6, $sentCount);
     }
 
     public function testGetEmailGeneralStats(): void
