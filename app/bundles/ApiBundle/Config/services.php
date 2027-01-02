@@ -43,6 +43,10 @@ return function (ContainerConfigurator $configurator): void {
 
     $services->alias('mautic.api.model.client', Mautic\ApiBundle\Model\ClientModel::class);
 
+    $services->set(Mautic\ApiBundle\State\DateAndAuthorProcessor::class)
+        ->decorate('api_platform.doctrine.orm.state.persist_processor', null, 10)
+        ->arg('$persistProcessor', service('.inner'));
+
     // Register custom PUT processor to fix PUT operations globally
     // This ensures PUT requests update existing entities instead of creating new ones
     // This decorates the default persist processor so it applies to all entities automatically

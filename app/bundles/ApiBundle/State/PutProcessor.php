@@ -45,11 +45,10 @@ final readonly class PutProcessor implements ProcessorInterface
 
         $this->mergeEntityData($data, $existingEntity, $data::class);
 
-        // Persist the changes
-        $this->entityManager->persist($existingEntity);
-        $this->entityManager->flush();
+        // Persist the changes. The default processor must save the existing entity and not replace it again.
+        $saveOperation = $operation->withExtraProperties(array_merge($operation->getExtraProperties() ?? [], ['standard_put' => false]));
 
-        return $existingEntity;
+        return $this->persistProcessor->process($existingEntity, $saveOperation, $uriVariables, $context);
     }
 
     /**
