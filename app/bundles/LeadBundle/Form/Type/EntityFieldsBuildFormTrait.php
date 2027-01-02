@@ -14,9 +14,11 @@ use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Exception\FieldNotFoundException;
 use Mautic\LeadBundle\Form\FieldAliasToFqcnMap;
 use Mautic\LeadBundle\Form\Validator\Constraints\EmailAddress;
+use Mautic\LeadBundle\Helper\CustomFieldHelper;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Validator\Constraints\Length;
 use Mautic\LeadBundle\Validator\Constraints\SafeUrl;
+use Symfony\Component\Form\Exception\TransformationFailedException;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
@@ -34,7 +36,7 @@ trait EntityFieldsBuildFormTrait
     /**
      * @return array<string, 'html'|'raw'>
      */
-    private function getFormFields(FormBuilderInterface $builder, array $options, $object = 'lead'): array
+    private function getFormFields(FormBuilderInterface $builder, array $options, string $object = 'lead'): array
     {
         $cleaningRules = [];
         $fieldValues   = [];
@@ -134,7 +136,8 @@ trait EntityFieldsBuildFormTrait
                         $opts['input']  = 'string';
                         $opts['widget'] = 'single_text';
                         $opts['html5']  = false;
-                        if ($value) {
+                        $normalizedTime = TimeType::class === $type ? DateTimeHelper::normalizeTimeValue($value) : null;
+                        if ($value && null === $normalizedTime) {
                             try {
                                 $dtHelper = new DateTimeHelper($value, null, 'local');
                             } catch (\Exception) {
@@ -156,13 +159,19 @@ trait EntityFieldsBuildFormTrait
                         } else {
                             $opts['attr']['data-toggle'] = 'time';
                             // $opts['with_seconds']   = true; // @todo figure out why this cause the contact form to fail.
-                            $opts['data']          = (!empty($value)) ? $dtHelper->toLocalString('H:i:s') : null;
+                            $opts['data']          = $normalizedTime ?? (!empty($value) ? $dtHelper->toLocalString('H:i:s') : null);
                         }
 
                         $builder->addEventListener(
                             FormEvents::PRE_SUBMIT,
                             function (FormEvent $event) use ($alias, $type): void {
                                 $data = $event->getData();
+
+                                // Clock validation runs on the child before its widget
+                                // can truncate seconds or normalize a rollover value.
+                                if (TimeType::class === $type) {
+                                    return;
+                                }
 
                                 if (!empty($data[$alias])) {
                                     if (false === ($timestamp = strtotime($data[$alias]))) {
@@ -177,9 +186,6 @@ trait EntityFieldsBuildFormTrait
                                             case DateType::class:
                                                 $data[$alias] = $dtHelper->toLocalString('Y-m-d');
                                                 break;
-                                            case TimeType::class:
-                                                $data[$alias] = $dtHelper->toLocalString('H:i:s');
-                                                break;
                                         }
                                     }
                                 }
@@ -189,6 +195,25 @@ trait EntityFieldsBuildFormTrait
                     }
 
                     $builder->add($alias, $type, $opts);
+                    if (TimeType::class === $type) {
+                        $builder->get($alias)->addEventListener(FormEvents::PRE_SUBMIT, static function (FormEvent $event): void {
+                            $value = $event->getData();
+                            if (!is_string($value) || '' === $value) {
+                                return;
+                            }
+                            // Share campaign parsing, including ordinal dates and
+                            // offset/relative syntax, instead of diverging validation.
+                            try {
+                                $normalizedTime = CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value);
+                            } catch (\Exception $exception) {
+                                throw new TransformationFailedException('Invalid time input.', 0, $exception, $event->getForm()->getConfig()->getOption('invalid_message'));
+                            }
+                            if (null === $normalizedTime) {
+                                throw new TransformationFailedException('Invalid clock or calendar rollover.', 0, null, $event->getForm()->getConfig()->getOption('invalid_message'));
+                            }
+                            $event->setData($normalizedTime);
+                        }, 100);
+                    }
                     break;
                 case SelectType::class:
                 case MultiselectType::class:

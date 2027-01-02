@@ -445,6 +445,136 @@ final class LeadModelTest extends \PHPUnit\Framework\TestCase
         $this->assertTrue($merged);
     }
 
+    #[DataProvider('midnightTimeProvider')]
+    public function testSharedFieldUpdateWritesMidnightHour(string $time): void
+    {
+        $lead = new Lead();
+        $field = ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00'];
+        $lead->setFields(['core' => ['custom_time' => $field]]);
+        $this->leadModel->setFieldValues($lead, ['custom_time' => $time], false, false);
+        $this->assertSame($time, $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function midnightTimeProvider(): iterable
+    {
+        yield 'midnight hour' => ['00:30:00'];
+        yield 'midnight' => ['00:00:00'];
+    }
+
+    #[DataProvider('invalidTimePlaceholderProvider')]
+    public function testTimeUpdateStillIgnoresInvalidPlaceholders(string $time): void
+    {
+        $lead = new Lead();
+        $field = ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00'];
+        $lead->setFields(['core' => ['custom_time' => $field]]);
+        $this->leadModel->setFieldValues($lead, ['custom_time' => $time], false, false);
+        $this->assertSame('12:00:00', $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidTimePlaceholderProvider(): iterable
+    {
+        yield 'zero date placeholder' => ['0000-00-00'];
+        yield 'zero datetime placeholder' => ['0000-00-00 00:00:00'];
+        yield 'invalid midnight time' => ['00:99:99'];
+    }
+
+    #[DataProvider('transformedInvalidClockProvider')]
+    public function testTransformedInvalidClockDoesNotOverwriteExistingTime(string $invalidTime): void
+    {
+        $lead = new Lead();
+        $lead->setFields(['core' => ['custom_time' => ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00']]]);
+        $values = \Mautic\LeadBundle\Helper\CustomFieldHelper::fieldsValuesTransformer(
+            ['custom_time' => ['type' => 'time']],
+            ['custom_time' => $invalidTime]
+        );
+        $this->leadModel->setFieldValues($lead, $values, false, false);
+        $this->assertSame('12:00:00', $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    #[DataProvider('transformedInvalidClockProvider')]
+    public function testRequestSanitizerCannotNormalizeRolloverBeforeFieldUpdate(string $invalidTime): void
+    {
+        $sanitizer = new class() {
+            use \Mautic\CoreBundle\Form\RequestTrait;
+        };
+        $values = ['custom_time' => $invalidTime];
+        $sanitizer->cleanFields($values, ['alias' => 'custom_time', 'type' => 'time']);
+        $lead = new Lead();
+        $lead->setFields(['core' => ['custom_time' => ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00']]]);
+        $this->leadModel->setFieldValues($lead, $values, false, false);
+        $this->assertSame('12:00:00', $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function transformedInvalidClockProvider(): iterable
+    {
+        yield 'zero datetime' => ['0000-00-00 00:00:00'];
+        yield 'clock rollover' => ['24:00:00'];
+        yield 'dated clock rollover' => ['2025-03-30 24:00:00'];
+        yield 'spaced offset clock rollover' => ['2025-03-30 24:00:00 +00:00'];
+        yield 'short offset clock rollover' => ['2025-03-30T24:00:00+02'];
+        yield 'invalid local date' => ['2025-02-31 12:00:00'];
+    }
+
+    #[DataProvider('bulkTimeReplacements')]
+    public function testOverwriteWithBlankCannotTurnRejectedTimeIntoAClear(mixed $value, string $expected, int $updates): void
+    {
+        $lead = new Lead();
+        $lead->setFields(['core' => ['custom_time' => ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00']]]);
+        $this->leadModel->setFieldValues($lead, ['custom_time' => $value], true, false);
+        $this->assertSame($expected, $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    #[DataProvider('bulkTimeReplacements')]
+    public function testBulkTimeReplacementSkipsRejectedValuesAndReportsOnlyRealUpdates(mixed $value, string $expected, int $updates): void
+    {
+        $field = new LeadField();
+        $field->setAlias('custom_time');
+        $field->setType('time');
+        $field->setObject('lead');
+        $field->setIsPublished(true);
+        $repository = $this->createMock(\Mautic\LeadBundle\Entity\LeadFieldRepository::class);
+        $repository->method('findOneBy')->willReturn($field);
+        $replace = new \Mautic\LeadBundle\Field\CustomFieldFindReplace($this->createStub(\Mautic\LeadBundle\Field\FieldList::class), $repository);
+        $lead = new Lead();
+        $lead->setFields(['core' => ['custom_time' => ['alias' => 'custom_time', 'type' => 'time', 'value' => '12:00:00']]]);
+        $calls = 0;
+        $updated = $replace->replace(
+            new \Mautic\LeadBundle\Field\DTO\CustomFieldFindReplaceCriteria('lead', 'custom_time', '12:00:00', $value),
+            [$lead],
+            function (\Mautic\LeadBundle\Entity\CustomFieldEntityInterface $entity, array $values) use (&$calls): void {
+                $this->assertInstanceOf(Lead::class, $entity);
+                ++$calls;
+                $this->leadModel->setFieldValues($entity, $values, true, false);
+            },
+        );
+        $this->assertSame($updates, $calls);
+        $this->assertCount($updates, $updated);
+        $this->assertSame($expected, $lead->getFields()['core']['custom_time']['value']);
+    }
+
+    /** @return iterable<array{mixed, string, int}> */
+    public static function bulkTimeReplacements(): iterable
+    {
+        yield ['24:00:00', '12:00:00', 0];
+        yield ['tomorrow', '12:00:00', 0];
+        yield ['tomorrow 00 days', '12:00:00', 0];
+        yield [[], '12:00:00', 0];
+        yield ['', '', 1];
+        yield [null, '', 1];
+        yield ['00:30', '00:30:00', 1];
+        yield ['00:00:00', '00:00:00', 1];
+        yield ['12:00', '12:00:00', 0];
+    }
+
     public function testSetFieldValuesWithStage(): void
     {
         $lead = new Lead();

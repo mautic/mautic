@@ -670,6 +670,11 @@ class LeadModel extends FormModel
                     if (!$bindWithForm) {
                         $this->cleanFields($data, $field);
                     }
+                    if ('time' === $field['type'] && !array_key_exists($alias, $data) && '' !== $rawValue && null !== $rawValue) {
+                        // A rejected update is not an intentional blank, even
+                        // when bulk replacement allows clearing valid values.
+                        continue;
+                    }
                     $curValue = $field['value'];
                     $newValue = $data[$alias] ?? '';
 

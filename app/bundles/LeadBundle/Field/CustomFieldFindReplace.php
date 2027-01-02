@@ -56,6 +56,13 @@ final readonly class CustomFieldFindReplace
         $replaceValue = $this->normalizeValue($fieldType, $criteria->replaceValue);
         $updated      = [];
 
+        if ('time' === $fieldType && null !== $replaceValue) {
+            $replaceValue = CustomFieldHelper::normalizeExplicitTimeValue($replaceValue);
+            if (null === $replaceValue) {
+                return [];
+            }
+        }
+
         if ($findValue === $replaceValue) {
             return [];
         }

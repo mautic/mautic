@@ -177,6 +177,8 @@ final class CustomFieldHelperTest extends TestCase
         $mockDateTimeHelper = $this->createMock(DateTimeHelper::class);
         $mockDateTimeHelper->method('toUtcString')
             ->willReturn('2023-05-20 00:00:00');
+        $mockDateTimeHelper->method('toLocalString')
+            ->willReturn('2023-05-20 00:00:00');
 
         $field  = ['type' => 'datetime'];
         $value  = 'now';
@@ -194,7 +196,56 @@ final class CustomFieldHelperTest extends TestCase
         $this->assertEquals('2023-05-20 00:00:00', $result, 'FieldValueTransformer was not able to transform time field properly');
     }
 
-    public function testFieldValueTransformerUsesTimezoneConversion(): void
+    public function testStandaloneClockTimeDoesNotUseDateTimeParsing(): void
+    {
+        $dateTimeHelper = $this->createMock(DateTimeHelper::class);
+        $dateTimeHelper->expects($this->never())->method('setDateTime');
+
+        $this->assertSame(
+            '02:30:00',
+            CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '02:30', null, $dateTimeHelper)
+        );
+    }
+
+    public function testBareDateAndTimeUseConfiguredTimezone(): void
+    {
+        $originalTimezone = date_default_timezone_get();
+        $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousLocalTimezone = $property->getValue();
+        date_default_timezone_set('UTC');
+        $property->setValue(null, 'America/New_York');
+        try {
+            $this->assertSame('2025-01-24', CustomFieldHelper::fieldValueTransfomer(['type' => 'date'], '2025-01-24'));
+            $this->assertSame('00:30:00', CustomFieldHelper::fieldValueTransfomer(['type' => 'time'], '00:30:00'));
+            $this->assertSame('2025-01-24 05:30:00', CustomFieldHelper::fieldValueTransfomer(['type' => 'datetime'], '2025-01-24 00:30:00'));
+        } finally {
+            $property->setValue(null, $previousLocalTimezone);
+            date_default_timezone_set($originalTimezone);
+        }
+    }
+
+    public function testNonDatabaseDatetimeInputRetainsDefaultTimezoneParsing(): void
+    {
+        $originalTimezone             = date_default_timezone_get();
+        $reflection                   = new \ReflectionClass(DateTimeHelper::class);
+        $property                     = $reflection->getProperty('defaultLocalTimezone');
+        $originalDefaultLocalTimezone = $property->getValue();
+
+        $property->setValue(null, 'Europe/Belgrade');
+        date_default_timezone_set('UTC');
+
+        try {
+            $this->assertSame(
+                '2025-07-24 09:00:00',
+                CustomFieldHelper::fieldValueTransfomer(['type' => 'datetime'], '2025-07-24T09:00')
+            );
+        } finally {
+            $property->setValue(null, $originalDefaultLocalTimezone);
+            date_default_timezone_set($originalTimezone);
+        }
+    }
+
+    public function testFieldValueTransformerKeepsDateAndTimeFieldsInLocalTimezone(): void
     {
         $originalTimezone             = date_default_timezone_get();
         $reflection                   = new \ReflectionClass(DateTimeHelper::class);
@@ -214,14 +265,17 @@ final class CustomFieldHelperTest extends TestCase
             $field  = ['type' => 'date'];
             $value  = '2025-01-24 00:30:00';
             $result = CustomFieldHelper::fieldValueTransfomer($field, $value);
-            $this->assertEquals('2025-01-23', $result, 'Date was not converted from Etc/GMT-2 to UTC correctly');
+            $this->assertEquals('2025-01-24', $result, 'Date was not kept in Etc/GMT-2 correctly');
+
+            $field  = ['type' => 'time'];
+            $value  = '2025-01-24 00:30:00';
+            $result = CustomFieldHelper::fieldValueTransfomer($field, $value);
+            $this->assertEquals('00:30:00', $result, 'Time was not kept in Etc/GMT-2 correctly');
 
             $field  = ['type' => 'date'];
             $value  = '2025-01-24';
             $result = CustomFieldHelper::fieldValueTransfomer($field, $value);
-            // Date strings without a time component are parsed using PHP's default timezone (UTC here),
-            // so the date remains unchanged.
-            $this->assertEquals('2025-01-24', $result, 'Date was not converted from Etc/GMT-2 to UTC correctly');
+            $this->assertEquals('2025-01-24', $result, 'Date was not kept in Etc/GMT-2 correctly');
 
             $field  = ['type' => 'date'];
             $value  = '2025-01-24';
@@ -236,5 +290,107 @@ final class CustomFieldHelperTest extends TestCase
             $property->setValue(null, $originalDefaultLocalTimezone);
             date_default_timezone_set($originalTimezone);
         }
+    }
+
+    public function testLocalDateTimeKeepsClockPartAcrossDaylightSavingGap(): void
+    {
+        $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousTimezone = $property->getValue();
+        $property->setValue(null, 'Europe/Belgrade');
+
+        try {
+            $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025-03-30 02:30:00'));
+            foreach (['2025-03-30T02:30:00.500', '2025-03-30 02:30:00.000001', '02:30:00.999999', '2025-03-30  02:30:00.500', "2025-03-30\t02:30:00.500", 'March 30 2025 02:30:00.500'] as $value) {
+                $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
+            }
+            foreach (['2025-W13-7T02:30:00.500', '2025W137T02:30:00.500', '2025-089T02:30:00.500', '2025089T02:30:00.500', '2024-366T02:30:00.500', '2025-089, 02:30', '2025089, 02:30', '02:30 2025-089'] as $value) {
+                $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
+            }
+            foreach (['2025-366T02:30:00.500', '2024-367T02:30:00.500', '2025-000T02:30:00.500'] as $value) {
+                $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
+            }
+            $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025-03-29 01:30:00 +1 hour'));
+            $this->assertSame('2025-03-30 01:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'datetime'], '2025-03-30 02:30:00'));
+        } finally {
+            $property->setValue(null, $previousTimezone);
+        }
+    }
+
+    public function testInvalidClockIsRejectedBeforeFallbackParsing(): void
+    {
+        foreach (['24:00:00', '2025-03-30 24:00:00', '2025-02-31 12:00:00'] as $value) {
+            $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value));
+        }
+    }
+
+    public function testOffsetQualifiedTimesRejectRolloverWithoutRejectingValidOffsets(): void
+    {
+        $property         = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousTimezone = $property->getValue();
+        $property->setValue(null, 'UTC');
+
+        try {
+            foreach (['2025-03-30 24:00:00 +00:00', '2025-03-30T24:00:00+02', '2025-03-30T24:00:00Z', '2025-03-30T24:00:00+02:00', '24:00:00Z', '2025-03-30T12:60:00Z', '2025-03-30T12:00:60.5+0200', '2025-02-31T12:00:00Z'] as $value) {
+                $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
+            }
+
+            foreach (['2025-03-30 12:30:00 +00:00' => '12:30:00', '2025-03-30T12:30:00+02' => '10:30:00', '2025-03-30T12:30:00Z' => '12:30:00', '2025-03-30T12:30:00+02:00' => '10:30:00', '2025-03-30T12:30:00.5-0230' => '15:00:00', '12:30:00Z' => '12:30:00'] as $value => $expected) {
+                $this->assertSame($expected, CustomFieldHelper::fieldValueTransformer(['type' => 'time'], $value), $value);
+            }
+        } finally {
+            $property->setValue(null, $previousTimezone);
+        }
+    }
+
+    public function testOrdinalRecognitionDoesNotRewriteRelativeAmounts(): void
+    {
+        $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousTimezone = $property->getValue();
+        $property->setValue(null, 'UTC');
+        try {
+            foreach (['+2025001 seconds' => '13:00:01', '2025001 seconds' => '13:00:01', '-2025001 seconds' => '15:59:59'] as $relative => $expected) {
+                $this->assertSame($expected, CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025-01-01 02:30 '.$relative), $relative);
+            }
+            $this->assertSame('13:00:01', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025001 seconds 2025-001 02:30'));
+            $this->assertSame('13:00:01', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '2025001 seconds 2025-089 02:30'));
+        } finally {
+            $property->setValue(null, $previousTimezone);
+        }
+    }
+
+    public function testPaddedTimeValuesAreNormalizedBeforeParsing(): void
+    {
+        $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousTimezone = $property->getValue();
+        $property->setValue(null, 'Europe/Belgrade');
+
+        try {
+            $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '24:00:00 '));
+            $this->assertSame('02:30:00', CustomFieldHelper::fieldValueTransformer(['type' => 'time'], ' 2025-03-30 02:30:00 '));
+            $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'date'], " \t "));
+        } finally {
+            $property->setValue(null, $previousTimezone);
+        }
+    }
+
+    public function testCalendarDateDoesNotMoveAcrossSkippedLocalDay(): void
+    {
+        $property = (new \ReflectionClass(DateTimeHelper::class))->getProperty('defaultLocalTimezone');
+        $previousTimezone = $property->getValue();
+        $property->setValue(null, 'Pacific/Apia');
+
+        try {
+            $this->assertSame('2011-12-30', CustomFieldHelper::fieldValueTransformer(['type' => 'date'], '2011-12-30'));
+            $this->assertSame('2011-12-30', CustomFieldHelper::fieldValueTransformer(['type' => 'date'], ' 2011-12-30 '));
+            $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'date'], '2011-02-30'));
+        } finally {
+            $property->setValue(null, $previousTimezone);
+        }
+    }
+
+    public function testZeroDateTimePlaceholderIsRejectedBeforeParsing(): void
+    {
+        $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '0000-00-00 00:00:00'));
+        $this->assertNull(CustomFieldHelper::fieldValueTransformer(['type' => 'time'], '0000-00-00T12:15:00'));
     }
 }

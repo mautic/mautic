@@ -408,4 +408,17 @@ class DateTimeHelper
 
         return new \DateTimeImmutable($dateString, new \DateTimeZone($timezone));
     }
+
+    /** Normalize a clock value without attaching a date or timezone. */
+    public static function normalizeTimeValue(mixed $value): ?string
+    {
+        if (!is_string($value) || !preg_match('/^(?:(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})[ T])?(?<hour>[01]?\d|2[0-3]):(?<minute>[0-5]\d)(?::(?<second>[0-5]\d))?$/D', $value, $timeParts)) {
+            return null;
+        }
+        if ('' !== $timeParts['year'] && !checkdate((int) $timeParts['month'], (int) $timeParts['day'], (int) $timeParts['year'])) {
+            return null;
+        }
+
+        return sprintf('%02d:%s:%s', (int) $timeParts['hour'], $timeParts['minute'], $timeParts['second'] ?? '00');
+    }
 }
