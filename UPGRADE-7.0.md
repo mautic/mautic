@@ -75,4 +75,5 @@
 
 # Notes
 
+- Mautic 7.3.1 updates Predis from 3.6.0 to 3.9.0. Predis now decodes the user name and the password in a `redis://` or `rediss://` address, for example in the `dsn` of `cache_adapter_redis`. If one of them holds a `%` followed by two hex digits, Redis rejects the login of the cache after the update. When you update, percent-encode it in the address. For example, change `redis://:a%2Fb@localhost` to `redis://:a%252Fb@localhost`. Commands with `--lock_mode=redis` already needed this form.
 - Migration file `app/migrations/Version20230522141144.php` has been removed. If you do not use the Mautic Citrix plugin or a fork of it, you can manually drop the `plugin_citrix_events` table from the database, as it is no longer used.
