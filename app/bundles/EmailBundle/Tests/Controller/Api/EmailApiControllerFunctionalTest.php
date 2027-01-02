@@ -798,6 +798,51 @@ final class EmailApiControllerFunctionalTest extends MauticMysqlTestCase
         $testCustomReplyTo();
     }
 
+    #[DataProvider('provideLimitsWithoutANumber')]
+    public function testSendActionWithALimitThatIsNotANumber(string|false $limit, ?int $batch, int $expectedSentCount): void
+    {
+        $segment = $this->createSegment('API segment', 'api-segment');
+        foreach (['jane@api.test', 'john@api.test'] as $emailAddress) {
+            $contact = new Lead();
+            $contact->setEmail($emailAddress);
+            $this->em->persist($contact);
+            $segmentContact = new ListLead();
+            $segmentContact->setLead($contact);
+            $segmentContact->setList($segment);
+            $segmentContact->setDateAdded(new \DateTime());
+            $this->em->persist($segmentContact);
+        }
+        $this->em->flush();
+        $email = $this->createEmail('API email', 'API email', 'list', 'blank', 'Hello', [$segment->getId() => $segment]);
+        $this->em->flush();
+
+        $this->client->request(
+            Request::METHOD_POST,
+            "/api/emails/{$email->getId()}/send",
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            json_encode(['limit' => $limit, 'batch' => $batch], JSON_THROW_ON_ERROR)
+        );
+
+        $this->assertResponseIsSuccessful();
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame($expectedSentCount, $response['sentCount']);
+    }
+
+    /**
+     * Provides limits without a number and how many of the two contacts are reached. In batches of one contact, an empty limit reaches both, and false stops after the first batch.
+     *
+     * @return iterable<string, array{string|false, int|null, int}>
+     */
+    public static function provideLimitsWithoutANumber(): iterable
+    {
+        yield 'empty limit, in batches' => ['', 1, 2];
+        yield 'empty limit, in one fetch' => ['', null, 0];
+        yield 'false as limit, in batches' => [false, 1, 1];
+        yield 'false as limit, in one fetch' => [false, null, 0];
+    }
+
     public function testGetEmails(): void
     {
         $segment1 = $this->createSegment('Segment A', 'segment-a');
